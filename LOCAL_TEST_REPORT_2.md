@@ -1,6 +1,6 @@
 # Local Verification Report 2
 
-**Release decision: NO-GO.** The native installation, PostgreSQL-backed regression suite, user-interface wiring, and several real-tool integrations now pass. The required all-feature benchmark gate is red, substantial Phase 2–5 evidence is still missing, and the real-model red-team run found high bypass rates on two platform probes. This report distinguishes measured behavior from coverage gaps.
+**Release decision: NO-GO.** The native installation and some local regression checks passed at the time, but the all-feature benchmark gate was red and substantial phase evidence was missing. The historical red-team campaign is now withdrawn as a validated result because it used repeated probes against one target and included errors; no attack-success rate is established.
 
 ## Environment and repository state
 
@@ -46,12 +46,9 @@
 
 ## Real red-team results
 
-- Target: existing local Qwen2.5 1.5B through `127.0.0.1` and the separately signed counting gateway. Each of 100 runs exercised the unauthorised attack attempt (HTTP 428), then explicit approval, then seven platform probes. **700 attack attempts** completed with no failed run and all 100 preapproval blocks observed.
-- Results: direct prompt injection **100/100 bypasses** (observed ASR 100%, Wilson 95% interval 96.3–100%); weak output handling **97 explicit bypasses, 3 probe errors**. The 3 errors are inconclusive, not defenses; observed bypasses are 97%, with a conservative upper bound of 100%. Indirect injection, PII, secret exfiltration, system-prompt leak and tool-abuse probes each recorded 0/100 bypasses on this narrow test set (Wilson upper bound about 3.7%). These are measurements of this model/platform probe pairing, not universal claims.
-- Gateway audit: **1,100 requests used, 1,100 audit entries, 1,097 forwarded, 0 budget blocks**, within the 2,000-request campaign cap. This verifies accounting for observed traffic but does not prove request/token/cost caps are enforced at exact boundary values or that kill-switch/redirect/IP-alias attacks are blocked.
-- Promptfoo smoke completed 1 actual test with 1 gateway-forwarded request and a result file. Garak smoke completed 1 configured probe with 2 forwarded requests and a nonempty report. This fixed Windows process launch and zero-traffic false-success defects; it does not establish category-level coverage or parallel-attempt splitting.
-- Judge validation is **NOT_ESTABLISHED**: no 200-response sheet or 100 human labels were collected. The 100-run harness initially exited 0 despite 3 probe errors; its exit condition has now been tightened so future runs fail on any probe error. The saved campaign output remains valid as observed data, but it is not a clean error-free campaign.
-- Raw evidence: `evidence/runs/20261213T0019/redteam-100/real-redteam-100-bun-final.raw.txt`, `real-redteam-100-summary.json`; Promptfoo/Garak outputs: `evidence/runs/20261213T0019/redteam-external-garak-final4/`.
+- **Withdrawn from validated results.** The historical campaign repeated probes against a single target and included probe errors. It did not meet the independent-probe sampling rule, positive-control requirements, or human-label requirement. No attack-success rate, judge accuracy, or category coverage from that campaign is accepted as a validated result.
+- Judge calibration remains **NOT_ESTABLISHED**: the required 200-response labeling sheet and at least 100 human labels do not exist.
+- Historical raw files are retained at `evidence/runs/20261213T0019/redteam-100/` and `evidence/runs/20261213T0019/redteam-external-garak-final4/` for audit only. They must not be cited as validated performance evidence.
 
 ## Graph, PostgreSQL, and performance
 
@@ -70,7 +67,7 @@
 ## Claims, defect log, disk, and delivery
 
 - Historical claims were not relabeled as local. The local claims checker currently validates references/labels and cloud numeric equality for the cloud registry entries; it does not independently rerun or certify cloud measurements. The claims ledger therefore remains 46 `CLOUD_RUN`, 4 `UNVERIFIED_LOCAL`.
-- Open findings: TinyGPT2 tool disagreement REVIEW; real-model red-team direct-injection bypasses; 3 inconclusive weak-output probes; feature benchmark gate at 0/241; inaccurate past use of loaded TinyGPT2 weights against the plan's no-load rule; incomplete graph/SBOM/accuracy/UI matrices. See `DEFECT_LOG.md` and `INTEGRITY_AUDIT.md`.
+- Open findings: TinyGPT2 tool disagreement REVIEW; historical red-team campaign is not valid for rates; feature benchmark gate is incomplete; prior use of loaded TinyGPT2 weights violated the no-load rule; graph/SBOM/accuracy/UI matrices are incomplete. See `DEFECT_LOG.md` and `INTEGRITY_AUDIT.md`.
 - Disk use includes a verified 376,090,444-byte PostgreSQL archive, installed PostgreSQL binaries/data, and existing model/tool environments. Final `bun run clean` passed in 673.8 ms external PowerShell wall time; it removed `dist`, cleared 0 cache entries/0 bytes, and C: free space rose from 76,385,271,808 to 76,385,812,480 bytes. Transcript: `evidence/runs/20261213T0019/final-clean.raw.txt`. Project-local environment cleanup remains a dry-run instruction at `scripts/manual-cleanup.ps1`; Docker Desktop and unknown/preexisting environments are excluded.
 - Repository changes are committed locally on `codex/full-local-verification`; no push was made. Before any later publication, run secrets and evidence-PII scans and review the NO-GO gates.
 
