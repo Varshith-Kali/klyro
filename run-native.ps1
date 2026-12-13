@@ -17,6 +17,10 @@ $pinnedNodeExe = Join-Path $pinnedNodeHome "node.exe"
 if (Test-Path -LiteralPath $pinnedNodeExe) {
   $env:PATH = "$pinnedNodeHome;$env:PATH"
 }
+$pinnedBunExe = Join-Path $PSScriptRoot ".tools\bun-1.4.5\bin\bun.exe"
+if (Test-Path -LiteralPath $pinnedBunExe) {
+  $env:PATH = "$(Split-Path -Parent $pinnedBunExe);$env:PATH"
+}
 $nodeVersion = (& node --version).Trim()
 Write-Host "Node.js $nodeVersion"
 if (-not ($nodeVersion -match '^v(22|23|24)\.')) {
@@ -28,30 +32,24 @@ if (-not ($nodeVersion -match '^v(22|23|24)\.')) {
 & node scripts/check-single-lockfile.mjs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+$bunCommand = if (Test-Path -LiteralPath $pinnedBunExe) { $pinnedBunExe } else { (Get-Command bun -ErrorAction SilentlyContinue).Source }
+if (-not $bunCommand) { Write-Error "Bun 1.4.5 is required to use bun.lock. Run scripts/setup-windows.ps1."; exit 1 }
 if (-not (Test-Path (Join-Path $PSScriptRoot "node_modules"))) {
-  if ((Test-Path (Join-Path $PSScriptRoot "bun.lock")) -and (Get-Command bun -ErrorAction SilentlyContinue)) {
-    Write-Host "Installing dependencies from bun.lock..."
-    & bun install --frozen-lockfile
-  } elseif (Test-Path (Join-Path $PSScriptRoot "package-lock.json")) {
-    Write-Host "Installing dependencies from package-lock.json..."
-    & npm ci --no-audit --no-fund
-  } else {
-    Write-Host "Installing dependencies via npm..."
-    & npm install --no-audit --no-fund
-  }
+  Write-Host "Installing dependencies from bun.lock with Bun $(& $bunCommand --version)..."
+  & $bunCommand install --frozen-lockfile
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-& npm.cmd run doctor -- --port=$Port
+& node --import tsx scripts/doctor-native.mjs --port=$Port
 if ($LASTEXITCODE -ne 0) {
   Write-Error "Native doctor engine gate failed with exit code $LASTEXITCODE"
   exit $LASTEXITCODE
 }
 
 Write-Host "Building production frontend bundle..."
-& npm.cmd run build
+& $bunCommand run build
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "Starting the platform natively on http://127.0.0.1:$Port ..." -ForegroundColor Green
 $env:NODE_ENV = "production"
-& npm.cmd exec -- tsx server.ts
+& node --import tsx server.ts

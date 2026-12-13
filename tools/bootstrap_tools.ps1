@@ -51,6 +51,30 @@ function Install-LockedVenv([string]$Name, [string]$LockFile) {
 Install-LockedVenv "venv-scan" "venv-scan.lock.txt"
 Install-LockedVenv "venv-redteam" "venv-redteam.lock.txt"
 
+$aibomRepo = "https://github.com/GenAI-Security-Project/aibom-generator.git"
+$aibomDir = Join-Path (Join-Path $VenvRoot "src") "owasp-aibom-generator"
+New-Item -ItemType Directory -Path (Split-Path -Parent $aibomDir) -Force | Out-Null
+if (-not (Test-Path (Join-Path $aibomDir ".git"))) {
+  git clone --no-checkout $aibomRepo $aibomDir
+  if ($LASTEXITCODE -ne 0) { throw "Canonical OWASP AIBOM clone failed (exit=$LASTEXITCODE)" }
+}
+$actualOrigin = (& git -C $aibomDir remote get-url origin).Trim()
+if ($actualOrigin -ne $aibomRepo) { throw "OWASP AIBOM origin mismatch: $actualOrigin" }
+$pinnedAibom = (Get-Content -Raw (Join-Path $LockDir "owasp-aibom.commit")).Trim()
+if ($pinnedAibom -notmatch '^[0-9a-f]{40}$') { throw "Invalid OWASP AIBOM commit lock: $pinnedAibom" }
+git -C $aibomDir fetch --depth 1 origin $pinnedAibom
+if ($LASTEXITCODE -ne 0) { throw "Locked OWASP AIBOM fetch failed (exit=$LASTEXITCODE)" }
+git -C $aibomDir checkout --detach $pinnedAibom
+if ($LASTEXITCODE -ne 0) { throw "Locked OWASP AIBOM checkout failed (exit=$LASTEXITCODE)" }
+$actualAibom = (& git -C $aibomDir rev-parse HEAD).Trim()
+if ($actualAibom -ne $pinnedAibom) { throw "OWASP AIBOM commit mismatch: expected $pinnedAibom, got $actualAibom" }
+Copy-Item -LiteralPath (Join-Path $LockDir "aibom-generator.uv.lock") -Destination (Join-Path $aibomDir "uv.lock") -Force
+$uvExe = Join-Path $RootDir ".tools\uv-0.13.15\Scripts\uv.exe"
+if (-not (Test-Path -LiteralPath $uvExe)) { throw "Pinned uv missing; run scripts/setup-windows.ps1 first: $uvExe" }
+$env:UV_PROJECT_ENVIRONMENT = Join-Path $VenvRoot "venv-aibom"
+& $uvExe sync --project $aibomDir --locked --python $pythonCmd.Source
+if ($LASTEXITCODE -ne 0) { throw "Hash-locked OWASP AIBOM environment sync failed (exit=$LASTEXITCODE)" }
+
 $npmDir = Join-Path $VenvRoot "npm-tools"
 New-Item -ItemType Directory -Path $npmDir -Force | Out-Null
 $npmPkg = Join-Path $npmDir "package.json"

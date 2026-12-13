@@ -24,28 +24,28 @@ run_step() {
   fi
 }
 
-run_step "01-lockfile-and-secrets" bash -c "npm run check:lockfile && npm run check:secrets && npm run check:doc-commands"
-run_step "02-doctor" npm run doctor
-run_step "03-code-quality-and-typecheck" bash -c "npm run check:quality && npm run lint"
-run_step "04-unit-integration-security" npm test
-run_step "05-mutation-testing" npm run test:mutation
-run_step "06-graph-audit-and-scale" bash -c "npx vitest run src/tests/graph_audit.test.ts && npm run bench:graph"
-run_step "07-accuracy-benchmark" npx tsx scripts/accuracy-benchmark.mjs
-run_step "08-conformance" npx tsx scripts/conformance.mjs
-run_step "09-osv-live-controls" npm run osv-controls
-run_step "10-build-ui-quality-and-wiring" bash -c "npm run build && node scripts/check-ui-quality.mjs && npm run ui-wiring-check && npx tsx scripts/check-contracts.mjs"
-run_step "11-perf-baseline" npm run perf-baseline-cloud
-run_step "12-load-test" npm run load-test
-run_step "13-claims-check" npm run claims-check
+run_step "01-lockfile-and-secrets" bash -c "bun run check:lockfile && bun run check:secrets && bun run check:doc-commands"
+run_step "02-doctor" bun run doctor
+run_step "03-code-quality-and-typecheck" bash -c "bun run check:quality && bun run lint"
+run_step "04-unit-integration-security" bun run test
+run_step "05-mutation-testing" bun run test:mutation
+run_step "06-graph-audit-and-scale" bash -c "bun x vitest run src/tests/graph_audit.test.ts && bun run bench:graph"
+run_step "07-accuracy-benchmark" bun x tsx scripts/accuracy-benchmark.mjs
+run_step "08-conformance" bun x tsx scripts/conformance.mjs
+run_step "09-osv-live-controls" bun run osv-controls
+run_step "10-build-ui-quality-and-wiring" bash -c "bun run build && node scripts/check-ui-quality.mjs && bun run ui-wiring-check && bun x tsx scripts/check-contracts.mjs"
+run_step "11-perf-baseline" bun run perf-baseline-cloud
+run_step "12-load-test" bun run load-test
+run_step "13-claims-check" bun run claims-check
 
 if [ -d "data/real-models" ]; then
-  run_step "14-host-real-model-tests" bash -c "npm run test:host && npx tsx scripts/scan-real-model-fixtures.mjs"
+  run_step "14-host-real-model-tests" bash -c "bun run test:host && bun x tsx scripts/scan-real-model-fixtures.mjs"
 else
   echo "SKIP [14-host-real-model-tests] data/real-models not present (max 100 MB/file, 1 GB total)"
 fi
 
 if [ "${SKIP_PLAYWRIGHT:-0}" != "1" ] && command -v playwright >/dev/null 2>&1; then
-  run_step "15-playwright-e2e" npx playwright test
+  run_step "15-playwright-e2e" bun x playwright test
 else
   echo "SKIP [15-playwright-e2e]"
 fi

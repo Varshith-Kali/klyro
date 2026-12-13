@@ -74,7 +74,7 @@ echo "4. Running TypeScript/Vitest positive controls, negative controls, self-au
   echo ""
   echo '```text'
 } >> "$REPORT"
-if npm test >> "$REPORT" 2>&1; then
+if bun run test >> "$REPORT" 2>&1; then
   echo '```' >> "$REPORT"
 else
   echo '```' >> "$REPORT"

@@ -1,6 +1,7 @@
 # Platform Engineering & Verification Report
 
-> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `npm run generate-docs`. Do not hand-edit numbers; run `npm run claims-check` to verify integrity.
+> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `bun run generate-docs`. Do not hand-edit numbers; run `bun run claims-check` to verify integrity.
+> These are cloud-evidence documents, not current local release acceptance. Current local decision: **NO-GO**; see `LOCAL_TEST_REPORT_2.md`.
 
 ## Executive Readiness Status
 
@@ -30,6 +31,6 @@
 The following items cannot be proven in this Linux cloud container and remain `UNVERIFIED_LOCAL` until `pwsh -File scripts/verify-host.ps1` (or `bash scripts/verify-host.sh`) is executed on the target host:
 
 1. **External 8-Engine Worker-vs-CLI Conformance** (`UNVERIFIED_LOCAL`, `REAL_TOOL`): Verify identical findings across `modelaudit`, `modelaudit-picklescan`, `modelscan`, `fickling`, `owasp-aibom`, `cdxgen`, `garak`, and `promptfoo` on Windows [CLAIM:CLM-LOCAL-WINDOWS-ENGINES].
-2. **Real Small Model Corpus & Real-World FP Rate** (`UNVERIFIED_LOCAL`, `REAL_MODEL`): `accuracy-benchmark.json` uses generated synthetic fixtures; real-world false-positive rate at scale is `NOT_ESTABLISHED` until evaluated on host small models (<=100 MB/file, <=1 GB total) via `npm run test:host` [CLAIM:CLM-LOCAL-REAL-MODELS].
+2. **Real Small Model Corpus & Real-World FP Rate** (`UNVERIFIED_LOCAL`, `REAL_MODEL`): `accuracy-benchmark.json` uses generated synthetic fixtures; real-world false-positive rate at scale is `NOT_ESTABLISHED` until evaluated on host small models (<=100 MB/file, <=1 GB total) via `bun run test:host` [CLAIM:CLM-LOCAL-REAL-MODELS].
 3. **Human Red-Team Judge Calibration** (`UNVERIFIED_LOCAL`, `REAL_MODEL`): Two-annotator Cohen's kappa >= 0.80 on real instruction-following LLM endpoints remains `NOT_ESTABLISHED` [CLAIM:CLM-LOCAL-REDTEAM-HUMAN-KAPPA].
 4. **Host Browser E2E, Axe & Lighthouse Audits** (`UNVERIFIED_LOCAL`, `REAL_TOOL`): Playwright E2E, live axe WCAG 2.1 AA, and Lighthouse CI runs require a host browser [CLAIM:CLM-LOCAL-BROWSER-E2E].

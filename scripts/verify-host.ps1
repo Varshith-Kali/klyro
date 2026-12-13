@@ -14,6 +14,12 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$NodeBin = Join-Path (Get-Location) ".tools\node-v24.24.0\node-v24.24.0-win-x64"
+$BunBin = Join-Path (Get-Location) ".tools\bun-1.4.5\bin"
+if (-not (Test-Path (Join-Path $NodeBin "node.exe"))) { throw "Pinned Node 24.24.0 is missing. Run scripts/setup-windows.ps1 first." }
+if (-not (Test-Path (Join-Path $BunBin "bun.exe"))) { throw "Pinned Bun 1.4.5 is missing. Run scripts/setup-windows.ps1 first." }
+$env:PATH = "$NodeBin;$BunBin;$env:PATH"
+Write-Host "Node: $(node --version); Bun: $(bun --version)"
 $Stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $OutDir = Join-Path (Get-Location) "evidence\host-runs\$Stamp"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -37,28 +43,28 @@ function Invoke-Step {
 
 Write-Host "Host Verification Kit output directory: $OutDir"
 
-Invoke-Step "01-lockfile-and-secrets" "npm run check:lockfile && npm run check:secrets && npm run check:doc-commands"
-Invoke-Step "02-doctor" "npm run doctor"
-Invoke-Step "03-code-quality-and-typecheck" "npm run check:quality && npm run lint"
-Invoke-Step "04-unit-integration-security" "npm test"
-Invoke-Step "05-mutation-testing" "npm run test:mutation"
-Invoke-Step "06-graph-audit-and-scale" "npx vitest run src/tests/graph_audit.test.ts && npm run bench:graph"
-Invoke-Step "07-accuracy-benchmark" "npx tsx scripts/accuracy-benchmark.mjs"
-Invoke-Step "08-conformance" "npx tsx scripts/conformance.mjs"
-Invoke-Step "09-osv-live-controls" "npm run osv-controls"
-Invoke-Step "10-build-ui-quality-and-wiring" "npm run build && node scripts/check-ui-quality.mjs && npm run ui-wiring-check && npx tsx scripts/check-contracts.mjs"
-Invoke-Step "11-perf-baseline" "npm run perf-baseline-cloud"
-Invoke-Step "12-load-test" "npm run load-test"
-Invoke-Step "13-claims-check" "npm run claims-check"
+Invoke-Step "01-lockfile-and-secrets" "bun run check:lockfile && bun run check:secrets && bun run check:doc-commands"
+Invoke-Step "02-doctor" "bun run doctor"
+Invoke-Step "03-code-quality-and-typecheck" "bun run check:quality && bun run lint"
+Invoke-Step "04-unit-integration-security" "bun run test"
+Invoke-Step "05-mutation-testing" "bun run test:mutation"
+Invoke-Step "06-graph-audit-and-scale" "bun x vitest run src/tests/graph_audit.test.ts && bun run bench:graph"
+Invoke-Step "07-accuracy-benchmark" "bun x tsx scripts/accuracy-benchmark.mjs"
+Invoke-Step "08-conformance" "bun x tsx scripts/conformance.mjs"
+Invoke-Step "09-osv-live-controls" "bun run osv-controls"
+Invoke-Step "10-build-ui-quality-and-wiring" "bun run build && node scripts/check-ui-quality.mjs && bun run ui-wiring-check && bun x tsx scripts/check-contracts.mjs"
+Invoke-Step "11-perf-baseline" "bun run perf-baseline-cloud"
+Invoke-Step "12-load-test" "bun run load-test"
+Invoke-Step "13-claims-check" "bun run claims-check"
 
 if (Test-Path "data\real-models") {
-  Invoke-Step "14-host-real-model-tests" "npm run test:host && npx tsx scripts/scan-real-model-fixtures.mjs"
+  Invoke-Step "14-host-real-model-tests" "bun run test:host && bun x tsx scripts/scan-real-model-fixtures.mjs"
 } else {
   Write-Host "SKIP [14-host-real-model-tests] data\real-models not present (max 100 MB/file, 1 GB total)" -ForegroundColor Yellow
 }
 
 if (-not $SkipPlaywright) {
-  Invoke-Step "15-playwright-e2e" "npx playwright test"
+  Invoke-Step "15-playwright-e2e" "bun x playwright test"
 }
 
 if (-not $SkipLighthouse) {

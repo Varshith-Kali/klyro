@@ -3,6 +3,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+$script:setupFailed = $false
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $runPath = Join-Path $repoRoot $RunDirectory
 New-Item -ItemType Directory -Path $runPath -Force | Out-Null
@@ -22,7 +23,10 @@ function Invoke-Logged([string]$Label, [scriptblock]$Action) {
     Write-Output "EXIT_CODE=$code"
   } catch {
     Write-Output "ERROR=$($_.Exception.Message)"
+    $code = 1
   }
+  Write-Output "EXIT_CODE=$code"
+  if ($code -ne 0) { $script:setupFailed = $true }
 }
 
 # Pin the supported Node 24 patch. It includes native zstd and
@@ -57,6 +61,43 @@ Invoke-Logged 'Pinned Node.js 24.24.0 archive download and official checksum ver
   Write-Output "NODE_HOME=$nodeHome"
 }
 
+$bunVersion = '1.4.5'
+$bunRoot = Join-Path $toolsRoot "bun-$bunVersion"
+$bunExe = Join-Path $bunRoot 'bin\bun.exe'
+$bunInstaller = Join-Path $downloadRoot 'bun-install.ps1'
+Invoke-Logged "Pinned Bun $bunVersion native install" {
+  if (-not (Test-Path -LiteralPath $bunExe)) {
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://bun.sh/install.ps1' -OutFile $bunInstaller
+    $env:BUN_INSTALL = $bunRoot
+    & $bunInstaller -Version $bunVersion -NoPathUpdate -NoRegisterInstallation -NoCompletions
+  }
+  if (-not (Test-Path -LiteralPath $bunExe)) { throw "Pinned Bun executable was not created at $bunExe" }
+  $actualBun = (& $bunExe --version).Trim()
+  if ($actualBun -ne $bunVersion) { throw "Expected Bun $bunVersion, found $actualBun" }
+  $env:PATH = "$(Split-Path -Parent $bunExe);$env:PATH"
+  Write-Output "BUN_HOME=$bunRoot"
+  Write-Output "BUN_VERSION=$actualBun"
+}
+
+# uv is isolated in the project tools directory and hash-locked. It applies the
+# committed OWASP AIBOM uv.lock without changing the user's Python installation.
+$uvEnv = Join-Path $toolsRoot 'uv-0.13.15'
+$uvExe = Join-Path $uvEnv 'Scripts\uv.exe'
+Invoke-Logged 'Pinned uv 0.13.15 native install' {
+  if (-not (Test-Path -LiteralPath $uvExe)) {
+    $python = Get-Command python -ErrorAction Stop
+    & $python.Source -m venv $uvEnv
+    if ($LASTEXITCODE -ne 0) { throw "Failed to create isolated uv environment (exit=$LASTEXITCODE)" }
+    $uvPython = Join-Path $uvEnv 'Scripts\python.exe'
+    & $uvPython -m pip install --disable-pip-version-check --require-hashes -r (Join-Path $repoRoot 'tools\locks\uv.lock.txt')
+    if ($LASTEXITCODE -ne 0) { throw "Failed to install hash-locked uv (exit=$LASTEXITCODE)" }
+  }
+  $actualUv = (& $uvExe --version).Trim()
+  if ($actualUv -notmatch '^uv 0\.13\.15(?:\s|$)') { throw "Expected uv 0.13.15, found $actualUv" }
+  Write-Output "UV_HOME=$uvEnv"
+  Write-Output "UV_VERSION=$actualUv"
+}
+
 Write-Output 'Rust toolchain: NOT_INSTALLED (optional; no measured speedup justifies it)'
 
 Invoke-Logged 'Post-setup probes' {
@@ -69,3 +110,4 @@ Invoke-Logged 'Post-setup probes' {
 }
 
 Stop-Transcript | Out-Null
+if ($script:setupFailed) { exit 1 }

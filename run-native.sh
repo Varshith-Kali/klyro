@@ -27,23 +27,18 @@ fi
 node scripts/check-single-lockfile.mjs
 
 if [ ! -d "node_modules" ]; then
-  if [ -f "bun.lock" ] && command -v bun >/dev/null 2>&1; then
-    echo "Installing dependencies from bun.lock..."
-    bun install --frozen-lockfile
-  elif [ -f "package-lock.json" ]; then
-    echo "Installing dependencies from package-lock.json..."
-    npm ci --no-audit --no-fund
-  else
-    echo "Installing dependencies via npm..."
-    npm install --no-audit --no-fund
+  if ! command -v bun >/dev/null 2>&1; then
+    echo "ERROR: Bun 1.4.5 is required to install the bun.lock dependencies. Run the native setup instructions first." >&2
+    exit 1
   fi
+  bun install --frozen-lockfile
 fi
 
-npm run doctor -- --port="${PORT}"
+node --import tsx scripts/doctor-native.mjs --port="${PORT}"
 
 echo "Building production frontend bundle..."
-npm run build
+bun run build
 
 echo "Starting the platform natively on http://127.0.0.1:${PORT} ..."
 export NODE_ENV=production
-exec npx tsx server.ts
+exec node --import tsx server.ts

@@ -1,6 +1,7 @@
 # Platform Architecture
 
-> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `npm run generate-docs`. Do not hand-edit numbers; run `npm run claims-check` to verify integrity.
+> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `bun run generate-docs`. Do not hand-edit numbers; run `bun run claims-check` to verify integrity.
+> These are cloud-evidence documents, not current local release acceptance. Current local decision: **NO-GO**; see `LOCAL_TEST_REPORT_2.md`.
 
 ## Core Subsystems
 
@@ -19,7 +20,7 @@
 
 4. **Enterprise Durable Queue & Decoupled Worker Process**:
    - Unified `EnterpriseJobQueue` contract implemented for SQLite (`server/storage/sqlite-queue-adapter.ts`) and PostgreSQL 15 (`server/storage/postgres-queue.ts`, schema in `migrations/postgres.sql` and `migrations/postgres_down.sql`) with priority lanes, idempotency keys, per-tenant fairness, lease heartbeats, expired-lease reclamation, and DLQ quarantine [CLAIM:CLM-LOAD-ALL-PASSED].
-   - Standalone worker entry point: `server/worker-main.ts` (`npm run worker`).
+   - Standalone worker entry point: `server/worker-main.ts` (`bun run worker`).
 
 5. **Scoped Red-Teaming Gateway & Judge Discipline**:
    - `server/redteam-gateway.ts` enforces Ed25519-signed scope verification, explicit host allowlists, 3xx redirect refusal, hard request/token/USD/time caps, live kill switch, and hash-chained audit logs.

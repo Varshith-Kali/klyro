@@ -5,10 +5,10 @@ Use the pinned native Node runtime from `.tools/node-v24.24.0/` on Windows. Keep
 Before submitting a change, run:
 
 ```powershell
-npm run lint
-npm test
-npm run build
-npm run verify-all
+bun run lint
+bun run test
+bun run build
+bun run verify-all
 ```
 
 `verify-all` includes the bounded local real-model scanner check and live OSV positive control. Its generated corpus and red-team judge metrics are regression fixtures, not independent accuracy estimates. Attach raw transcripts under `evidence/runs/<timestamp>/` and distinguish `REAL_MODEL`, `REAL_TOOL`, `SYNTHETIC`, `FIXTURE`, `NOT_RUN`, and `UNVERIFIED_LOCAL` results.

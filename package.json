@@ -3,17 +3,18 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "packageManager": "bun@1.4.5",
   "engines": {
     "node": ">=22.15.0 <25"
   },
   "scripts": {
-    "dev": "tsx server.ts",
-    "start": "node server.ts",
-    "worker": "tsx server/worker-main.ts",
+    "dev": "node --import tsx server.ts",
+    "start": "node --import tsx server.ts",
+    "worker": "node --import tsx server/worker-main.ts",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "tsx scripts/clean.mjs",
-    "doctor": "tsx scripts/doctor-native.mjs",
+    "doctor": "node --import tsx scripts/doctor-native.mjs",
     "lint": "tsc --noEmit",
     "test": "vitest run src/tests tests/qa tests/validation",
     "test:host": "vitest run tests/host",
@@ -30,7 +31,10 @@
     "test:mutation": "tsx scripts/mutation-test.mjs",
     "bench:graph": "tsx scripts/bench-graph-scale.mjs",
     "claims-check": "node scripts/claims-check.mjs",
-    "generate-docs": "node scripts/generate-docs.mjs"
+    "generate-docs": "node scripts/generate-docs.mjs",
+    "check-ui-quality": "node scripts/check-ui-quality.mjs",
+    "features:generate": "bun scripts/generate-feature-matrix.mjs",
+    "features:check": "bun scripts/check-feature-matrix.mjs --strict"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

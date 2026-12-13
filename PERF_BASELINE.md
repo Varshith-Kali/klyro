@@ -1,13 +1,14 @@
 # Performance Baseline & Profiling Report
 
-> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `npm run generate-docs`. Do not hand-edit numbers; run `npm run claims-check` to verify integrity.
+> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `bun run generate-docs`. Do not hand-edit numbers; run `bun run claims-check` to verify integrity.
+> These are cloud-evidence documents, not current local release acceptance. Current local decision: **NO-GO**; see `LOCAL_TEST_REPORT_2.md`.
 
 ## Methodology & Measurement Labels
 
 - **Execution Environment**: `CLOUD_RUN` (linux/x64, Node v22.23.5)
 - **Data Label**: `FIXTURE_AND_SYNTHETIC` (no external ML scanners installed in container)
 - **Iterations**: N = 30 per stage, separating cold execution from warm cache-off and cache-on runs [CLAIM:CLM-PERF-ITERATIONS]
-- **Evidence File**: `evidence/cloud-runs/perf-baseline.json` (command: `npm run perf-baseline-cloud`)
+- **Evidence File**: `evidence/cloud-runs/perf-baseline.json` (command: `bun run perf-baseline-cloud`)
 
 ## Per-Stage Latency Breakdown (`CLOUD_RUN`)
 

@@ -1,13 +1,14 @@
 # Scale, Concurrency & Failure-Drill Validation
 
-> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `npm run generate-docs`. Do not hand-edit numbers; run `npm run claims-check` to verify integrity.
+> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `bun run generate-docs`. Do not hand-edit numbers; run `bun run claims-check` to verify integrity.
+> These are cloud-evidence documents, not current local release acceptance. Current local decision: **NO-GO**; see `LOCAL_TEST_REPORT_2.md`.
 
 ## Benchmark Definitions (Honest Workload Separation)
 
 - **`QUEUE_OVERHEAD`** (`SYNTHETIC`): 200 jobs per step executing in-memory 42-byte synthetic pickle VM analysis; measures pure queue dispatch/lease/completion overhead, NOT real model scan throughput.
 - **`MIXED_WORKLOAD`** (`SYNTHETIC_AND_FIXTURE`): 48 jobs per step evenly split across (a) full SHA-256 + static inspection of 256 KiB SafeTensors fixtures, (b) HTTP Range header scan of a 140 GB virtual SafeTensors registry artifact, and (c) native CycloneDX 1.6 ML-BOM generation.
 
-Executed via `npm run load-test` (`evidence/cloud-runs/load-test.json`) across SQLite and live PostgreSQL 15 [CLAIM:CLM-LOAD-ALL-PASSED].
+Executed via `bun run load-test` (`evidence/cloud-runs/load-test.json`) across SQLite and live PostgreSQL 15 [CLAIM:CLM-LOAD-ALL-PASSED].
 
 ### 1. `QUEUE_OVERHEAD` — SQLite Ramp (200 synthetic 42-byte jobs/step)
 
