@@ -72,7 +72,7 @@
 - Historical claims were not relabeled as local. The local claims checker currently validates references/labels and cloud numeric equality for the cloud registry entries; it does not independently rerun or certify cloud measurements. The claims ledger therefore remains 46 `CLOUD_RUN`, 4 `UNVERIFIED_LOCAL`.
 - Open findings: TinyGPT2 tool disagreement REVIEW; real-model red-team direct-injection bypasses; 3 inconclusive weak-output probes; feature benchmark gate at 0/241; inaccurate past use of loaded TinyGPT2 weights against the plan's no-load rule; incomplete graph/SBOM/accuracy/UI matrices. See `DEFECT_LOG.md` and `INTEGRITY_AUDIT.md`.
 - Disk use includes a verified 376,090,444-byte PostgreSQL archive, installed PostgreSQL binaries/data, and existing model/tool environments. Final `bun run clean` passed in 673.8 ms external PowerShell wall time; it removed `dist`, cleared 0 cache entries/0 bytes, and C: free space rose from 76,385,271,808 to 76,385,812,480 bytes. Transcript: `evidence/runs/20261213T0019/final-clean.raw.txt`. Project-local environment cleanup remains a dry-run instruction at `scripts/manual-cleanup.ps1`; Docker Desktop and unknown/preexisting environments are excluded.
-- Repository changes are committed on `codex/full-local-verification`: `756c81f`, `3504e18`, `e82933f`, `9404abb`. No push was made. Before any later publication, run secrets and evidence-PII scans and review the NO-GO gates.
+- Repository changes are committed locally on `codex/full-local-verification`; no push was made. Before any later publication, run secrets and evidence-PII scans and review the NO-GO gates.
 
 ## Go/no-go criteria
 
