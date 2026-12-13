@@ -11,7 +11,7 @@
 
 ## Static pickle inspection
 
-The file is in PyTorch's legacy serialization layout rather than a ZIP archive. Python `pickletools.genops` was applied to each sequential pickle segment, stopping at each `STOP` opcode; no unpickler, model framework, import resolution, or callable execution was used. Five complete pickle segments were parsed before the following storage bytes, with these GLOBALs:
+The file is in PyTorch's legacy serialization layout rather than a ZIP archive. Python `pickletools.genops` was applied to each sequential pickle segment, stopping at each `STOP` opcode; no unpickler, model framework, import resolution, or callable execution was used. The raw disassembly and allowlist comparison are in `evidence/runs/20261213T122849Z/phaseA1/tinygpt2-static-disassembly.raw.txt`. Five complete pickle segments were parsed before the following storage bytes, with these GLOBALs:
 
 - `collections.OrderedDict`
 - `torch._utils._rebuild_tensor_v2`

@@ -9,6 +9,7 @@
 - Node `24.24.0`, Bun `1.4.5`, Python `3.13.5` for the supported full-suite run.
 - TinyGPT2 artifact: 2,514,146 bytes, SHA-256 `b706b24034032bdfe765ded5ab6403d201d295a995b790cb24c74becca5c04e6`.
 - Scanner results and host versions: `evidence/runs/20261213T122849Z/phaseA1/real-static-scans.raw.txt`.
+- Static TinyGPT2 pickle disassembly and allowlist comparison: `evidence/runs/20261213T122849Z/phaseA1/tinygpt2-static-disassembly.raw.txt`.
 - Full test run: `evidence/runs/20261213T122522Z/phaseA-final/full-suite.raw.txt` (ignored local evidence).
 - Typecheck and focused equivalence/performance tests: `evidence/runs/20261213T122820Z/phaseA-post/lint-and-focused-tests.raw.txt`.
 - Guard and capability gate: `evidence/runs/20261213T123054Z/phaseA-controls/guards-and-capabilities.raw.txt`.
