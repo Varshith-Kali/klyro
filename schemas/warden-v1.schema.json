@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://warden.security/schemas/warden-v1.schema.json",
+  "title": "WARDEN Canonical Scan Output Schema v1",
+  "type": "object",
+  "required": ["schema_version", "rules_version", "artifact", "consensus", "findings"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "rules_version": { "type": "string", "minLength": 1 },
+    "engine_id": { "type": "string", "minLength": 1 },
+    "artifact": { "$ref": "#/$defs/ArtifactFingerprint" },
+    "consensus": { "$ref": "#/$defs/VerdictConsensus" },
+    "findings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Finding" }
+    }
+  },
+  "$defs": {
+    "Severity": {
+      "type": "string",
+      "enum": ["info", "low", "medium", "high", "critical"]
+    },
+    "ModelFormat": {
+      "type": "string",
+      "enum": ["pickle", "pytorch", "keras_h5", "safetensors", "gguf", "onnx", "joblib", "unknown"]
+    },
+    "ToolScanOutcome": {
+      "type": "string",
+      "enum": ["clean", "suspicious", "malicious", "unknown", "tool_unavailable", "not_applicable", "error"]
+    },
+    "ArtifactFingerprint": {
+      "type": "object",
+      "required": ["file_name", "sha256", "size_bytes", "format", "shannon_entropy", "entropy_anomaly", "cache_hit"],
+      "properties": {
+        "file_name": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "format": { "$ref": "#/$defs/ModelFormat" },
+        "shannon_entropy": { "type": "number", "minimum": 0, "maximum": 8.01 },
+        "entropy_anomaly": { "type": "boolean" },
+        "cache_hit": { "type": "boolean" },
+        "source_ref": { "type": "string" }
+      }
+    },
+    "Finding": {
+      "type": "object",
+      "required": ["id", "severity", "category", "title", "tool", "tool_version", "artifact_hash", "evidence", "remediation"],
+      "properties": {
+        "id": { "type": "string", "minLength": 3 },
+        "rule_id": { "type": "string" },
+        "detector": { "type": "string" },
+        "fingerprint": { "type": "string" },
+        "severity": { "$ref": "#/$defs/Severity" },
+        "category": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "tool": { "type": "string", "minLength": 1 },
+        "tool_version": { "type": "string", "minLength": 1 },
+        "artifact_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "evidence": { "type": "array", "items": { "type": "string" } },
+        "remediation": { "type": "string", "minLength": 1 },
+        "owasp_llm_top10": { "type": ["string", "null"] },
+        "mitre_atlas": { "type": ["string", "null"] },
+        "cwe": { "type": ["string", "null"] }
+      }
+    },
+    "PerToolVerdict": {
+      "type": "object",
+      "required": ["tool", "tool_version", "outcome", "finding_count", "duration_ms", "command_hash", "diagnostic"],
+      "properties": {
+        "tool": { "type": "string", "minLength": 1 },
+        "tool_version": { "type": "string", "minLength": 1 },
+        "outcome": { "$ref": "#/$defs/ToolScanOutcome" },
+        "finding_count": { "type": "integer", "minimum": 0 },
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "command_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "diagnostic": { "type": "string" },
+        "weight": { "type": "number", "minimum": 0, "maximum": 10 }
+      }
+    },
+    "VerdictConsensus": {
+      "type": "object",
+      "required": ["merged_verdict", "tools_agreed", "conflicts", "per_tool"],
+      "properties": {
+        "merged_verdict": { "$ref": "#/$defs/ToolScanOutcome" },
+        "rules_version": { "type": "string" },
+        "weighted_score": { "type": "number", "minimum": 0 },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "explanation": { "type": "string" },
+        "tools_agreed": { "type": "boolean" },
+        "conflicts": { "type": "array", "items": { "type": "string" } },
+        "per_tool": { "type": "array", "items": { "$ref": "#/$defs/PerToolVerdict" } }
+      }
+    }
+  }
+}

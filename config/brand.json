@@ -1,0 +1,51 @@
+{
+  "name": "Klyro",
+  "slug": "klyro",
+  "tagline": "Enterprise AI Security & Lattice Assurance Platform",
+  "version": "2.1.0",
+  "logoUrl": null,
+  "modules": {
+    "assay": {
+      "name": "Assay",
+      "subtitle": "Model, Archive, Config & RAG Static Scanning",
+      "apiPrefix": "/api/assay"
+    },
+    "ledger": {
+      "name": "Ledger",
+      "subtitle": "CycloneDX 1.6 AI SBOM & Supply-Chain Inventory",
+      "apiPrefix": "/api/ledger"
+    },
+    "crucible": {
+      "name": "Crucible",
+      "subtitle": "Scoped LLM & Agent Red-Teaming",
+      "apiPrefix": "/api/crucible"
+    },
+    "lattice": {
+      "name": "Lattice",
+      "subtitle": "Compressed Verifiable Findings Graph",
+      "apiPrefix": "/api/lattice"
+    },
+    "charter": {
+      "name": "Charter",
+      "subtitle": "Policy-as-Code v2 Gates & Dry-Runs",
+      "apiPrefix": "/api/charter"
+    },
+    "seal": {
+      "name": "Seal",
+      "subtitle": "Ed25519 Signed Evidence & Keyring Rotation",
+      "apiPrefix": "/api/seal"
+    }
+  },
+  "palette": {
+    "maroon700": "#6D0E16",
+    "maroon800": "#5D1114",
+    "maroon900": "#3F0B0E",
+    "gold300": "#F0C97C",
+    "gold500": "#D3A761",
+    "gold700": "#B4863C",
+    "lightCanvas": "#FAF8F5",
+    "lightSurface": "#FFFFFF",
+    "darkCanvas": "#121011",
+    "darkSurface": "#1B1718"
+  }
+}

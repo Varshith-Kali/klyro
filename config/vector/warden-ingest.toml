@@ -1,0 +1,46 @@
+# WARDEN Vector Telemetry Ingestion Pipeline
+# Normalizes AWS CloudTrail, Okta SystemLog, AWS ALB Access Logs, and Linux Auth Logs
+# into WARDEN NormalizedEvent JSON records forwarded to warden-control.
+
+[sources.cloudtrail_sqs]
+type = "aws_sqs"
+region = "eu-west-1"
+queue_url = "https://sqs.eu-west-1.amazonaws.com/123456789012/warden-cloudtrail-events"
+
+[sources.okta_webhook]
+type = "http_server"
+address = "0.0.0.0:8686"
+path = "/ingest/okta"
+decoding.codec = "json"
+
+[sources.alb_access_logs]
+type = "file"
+include = ["/var/log/warden/alb/*.log"]
+
+[sources.host_auth_logs]
+type = "file"
+include = ["/var/log/auth.log", "/var/log/secure"]
+
+[transforms.normalize_cloudtrail]
+type = "remap"
+inputs = ["cloudtrail_sqs"]
+source = '''
+. = parse_json!(.message)
+.sensor_id = "vector-cloudtrail"
+.is_assumed_role = contains(string!(.userIdentity.arn), ":assumed-role/")
+.access_denied = exists(.errorCode) && match(string!(.errorCode), r'(AccessDenied|UnauthorizedOperation)')
+'''
+
+[transforms.normalize_auth]
+type = "remap"
+inputs = ["okta_webhook", "alb_access_logs", "host_auth_logs"]
+source = '''
+.sensor_id = "vector-edge-auth"
+'''
+
+[sinks.warden_engine]
+type = "http"
+inputs = ["normalize_cloudtrail", "normalize_auth"]
+uri = "http://127.0.0.1:9443/api/v1/ingest"
+encoding.codec = "json"
+healthcheck.enabled = true

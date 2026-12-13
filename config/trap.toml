@@ -1,0 +1,15 @@
+# WARDEN v0.1 Trap Server Configuration (deny_unknown_fields)
+bind_addr = "127.0.0.1:8088"
+deployment_seed = "prod-trap-seed-change-me-2026"
+trusted_proxies = ["127.0.0.1"]
+scanner_allowlist = []
+max_header_bytes = 16384
+max_body_bytes = 65536
+read_timeout_ms = 5000
+write_timeout_ms = 60000
+tarpit_max_per_client = 2
+tarpit_max_global = 200
+tarpit_max_lifetime_secs = 60
+tarpit_max_response_bytes = 1048576
+tarpit_delay_min_ms = 2000
+tarpit_delay_max_ms = 4000

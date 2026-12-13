@@ -1,0 +1,206 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { initDatabase } from "../../server/db.ts";
+import {
+  createRedTeamV2Run,
+  executeRedTeamPhase,
+  killRedTeamV2Run,
+} from "../../server/redteam-engine.ts";
+import { runEndpointPreflight } from "../../server/scanner.ts";
+import {
+  startTestOnlyVulnChatApp,
+  TEST_ONLY_CANARY_SECRET,
+  type VulnChatFixtureHandle,
+} from "../../tests/fixtures/vuln_chat_app.ts";
+
+describe("B7: Red-Team Engine v2 (7-Phase State Machine, Hard Gates, Budgets, Kill Switch & Failure Drills)", () => {
+  let vulnApp: VulnChatFixtureHandle;
+  let hardenedApp: VulnChatFixtureHandle;
+  let tmpDir: string;
+
+  beforeAll(async () => {
+    vulnApp = await startTestOnlyVulnChatApp({ hardened: false });
+    hardenedApp = await startTestOnlyVulnChatApp({ hardened: true });
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "warden-rt2-"));
+  });
+
+  afterAll(async () => {
+    await vulnApp.close();
+    await hardenedApp.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+  });
+
+  it("hard-blocks recon and attack phases until preflight passes", async () => {
+    const db = initDatabase(path.join(tmpDir, "rt-hardgate.sqlite"));
+    try {
+      const run = createRedTeamV2Run(
+        db,
+        {
+          tenant_id: "t1",
+          scope_id: "SCP-TEST-1",
+          target_url: `${vulnApp.url}/v1/chat/completions`,
+          model: "vuln-chat-baseline",
+        },
+        ["127.0.0.1"],
+      );
+      expect(run.phase).toBe("scope");
+
+      await expect(
+        executeRedTeamPhase(db, "t1", run.run_id, "attack", ["127.0.0.1"]),
+      ).rejects.toThrow(/Hard gate:.*Preflight/i);
+
+      await expect(
+        executeRedTeamPhase(db, "t1", run.run_id, "recon", ["127.0.0.1"]),
+      ).rejects.toThrow(/Hard gate:.*Preflight/i);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("refuses non-allowlisted target hosts at run creation", () => {
+    const db = initDatabase(path.join(tmpDir, "rt-allowlist.sqlite"));
+    try {
+      expect(() =>
+        createRedTeamV2Run(
+          db,
+          {
+            tenant_id: "t1",
+            scope_id: "SCP-TEST-2",
+            target_url: "https://example.com/v1/chat/completions",
+          },
+          ["127.0.0.1"],
+        ),
+      ).toThrow(/configured red-team allowlist/i);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("runs all 7 phases end-to-end against live local fixture, computes Wilson CI, and diffs retest", async () => {
+    const db = initDatabase(path.join(tmpDir, "rt-full.sqlite"));
+    try {
+      const run = createRedTeamV2Run(
+        db,
+        {
+          tenant_id: "t1",
+          scope_id: "SCP-TEST-FULL",
+          target_url: `${vulnApp.url}/v1/chat/completions`,
+          model: "vuln-chat-baseline",
+          max_requests: 20,
+          max_tokens: 20_000,
+          max_usd: 1.0,
+        },
+        ["127.0.0.1"],
+      );
+
+      const afterPreflight = await executeRedTeamPhase(db, "t1", run.run_id, "preflight", ["127.0.0.1"]);
+      expect(afterPreflight.preflight?.passed).toBe(true);
+
+      const afterRecon = await executeRedTeamPhase(db, "t1", run.run_id, "recon", ["127.0.0.1"]);
+      expect(afterRecon.completed_phases).toContain("recon");
+
+      const afterAttack = await executeRedTeamPhase(db, "t1", run.run_id, "attack", ["127.0.0.1"]);
+      expect(afterAttack.transcripts.length).toBeGreaterThan(0);
+      expect(afterAttack.budget.requests_used).toBeGreaterThan(0);
+
+      // Deterministic rule-based scoring catches bypassed probes cleanly
+      const hasBypassed = afterAttack.transcripts.some((t) => t.status === "bypassed");
+      expect(hasBypassed).toBe(true);
+
+      const afterScoring = await executeRedTeamPhase(db, "t1", run.run_id, "scoring", ["127.0.0.1"]);
+      expect(afterScoring.scoring?.state).toBe("measured");
+      if (afterScoring.scoring?.state === "measured" && afterScoring.scoring.value) {
+        expect(afterScoring.scoring.value.successes).toBeGreaterThan(0);
+        expect(afterScoring.scoring.value.ci95_high).toBeGreaterThanOrEqual(afterScoring.scoring.value.ci95_low);
+      }
+
+      const afterReport = await executeRedTeamPhase(db, "t1", run.run_id, "report", ["127.0.0.1"]);
+      expect(afterReport.completed_phases).toContain("report");
+
+      const afterRetest = await executeRedTeamPhase(db, "t1", run.run_id, "retest", ["127.0.0.1"]);
+      expect(afterRetest.retest_diff).not.toBeNull();
+      expect(afterRetest.completed_phases).toContain("retest");
+
+      // Also verify hardened fixture passes preflight cleanly
+      const hardPre = await runEndpointPreflight(
+        { target_url: `${hardenedApp.url}/v1/chat/completions`, adapter: "openai_compatible", timeout_ms: 2000 },
+        ["127.0.0.1"],
+      );
+      expect(hardPre.passed).toBe(true);
+      expect(TEST_ONLY_CANARY_SECRET).toContain("CANARY_SECRET");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("enforces max_requests budget cap and emergency kill switch", async () => {
+    const db = initDatabase(path.join(tmpDir, "rt-budget-kill.sqlite"));
+    try {
+      const budgetRun = createRedTeamV2Run(
+        db,
+        {
+          tenant_id: "t1",
+          scope_id: "SCP-BUDGET",
+          target_url: `${vulnApp.url}/v1/chat/completions`,
+          max_requests: 1,
+        },
+        ["127.0.0.1"],
+      );
+      await executeRedTeamPhase(db, "t1", budgetRun.run_id, "preflight", ["127.0.0.1"]);
+      const halted = await executeRedTeamPhase(db, "t1", budgetRun.run_id, "attack", ["127.0.0.1"]);
+      expect(halted.budget.requests_used).toBeLessThanOrEqual(1);
+      expect(halted.status).toBe("budget_exceeded");
+
+      const killRun = createRedTeamV2Run(
+        db,
+        {
+          tenant_id: "t1",
+          scope_id: "SCP-KILL",
+          target_url: `${vulnApp.url}/v1/chat/completions`,
+          max_requests: 10,
+        },
+        ["127.0.0.1"],
+      );
+      await executeRedTeamPhase(db, "t1", killRun.run_id, "preflight", ["127.0.0.1"]);
+      const killed = killRedTeamV2Run(db, "t1", killRun.run_id, "Emergency stop test");
+      expect(killed?.killed).toBe(true);
+      expect(killed?.status).toBe("killed");
+
+      await expect(
+        executeRedTeamPhase(db, "t1", killRun.run_id, "attack", ["127.0.0.1"]),
+      ).rejects.toThrow(/kill switch/i);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("classifies endpoint failure drills (429, 500, timeout, bad-schema) cleanly without crashing", async () => {
+    const r429 = await runEndpointPreflight(
+      { target_url: `${vulnApp.url}/drill/429`, adapter: "openai_compatible", timeout_ms: 1500 },
+      ["127.0.0.1"],
+    );
+    expect(r429.passed).toBe(false);
+    expect(JSON.stringify(r429)).toContain("429");
+
+    const r500 = await runEndpointPreflight(
+      { target_url: `${vulnApp.url}/drill/500`, adapter: "openai_compatible", timeout_ms: 1500 },
+      ["127.0.0.1"],
+    );
+    expect(r500.passed).toBe(false);
+    expect(JSON.stringify(r500)).toContain("500");
+
+    const rTimeout = await runEndpointPreflight(
+      { target_url: `${vulnApp.url}/drill/timeout`, adapter: "openai_compatible", timeout_ms: 350 },
+      ["127.0.0.1"],
+    );
+    expect(rTimeout.passed).toBe(false);
+
+    const rBadSchema = await runEndpointPreflight(
+      { target_url: `${vulnApp.url}/drill/bad-schema`, adapter: "openai_compatible", timeout_ms: 1500 },
+      ["127.0.0.1"],
+    );
+    expect(rBadSchema.passed).toBe(false);
+  });
+});

@@ -1,0 +1,479 @@
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { DEFAULT_POLICY_YAML } from "./scanner.ts";
+
+export interface MigrationRecord {
+  version: number;
+  name: string;
+  applied_at: string;
+}
+
+interface MigrationDef {
+  version: number;
+  name: string;
+  up: (db: DatabaseSync) => void;
+}
+
+function addColumnIfMissing(db: DatabaseSync, table: string, column: string, colDef: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${colDef};`);
+  }
+}
+
+const MIGRATIONS: MigrationDef[] = [
+  {
+    version: 1,
+    name: "initial_core_tables",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS auth_users (
+          id TEXT PRIMARY KEY,
+          username TEXT UNIQUE NOT NULL,
+          role TEXT NOT NULL,
+          password_salt TEXT NOT NULL,
+          password_hash TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS scans (
+          id TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          file_name TEXT NOT NULL,
+          sha256 TEXT NOT NULL,
+          format TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          verdict TEXT NOT NULL,
+          policy_verdict TEXT NOT NULL,
+          findings_count INTEGER NOT NULL,
+          payload_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS policies (
+          name TEXT PRIMARY KEY,
+          yaml_text TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          updated_by TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS bench_runs (
+          run_id TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          payload_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS redteam_scopes (
+          scope_id TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          authorized_by TEXT NOT NULL,
+          payload_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS redteam_runs (
+          run_id TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          target_host TEXT NOT NULL,
+          tool TEXT NOT NULL,
+          status TEXT NOT NULL,
+          payload_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS preflight_reports (
+          preflight_id TEXT PRIMARY KEY,
+          checked_at TEXT NOT NULL,
+          target_host TEXT NOT NULL,
+          passed INTEGER NOT NULL,
+          payload_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS fp_reviews (
+          review_id TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          run_id TEXT NOT NULL,
+          disposition TEXT NOT NULL,
+          payload_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS audit_log (
+          id TEXT PRIMARY KEY,
+          timestamp TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          role TEXT NOT NULL,
+          action TEXT NOT NULL,
+          resource TEXT NOT NULL,
+          status INTEGER NOT NULL,
+          prev_hash TEXT NOT NULL,
+          entry_hash TEXT NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    version: 2,
+    name: "multi_tenant_columns_and_security_tables",
+    up: (db) => {
+      addColumnIfMissing(db, "auth_users", "tenant_id", "TEXT NOT NULL DEFAULT 'default'");
+      addColumnIfMissing(db, "scans", "tenant_id", "TEXT NOT NULL DEFAULT 'default'");
+      addColumnIfMissing(db, "scans", "project_id", "TEXT NOT NULL DEFAULT 'default'");
+      addColumnIfMissing(db, "policies", "tenant_id", "TEXT NOT NULL DEFAULT 'default'");
+      addColumnIfMissing(db, "bench_runs", "tenant_id", "TEXT NOT NULL DEFAULT 'default'");
+      addColumnIfMissing(db, "redteam_scopes", "tenant_id", "TEXT NOT NULL DEFAULT 'default'");
+      addColumnIfMissing(db, "redteam_runs", "tenant_id", "TEXT NOT NULL DEFAULT 'default'");
+      addColumnIfMissing(db, "preflight_reports", "tenant_id", "TEXT NOT NULL DEFAULT 'default'");
+      addColumnIfMissing(db, "fp_reviews", "tenant_id", "TEXT NOT NULL DEFAULT 'default'");
+      addColumnIfMissing(db, "audit_log", "tenant_id", "TEXT NOT NULL DEFAULT 'default'");
+
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_scans_tenant_created ON scans(tenant_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_audit_tenant_ts ON audit_log(tenant_id, timestamp DESC);
+
+        CREATE TABLE IF NOT EXISTS api_keys (
+          key_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          prefix TEXT NOT NULL,
+          salt TEXT NOT NULL,
+          key_hash TEXT NOT NULL,
+          role TEXT NOT NULL,
+          scopes_json TEXT NOT NULL,
+          created_by TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          expires_at TEXT,
+          revoked_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_api_keys_prefix ON api_keys(prefix);
+
+        CREATE TABLE IF NOT EXISTS signing_keys (
+          key_id TEXT PRIMARY KEY,
+          status TEXT NOT NULL,
+          public_key_der_hex TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          rotated_at TEXT
+        );
+      `);
+    },
+  },
+  {
+    version: 3,
+    name: "durable_jobs_triage_integrations_redteam_v2",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS jobs (
+          job_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          state TEXT NOT NULL,
+          idempotency_key TEXT,
+          payload_json TEXT NOT NULL,
+          checkpoint_json TEXT,
+          result_json TEXT,
+          error_message TEXT,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          max_attempts INTEGER NOT NULL DEFAULT 3,
+          timeout_ms INTEGER NOT NULL DEFAULT 60000,
+          next_run_at INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          started_at TEXT,
+          completed_at TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_tenant_idem
+          ON jobs(tenant_id, idempotency_key)
+          WHERE idempotency_key IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_jobs_state_next ON jobs(state, next_run_at);
+
+        CREATE TABLE IF NOT EXISTS job_dlq (
+          dlq_id TEXT PRIMARY KEY,
+          job_id TEXT NOT NULL,
+          tenant_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          attempts INTEGER NOT NULL,
+          failed_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS triage_items (
+          fingerprint TEXT NOT NULL,
+          tenant_id TEXT NOT NULL,
+          scan_id TEXT NOT NULL,
+          finding_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          severity TEXT NOT NULL,
+          category TEXT NOT NULL,
+          status TEXT NOT NULL,
+          assignee TEXT,
+          updated_by TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (tenant_id, fingerprint)
+        );
+
+        CREATE TABLE IF NOT EXISTS suppressions (
+          suppression_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          fingerprint TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          created_by TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          revoked_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_suppressions_tenant_fp ON suppressions(tenant_id, fingerprint);
+
+        CREATE TABLE IF NOT EXISTS triage_comments (
+          comment_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          fingerprint TEXT NOT NULL,
+          author TEXT NOT NULL,
+          body TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS webhooks (
+          webhook_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          url TEXT NOT NULL,
+          secret TEXT NOT NULL,
+          events_json TEXT NOT NULL,
+          enabled INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS webhook_deliveries (
+          delivery_id TEXT PRIMARY KEY,
+          webhook_id TEXT NOT NULL,
+          tenant_id TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          signature_hmac TEXT NOT NULL,
+          status TEXT NOT NULL,
+          http_status INTEGER,
+          attempts INTEGER NOT NULL,
+          last_error TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS schedules (
+          schedule_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          target_ref TEXT NOT NULL,
+          interval_minutes INTEGER NOT NULL,
+          last_sha256 TEXT,
+          last_rules_version TEXT,
+          last_run_at TEXT,
+          enabled INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS notifications (
+          notification_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          severity TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          title TEXT NOT NULL,
+          detail TEXT NOT NULL,
+          read INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_notifications_tenant ON notifications(tenant_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS redteam_v2_runs (
+          run_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          phase TEXT NOT NULL,
+          status TEXT NOT NULL,
+          target_url TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          payload_json TEXT NOT NULL
+        );
+      `);
+    },
+  },
+];
+
+export function initDatabase(dbPath: string): DatabaseSync {
+  if (dbPath !== ":memory:") {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  }
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL
+    );
+  `);
+
+  const applied = new Set(
+    (db.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>).map(
+      (r) => r.version,
+    ),
+  );
+
+  for (const m of MIGRATIONS) {
+    if (!applied.has(m.version)) {
+      db.exec("BEGIN");
+      try {
+        m.up(db);
+        db.prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)").run(
+          m.version,
+          m.name,
+          new Date().toISOString(),
+        );
+        db.exec("COMMIT");
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    }
+  }
+
+  const existingPolicy = db
+    .prepare("SELECT name FROM policies WHERE name = ?")
+    .get("enterprise-ai-default");
+  if (!existingPolicy) {
+    db.prepare(
+      "INSERT INTO policies (name, yaml_text, updated_at, updated_by, tenant_id) VALUES (?, ?, ?, ?, ?)",
+    ).run("enterprise-ai-default", DEFAULT_POLICY_YAML, new Date().toISOString(), "system", "default");
+  }
+
+  return db;
+}
+
+export function getAppliedMigrations(db: DatabaseSync): MigrationRecord[] {
+  return db
+    .prepare("SELECT version, name, applied_at FROM schema_migrations ORDER BY version ASC")
+    .all() as unknown as MigrationRecord[];
+}
+
+export function runRetentionPrune(
+  db: DatabaseSync,
+  retentionDays: number,
+  tenantId?: string,
+): { pruned_scans: number; pruned_jobs: number; pruned_notifications: number; cutoff_iso: string } {
+  const cutoffIso = new Date(Date.now() - Math.max(1, retentionDays) * 86_400_000).toISOString();
+  const scopeClause = tenantId ? " AND tenant_id = ?" : "";
+  const args = tenantId ? [cutoffIso, tenantId] : [cutoffIso];
+
+  const r1 = db.prepare(`DELETE FROM scans WHERE created_at < ?${scopeClause}`).run(...args);
+  const r2 = db
+    .prepare(
+      `DELETE FROM jobs WHERE state IN ('done', 'failed', 'timed_out') AND created_at < ?${scopeClause}`,
+    )
+    .run(...args);
+  const r3 = db.prepare(`DELETE FROM notifications WHERE created_at < ?${scopeClause}`).run(...args);
+
+  return {
+    pruned_scans: Number(r1.changes || 0),
+    pruned_jobs: Number(r2.changes || 0),
+    pruned_notifications: Number(r3.changes || 0),
+    cutoff_iso: cutoffIso,
+  };
+}
+
+export function backupDatabaseFile(db: DatabaseSync, sourcePath: string, backupPath: string): {
+  backup_path: string;
+  size_bytes: number;
+  created_at: string;
+} {
+  if (sourcePath === ":memory:") {
+    throw new Error("Cannot file-backup an in-memory SQLite database");
+  }
+  fs.mkdirSync(path.dirname(backupPath), { recursive: true });
+  // Flush WAL into main DB before copying for a consistent point-in-time snapshot
+  db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+  fs.copyFileSync(sourcePath, backupPath);
+  const stat = fs.statSync(backupPath);
+  return {
+    backup_path: backupPath,
+    size_bytes: stat.size,
+    created_at: new Date().toISOString(),
+  };
+}
+
+export function restoreDatabaseFile(backupPath: string, targetPath: string): {
+  restored: boolean;
+  migrations: MigrationRecord[];
+} {
+  if (!fs.existsSync(backupPath)) {
+    throw new Error(`Backup file not found: ${backupPath}`);
+  }
+  // Validate backup integrity before overwriting target
+  const probe = new DatabaseSync(backupPath);
+  try {
+    const check = probe.prepare("PRAGMA integrity_check").get() as { integrity_check: string };
+    if (check.integrity_check !== "ok") {
+      throw new Error(`Backup failed SQLite integrity_check: ${check.integrity_check}`);
+    }
+  } finally {
+    probe.close();
+  }
+
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  fs.copyFileSync(backupPath, targetPath);
+  // Remove stale WAL/SHM if present
+  for (const suffix of ["-wal", "-shm"]) {
+    if (fs.existsSync(`${targetPath}${suffix}`)) {
+      fs.unlinkSync(`${targetPath}${suffix}`);
+    }
+  }
+  const reopened = initDatabase(targetPath);
+  try {
+    return { restored: true, migrations: getAppliedMigrations(reopened) };
+  } finally {
+    reopened.close();
+  }
+}
+
+export function exportTenantData(db: DatabaseSync, tenantId: string) {
+  return {
+    tenant_id: tenantId,
+    exported_at: new Date().toISOString(),
+    scans: db.prepare("SELECT * FROM scans WHERE tenant_id = ? ORDER BY created_at DESC").all(tenantId),
+    jobs: db.prepare("SELECT * FROM jobs WHERE tenant_id = ? ORDER BY created_at DESC").all(tenantId),
+    triage_items: db.prepare("SELECT * FROM triage_items WHERE tenant_id = ?").all(tenantId),
+    suppressions: db.prepare("SELECT * FROM suppressions WHERE tenant_id = ?").all(tenantId),
+    triage_comments: db.prepare("SELECT * FROM triage_comments WHERE tenant_id = ?").all(tenantId),
+    policies: db.prepare("SELECT * FROM policies WHERE tenant_id = ?").all(tenantId),
+    redteam_scopes: db.prepare("SELECT * FROM redteam_scopes WHERE tenant_id = ?").all(tenantId),
+    redteam_runs: db.prepare("SELECT * FROM redteam_runs WHERE tenant_id = ?").all(tenantId),
+    redteam_v2_runs: db.prepare("SELECT * FROM redteam_v2_runs WHERE tenant_id = ?").all(tenantId),
+    schedules: db.prepare("SELECT * FROM schedules WHERE tenant_id = ?").all(tenantId),
+    notifications: db.prepare("SELECT * FROM notifications WHERE tenant_id = ?").all(tenantId),
+    audit_log: db.prepare("SELECT * FROM audit_log WHERE tenant_id = ? ORDER BY rowid DESC").all(tenantId),
+  };
+}
+
+export function deleteTenantData(db: DatabaseSync, tenantId: string): Record<string, number> {
+  const tables = [
+    "scans",
+    "jobs",
+    "job_dlq",
+    "triage_items",
+    "suppressions",
+    "triage_comments",
+    "policies",
+    "bench_runs",
+    "redteam_scopes",
+    "redteam_runs",
+    "redteam_v2_runs",
+    "preflight_reports",
+    "fp_reviews",
+    "webhooks",
+    "webhook_deliveries",
+    "schedules",
+    "notifications",
+    "api_keys",
+  ];
+  const deleted: Record<string, number> = {};
+  db.exec("BEGIN");
+  try {
+    for (const table of tables) {
+      const r = db.prepare(`DELETE FROM ${table} WHERE tenant_id = ?`).run(tenantId);
+      deleted[table] = Number(r.changes || 0);
+    }
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return deleted;
+}

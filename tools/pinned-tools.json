@@ -1,0 +1,86 @@
+{
+  "manifest_version": "1.0.0",
+  "updated_at": "2026-12-13T00:53:00Z",
+  "architectures": ["linux/amd64", "linux/arm64"],
+  "tools": [
+    {
+      "name": "modelscan",
+      "ecosystem": "pypi",
+      "package": "modelscan",
+      "locked_version": "0.8.8",
+      "min_version": "0.8.1",
+      "venv": "venv-scan",
+      "hash_lock_file": "tools/locks/venv-scan.lock.txt",
+      "source_repo": "https://github.com/protectai/modelscan",
+      "fix_command": "bash tools/bootstrap_tools.sh"
+    },
+    {
+      "name": "fickling",
+      "ecosystem": "pypi",
+      "package": "fickling",
+      "locked_version": "0.1.13",
+      "min_version": "0.1.13",
+      "venv": "venv-scan",
+      "hash_lock_file": "tools/locks/venv-scan.lock.txt",
+      "source_repo": "https://github.com/trailofbits/fickling",
+      "fix_command": "bash tools/bootstrap_tools.sh"
+    },
+    {
+      "name": "modelaudit",
+      "ecosystem": "pypi",
+      "package": "modelaudit",
+      "locked_version": "0.3.0",
+      "min_version": "0.1.0",
+      "venv": "venv-scan",
+      "hash_lock_file": "tools/locks/venv-scan.lock.txt",
+      "source_repo": "https://github.com/promptfoo/modelaudit",
+      "fix_command": "bash tools/bootstrap_tools.sh"
+    },
+    {
+      "name": "garak",
+      "ecosystem": "pypi",
+      "package": "garak",
+      "locked_version": "0.18.0",
+      "min_version": "0.17.0",
+      "venv": "venv-redteam",
+      "hash_lock_file": "tools/locks/venv-redteam.lock.txt",
+      "source_repo": "https://github.com/NVIDIA/garak",
+      "fix_command": "bash tools/bootstrap_tools.sh"
+    },
+    {
+      "name": "owasp-aibom",
+      "ecosystem": "git-python",
+      "package": "aibom-generator",
+      "locked_version": "1.0.2",
+      "min_version": "commit-pinned",
+      "commit_lock_file": "tools/locks/owasp-aibom.commit",
+      "dependency_lock_file": "tools/locks/aibom-generator.uv.lock",
+      "venv": "venv-aibom",
+      "source_repo": "https://github.com/GenAI-Security-Project/aibom-generator",
+      "fix_command": "bash tools/bootstrap_tools.sh"
+    },
+    {
+      "name": "cdxgen",
+      "ecosystem": "npm",
+      "package": "@cdxgen/cdxgen",
+      "deprecated_package_names": ["@cyclonedx/cdxgen"],
+      "min_version": "13.7.0",
+      "venv": "npm-tools",
+      "locked_version": "13.9.0",
+      "lock_file": "tools/locks/npm-tools.package-lock.json",
+      "source_repo": "https://github.com/cdxgen/cdxgen",
+      "fix_command": "npm --prefix .venvs/npm-tools ci --ignore-scripts"
+    },
+    {
+      "name": "promptfoo",
+      "ecosystem": "npm",
+      "package": "promptfoo",
+      "locked_version": "0.127.0",
+      "min_version": "0.100.0",
+      "venv": "npm-tools",
+      "source_repo": "https://github.com/promptfoo/promptfoo",
+      "lock_file": "tools/locks/npm-tools.package-lock.json",
+      "fix_command": "npm --prefix .venvs/npm-tools ci --ignore-scripts"
+    }
+  ]
+}

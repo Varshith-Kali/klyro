@@ -1,0 +1,29 @@
+name: Native Node CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  PROMPTFOO_DISABLE_TELEMETRY: "1"
+
+jobs:
+  web-and-api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npm run lint
+      - name: Run tests
+        run: npm test
+      - name: Build production UI
+        run: npm run build
+      - name: Verify live OSV positive control
+        run: npm run verify-osv-positive-control

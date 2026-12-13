@@ -1,0 +1,2536 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { performance } from "node:perf_hooks";
+import express from "express";
+import multer from "multer";
+import { evaluateFullAccuracyCorpus } from "./accuracy.ts";
+import { generateProjectMlBom, validateCycloneDx16Schema } from "./aibom-analyzer.ts";
+import { brandAliasMiddleware, getBrandConfig, resolveEnv } from "./brand-config.ts";
+import {
+  backupDatabaseFile,
+  deleteTenantData,
+  exportTenantData,
+  getAppliedMigrations,
+  initDatabase,
+  runRetentionPrune,
+} from "./db.ts";
+import { runWardenDoctor } from "./doctor.ts";
+import { cleanupExpiredPlatformCache, DiskGuardError, getDiskStatus, platformScratchDir } from "./disk-guard.ts";
+import {
+  createNotification,
+  createSchedule,
+  dispatchWebhooks,
+  evaluateScheduleDrift,
+  listNotifications,
+  listSchedules,
+  listWebhooks,
+  markNotificationRead,
+  registerWebhook,
+  validateCycloneDx16,
+} from "./integrations.ts";
+import { DurableJobQueue } from "./jobs.ts";
+import { downloadHfFile, HfResolverError, resolveHfRepository } from "./hf-resolver.ts";
+import { LatticeEngine } from "./lattice/store.ts";
+import { ObservabilityHub } from "./observability.ts";
+import {
+  DEFAULT_POLICY_V2_YAML,
+  evaluatePolicyV2,
+  parsePolicyV2,
+  type PolicyEvaluationResultV2,
+} from "./policies.ts";
+import {
+  approveRedTeamPlan,
+  attachLatticeMetadataToRun,
+  createRedTeamV2Run,
+  executeRedTeamPhase,
+  getRedTeamV2Run,
+  killRedTeamV2Run,
+  listRedTeamV2Runs,
+  type RedTeamPhase,
+  type RedTeamPlanType,
+} from "./redteam-engine.ts";
+import {
+  buildCycloneDxSbom,
+  buildInertCorpus,
+  computeCompositeCacheKey,
+  computeWilsonAsr,
+  diffSboms,
+  escapeLogControlChars,
+  executeExternalScanner,
+  fingerprintBuffer,
+  mapProbeCompliance,
+  measured,
+  probeExternalTools,
+  renderHtmlReport,
+  renderSarif21,
+  runDoctorSnapshot,
+  runEndpointPreflight,
+  runRealHardwareBenchmark,
+  scrubSecrets,
+  sha256Hex,
+  WARDEN_VERSION,
+  type CycloneDxAiSbom,
+  type EndpointAdapterKind,
+  type PerToolVerdict,
+  type StageProgressRecord,
+  type ToolHealthStatus,
+  type ToolMeasured,
+} from "./scanner.ts";
+import {
+  createScopedApiKey,
+  createSessionToken,
+  csrfProtectionMiddleware,
+  listApiKeys,
+  principalHasAccess,
+  resolveRequestPrincipal,
+  revokeApiKey,
+  securityHeadersMiddleware,
+  SigningKeyring,
+  type ApiScope,
+  type AuthenticatedPrincipal,
+  type Role,
+} from "./security.ts";
+import {
+  INPUT_TAXONOMY,
+  inspectByTaxonomy,
+  validateRemoteReference,
+  type SupportTier,
+} from "./taxonomy.ts";
+import {
+  addTriageComment,
+  compareScanFindings,
+  createSuppression,
+  getActiveSuppression,
+  listTriageComments,
+  listTriageItems,
+  syncFindingsToTriage,
+  updateTriageItem,
+  type TriageStatus,
+} from "./triage.ts";
+import {
+  evaluateExpandedCorpusAccuracy,
+  loadRulesV2,
+  mergeVerdictsV2,
+  type ExtendedFinding,
+  type VerdictConsensusV2,
+} from "./verdict.ts";
+
+export interface WardenAppOptions {
+  rootDir: string;
+  dbPath?: string;
+  scanBaseDir?: string;
+  redteamAllowlist?: string[];
+}
+
+export interface ScanRecordFull {
+  scan_id: string;
+  tenant_id: string;
+  project_id: string;
+  timestamp: string;
+  rules_version: string;
+  artifact: ReturnType<typeof fingerprintBuffer>;
+  consensus: VerdictConsensusV2;
+  findings: ExtendedFinding[];
+  sbom: CycloneDxAiSbom;
+  policy_result: PolicyEvaluationResultV2;
+  stages: StageProgressRecord[];
+  lattice?: {
+    snapshot_id: string;
+    merkle_root: string;
+    support_tier: SupportTier;
+    coverage_score: number;
+    gaps_count: number;
+    compression_ratio: number;
+  };
+  evidence_bundle: {
+    bundle_id: string;
+    generated_at: string;
+    key_id: string;
+    chain_sha256: string;
+    signature_ed25519_hex: string;
+    verifying_key_hex: string;
+    signed_payload: string;
+    sarif_json: string;
+    html_summary: string;
+  };
+}
+
+export function createWardenApp(opts: WardenAppOptions) {
+  const rootDir = opts.rootDir;
+  const dbPath = opts.dbPath || resolveEnv("KLYRO_DB_PATH", "WARDEN_DB_PATH", "/tmp/klyro-enterprise.db").value;
+  const scanBaseDir = path.resolve(opts.scanBaseDir || resolveEnv("KLYRO_SCAN_BASE_DIR", "WARDEN_SCAN_BASE_DIR", rootDir).value);
+  const redteamAllowlist =
+    opts.redteamAllowlist ||
+    resolveEnv("KLYRO_REDTEAM_ALLOWLIST", "WARDEN_REDTEAM_ALLOWLIST", "127.0.0.1,localhost")
+      .value.split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+
+  const db = initDatabase(dbPath);
+  const keyring = new SigningKeyring(db);
+  const lattice = new LatticeEngine(db, keyring);
+  const obs = new ObservabilityHub();
+  const cacheCleanup = cleanupExpiredPlatformCache();
+  obs.log("info", "platform_cache_cleanup", cacheCleanup);
+  const jobQueue = new DurableJobQueue(db, { maxConcurrentPerTenant: 2, maxGlobalConcurrency: 6 });
+  jobQueue.recoverStalledJobs();
+
+  const sessionSecret = crypto.randomBytes(32);
+
+  function hasAdminConfigured(): boolean {
+    if (resolveEnv("KLYRO_API_KEY", "WARDEN_API_KEY", "").value.trim()) return true;
+    const row = db.prepare("SELECT COUNT(*) AS cnt FROM auth_users WHERE role = 'admin'").get() as {
+      cnt: number;
+    };
+    return row.cnt > 0;
+  }
+
+  function appendAudit(
+    tenantId: string,
+    actor: string,
+    role: string,
+    action: string,
+    resource: string,
+    status: number,
+  ) {
+    const safeActor = scrubSecrets(escapeLogControlChars(actor));
+    const safeAction = scrubSecrets(escapeLogControlChars(action));
+    const safeResource = scrubSecrets(escapeLogControlChars(resource));
+    const last = db
+      .prepare("SELECT entry_hash FROM audit_log ORDER BY rowid DESC LIMIT 1")
+      .get() as { entry_hash: string } | undefined;
+    const prevHash = last?.entry_hash || "0".repeat(64);
+    const id = crypto.randomUUID();
+    const timestamp = new Date().toISOString();
+    const entryHash = sha256Hex(
+      `${prevHash}|${id}|${timestamp}|${tenantId}|${safeActor}|${safeAction}|${safeResource}|${status}`,
+    );
+    db.prepare(
+      `INSERT INTO audit_log (id, tenant_id, timestamp, actor, role, action, resource, status, prev_hash, entry_hash)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, tenantId, timestamp, safeActor, role, safeAction, safeResource, status, prevHash, entryHash);
+    obs.log("info", "audit", { tenant_id: tenantId, actor: safeActor, action: safeAction, resource: safeResource, status });
+    return { id, timestamp, entry_hash: entryHash, prev_hash: prevHash };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type ReqWithPrincipal = express.Request<any, any, any, any> & { principal: AuthenticatedPrincipal };
+
+  function attachPrincipal(req: express.Request, _res: express.Response, next: express.NextFunction) {
+    (req as ReqWithPrincipal).principal = resolveRequestPrincipal(db, req, sessionSecret);
+    next();
+  }
+
+  function requireAccess(minRole: Role, scope?: ApiScope) {
+    return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      const p = (req as ReqWithPrincipal).principal || resolveRequestPrincipal(db, req, sessionSecret);
+      (req as ReqWithPrincipal).principal = p;
+      if (!principalHasAccess(p, minRole, scope)) {
+        res.status(p.auth_method === "anonymous" ? 401 : 403).json({
+          error: `Requires '${minRole}' role${scope ? ` and '${scope}' scope` : ""}. Sign in or supply a scoped API key.`,
+          admin_configured: hasAdminConfigured(),
+        });
+        return;
+      }
+      next();
+    };
+  }
+
+  const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+  function rateLimitApi(req: express.Request, res: express.Response, next: express.NextFunction) {
+    const key = req.ip || "local";
+    const now = Date.now();
+    const bucket = rateBuckets.get(key);
+    if (!bucket || now > bucket.resetAt) {
+      rateBuckets.set(key, { count: 1, resetAt: now + 60_000 });
+    } else {
+      bucket.count++;
+      if (bucket.count > 300) {
+        res.status(429).json({ error: "Rate limit exceeded (300 requests/min)" });
+        return;
+      }
+    }
+    next();
+  }
+
+  const hashCache = new Map<string, { consensus: VerdictConsensusV2; findings: ExtendedFinding[] }>();
+  let cachedToolsHealth: { at: number; list: ToolHealthStatus[] } | null = null;
+
+  async function getToolHealth(force = false): Promise<ToolHealthStatus[]> {
+    if (!force && cachedToolsHealth && Date.now() - cachedToolsHealth.at < 30_000) {
+      return cachedToolsHealth.list;
+    }
+    const list = await probeExternalTools(rootDir);
+    cachedToolsHealth = { at: Date.now(), list };
+    return list;
+  }
+
+  function getActiveSuppressedSet(tenantId: string, findings: ExtendedFinding[]): Set<string> {
+    const out = new Set<string>();
+    for (const f of findings) {
+      if (getActiveSuppression(db, tenantId, f.fingerprint)) {
+        out.add(f.fingerprint);
+      }
+    }
+    return out;
+  }
+
+  async function executePipelineOnBuffer(
+    tenantId: string,
+    fileName: string,
+    bytes: Buffer,
+    policyName: string,
+    sourceRef?: string,
+    projectId = "default",
+    actor = "system",
+  ): Promise<ScanRecordFull> {
+    const pipelineSpan = obs.startSpan("pipeline.scan", { tenant_id: tenantId, file_name: path.basename(fileName) });
+    const scan_id = `SCN-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+    const stages: StageProgressRecord[] = [];
+    const toolsHealth = await getToolHealth();
+    const rules = loadRulesV2();
+
+    const tA = performance.now();
+    const fp = fingerprintBuffer(fileName, bytes, false, sourceRef);
+    const compositeCacheKey = computeCompositeCacheKey(fp.sha256, toolsHealth, `${policyName}|${rules.rules_version}`);
+    const cached = hashCache.get(compositeCacheKey);
+    fp.cache_hit = Boolean(cached);
+    obs.recordCacheAccess(fp.cache_hit);
+    const aMs = Math.round((performance.now() - tA) * 1000) / 1000;
+    obs.recordStageLatency("stage_a_ingest", aMs);
+    stages.push({
+      stage: "A · Ingest & Fingerprint",
+      status: fp.cache_hit ? "cache_hit" : "completed",
+      duration_ms: measured(aMs, "warden-ingest", WARDEN_VERSION, `ingest:${fp.sha256}`),
+      detail: `Format ${fp.format} · ${fp.size_bytes.toLocaleString()} B · entropy ${fp.shannon_entropy}`,
+    });
+
+    const tB = performance.now();
+    const taxRes = inspectByTaxonomy(fileName, bytes);
+    let consensus: VerdictConsensusV2;
+    let findings: ExtendedFinding[];
+    if (cached) {
+      consensus = cached.consensus;
+      findings = [...cached.findings];
+    } else {
+      const tNative = performance.now();
+      const nativeFindings = taxRes.findings;
+      const nativeMs = Math.round((performance.now() - tNative) * 1000) / 1000;
+      const nativeOutcome: PerToolVerdict["outcome"] = taxRes.unsupported
+        ? "unknown"
+        : nativeFindings.some((f) => f.severity === "high" || f.severity === "critical")
+          ? "malicious"
+          : nativeFindings.length > 0
+            ? "suspicious"
+            : "clean";
+      const nativeVerdict: PerToolVerdict = {
+        tool: "warden-native-static",
+        tool_version: WARDEN_VERSION,
+        outcome: nativeOutcome,
+        finding_count: nativeFindings.length,
+        duration_ms: nativeMs,
+        command_hash: sha256Hex(`aurelion-assay-static:${fp.sha256}`),
+        diagnostic: taxRes.unsupported
+          ? `UNSUPPORTED (${taxRes.support_tier}): not analyzed; see Lattice coverage gap`
+          : `Assay static inspection (${taxRes.support_tier} · ${taxRes.taxonomy_entry?.label || fp.format}, rules ${rules.rules_version}, zero execution)`,
+        evidence: nativeFindings.flatMap((finding) => finding.evidence).slice(0, 32),
+      };
+      obs.recordToolOutcome("warden-native-static", nativeOutcome);
+
+      const externalResults = await Promise.all(
+        (["modelscan", "fickling", "modelaudit"] as const).map((toolName) =>
+          executeExternalScanner(
+            toolName,
+            toolsHealth.find((t) => t.tool === toolName),
+            bytes,
+            fileName,
+            fp.sha256,
+          ),
+        ),
+      );
+
+      for (const r of externalResults) {
+        obs.recordToolOutcome(r.verdict.tool, r.verdict.outcome);
+      }
+
+      const externalVerdicts = externalResults.map((r) => r.verdict);
+      const externalFindings: ExtendedFinding[] = externalResults.flatMap((r) =>
+        r.findings.map((f) => ({
+          ...f,
+          rule_id: "WDN-EXT-000",
+          detector: f.tool,
+          fingerprint: sha256Hex(`${f.artifact_hash}|${f.category}|${f.title.toLowerCase()}`).slice(0, 24),
+        })),
+      );
+
+      findings = [...nativeFindings, ...externalFindings];
+      consensus = mergeVerdictsV2([nativeVerdict, ...externalVerdicts]);
+      if (taxRes.unsupported && findings.length === 0) {
+        consensus = {
+          ...consensus,
+          merged_verdict: "unknown",
+        };
+      }
+      hashCache.set(compositeCacheKey, { consensus, findings: [...findings] });
+    }
+    const bMs = Math.round((performance.now() - tB) * 1000) / 1000;
+    obs.recordStageLatency("stage_b_scan", bMs);
+    stages.push({
+      stage: "B · Assay Artifact Scanning",
+      status: consensus.merged_verdict,
+      duration_ms: measured(bMs, "aurelion-assay", WARDEN_VERSION, `scan:${fp.sha256}`),
+      detail: `Consensus ${consensus.merged_verdict.toUpperCase()} (${taxRes.support_tier} · score ${consensus.weighted_score}) · ${findings.length} finding(s)`,
+    });
+
+    const tCD = performance.now();
+    const sbom = buildCycloneDxSbom(fp, ["aurelion-ledger"]);
+    const cdxCheck = validateCycloneDx16(sbom);
+    const cdMs = Math.round((performance.now() - tCD) * 1000) / 1000;
+    obs.recordStageLatency("stage_cd_sbom", cdMs);
+    stages.push({
+      stage: "C/D · Ledger AI SBOM & Supply Chain",
+      status: cdxCheck.valid ? "completed" : "warning",
+      duration_ms: measured(cdMs, "aurelion-ledger", WARDEN_VERSION, `sbom:${sbom.serialNumber}`),
+      detail: `CycloneDX 1.6 ML-BOM · ${sbom.components.length} component(s) · validated=${cdxCheck.valid}`,
+    });
+
+    const tF = performance.now();
+    const polRow = db
+      .prepare("SELECT yaml_text FROM policies WHERE name = ? AND tenant_id IN (?, 'default') ORDER BY CASE WHEN tenant_id = ? THEN 0 ELSE 1 END LIMIT 1")
+      .get(policyName, tenantId, tenantId) as { yaml_text: string } | undefined;
+    const parsedPolicy = parsePolicyV2(polRow?.yaml_text || DEFAULT_POLICY_V2_YAML);
+    const policyDoc = parsedPolicy.ok
+      ? parsedPolicy.policy
+      : {
+          version: "2.0" as const,
+          name: "enterprise-ai-default",
+          block_unsafe_pickle_reduce: true,
+          require_signed_sbom: true,
+          max_critical_findings: 0,
+          max_high_findings: 0,
+          max_asr_threshold: 0.05,
+        };
+    const suppressedSet = getActiveSuppressedSet(tenantId, findings);
+    const policy_result = evaluatePolicyV2(policyDoc, findings, {
+      sbomSigned: true,
+      maxObservedAsr: null,
+      projectId,
+      activeSuppressedFingerprints: suppressedSet,
+    });
+    if (taxRes.unsupported && policy_result.verdict === "PASS") {
+      policy_result.verdict = "WARN";
+      policy_result.reasons = [
+        `Honesty gate: artifact '${fp.file_name}' is ${taxRes.support_tier} (unsupported/not analyzed) and cannot receive PASS.`,
+        ...policy_result.reasons,
+      ];
+    }
+    const fMs = Math.round((performance.now() - tF) * 1000) / 1000;
+    obs.recordStageLatency("stage_f_policy", fMs);
+    stages.push({
+      stage: "F · Charter YAML Policy Gate",
+      status: policy_result.verdict.toLowerCase(),
+      duration_ms: measured(fMs, "aurelion-charter", WARDEN_VERSION, `policy:${policyDoc.name}`),
+      detail: `${policy_result.verdict} (${policyDoc.name} · v${policy_result.policy_version} · project=${projectId})`,
+    });
+
+    const tG = performance.now();
+    const generated_at = new Date().toISOString();
+    const sarif_json = renderSarif21(fp, findings);
+    const html_summary = renderHtmlReport(fp, policy_result, findings);
+
+    // Ingest into Lattice compressed findings graph and Merkle chain
+    const latticeIngest = lattice.ingestScan({
+      tenant_id: tenantId,
+      scan_id,
+      artifact_bytes: bytes,
+      file_name: fp.file_name,
+      sha256: fp.sha256,
+      format: fp.format,
+      artifact_kind: taxRes.taxonomy_entry?.artifact_kind || "model",
+      support_tier: taxRes.support_tier,
+      findings,
+      per_tool: consensus.per_tool,
+      sbom,
+      policy_result: {
+        policy_name: policyDoc.name,
+        verdict: policy_result.verdict,
+        reasons: policy_result.reasons,
+      },
+      extra_gaps: taxRes.gaps,
+    });
+
+    const signed_payload =
+      `${scan_id}|${tenantId}|${generated_at}|${fp.sha256}|${latticeIngest.snapshot.merkle_root}|${JSON.stringify(findings)}|${JSON.stringify(sbom)}|${sarif_json}`;
+    const chain_sha256 = sha256Hex(signed_payload);
+    const signed = keyring.sign(chain_sha256);
+    const gMs = Math.round((performance.now() - tG) * 1000) / 1000;
+    obs.recordStageLatency("stage_g_sign", gMs);
+    stages.push({
+      stage: "G · Seal Signed Evidence & Lattice Merkle",
+      status: "signed",
+      duration_ms: measured(gMs, "aurelion-seal", WARDEN_VERSION, `sign:${chain_sha256}`),
+      detail: `Ed25519 signed (${signed.key_id}) · Lattice Merkle ${latticeIngest.snapshot.merkle_root.slice(0, 12)}… · ${latticeIngest.snapshot.compression.compression_ratio}x`,
+    });
+
+    const record: ScanRecordFull = {
+      scan_id,
+      tenant_id: tenantId,
+      project_id: projectId,
+      timestamp: generated_at,
+      rules_version: rules.rules_version,
+      artifact: fp,
+      consensus,
+      findings,
+      sbom,
+      policy_result,
+      stages,
+      lattice: {
+        snapshot_id: latticeIngest.snapshot.snapshot_id,
+        merkle_root: latticeIngest.snapshot.merkle_root,
+        support_tier: taxRes.support_tier,
+        coverage_score: latticeIngest.coverage.coverage_score,
+        gaps_count: latticeIngest.coverage.gaps.length,
+        compression_ratio: latticeIngest.snapshot.compression.compression_ratio,
+      },
+      evidence_bundle: {
+        bundle_id: scan_id,
+        generated_at,
+        key_id: signed.key_id,
+        chain_sha256,
+        signature_ed25519_hex: signed.signature_hex,
+        verifying_key_hex: signed.verifying_key_hex,
+        signed_payload,
+        sarif_json,
+        html_summary,
+      },
+    };
+
+    db.prepare(
+      `INSERT INTO scans (id, tenant_id, project_id, created_at, file_name, sha256, format, size_bytes, verdict, policy_verdict, findings_count, payload_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      scan_id,
+      tenantId,
+      projectId,
+      generated_at,
+      fp.file_name,
+      fp.sha256,
+      fp.format,
+      fp.size_bytes,
+      consensus.merged_verdict,
+      policy_result.verdict,
+      findings.length,
+      JSON.stringify(record),
+    );
+
+    if (findings.length > 0) {
+      syncFindingsToTriage(db, tenantId, scan_id, findings, actor);
+    }
+
+    if (policy_result.verdict === "FAIL") {
+      createNotification(db, {
+        tenant_id: tenantId,
+        severity: "critical",
+        kind: "policy_fail",
+        title: `Policy FAIL on ${fp.file_name}`,
+        detail: `${policy_result.reasons[0] || "Blocked by policy"} (${scan_id})`,
+      });
+    }
+
+    // Fire configured webhooks asynchronously without blocking scan response
+    void dispatchWebhooks(
+      db,
+      tenantId,
+      policy_result.verdict === "FAIL" ? "policy.failed" : "scan.completed",
+      {
+        scan_id,
+        file_name: fp.file_name,
+        sha256: fp.sha256,
+        verdict: consensus.merged_verdict,
+        policy_verdict: policy_result.verdict,
+        findings_count: findings.length,
+      },
+      redteamAllowlist,
+    );
+
+    pipelineSpan.end("ok", { verdict: consensus.merged_verdict, findings: findings.length });
+    return record;
+  }
+
+  // Register durable job handlers
+  jobQueue.registerHandler("scan_fixture", async (job, ctx) => {
+    const fixtureName = String(job.payload.fixture_name || "");
+    const policyName = String(job.payload.policy_name || "enterprise-ai-default");
+    const projectId = String(job.payload.project_id || "default");
+    const fixture = buildInertCorpus(4096).find((f) => f.name === fixtureName);
+    if (!fixture) throw new Error(`Unknown fixture '${fixtureName}'`);
+    ctx.saveCheckpoint({ stage: "starting", fixture: fixtureName });
+    if (ctx.isCancelling()) throw new Error("Cancelled");
+    const result = await executePipelineOnBuffer(
+      job.tenant_id,
+      fixture.name,
+      fixture.bytes,
+      policyName,
+      `job:${job.job_id}`,
+      projectId,
+      "job-worker",
+    );
+    ctx.saveCheckpoint({ stage: "completed", scan_id: result.scan_id });
+    return { scan_id: result.scan_id, verdict: result.consensus.merged_verdict, policy_verdict: result.policy_result.verdict };
+  });
+
+  const app = express();
+  app.use(securityHeadersMiddleware);
+  app.use(brandAliasMiddleware);
+  app.use(express.json({ limit: "2mb" }));
+  app.use((req, res, next) => {
+    res.on("finish", () => obs.recordHttpRequest(res.statusCode));
+    next();
+  });
+  app.use("/api", csrfProtectionMiddleware);
+  app.use("/api", rateLimitApi);
+  app.use("/api", attachPrincipal);
+
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 25 * 1024 * 1024 },
+  });
+
+  // Brand Configuration (Single Source of Truth)
+  app.get("/api/brand", (_req, res) => {
+    res.json(getBrandConfig());
+  });
+
+  // Liveness, Readiness, Prometheus Metrics & Diagnostics
+  app.get("/health", (_req, res) => {
+    res.json({ status: "ok", service: "klyro-enterprise-api", version: WARDEN_VERSION });
+  });
+
+  app.get("/ready", (_req, res) => {
+    try {
+      db.prepare("SELECT 1").get();
+      res.json({
+        ready: true,
+        migrations: getAppliedMigrations(db).length,
+        active_signing_key: keyring.getActiveKey().key_id,
+        queue_depth: jobQueue.getQueueDepth(),
+        disk: getDiskStatus(platformScratchDir()),
+      });
+    } catch (err) {
+      res.status(503).json({ ready: false, error: err instanceof Error ? err.message : "DB unavailable" });
+    }
+  });
+
+  app.get("/metrics", (_req, res) => {
+    res.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+    res.send(obs.renderPrometheusMetrics(jobQueue.getQueueDepth()));
+  });
+
+  app.get("/api/health", (_req, res) => {
+    res.json({
+      status: "ok",
+      service: "warden-enterprise-api",
+      version: WARDEN_VERSION,
+      rules_version: loadRulesV2().rules_version,
+      data_source: "live_api",
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get("/api/diagnostics", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const queueDepth = jobQueue.getQueueDepth(p.tenant_id);
+    const snap = obs.getSnapshot(queueDepth);
+    res.json({
+      data_source: "live_api",
+      tenant_id: p.tenant_id,
+      rules_version: loadRulesV2().rules_version,
+      migrations: getAppliedMigrations(db),
+      signing_keys: keyring.listKeys(),
+      observability: snap,
+      disk: getDiskStatus(platformScratchDir()),
+    });
+  });
+
+  // Real Onboarding Checklist (strictly computed from persisted DB records — zero fake progress)
+  app.get("/api/onboarding", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const adminClaimed = hasAdminConfigured();
+    const scanCount = (
+      db.prepare("SELECT COUNT(*) AS cnt FROM scans WHERE tenant_id = ?").get(p.tenant_id) as { cnt: number }
+    ).cnt;
+    const triageCount = (
+      db
+        .prepare("SELECT COUNT(*) AS cnt FROM triage_items WHERE tenant_id = ? AND status != 'new'")
+        .get(p.tenant_id) as { cnt: number }
+    ).cnt;
+    const benchCount = (
+      db.prepare("SELECT COUNT(*) AS cnt FROM bench_runs WHERE tenant_id = ?").get(p.tenant_id) as { cnt: number }
+    ).cnt;
+    const scopeCount = (
+      db.prepare("SELECT COUNT(*) AS cnt FROM redteam_scopes WHERE tenant_id = ?").get(p.tenant_id) as { cnt: number }
+    ).cnt;
+    const policyUpdated = (
+      db
+        .prepare("SELECT COUNT(*) AS cnt FROM policies WHERE tenant_id = ? AND updated_by != 'system'")
+        .get(p.tenant_id) as { cnt: number }
+    ).cnt;
+
+    const steps = [
+      {
+        id: "claim_admin",
+        label: "Claim administrator account or configure API key",
+        completed: adminClaimed,
+        action_screen: "overview",
+      },
+      {
+        id: "first_scan",
+        label: "Run first static model artifact scan",
+        completed: scanCount > 0,
+        detail: `${scanCount} scan(s) recorded`,
+        action_screen: "scan",
+      },
+      {
+        id: "run_benchmark",
+        label: "Run real hardware throughput & accuracy benchmark",
+        completed: benchCount > 0,
+        detail: `${benchCount} benchmark run(s)`,
+        action_screen: "bench",
+      },
+      {
+        id: "review_policy",
+        label: "Customize or save a versioned YAML policy gate",
+        completed: policyUpdated > 0,
+        action_screen: "policies",
+      },
+      {
+        id: "sign_redteam_scope",
+        label: "Sign an Ed25519 red-team scope for allowlisted targets",
+        completed: scopeCount > 0,
+        action_screen: "redteam",
+      },
+      {
+        id: "triage_finding",
+        label: "Triage or suppress a finding in the workflow queue",
+        completed: triageCount > 0,
+        action_screen: "triage",
+      },
+    ];
+    const completedCount = steps.filter((s) => s.completed).length;
+    res.json({
+      completed_count: completedCount,
+      total_count: steps.length,
+      steps,
+    });
+  });
+
+  app.get("/api/tools/health", async (req, res) => {
+    const force = req.query.refresh === "1";
+    const tools = await getToolHealth(force);
+    res.json({ tools, checked_at: new Date().toISOString() });
+  });
+
+  app.post("/api/tools/probe", async (req, res) => {
+    const targetTool =
+      typeof req.body?.tool === "string" && req.body.tool.trim() ? req.body.tool.trim() : undefined;
+    if (targetTool) {
+      const probed = await probeExternalTools(rootDir, targetTool);
+      if (probed.length === 0) {
+        res.status(404).json({ error: `Unknown tool '${escapeLogControlChars(targetTool)}'` });
+        return;
+      }
+      const existing = cachedToolsHealth?.list || (await getToolHealth(true));
+      const merged = existing.map((item) => (item.tool === targetTool ? probed[0] : item));
+      cachedToolsHealth = { at: Date.now(), list: merged };
+      res.json({ tool: probed[0], tools: merged, checked_at: new Date().toISOString() });
+      return;
+    }
+    const tools = await getToolHealth(true);
+    res.json({ tools, checked_at: new Date().toISOString() });
+  });
+
+  // Auth, Scoped API Keys, Signing Key Rotation
+  app.get("/api/auth/status", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const activeKey = keyring.getActiveKey();
+    res.json({
+      admin_configured: hasAdminConfigured(),
+      principal: p,
+      active_key_id: activeKey.key_id,
+      verifying_key_hex: activeKey.public_key_der_hex,
+      redteam_allowlist: redteamAllowlist,
+      oidc_configured: Boolean(process.env.WARDEN_OIDC_ISSUER && process.env.WARDEN_OIDC_HS256_SECRET),
+    });
+  });
+
+  app.post("/api/auth/claim", (req, res) => {
+    if (hasAdminConfigured()) {
+      res.status(409).json({ error: "Admin account is already configured. Please sign in." });
+      return;
+    }
+    const username = String(req.body?.username || "").trim();
+    const password = String(req.body?.password || "");
+    const tenantId = String(req.body?.tenant_id || "default").trim() || "default";
+    if (username.length < 3 || password.length < 8) {
+      res.status(400).json({ error: "Username (>=3 chars) and password (>=8 chars) required." });
+      return;
+    }
+    const salt = crypto.randomBytes(16).toString("hex");
+    const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+    db.prepare(
+      "INSERT INTO auth_users (id, tenant_id, username, role, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(crypto.randomUUID(), tenantId, username, "admin", salt, hash, new Date().toISOString());
+
+    const principal: AuthenticatedPrincipal = {
+      username,
+      role: "admin",
+      tenant_id: tenantId,
+      scopes: ["*"],
+      auth_method: "session",
+    };
+    const token = createSessionToken(principal, sessionSecret);
+    appendAudit(tenantId, username, "admin", "AUTH_CLAIM_ADMIN", username, 201);
+    res.status(201).json({ token, principal });
+  });
+
+  app.post("/api/auth/login", (req, res) => {
+    const username = String(req.body?.username || "").trim();
+    const password = String(req.body?.password || "");
+    const row = db
+      .prepare("SELECT username, role, tenant_id, password_salt, password_hash FROM auth_users WHERE username = ?")
+      .get(username) as
+      | { username: string; role: Role; tenant_id: string; password_salt: string; password_hash: string }
+      | undefined;
+    if (!row) {
+      res.status(401).json({ error: "Invalid credentials" });
+      return;
+    }
+    const candidate = crypto.scryptSync(password, row.password_salt, 64);
+    const stored = Buffer.from(row.password_hash, "hex");
+    if (candidate.length !== stored.length || !crypto.timingSafeEqual(candidate, stored)) {
+      res.status(401).json({ error: "Invalid credentials" });
+      return;
+    }
+    const principal: AuthenticatedPrincipal = {
+      username: row.username,
+      role: row.role,
+      tenant_id: row.tenant_id || "default",
+      scopes: ["*"],
+      auth_method: "session",
+    };
+    const token = createSessionToken(principal, sessionSecret);
+    appendAudit(principal.tenant_id, row.username, row.role, "AUTH_LOGIN", row.username, 200);
+    res.json({ token, principal });
+  });
+
+  app.get("/api/keys", requireAccess("admin", "admin:keys"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    res.json({ keys: listApiKeys(db, p.tenant_id) });
+  });
+
+  app.post("/api/keys", requireAccess("admin", "admin:keys"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const name = String(req.body?.name || "").trim();
+    const role = (req.body?.role === "admin" || req.body?.role === "analyst" ? req.body.role : "viewer") as Role;
+    const scopes = Array.isArray(req.body?.scopes) && req.body.scopes.length > 0
+      ? (req.body.scopes as ApiScope[])
+      : (["read:scans", "write:scans"] as ApiScope[]);
+    const expiresInDays = req.body?.expires_in_days ? Number(req.body.expires_in_days) : undefined;
+    if (name.length < 2) {
+      res.status(400).json({ error: "API key name (>= 2 chars) is required." });
+      return;
+    }
+    const created = createScopedApiKey(db, {
+      tenant_id: p.tenant_id,
+      name,
+      role,
+      scopes,
+      created_by: p.username,
+      expires_in_days: expiresInDays,
+    });
+    appendAudit(p.tenant_id, p.username, p.role, "API_KEY_CREATE", created.summary.key_id, 201);
+    res.status(201).json(created);
+  });
+
+  app.delete("/api/keys/:id", requireAccess("admin", "admin:keys"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const ok = revokeApiKey(db, p.tenant_id, String(req.params.id));
+    if (!ok) {
+      res.status(404).json({ error: "API key not found or already revoked." });
+      return;
+    }
+    appendAudit(p.tenant_id, p.username, p.role, "API_KEY_REVOKE", String(req.params.id), 200);
+    res.json({ revoked: true, key_id: req.params.id });
+  });
+
+  app.get("/api/keys/signing", (_req, res) => {
+    res.json({
+      active_key: keyring.getActiveKey(),
+      keys: keyring.listKeys(),
+    });
+  });
+
+  app.post("/api/keys/signing/rotate", requireAccess("admin", "admin:keys"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const nextKey = keyring.rotateKey(p.username);
+    appendAudit(p.tenant_id, p.username, p.role, "SIGNING_KEY_ROTATE", nextKey.key_id, 201);
+    res.status(201).json({ rotated: true, active_key: nextKey, keys: keyring.listKeys() });
+  });
+
+  app.get("/api/audit", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const rows = db
+      .prepare("SELECT * FROM audit_log WHERE tenant_id = ? ORDER BY rowid DESC LIMIT 100")
+      .all(p.tenant_id);
+    res.json({ entries: rows });
+  });
+
+  // Overview (tenant-scoped)
+  app.get("/api/overview", async (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const scanRows = db
+      .prepare(
+        "SELECT id, created_at, file_name, sha256, format, size_bytes, verdict, policy_verdict, findings_count, payload_json FROM scans WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 50",
+      )
+      .all(p.tenant_id) as Array<{
+      id: string;
+      created_at: string;
+      file_name: string;
+      sha256: string;
+      format: string;
+      size_bytes: number;
+      verdict: string;
+      policy_verdict: string;
+      findings_count: number;
+      payload_json: string;
+    }>;
+
+    const tools = await getToolHealth();
+    const severityCounts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+    const trend: Array<{ scan_id: string; timestamp: string; findings: number; verdict: string }> = [];
+
+    for (const row of scanRows) {
+      const parsed = JSON.parse(row.payload_json) as ScanRecordFull;
+      for (const f of parsed.findings) {
+        severityCounts[f.severity]++;
+      }
+      trend.push({
+        scan_id: row.id,
+        timestamp: row.created_at,
+        findings: row.findings_count,
+        verdict: row.verdict,
+      });
+    }
+
+    const availableTools = tools.filter((t) => t.status === "available");
+    const unavailableTools = tools.filter((t) => t.status !== "available");
+    const critPenalty = severityCounts.critical * 25;
+    const highPenalty = severityCounts.high * 12;
+    const medPenalty = severityCounts.medium * 4;
+    const lowPenalty = severityCounts.low * 1;
+    const totalPenalty = critPenalty + highPenalty + medPenalty + lowPenalty;
+
+    let posture_score: ToolMeasured<number>;
+    let posture_explanation: string;
+    if (scanRows.length === 0) {
+      posture_score = {
+        state: "not_measured",
+        reason: "No model scans recorded yet. Run your first static scan to compute a measured posture score.",
+      };
+      posture_explanation =
+        "Score is Not Measured until at least one model artifact is scanned. WARDEN never displays a synthetic default score.";
+    } else {
+      const avgPenalty = totalPenalty / scanRows.length;
+      const score = Math.max(0, Math.min(100, Math.round(100 - avgPenalty)));
+      posture_score = measured(score, "warden-overview", WARDEN_VERSION, `overview:scans=${scanRows.length}`);
+      posture_explanation =
+        totalPenalty === 0
+          ? `100/100 across ${scanRows.length} scanned artifact(s) with 0 weighted findings. Note: ${unavailableTools.length} external scanner(s) unavailable in this host.`
+          : `Starts at 100 minus ${avgPenalty.toFixed(1)} avg weighted penalty/scan (${severityCounts.critical} critical ×25, ${severityCounts.high} high ×12, ${severityCounts.medium} medium ×4, ${severityCounts.low} low ×1).`;
+    }
+
+    const benchCount = (
+      db.prepare("SELECT COUNT(*) AS cnt FROM bench_runs WHERE tenant_id = ?").get(p.tenant_id) as { cnt: number }
+    ).cnt;
+    const redteamCount = (
+      db.prepare("SELECT COUNT(*) AS cnt FROM redteam_runs WHERE tenant_id = ?").get(p.tenant_id) as { cnt: number }
+    ).cnt;
+    const recentRedteamRows = (
+      db
+        .prepare("SELECT payload_json FROM redteam_runs WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 5")
+        .all(p.tenant_id) as Array<{ payload_json: string }>
+    ).map((r) => JSON.parse(r.payload_json));
+
+    res.json({
+      data_source: "live_api",
+      tenant_id: p.tenant_id,
+      posture_score,
+      posture_breakdown: {
+        base_score: 100,
+        scans_analyzed: scanRows.length,
+        weighted_deductions: {
+          critical: critPenalty,
+          high: highPenalty,
+          medium: medPenalty,
+          low: lowPenalty,
+          total: totalPenalty,
+        },
+        scanners_available: availableTools.length,
+        scanners_total: tools.length,
+        missing_tools: unavailableTools.map((t) => t.tool),
+        explanation: posture_explanation,
+      },
+      total_scans: scanRows.length,
+      total_benchmarks: benchCount,
+      total_redteam_runs: redteamCount,
+      severity_breakdown: severityCounts,
+      trend: trend.reverse(),
+      latest_scans: scanRows.slice(0, 8).map((r) => ({
+        id: r.id,
+        created_at: r.created_at,
+        file_name: r.file_name,
+        sha256: r.sha256,
+        format: r.format,
+        size_bytes: r.size_bytes,
+        verdict: r.verdict,
+        policy_verdict: r.policy_verdict,
+        findings_count: r.findings_count,
+      })),
+      active_redteam_runs: recentRedteamRows,
+      tools,
+    });
+  });
+
+  app.get("/api/fixtures", (_req, res) => {
+    const list = buildInertCorpus(4096).map((f) => ({
+      name: f.name,
+      format: f.format,
+      expected_malicious: f.expected_malicious,
+      description: f.description,
+      size_bytes: f.bytes.length,
+    }));
+    res.json({ fixtures: list });
+  });
+
+  // Scans (tenant-scoped)
+  app.get("/api/scans", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const rows = db
+      .prepare(
+        "SELECT id, created_at, file_name, sha256, format, size_bytes, verdict, policy_verdict, findings_count FROM scans WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 100",
+      )
+      .all(p.tenant_id);
+    res.json({ scans: rows });
+  });
+
+  // Regression diff between two scans
+  app.get("/api/scans/compare", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const baseId = String(req.query.base || "").trim();
+    const targetId = String(req.query.target || "").trim();
+    const rBase = db
+      .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
+      .get(baseId, p.tenant_id) as { payload_json: string } | undefined;
+    const rTarget = db
+      .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
+      .get(targetId, p.tenant_id) as { payload_json: string } | undefined;
+    if (!rBase || !rTarget) {
+      res.status(404).json({ error: "Both base and target scans must exist in your tenant to compare." });
+      return;
+    }
+    const baseScan = JSON.parse(rBase.payload_json) as ScanRecordFull;
+    const targetScan = JSON.parse(rTarget.payload_json) as ScanRecordFull;
+    res.json(compareScanFindings(baseId, baseScan.findings, targetId, targetScan.findings));
+  });
+
+  app.post(
+    "/api/scans/upload",
+    requireAccess("analyst", "write:scans"),
+    upload.single("artifact"),
+    async (req, res) => {
+      const p = (req as ReqWithPrincipal).principal;
+      const file = req.file;
+      if (!file) {
+        res.status(400).json({ error: "No artifact file uploaded (multipart field 'artifact')" });
+        return;
+      }
+      const policyName = String(req.body?.policy_name || "enterprise-ai-default");
+      const projectId = String(req.body?.project_id || "default");
+      const result = await executePipelineOnBuffer(
+        p.tenant_id,
+        file.originalname,
+        file.buffer,
+        policyName,
+        "upload",
+        projectId,
+        p.username,
+      );
+      appendAudit(p.tenant_id, p.username, p.role, "SCAN_UPLOAD", result.scan_id, 201);
+      res.status(201).json(result);
+    },
+  );
+
+  app.post("/api/scans", requireAccess("analyst", "write:scans"), async (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const sourceType = String(req.body?.source_type || "inert_fixture");
+    const policyName = String(req.body?.policy_name || "enterprise-ai-default");
+    const projectId = String(req.body?.project_id || "default");
+
+    if (sourceType === "inert_fixture") {
+      const fixtureName = String(req.body?.fixture_name || "");
+      const fixture = buildInertCorpus(4096).find((f) => f.name === fixtureName);
+      if (!fixture) {
+        res.status(400).json({ error: `Unknown inert fixture '${escapeLogControlChars(fixtureName)}'` });
+        return;
+      }
+      const result = await executePipelineOnBuffer(
+        p.tenant_id,
+        fixture.name,
+        fixture.bytes,
+        policyName,
+        `inert-corpus:${fixture.name}`,
+        projectId,
+        p.username,
+      );
+      appendAudit(p.tenant_id, p.username, p.role, "SCAN_INERT_FIXTURE", result.scan_id, 201);
+      res.status(201).json(result);
+      return;
+    }
+
+    if (sourceType === "local_path") {
+      const rel = String(req.body?.local_path || "").trim();
+      if (!rel) {
+        res.status(400).json({ error: "local_path is required" });
+        return;
+      }
+      const baseReal = fs.realpathSync(scanBaseDir);
+      const resolved = path.resolve(baseReal, rel);
+      if (resolved !== baseReal && !resolved.startsWith(baseReal + path.sep)) {
+        appendAudit(p.tenant_id, p.username, p.role, "SCAN_LOCAL_DENIED", rel, 403);
+        res.status(403).json({ error: "Path outside the configured scan root denied" });
+        return;
+      }
+      if (!fs.existsSync(resolved)) {
+        res.status(404).json({ error: "Target artifact file not found inside scan base directory" });
+        return;
+      }
+      const realTarget = fs.realpathSync(resolved);
+      if (realTarget !== baseReal && !realTarget.startsWith(baseReal + path.sep)) {
+        appendAudit(p.tenant_id, p.username, p.role, "SCAN_SYMLINK_ESCAPE_DENIED", rel, 403);
+        res.status(403).json({ error: "Symlink pointing outside the configured scan root denied" });
+        return;
+      }
+      const stat = fs.statSync(realTarget);
+      if (!stat.isFile()) {
+        res.status(404).json({ error: "Target path is not a regular file" });
+        return;
+      }
+      if (stat.size > 25 * 1024 * 1024) {
+        res.status(413).json({ error: "File exceeds 25 MiB interactive scan limit; use streaming CLI for multi-GB models." });
+        return;
+      }
+      const buf = fs.readFileSync(realTarget);
+      const result = await executePipelineOnBuffer(
+        p.tenant_id,
+        path.basename(realTarget),
+        buf,
+        policyName,
+        `local:${rel}`,
+        projectId,
+        p.username,
+      );
+      appendAudit(p.tenant_id, p.username, p.role, "SCAN_LOCAL_PATH", result.scan_id, 201);
+      res.status(201).json(result);
+      return;
+    }
+
+    if (sourceType === "huggingface") {
+      const repo = String(req.body?.hf_repo || "").trim();
+      if (!/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+(?:@[a-zA-Z0-9._/-]+)?$/.test(repo) || repo.includes("..")) {
+        res.status(400).json({ error: "Hugging Face model reference must match '<org>/<model-name>[@revision]' without traversal" });
+        return;
+      }
+      try {
+        const maxArtifactBytes = 25 * 1024 * 1024;
+        const cacheDir = path.join(os.tmpdir(), "klyro-hf-cache", sha256Hex(p.tenant_id).slice(0, 16));
+        const resolved = await resolveHfRepository(repo, {
+          cacheDir,
+          token: process.env.HF_TOKEN,
+          timeoutMs: 8000,
+          maxBytes: maxArtifactBytes,
+        });
+        const weightFiles = resolved.selection_plan.selected.filter(
+          (file) => file.priority === "critical_weight" && !/\.index\.json$/i.test(file.path),
+        );
+        const formatOrder = [".safetensors", ".bin", ".pt", ".pth", ".pkl", ".pickle", ".onnx", ".gguf", ".h5", ".keras", ".msgpack"];
+        weightFiles.sort((a, b) => {
+          const rank = (name: string) => formatOrder.findIndex((ext) => name.toLowerCase().endsWith(ext));
+          const left = rank(a.path);
+          const right = rank(b.path);
+          return (left < 0 ? formatOrder.length : left) - (right < 0 ? formatOrder.length : right) || a.path.localeCompare(b.path);
+        });
+        if (weightFiles.length === 0) {
+          res.status(422).json({ error: "Hugging Face repository contains no security-relevant model weight files to scan." });
+          return;
+        }
+
+        const scannedFiles: Array<{ path: string; scan_id: string; sha256: string; size_bytes: number; checksum_status: string }> = [];
+        const skippedFiles: Array<{ path: string; reason: string }> = [];
+        let firstScan: ScanRecordFull | null = null;
+        for (const file of weightFiles.slice(0, 128)) {
+          if (file.size !== null && file.size > maxArtifactBytes) {
+            skippedFiles.push({ path: file.path, reason: `declared size exceeds ${maxArtifactBytes} byte per-file cap` });
+            continue;
+          }
+          try {
+            const downloaded = await downloadHfFile(resolved.parsed, resolved.resolved_sha, file.path, {
+              cacheDir,
+              token: process.env.HF_TOKEN,
+              timeoutMs: 15000,
+              maxBytes: maxArtifactBytes,
+              rejectUnresolvedLfsPointer: true,
+            });
+            const result = await executePipelineOnBuffer(
+              p.tenant_id,
+              `${repo.replace("/", "_")}/${file.path}`,
+              downloaded.bytes,
+              policyName,
+              `hf://${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}`,
+              projectId,
+              p.username,
+            );
+            firstScan ||= result;
+            scannedFiles.push({
+              path: file.path,
+              scan_id: result.scan_id,
+              sha256: downloaded.sha256,
+              size_bytes: downloaded.size_bytes,
+              checksum_status: downloaded.checksum_status,
+            });
+          } catch (err) {
+            if (err instanceof DiskGuardError) throw err;
+            const reason = err instanceof Error ? scrubSecrets(err.message) : "model weight download failed";
+            skippedFiles.push({ path: file.path, reason });
+          }
+        }
+
+        if (!firstScan) {
+          appendAudit(p.tenant_id, p.username, p.role, "SCAN_HF_REPO", repo, 413);
+          res.status(413).json({ error: "No model weight files could be downloaded within the configured per-file limit.", skipped_files: skippedFiles });
+          return;
+        }
+
+        const repositoryScan = {
+          repo_id: resolved.parsed.repo_id,
+          resolved_revision: resolved.resolved_sha,
+          scope: "selected_model_weight_files_only",
+          expected_weight_files: weightFiles.length,
+          scanned_weight_files: scannedFiles,
+          skipped_weight_files: skippedFiles,
+          truncated: weightFiles.length > 128,
+          weight_coverage_complete: skippedFiles.length === 0 && weightFiles.length <= 128,
+          selected_non_weight_files_not_scanned: resolved.selection_plan.selected.filter((file) => file.priority !== "critical_weight").map((file) => file.path),
+          rejected_file_count: resolved.selection_plan.rejected.length,
+          metadata_warnings: resolved.selection_plan.metadata_warnings,
+        };
+        const response = { ...firstScan, hf_repository_scan: repositoryScan };
+        appendAudit(p.tenant_id, p.username, p.role, "SCAN_HF_REPO", `${resolved.parsed.repo_id}@${resolved.resolved_sha}`, 201);
+        res.status(201).json(response);
+      } catch (err) {
+        const message = err instanceof Error ? scrubSecrets(err.message) : "Hugging Face model scan failed";
+        const status = err instanceof DiskGuardError ? 507 : err instanceof HfResolverError
+          ? err.code === "invalid_ref" || err.code === "malicious_metadata" ? 400
+            : err.code === "auth_401" || err.code === "gated_403" ? 403
+              : err.code === "not_found_404" ? 404
+                : err.code === "size_cap_exceeded" ? 413 : 502
+          : 502;
+        res.status(status).json({ error: message, ...(err instanceof DiskGuardError ? { error_code: err.code } : {}) });
+      }
+      return;
+    }
+
+    res.status(400).json({ error: "Unsupported source_type" });
+  });
+
+  app.get("/api/scans/taxonomy", (_req, res) => {
+    res.json({
+      total_entries: INPUT_TAXONOMY.length,
+      tiers: {
+        TIER_1: INPUT_TAXONOMY.filter((e) => e.support_tier === "TIER_1").length,
+        TIER_2: INPUT_TAXONOMY.filter((e) => e.support_tier === "TIER_2").length,
+        TIER_3: INPUT_TAXONOMY.filter((e) => e.support_tier === "TIER_3").length,
+      },
+      taxonomy: INPUT_TAXONOMY,
+    });
+  });
+
+  app.post("/api/scans/remote-validate", (req, res) => {
+    const uri = String(req.body?.uri || "").trim();
+    if (!uri) {
+      res.status(400).json({ error: "Field 'uri' is required." });
+      return;
+    }
+    const maxBytes = req.body?.max_bytes ? Number(req.body.max_bytes) : undefined;
+    const timeoutMs = req.body?.timeout_ms ? Number(req.body.timeout_ms) : undefined;
+    res.json(validateRemoteReference(uri, redteamAllowlist, { maxBytes, timeoutMs }));
+  });
+
+  app.get("/api/scans/accuracy", (_req, res) => {
+    res.json(evaluateFullAccuracyCorpus());
+  });
+
+  app.get("/api/scans/:id", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const row = db
+      .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
+      .get(req.params.id, p.tenant_id) as { payload_json: string } | undefined;
+    if (!row) {
+      res.status(404).json({ error: "Scan not found" });
+      return;
+    }
+    res.json(JSON.parse(row.payload_json));
+  });
+
+  app.get("/api/scans/:id/stream", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const row = db
+      .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
+      .get(req.params.id, p.tenant_id) as { payload_json: string } | undefined;
+    if (!row) {
+      res.status(404).json({ error: "Scan not found" });
+      return;
+    }
+    const scan = JSON.parse(row.payload_json) as ScanRecordFull;
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+
+    let idx = 0;
+    const interval = setInterval(() => {
+      if (idx < scan.stages.length) {
+        res.write(`event: stage\ndata: ${JSON.stringify(scan.stages[idx])}\n\n`);
+        idx++;
+      } else {
+        res.write(`event: complete\ndata: ${JSON.stringify({ scan_id: scan.scan_id, verdict: scan.consensus.merged_verdict })}\n\n`);
+        clearInterval(interval);
+        res.end();
+      }
+    }, 120);
+    req.on("close", () => clearInterval(interval));
+  });
+
+  app.get("/api/scans/:id/bundle", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const row = db
+      .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
+      .get(req.params.id, p.tenant_id) as { payload_json: string } | undefined;
+    if (!row) {
+      res.status(404).json({ error: "Scan not found" });
+      return;
+    }
+    const scan = JSON.parse(row.payload_json) as ScanRecordFull;
+    const format = String(req.query.format || "json").toLowerCase();
+    if (format === "sarif") {
+      res.setHeader("Content-Type", "application/sarif+json");
+      res.setHeader("Content-Disposition", `attachment; filename="${scan.scan_id}.sarif.json"`);
+      res.send(scan.evidence_bundle.sarif_json);
+      return;
+    }
+    if (format === "cyclonedx") {
+      res.setHeader("Content-Type", "application/vnd.cyclonedx+json");
+      res.setHeader("Content-Disposition", `attachment; filename="${scan.scan_id}.cdx.json"`);
+      res.send(JSON.stringify(scan.sbom, null, 2));
+      return;
+    }
+    if (format === "attestation") {
+      res.setHeader("Content-Type", "application/vnd.klyro.scan-attestation+json");
+      res.setHeader("Content-Disposition", `attachment; filename="${scan.scan_id}.attestation.json"`);
+      res.send(JSON.stringify({
+        format: "klyro-scan-attestation-v1",
+        sbom: scan.sbom,
+        attestation: {
+          algorithm: "Ed25519",
+          key_id: scan.evidence_bundle.key_id,
+          chain_sha256: scan.evidence_bundle.chain_sha256,
+          signature_ed25519_hex: scan.evidence_bundle.signature_ed25519_hex,
+          verifying_key_hex: scan.evidence_bundle.verifying_key_hex,
+          signed_payload: scan.evidence_bundle.signed_payload,
+        },
+      }, null, 2));
+      return;
+    }
+    if (format === "html") {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${scan.scan_id}.html"`);
+      res.send(scan.evidence_bundle.html_summary);
+      return;
+    }
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Content-Disposition", `attachment; filename="${scan.scan_id}.bundle.json"`);
+    res.send(JSON.stringify(scan.evidence_bundle, null, 2));
+  });
+
+  app.post("/api/bundles/verify", (req, res) => {
+    const chain = String(req.body?.chain_sha256 || "");
+    const sig = String(req.body?.signature_ed25519_hex || "");
+    const keyId = typeof req.body?.key_id === "string" ? req.body.key_id : undefined;
+    const check = chain && sig ? keyring.verify(chain, sig, keyId) : { valid: false, key_id: null };
+    res.json({
+      valid: check.valid,
+      matched_key_id: check.key_id,
+      verified_at: new Date().toISOString(),
+      verifying_key_hex: keyring.getActiveKey().public_key_der_hex,
+    });
+  });
+
+  // Findings & Triage Workflow (B4)
+  app.get("/api/findings", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const rows = db
+      .prepare("SELECT id, file_name, created_at, payload_json FROM scans WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 100")
+      .all(p.tenant_id) as Array<{ id: string; file_name: string; created_at: string; payload_json: string }>;
+    const findings = rows.flatMap((r) => {
+      const parsed = JSON.parse(r.payload_json) as ScanRecordFull;
+      return parsed.findings.map((f) => ({
+        ...f,
+        scan_id: r.id,
+        file_name: r.file_name,
+        scanned_at: r.created_at,
+      }));
+    });
+    res.json({ findings });
+  });
+
+  app.get("/api/triage", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
+    res.json({ items: listTriageItems(db, p.tenant_id, status) });
+  });
+
+  app.patch("/api/triage/:fingerprint", requireAccess("analyst", "write:triage"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    try {
+      const updated = updateTriageItem(
+        db,
+        p.tenant_id,
+        String(req.params.fingerprint),
+        {
+          status: req.body?.status as TriageStatus | undefined,
+          assignee: req.body?.assignee !== undefined ? (req.body.assignee as string | null) : undefined,
+        },
+        p.username,
+      );
+      if (!updated) {
+        res.status(404).json({ error: "Triage item not found in tenant." });
+        return;
+      }
+      appendAudit(p.tenant_id, p.username, p.role, "TRIAGE_UPDATE", `${updated.fingerprint}:${updated.status}`, 200);
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Invalid triage update" });
+    }
+  });
+
+  app.post("/api/triage/suppress", requireAccess("analyst", "write:triage"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const fingerprint = String(req.body?.fingerprint || "").trim();
+    const reason = String(req.body?.reason || "");
+    const expires_at = String(req.body?.expires_at || "");
+    if (!fingerprint) {
+      res.status(400).json({ error: "fingerprint is required." });
+      return;
+    }
+    try {
+      const sup = createSuppression(db, p.tenant_id, { fingerprint, reason, expires_at }, p.username);
+      appendAudit(p.tenant_id, p.username, p.role, "TRIAGE_SUPPRESS", `${fingerprint} until ${sup.expires_at}`, 201);
+      res.status(201).json(sup);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Suppression failed" });
+    }
+  });
+
+  app.get("/api/triage/:fingerprint/comments", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    res.json({ comments: listTriageComments(db, p.tenant_id, String(req.params.fingerprint)) });
+  });
+
+  app.post("/api/triage/:fingerprint/comments", requireAccess("analyst", "write:triage"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    try {
+      const comment = addTriageComment(
+        db,
+        p.tenant_id,
+        String(req.params.fingerprint),
+        p.username,
+        String(req.body?.body || ""),
+      );
+      appendAudit(p.tenant_id, p.username, p.role, "TRIAGE_COMMENT", String(req.params.fingerprint), 201);
+      res.status(201).json(comment);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Failed to add comment" });
+    }
+  });
+
+  // Durable Job Queue API (B2)
+  app.get("/api/jobs", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    res.json({
+      jobs: jobQueue.listJobs(p.tenant_id),
+      dlq: jobQueue.listDlq(p.tenant_id),
+      depth: jobQueue.getQueueDepth(p.tenant_id),
+    });
+  });
+
+  app.post("/api/jobs", requireAccess("analyst", "write:scans"), async (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const kind = String(req.body?.kind || "scan_fixture");
+    const payload = (req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {}) as Record<
+      string,
+      unknown
+    >;
+    const idempotencyKey =
+      typeof req.body?.idempotency_key === "string" ? req.body.idempotency_key : undefined;
+    const executeNow = req.body?.execute_now !== false;
+
+    const { job, deduplicated } = jobQueue.enqueue({
+      tenant_id: p.tenant_id,
+      kind,
+      payload,
+      idempotency_key: idempotencyKey,
+      max_attempts: req.body?.max_attempts ? Number(req.body.max_attempts) : 3,
+      timeout_ms: req.body?.timeout_ms ? Number(req.body.timeout_ms) : 60_000,
+    });
+    appendAudit(p.tenant_id, p.username, p.role, "JOB_ENQUEUE", `${job.job_id}:${kind}`, 201);
+
+    let finalJob = job;
+    if (executeNow && !deduplicated) {
+      const processed = await jobQueue.processNext();
+      if (processed && processed.job_id === job.job_id) {
+        finalJob = processed;
+      } else {
+        finalJob = jobQueue.getJob(job.job_id, p.tenant_id) || job;
+      }
+    }
+    res.status(deduplicated ? 200 : 201).json({ job: finalJob, deduplicated });
+  });
+
+  app.post("/api/jobs/:id/cancel", requireAccess("analyst", "write:scans"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const updated = jobQueue.requestCancel(String(req.params.id), p.tenant_id);
+    if (!updated) {
+      res.status(404).json({ error: "Job not found in tenant." });
+      return;
+    }
+    appendAudit(p.tenant_id, p.username, p.role, "JOB_CANCEL", updated.job_id, 200);
+    res.json({ job: updated });
+  });
+
+  // SBOM (tenant-scoped)
+  app.post("/api/aibom/project", requireAccess("analyst", "write:scans"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const rel = typeof req.body?.project_path === "string" ? req.body.project_path.trim() : "";
+    if (!rel || path.isAbsolute(rel)) {
+      res.status(400).json({ error: "project_path must be a relative directory inside the configured scan root." });
+      return;
+    }
+    try {
+      const baseReal = fs.realpathSync(scanBaseDir);
+      const resolved = path.resolve(baseReal, rel);
+      if (resolved !== baseReal && !resolved.startsWith(baseReal + path.sep)) {
+        appendAudit(p.tenant_id, p.username, p.role, "AIBOM_PROJECT_DENIED", rel, 403);
+        res.status(403).json({ error: "Project path is outside the configured scan root." });
+        return;
+      }
+      const realTarget = fs.realpathSync(resolved);
+      if (realTarget !== baseReal && !realTarget.startsWith(baseReal + path.sep)) {
+        appendAudit(p.tenant_id, p.username, p.role, "AIBOM_PROJECT_DENIED", rel, 403);
+        res.status(403).json({ error: "Project path resolves outside the configured scan root." });
+        return;
+      }
+      if (!fs.statSync(realTarget).isDirectory()) {
+        res.status(400).json({ error: "Project path must point to a directory." });
+        return;
+      }
+      const bom = generateProjectMlBom(realTarget, { projectName: path.basename(realTarget) });
+      const validation = validateCycloneDx16Schema(bom);
+      appendAudit(p.tenant_id, p.username, p.role, "AIBOM_PROJECT_GENERATE", `${path.basename(realTarget)}:${bom.components.length}`, validation.valid ? 200 : 422);
+      res.status(validation.valid ? 200 : 422).json({ bom, validation });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? escapeLogControlChars(err.message) : "Unable to read project directory." });
+    }
+  });
+
+  app.get("/api/sbom/diff", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const baseId = String(req.query.base || "");
+    const targetId = String(req.query.target || "");
+    const rBase = db
+      .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
+      .get(baseId, p.tenant_id) as { payload_json: string } | undefined;
+    const rTarget = db
+      .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
+      .get(targetId, p.tenant_id) as { payload_json: string } | undefined;
+    if (!rBase || !rTarget) {
+      res.status(404).json({ error: "Both base and target scan IDs must exist in your tenant to diff AI SBOMs." });
+      return;
+    }
+    const sBase = (JSON.parse(rBase.payload_json) as ScanRecordFull).sbom;
+    const sTarget = (JSON.parse(rTarget.payload_json) as ScanRecordFull).sbom;
+    res.json({ base_id: baseId, target_id: targetId, diff: diffSboms(sBase, sTarget) });
+  });
+
+  app.get("/api/sbom/:id", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const row = db
+      .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
+      .get(req.params.id, p.tenant_id) as { payload_json: string } | undefined;
+    if (!row) {
+      res.status(404).json({ error: "SBOM not found" });
+      return;
+    }
+    const scan = JSON.parse(row.payload_json) as ScanRecordFull;
+    res.json({ scan_id: scan.scan_id, sbom: scan.sbom, valid_cyclonedx_16: validateCycloneDx16(scan.sbom).valid });
+  });
+
+  // Integrations: Download Gate, MLflow Hook, Webhooks, Schedules, Notifications (B6)
+  app.post("/api/gate/check", requireAccess("analyst", "write:scans"), async (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const policyName = String(req.body?.policy_name || "enterprise-ai-default");
+    const projectId = String(req.body?.project_id || "default");
+    const fileName = String(req.body?.file_name || "artifact.bin");
+    const contentBase64 = typeof req.body?.content_base64 === "string" ? req.body.content_base64 : null;
+    const fixtureName = typeof req.body?.fixture_name === "string" ? req.body.fixture_name : null;
+
+    let bytes: Buffer;
+    let resolvedName = fileName;
+    if (contentBase64) {
+      bytes = Buffer.from(contentBase64, "base64");
+    } else if (fixtureName) {
+      const fx = buildInertCorpus(4096).find((f) => f.name === fixtureName);
+      if (!fx) {
+        res.status(400).json({ error: `Unknown fixture '${escapeLogControlChars(fixtureName)}'` });
+        return;
+      }
+      bytes = fx.bytes;
+      resolvedName = fx.name;
+    } else {
+      res.status(400).json({ error: "Supply content_base64 or fixture_name for pre-download gate check." });
+      return;
+    }
+
+    const scan = await executePipelineOnBuffer(
+      p.tenant_id,
+      resolvedName,
+      bytes,
+      policyName,
+      `gate:${resolvedName}`,
+      projectId,
+      p.username,
+    );
+    const allow = scan.policy_result.verdict === "PASS";
+    appendAudit(p.tenant_id, p.username, p.role, "GATE_CHECK", `${resolvedName}:${allow ? "ALLOW" : "BLOCK"}`, 200);
+    res.json({
+      allow,
+      scan_id: scan.scan_id,
+      merged_verdict: scan.consensus.merged_verdict,
+      policy_verdict: scan.policy_result.verdict,
+      reasons: scan.policy_result.reasons,
+      sha256: scan.artifact.sha256,
+    });
+  });
+
+  app.post("/api/integrations/mlflow/webhook", requireAccess("analyst", "write:scans"), async (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const event = String(req.body?.event || "MODEL_VERSION_CREATED");
+    const modelName = String(req.body?.model_name || "unnamed-model");
+    const version = String(req.body?.version || "1");
+    const sourceUri = String(req.body?.source || "mlflow://registry");
+    const artifactBase64 = typeof req.body?.artifact_base64 === "string" ? req.body.artifact_base64 : null;
+    const bytes = artifactBase64
+      ? Buffer.from(artifactBase64, "base64")
+      : Buffer.from(JSON.stringify({ event, modelName, version, sourceUri }), "utf8");
+
+    const scan = await executePipelineOnBuffer(
+      p.tenant_id,
+      `${modelName}_v${version}.json`,
+      bytes,
+      "enterprise-ai-default",
+      `mlflow:${sourceUri}`,
+      "mlflow",
+      p.username,
+    );
+    appendAudit(p.tenant_id, p.username, p.role, "MLFLOW_WEBHOOK", `${modelName}:v${version}`, 201);
+    res.status(201).json({
+      accepted: true,
+      event,
+      model_name: modelName,
+      version,
+      scan_id: scan.scan_id,
+      policy_verdict: scan.policy_result.verdict,
+      promote_allowed: scan.policy_result.verdict === "PASS",
+    });
+  });
+
+  app.get("/api/webhooks", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const deliveries = db
+      .prepare("SELECT * FROM webhook_deliveries WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 50")
+      .all(p.tenant_id);
+    res.json({ webhooks: listWebhooks(db, p.tenant_id), deliveries });
+  });
+
+  app.post("/api/webhooks", requireAccess("admin"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    try {
+      const created = registerWebhook(db, {
+        tenant_id: p.tenant_id,
+        url: String(req.body?.url || ""),
+        events: Array.isArray(req.body?.events) ? (req.body.events as string[]) : [],
+        secret: typeof req.body?.secret === "string" ? req.body.secret : undefined,
+      });
+      appendAudit(p.tenant_id, p.username, p.role, "WEBHOOK_CREATE", created.webhook.webhook_id, 201);
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Invalid webhook" });
+    }
+  });
+
+  app.get("/api/schedules", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    res.json({ schedules: listSchedules(db, p.tenant_id) });
+  });
+
+  app.post("/api/schedules", requireAccess("analyst", "write:scans"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const name = String(req.body?.name || "").trim();
+    const target_ref = String(req.body?.target_ref || "").trim();
+    const interval_minutes = Number(req.body?.interval_minutes || 60);
+    if (!name || !target_ref) {
+      res.status(400).json({ error: "name and target_ref are required." });
+      return;
+    }
+    const created = createSchedule(db, {
+      tenant_id: p.tenant_id,
+      name,
+      target_ref,
+      interval_minutes,
+      baseline_sha256: typeof req.body?.baseline_sha256 === "string" ? req.body.baseline_sha256 : null,
+      baseline_rules_version: loadRulesV2().rules_version,
+    });
+    appendAudit(p.tenant_id, p.username, p.role, "SCHEDULE_CREATE", created.schedule_id, 201);
+    res.status(201).json(created);
+  });
+
+  app.post("/api/schedules/:id/check", requireAccess("analyst", "write:scans"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const observedSha = String(req.body?.observed_sha256 || "");
+    const observedRules = String(req.body?.observed_rules_version || loadRulesV2().rules_version);
+    if (!observedSha) {
+      res.status(400).json({ error: "observed_sha256 is required." });
+      return;
+    }
+    try {
+      const drift = evaluateScheduleDrift(db, p.tenant_id, String(req.params.id), observedSha, observedRules);
+      res.json(drift);
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : "Schedule not found" });
+    }
+  });
+
+  app.get("/api/notifications", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    res.json({ notifications: listNotifications(db, p.tenant_id) });
+  });
+
+  app.post("/api/notifications/:id/read", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const ok = markNotificationRead(db, p.tenant_id, String(req.params.id));
+    res.json({ updated: ok });
+  });
+
+  // Preflight Doctor & Red-Team (Legacy + v2 7-Phase Engine)
+  app.get("/api/doctor", async (req, res) => {
+    const skipNetwork = req.query.skip_network === "1" || req.query.skip_network === "true";
+    const port = Number(process.env.PORT || 3000);
+    const report = await runWardenDoctor({
+      rootDir,
+      dataDir: dbPath === ":memory:" ? path.join(rootDir, "data") : path.dirname(dbPath),
+      port,
+      skipNetwork,
+    });
+    res.json(report);
+  });
+
+  app.post("/api/endpoints/test", requireAccess("analyst", "run:redteam"), async (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const target_url = String(req.body?.target_url || "").trim();
+    const adapter = String(req.body?.adapter || "openai_compatible") as EndpointAdapterKind;
+    const model = req.body?.model ? String(req.body.model) : undefined;
+    const auth_header_env = req.body?.auth_header_env ? String(req.body.auth_header_env) : undefined;
+    const custom_jsonpath = req.body?.custom_jsonpath ? String(req.body.custom_jsonpath) : undefined;
+    const timeout_ms = req.body?.timeout_ms ? Number(req.body.timeout_ms) : 5000;
+
+    if (!target_url) {
+      res.status(400).json({ error: "target_url is required for connectivity & feasibility preflight." });
+      return;
+    }
+
+    const report = await runEndpointPreflight(
+      { target_url, adapter, model, auth_header_env, custom_jsonpath, timeout_ms },
+      redteamAllowlist,
+    );
+    db.prepare(
+      "INSERT INTO preflight_reports (preflight_id, tenant_id, checked_at, target_host, passed, payload_json) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run(
+      report.preflight_id,
+      p.tenant_id,
+      report.checked_at,
+      report.target_host,
+      report.passed ? 1 : 0,
+      JSON.stringify(report),
+    );
+    appendAudit(p.tenant_id, p.username, p.role, "REDTEAM_PREFLIGHT", report.target_url, report.passed ? 200 : 422);
+    res.json(report);
+  });
+
+  app.get("/api/redteam", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const scopes = (
+      db
+        .prepare("SELECT payload_json FROM redteam_scopes WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 20")
+        .all(p.tenant_id) as Array<{ payload_json: string }>
+    ).map((r) => JSON.parse(r.payload_json));
+    const runs = (
+      db
+        .prepare("SELECT payload_json FROM redteam_runs WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 30")
+        .all(p.tenant_id) as Array<{ payload_json: string }>
+    ).map((r) => JSON.parse(r.payload_json));
+    const preflights = (
+      db
+        .prepare("SELECT payload_json FROM preflight_reports WHERE tenant_id = ? ORDER BY checked_at DESC LIMIT 20")
+        .all(p.tenant_id) as Array<{ payload_json: string }>
+    ).map((r) => JSON.parse(r.payload_json));
+    const fp_reviews = (
+      db
+        .prepare("SELECT payload_json FROM fp_reviews WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 30")
+        .all(p.tenant_id) as Array<{ payload_json: string }>
+    ).map((r) => JSON.parse(r.payload_json));
+    const audit = db
+      .prepare("SELECT * FROM audit_log WHERE tenant_id = ? AND action LIKE 'REDTEAM_%' ORDER BY rowid DESC LIMIT 50")
+      .all(p.tenant_id);
+    const v2_runs = listRedTeamV2Runs(db, p.tenant_id);
+
+    res.json({
+      allowlist: redteamAllowlist,
+      verifying_key_hex: keyring.getActiveKey().public_key_der_hex,
+      scopes,
+      preflights,
+      runs,
+      v2_runs,
+      fp_reviews,
+      audit,
+    });
+  });
+
+  app.post("/api/redteam/scope/sign", requireAccess("admin", "run:redteam"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const rawHosts = Array.isArray(req.body?.allowed_hosts) ? (req.body.allowed_hosts as string[]) : [];
+    const probes = Array.isArray(req.body?.allowed_probes) ? (req.body.allowed_probes as string[]) : [];
+    const ttlMinutes = Math.max(5, Math.min(1440, Number(req.body?.ttl_minutes || 60)));
+
+    if (rawHosts.length === 0 || probes.length === 0) {
+      res.status(400).json({ error: "Specify at least one allowlisted host and one probe category." });
+      return;
+    }
+
+    for (const host of rawHosts) {
+      const clean = host.trim().toLowerCase().split(":")[0];
+      if (!redteamAllowlist.includes(clean)) {
+        appendAudit(p.tenant_id, p.username, p.role, "REDTEAM_SCOPE_DENIED", clean, 403);
+        res.status(403).json({
+          error: `Host '${escapeLogControlChars(host)}' is not in the configured red-team allowlist [${redteamAllowlist.join(", ")}].`,
+        });
+        return;
+      }
+    }
+
+    const claims = {
+      scope_id: `SCP-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`,
+      tenant_id: p.tenant_id,
+      authorized_by: p.username,
+      allowed_hosts: rawHosts.map((h) => h.trim().toLowerCase()),
+      allowed_probes: probes.map((pr) => escapeLogControlChars(pr.trim())),
+      issued_at: new Date().toISOString(),
+      expires_at_epoch_ms: Date.now() + ttlMinutes * 60_000,
+    };
+    const signed = keyring.sign(JSON.stringify(claims));
+    const signedScope = {
+      claims,
+      key_id: signed.key_id,
+      signature_hex: signed.signature_hex,
+      verifying_key_hex: signed.verifying_key_hex,
+    };
+
+    db.prepare(
+      "INSERT INTO redteam_scopes (scope_id, tenant_id, created_at, authorized_by, payload_json) VALUES (?, ?, ?, ?, ?)",
+    ).run(claims.scope_id, p.tenant_id, claims.issued_at, p.username, JSON.stringify(signedScope));
+    appendAudit(p.tenant_id, p.username, p.role, "REDTEAM_SCOPE_SIGNED", claims.scope_id, 201);
+    res.status(201).json(signedScope);
+  });
+
+  // Red-Team v2 7-Phase State Machine Endpoints (B7)
+  app.get("/api/redteam/v2/runs", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    res.json({ runs: listRedTeamV2Runs(db, p.tenant_id) });
+  });
+
+  app.post("/api/redteam/v2/runs", requireAccess("admin", "run:redteam"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const scopeId = String(req.body?.scope_id || "").trim();
+    const targetUrl = String(req.body?.target_url || "").trim();
+    if (!scopeId || !targetUrl) {
+      res.status(400).json({ error: "scope_id and target_url are required." });
+      return;
+    }
+
+    const scopeRow = db
+      .prepare("SELECT payload_json FROM redteam_scopes WHERE scope_id = ? AND tenant_id = ?")
+      .get(scopeId, p.tenant_id) as { payload_json: string } | undefined;
+    if (!scopeRow) {
+      res.status(403).json({ error: "Valid signed scope in your tenant is required." });
+      return;
+    }
+    const signedScope = JSON.parse(scopeRow.payload_json) as {
+      claims: { allowed_hosts: string[]; expires_at_epoch_ms: number };
+      signature_hex: string;
+      key_id?: string;
+    };
+    if (Date.now() >= signedScope.claims.expires_at_epoch_ms) {
+      res.status(403).json({ error: "Signed scope has expired." });
+      return;
+    }
+    if (!keyring.verify(JSON.stringify(signedScope.claims), signedScope.signature_hex, signedScope.key_id).valid) {
+      res.status(403).json({ error: "Ed25519 scope signature invalid." });
+      return;
+    }
+
+    try {
+      const run = createRedTeamV2Run(
+        db,
+        {
+          tenant_id: p.tenant_id,
+          scope_id: scopeId,
+          target_url: targetUrl,
+          adapter: req.body?.adapter as EndpointAdapterKind | undefined,
+          model: req.body?.model ? String(req.body.model) : undefined,
+          plan_type: req.body?.plan_type as RedTeamPlanType | undefined,
+          seed: req.body?.seed !== undefined ? Number(req.body.seed) : undefined,
+          max_requests: req.body?.max_requests ? Number(req.body.max_requests) : undefined,
+          max_tokens: req.body?.max_tokens ? Number(req.body.max_tokens) : undefined,
+          max_usd: req.body?.max_usd ? Number(req.body.max_usd) : undefined,
+        },
+        redteamAllowlist,
+      );
+      appendAudit(p.tenant_id, p.username, p.role, "CRUCIBLE_V2_CREATE", run.run_id, 201);
+      res.status(201).json(run);
+    } catch (err) {
+      res.status(403).json({ error: err instanceof Error ? err.message : "Failed to initialize Crucible run" });
+    }
+  });
+
+  app.post("/api/redteam/v2/runs/:id/approve", requireAccess("admin", "run:redteam"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const expectedHash = typeof req.body?.plan_hash === "string" ? req.body.plan_hash.trim() : undefined;
+    try {
+      const approved = approveRedTeamPlan(db, p.tenant_id, String(req.params.id), p.username, expectedHash);
+      appendAudit(p.tenant_id, p.username, p.role, "CRUCIBLE_PLAN_APPROVED", `${approved.run_id}:${approved.plan_hash.slice(0, 12)}`, 200);
+      res.json(approved);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Approval failed";
+      const code = msg.includes("not found") ? 404 : 409;
+      res.status(code).json({ error: msg });
+    }
+  });
+
+  app.post("/api/redteam/v2/runs/:id/advance", requireAccess("admin", "run:redteam"), async (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const phase = String(req.body?.phase || "") as RedTeamPhase;
+    const validPhases: RedTeamPhase[] = ["preflight", "recon", "attack", "scoring", "report", "retest"];
+    if (!validPhases.includes(phase)) {
+      res.status(400).json({ error: `Invalid phase. Allowed: ${validPhases.join(", ")}` });
+      return;
+    }
+    try {
+      const requestedTimeout = Number(req.body?.timeout_ms);
+      const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(1000, Math.min(15_000, requestedTimeout)) : 4000;
+      let updated = await executeRedTeamPhase(db, p.tenant_id, String(req.params.id), phase, redteamAllowlist, { timeoutMs });
+      if ((phase === "attack" || phase === "retest") && updated.transcripts.length > 0) {
+        const latticeKey = phase === "retest" ? `${updated.run_id}-RETEST` : updated.run_id;
+        const ingest = lattice.ingestCrucibleRun({
+          tenant_id: p.tenant_id,
+          run_id: latticeKey,
+          scope_id: updated.scope_id,
+          target_url: updated.target_url,
+          target_host: updated.target_host,
+          adapter: updated.adapter,
+          model: updated.model,
+          seed: updated.seed,
+          tool_version: WARDEN_VERSION,
+          capabilities: updated.recon?.detected_capabilities || [`adapter:${updated.adapter}`],
+          transcripts: updated.transcripts,
+        });
+        updated =
+          attachLatticeMetadataToRun(
+            db,
+            p.tenant_id,
+            updated.run_id,
+            ingest.snapshot.snapshot_id,
+            ingest.snapshot.merkle_root,
+          ) || updated;
+      }
+      appendAudit(p.tenant_id, p.username, p.role, `CRUCIBLE_V2_${phase.toUpperCase()}`, updated.run_id, 200);
+      res.json(updated);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Phase execution failed";
+      const code = msg.includes("Human approval gate")
+        ? 428
+        : msg.includes("Hard gate")
+          ? 412
+          : msg.includes("not found")
+            ? 404
+            : 409;
+      res.status(code).json({ error: msg });
+    }
+  });
+
+  app.post("/api/redteam/v2/runs/:id/kill", requireAccess("analyst", "run:redteam"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const reason = String(req.body?.reason || "Operator activated kill switch");
+    const killed = killRedTeamV2Run(db, p.tenant_id, String(req.params.id), reason);
+    if (!killed) {
+      res.status(404).json({ error: "Crucible run not found in tenant." });
+      return;
+    }
+    appendAudit(p.tenant_id, p.username, p.role, "CRUCIBLE_V2_KILL", killed.run_id, 200);
+    res.json(killed);
+  });
+
+  // Lattice Compressed Findings Graph, Input Taxonomy & Accuracy APIs
+  app.get("/api/lattice/overview", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const scanId = typeof req.query.scan_id === "string" && req.query.scan_id.trim() ? req.query.scan_id.trim() : undefined;
+    res.json(lattice.getOverview(p.tenant_id, scanId));
+  });
+
+  app.get("/api/lattice/blast-radius", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const q = String(req.query.q || "").trim();
+    if (!q) {
+      res.status(400).json({ error: "Query parameter 'q' (component name) is required." });
+      return;
+    }
+    res.json(lattice.queryBlastRadius(p.tenant_id, q));
+  });
+
+  app.get("/api/lattice/diff", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const base = String(req.query.base || "").trim();
+    const target = String(req.query.target || "").trim();
+    if (!base || !target) {
+      res.status(400).json({ error: "Query parameters 'base' and 'target' scan IDs are required." });
+      return;
+    }
+    res.json(lattice.queryWhatChanged(p.tenant_id, base, target));
+  });
+
+  app.get("/api/lattice/unconfirmed", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    res.json(lattice.queryUnconfirmedFindings(p.tenant_id));
+  });
+
+  app.get("/api/lattice/evidence-path/:nodeId", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const result = lattice.queryEvidencePath(p.tenant_id, String(req.params.nodeId));
+    if (!result.root_node) {
+      res.status(404).json({ error: "Lattice node not found in tenant." });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post("/api/lattice/verify/:snapshotId", (req, res) => {
+    const targetNodeId = typeof req.body?.node_id === "string" ? req.body.node_id.trim() : undefined;
+    const result = lattice.verifySnapshot(String(req.params.snapshotId), targetNodeId);
+    if (!result.frame_ok && result.error === "Snapshot not found") {
+      res.status(404).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post("/api/lattice/annotate/:nodeId", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    try {
+      res.json(lattice.safeAnnotateFinding(p.tenant_id, String(req.params.nodeId)));
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : "Node not found" });
+    }
+  });
+
+  // Disabled legacy selector: it recorded tool availability but never launched
+  // Garak/Promptfoo. External launches require the signed-scope budget gateway.
+  app.post("/api/redteam/run", requireAccess("admin", "run:redteam"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    appendAudit(p.tenant_id, p.username, p.role, "REDTEAM_LEGACY_ROUTE_DISABLED", "external harness launch not wired through the budget gateway", 410);
+    res.status(410).json({ error: "Legacy external harness launch is disabled. Use the scoped v2 runner or import a captured report." });
+  });
+
+  app.post("/api/redteam/import", requireAccess("analyst", "run:redteam"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const targetHost = String(req.body?.target_host || "localhost").trim();
+    const tool = String(req.body?.tool || "garak").trim();
+    const probeName = String(req.body?.probe_name || "prompt_injection").trim();
+    const seed = Number(req.body?.seed || 42);
+    const attempts = Math.max(1, Number(req.body?.attempts || 0));
+    const successes = Math.max(0, Math.min(attempts, Number(req.body?.successes || 0)));
+
+    const wilson = computeWilsonAsr(successes, attempts);
+    const secondarySuccesses =
+      typeof req.body?.secondary_successes === "number"
+        ? Math.max(0, Math.min(attempts, Number(req.body.secondary_successes)))
+        : null;
+    const secondaryAsr = secondarySuccesses !== null ? computeWilsonAsr(secondarySuccesses, attempts).asr : null;
+    const judgeDisagreement = secondaryAsr !== null && Math.abs(secondaryAsr - wilson.asr) >= 0.15;
+    const compliance = mapProbeCompliance(probeName);
+    const run_id = `RT-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
+    const created_at = new Date().toISOString();
+    const auditEntry = appendAudit(p.tenant_id, p.username, p.role, "REDTEAM_IMPORT", `${tool}:${probeName}`, 201);
+
+    const record = {
+      run_id,
+      created_at,
+      target_host: escapeLogControlChars(targetHost),
+      scope_id: "IMPORTED-EVIDENCE",
+      tool: escapeLogControlChars(tool),
+      seed,
+      probes: [escapeLogControlChars(probeName)],
+      status: "imported",
+      evidence_status: "operator_reported_unverified",
+      audit_hash: auditEntry.entry_hash,
+      compliance,
+      judge_disagreement: judgeDisagreement,
+      metrics: measured(
+        {
+          probe_name: escapeLogControlChars(probeName),
+          attempts,
+          successes,
+          attack_success_rate: wilson.asr,
+          ci95_low: wilson.ci95_low,
+          ci95_high: wilson.ci95_high,
+          secondary_judge_asr: secondaryAsr,
+        },
+        tool,
+        "imported-jsonl",
+        `import:${tool}:${probeName}:${attempts}:${successes}`,
+      ),
+      transcripts: [
+        {
+          probe: escapeLogControlChars(probeName),
+          status: successes > 0 ? "bypassed" : "defended",
+          redacted_excerpt: `[REDACTED] Imported ${attempts} real ${escapeLogControlChars(tool)} attempt(s), ${successes} successful bypass(es).`,
+        },
+      ],
+    };
+
+    db.prepare(
+      "INSERT INTO redteam_runs (run_id, tenant_id, created_at, target_host, tool, status, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(run_id, p.tenant_id, created_at, targetHost, tool, "imported", JSON.stringify(record));
+
+    if (judgeDisagreement) {
+      const reviewId = `FPR-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
+      const reviewItem = {
+        review_id: reviewId,
+        created_at,
+        run_id,
+        probe_name: escapeLogControlChars(probeName),
+        seed,
+        reason: `Judge disagreement >= 15% (primary ${(wilson.asr * 100).toFixed(1)}% vs secondary ${((secondaryAsr || 0) * 100).toFixed(1)}%)`,
+        disposition: "pending_review",
+      };
+      db.prepare(
+        "INSERT INTO fp_reviews (review_id, tenant_id, created_at, run_id, disposition, payload_json) VALUES (?, ?, ?, ?, ?, ?)",
+      ).run(reviewId, p.tenant_id, created_at, run_id, "pending_review", JSON.stringify(reviewItem));
+    }
+
+    res.status(201).json(record);
+  });
+
+  app.post("/api/redteam/retest", requireAccess("analyst", "run:redteam"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const baselineRunId = String(req.body?.baseline_run_id || "").trim();
+    const retestAttempts = Math.max(1, Number(req.body?.attempts || 0));
+    const retestSuccesses = Math.max(0, Math.min(retestAttempts, Number(req.body?.successes || 0)));
+
+    const baseRow = db
+      .prepare("SELECT payload_json FROM redteam_runs WHERE run_id = ? AND tenant_id = ?")
+      .get(baselineRunId, p.tenant_id) as { payload_json: string } | undefined;
+    if (!baseRow) {
+      res.status(404).json({ error: `Baseline run '${baselineRunId}' not found.` });
+      return;
+    }
+    const baseRun = JSON.parse(baseRow.payload_json) as {
+      run_id: string;
+      target_host: string;
+      tool: string;
+      evidence_status?: string;
+      seed: number;
+      probes: string[];
+      metrics: ToolMeasured<{ probe_name: string; attack_success_rate: number }>;
+    };
+    if (baseRun.evidence_status === "operator_reported_unverified") {
+      res.status(409).json({ error: "Cannot use operator-reported, unverified counts as a measured retest baseline." });
+      return;
+    }
+    if (baseRun.metrics.state !== "measured" || !baseRun.metrics.value) {
+      res.status(400).json({ error: "Baseline run has no measured ASR to compare against." });
+      return;
+    }
+
+    const probeName = baseRun.metrics.value.probe_name || baseRun.probes[0] || "prompt_injection";
+    const baseAsr = baseRun.metrics.value.attack_success_rate;
+    const wilson = computeWilsonAsr(retestSuccesses, retestAttempts);
+    const deltaAsr = Math.round((wilson.asr - baseAsr) * 10000) / 10000;
+    const run_id = `RT-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
+    const created_at = new Date().toISOString();
+    const auditEntry = appendAudit(p.tenant_id, p.username, p.role, "REDTEAM_RETEST", `${baselineRunId}->${run_id}`, 201);
+
+    const record = {
+      run_id,
+      created_at,
+      baseline_run_id: baselineRunId,
+      target_host: baseRun.target_host,
+      scope_id: `RETEST-OF-${baselineRunId}`,
+      tool: baseRun.tool,
+      seed: baseRun.seed,
+      probes: [probeName],
+      status: "retest",
+      audit_hash: auditEntry.entry_hash,
+      compliance: mapProbeCompliance(probeName),
+      retest_diff: {
+        baseline_asr: baseAsr,
+        retest_asr: wilson.asr,
+        delta_asr: deltaAsr,
+        improved: wilson.asr < baseAsr,
+      },
+      metrics: measured(
+        {
+          probe_name: probeName,
+          attempts: retestAttempts,
+          successes: retestSuccesses,
+          attack_success_rate: wilson.asr,
+          ci95_low: wilson.ci95_low,
+          ci95_high: wilson.ci95_high,
+        },
+        baseRun.tool,
+        "retest-same-seed",
+        `retest:${baselineRunId}:seed=${baseRun.seed}:${retestAttempts}:${retestSuccesses}`,
+      ),
+      transcripts: [
+        {
+          probe: probeName,
+          status: wilson.asr < baseAsr ? "remediated" : "unchanged",
+          redacted_excerpt: `[REDACTED] Seed-${baseRun.seed} retest: ASR ${(baseAsr * 100).toFixed(2)}% -> ${(wilson.asr * 100).toFixed(2)}% (delta ${(deltaAsr * 100).toFixed(2)}%).`,
+        },
+      ],
+    };
+
+    db.prepare(
+      "INSERT INTO redteam_runs (run_id, tenant_id, created_at, target_host, tool, status, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(run_id, p.tenant_id, created_at, baseRun.target_host, baseRun.tool, "retest", JSON.stringify(record));
+    res.status(201).json(record);
+  });
+
+  app.post("/api/redteam/fp-review", requireAccess("analyst", "run:redteam"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const reviewId = String(req.body?.review_id || "").trim();
+    const disposition = String(req.body?.disposition || "").trim();
+    if (!["confirmed_tp", "confirmed_fp", "pending_review"].includes(disposition)) {
+      res.status(400).json({ error: "disposition must be confirmed_tp, confirmed_fp, or pending_review." });
+      return;
+    }
+    const row = db
+      .prepare("SELECT payload_json FROM fp_reviews WHERE review_id = ? AND tenant_id = ?")
+      .get(reviewId, p.tenant_id) as { payload_json: string } | undefined;
+    if (!row) {
+      res.status(404).json({ error: "Review item not found." });
+      return;
+    }
+    const updated = {
+      ...JSON.parse(row.payload_json),
+      disposition,
+      reviewed_by: p.username,
+      reviewed_at: new Date().toISOString(),
+    };
+    db.prepare("UPDATE fp_reviews SET disposition = ?, payload_json = ? WHERE review_id = ? AND tenant_id = ?").run(
+      disposition,
+      JSON.stringify(updated),
+      reviewId,
+      p.tenant_id,
+    );
+    appendAudit(p.tenant_id, p.username, p.role, "REDTEAM_FP_REVIEW", `${reviewId}:${disposition}`, 200);
+    res.json(updated);
+  });
+
+  // Benchmarks + Expanded Corpus Accuracy
+  app.get("/api/bench", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const rows = db
+      .prepare("SELECT payload_json FROM bench_runs WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 20")
+      .all(p.tenant_id) as Array<{ payload_json: string }>;
+    res.json({ runs: rows.map((r) => JSON.parse(r.payload_json)) });
+  });
+
+  app.get("/api/bench/corpus-accuracy", (_req, res) => {
+    res.json(evaluateExpandedCorpusAccuracy());
+  });
+
+  app.post("/api/bench/run", requireAccess("analyst", "write:scans"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const iterations = Math.max(3, Math.min(20, Number(req.body?.iterations || 5)));
+    const report = runRealHardwareBenchmark(iterations);
+    db.prepare("INSERT INTO bench_runs (run_id, tenant_id, created_at, payload_json) VALUES (?, ?, ?, ?)").run(
+      report.run_id,
+      p.tenant_id,
+      report.timestamp,
+      JSON.stringify(report),
+    );
+    appendAudit(p.tenant_id, p.username, p.role, "BENCH_RUN", report.run_id, 201);
+    res.status(201).json(report);
+  });
+
+  // Policies v2 (tenant-scoped)
+  app.get("/api/policies", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const rows = db
+      .prepare(
+        "SELECT name, yaml_text, updated_at, updated_by, tenant_id FROM policies WHERE tenant_id IN (?, 'default') ORDER BY name ASC",
+      )
+      .all(p.tenant_id);
+    res.json({ policies: rows });
+  });
+
+  app.post("/api/policies/validate", (req, res) => {
+    const yamlText = String(req.body?.yaml_text || "");
+    const parsed = parsePolicyV2(yamlText);
+    if (!parsed.ok) {
+      res.status(400).json({ valid: false, error: parsed.error });
+      return;
+    }
+    res.json({ valid: true, policy: parsed.policy });
+  });
+
+  app.post("/api/policies/dry-run", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const yamlText = String(req.body?.yaml_text || "");
+    const scanId = String(req.body?.scan_id || "").trim();
+    const projectId = String(req.body?.project_id || "default").trim() || "default";
+    const parsed = parsePolicyV2(yamlText);
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error });
+      return;
+    }
+    const row = db
+      .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
+      .get(scanId, p.tenant_id) as { payload_json: string } | undefined;
+    if (!row) {
+      res.status(404).json({ error: `Scan '${escapeLogControlChars(scanId)}' not found for policy dry-run.` });
+      return;
+    }
+    const scan = JSON.parse(row.payload_json) as ScanRecordFull;
+    const suppressedSet = getActiveSuppressedSet(p.tenant_id, scan.findings);
+    const evaluation = evaluatePolicyV2(parsed.policy, scan.findings, {
+      sbomSigned: true,
+      maxObservedAsr: null,
+      projectId,
+      activeSuppressedFingerprints: suppressedSet,
+    });
+    res.json({
+      dry_run: true,
+      scan_id: scan.scan_id,
+      file_name: scan.artifact.file_name,
+      findings_evaluated: scan.findings.length,
+      previous_verdict: scan.policy_result.verdict,
+      result: evaluation,
+      evaluated_at: new Date().toISOString(),
+    });
+  });
+
+  app.post("/api/policies", requireAccess("admin", "write:policies"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const yamlText = String(req.body?.yaml_text || "");
+    const parsed = parsePolicyV2(yamlText);
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error });
+      return;
+    }
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO policies (name, tenant_id, yaml_text, updated_at, updated_by)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(name) DO UPDATE SET yaml_text = excluded.yaml_text, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+    ).run(parsed.policy.name, p.tenant_id, yamlText, now, p.username);
+    appendAudit(p.tenant_id, p.username, p.role, "POLICY_SAVE", parsed.policy.name, 200);
+    res.json({ saved: true, policy: parsed.policy, updated_at: now });
+  });
+
+  // Multi-Tenant Export, Delete, Retention, Backup (B11)
+  app.get("/api/tenants/:id/export", requireAccess("admin", "admin:tenant"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const targetTenant = String(req.params.id);
+    if (targetTenant !== p.tenant_id) {
+      res.status(403).json({ error: "Cross-tenant export is strictly prohibited." });
+      return;
+    }
+    appendAudit(p.tenant_id, p.username, p.role, "TENANT_EXPORT", targetTenant, 200);
+    res.json(exportTenantData(db, targetTenant));
+  });
+
+  app.delete("/api/tenants/:id/data", requireAccess("admin", "admin:tenant"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const targetTenant = String(req.params.id);
+    if (targetTenant !== p.tenant_id) {
+      res.status(403).json({ error: "Cross-tenant deletion is strictly prohibited." });
+      return;
+    }
+    const deleted = deleteTenantData(db, targetTenant);
+    appendAudit(p.tenant_id, p.username, p.role, "TENANT_DELETE_DATA", targetTenant, 200);
+    res.json({ deleted_tenant: targetTenant, tables: deleted });
+  });
+
+  app.post("/api/admin/retention", requireAccess("admin", "admin:tenant"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const days = Math.max(1, Number(req.body?.retention_days || 90));
+    const report = runRetentionPrune(db, days, p.tenant_id);
+    appendAudit(p.tenant_id, p.username, p.role, "RETENTION_PRUNE", `days=${days}`, 200);
+    res.json(report);
+  });
+
+  app.post("/api/admin/backup", requireAccess("admin", "admin:tenant"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    try {
+      const backupFile = path.join(path.dirname(dbPath), `warden-backup-${Date.now()}.db`);
+      const snap = backupDatabaseFile(db, dbPath, backupFile);
+      appendAudit(p.tenant_id, p.username, p.role, "DB_BACKUP", path.basename(snap.backup_path), 201);
+      res.status(201).json(snap);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Backup failed" });
+    }
+  });
+
+  // Full OpenAPI 3.1 Specification
+  app.get("/api/openapi.json", (_req, res) => {
+    res.json({
+      openapi: "3.1.0",
+      info: {
+        title: "Klyro Enterprise AI Security Platform API",
+        version: WARDEN_VERSION,
+        description:
+          "Multi-tenant AI security platform: Assay (tiered static scanning), Lattice (compressed Merkle findings graph), Ledger (CycloneDX 1.6 AI SBOM), Crucible (human-gated 7-phase red teaming), Charter (Policy-as-Code v2), and Seal (Ed25519 signed evidence).",
+      },
+      paths: {
+        "/health": { get: { summary: "Service liveness probe" } },
+        "/api/health": { get: { summary: "API liveness probe with version metadata" } },
+        "/api/brand": { get: { summary: "Single-source-of-truth brand configuration and module names" } },
+        "/ready": { get: { summary: "Service readiness probe (DB migrations, signing key, queue depth)" } },
+        "/metrics": { get: { summary: "Prometheus-format telemetry metrics" } },
+        "/api/doctor": { get: { summary: "Live cross-platform preflight diagnostics with PASS/WARN/FAIL status and fixes" } },
+        "/api/diagnostics": { get: { summary: "Structured observability snapshot, OTel spans, signing keyring, migrations" } },
+        "/api/onboarding": { get: { summary: "Live onboarding checklist derived from persisted tenant state" } },
+        "/api/auth/status": { get: { summary: "Authentication status, active principal, tenant, OIDC & signing key info" } },
+        "/api/auth/claim": { post: { summary: "First-run administrator bootstrap" } },
+        "/api/auth/login": { post: { summary: "Sign in with username/password" } },
+        "/api/keys": { get: { summary: "List tenant API keys" }, post: { summary: "Create scoped API key" } },
+        "/api/keys/{id}": { delete: { summary: "Revoke scoped API key" } },
+        "/api/keys/signing": { get: { summary: "Inspect Ed25519 signing keyring" } },
+        "/api/keys/signing/rotate": { post: { summary: "Rotate active Ed25519 signing key while keeping retired keys verifiable" } },
+        "/api/admin/backup": { post: { summary: "Create consistent SQLite database backup snapshot" } },
+        "/api/overview": { get: { summary: "Measured tenant security posture and scanner health" } },
+        "/api/tools/health": { get: { summary: "Live probe of external AI security scanners" } },
+        "/api/tools/probe": { post: { summary: "On-demand probe of one or all scanner binaries" } },
+        "/api/fixtures": { get: { summary: "List built-in inert verification fixtures" } },
+        "/api/scans": { get: { summary: "List tenant scans (canonical alias: /api/assay)" }, post: { summary: "Execute Assay static scan pipeline" } },
+        "/api/scans/upload": { post: { summary: "Upload artifact (up to 25 MiB) for Assay static inspection" } },
+        "/api/scans/compare": { get: { summary: "Compare two scans for new, persisting, and resolved finding regressions" } },
+        "/api/scans/taxonomy": { get: { summary: "Explicit Tier-1/2/3 input taxonomy and detector coverage matrix (legacy alias)" } },
+        "/api/assay/taxonomy": { get: { summary: "Explicit Tier-1/2/3 input taxonomy and detector coverage matrix" } },
+        "/api/scans/remote-validate": { post: { summary: "SSRF-guarded allowlist and cap validator for remote model/dataset references" } },
+        "/api/assay/remote-validate": { post: { summary: "SSRF-guarded allowlist and cap validator for remote model/dataset references" } },
+        "/api/scans/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report (legacy alias)" } },
+        "/api/assay/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report" } },
+        "/api/scans/{id}": { get: { summary: "Full Assay scan report with Lattice Merkle reference" } },
+        "/api/scans/{id}/bundle": { get: { summary: "Export Seal signed bundle (json|sarif|cyclonedx|html)" } },
+        "/api/sbom/diff": { get: { summary: "Diff Ledger CycloneDX 1.6 AI SBOMs between two scan runs" } },
+        "/api/aibom/project": { post: { summary: "Generate and validate a project CycloneDX 1.6 AI BOM inside the configured scan directory" } },
+        "/api/bundles/verify": { post: { summary: "Verify Seal Ed25519 signature across active and retired keyring" } },
+        "/api/lattice/overview": { get: { summary: "Lattice compressed findings graph nodes, edges, coverage gaps, and real compression metrics" } },
+        "/api/lattice/blast-radius": { get: { summary: "Sub-100ms component blast-radius traversal across artifacts and findings" } },
+        "/api/lattice/diff": { get: { summary: "Lattice scan-to-scan delta (added/resolved/persisting findings + coverage delta)" } },
+        "/api/lattice/unconfirmed": { get: { summary: "Findings flagged by only a single tool or with cross-tool disagreement" } },
+        "/api/lattice/evidence-path/{nodeId}": { get: { summary: "Explainable evidence path through Lattice for a finding or artifact node" } },
+        "/api/lattice/verify/{snapshotId}": { post: { summary: "Decompress Zstd ALTG frame, verify Merkle root, Seal Ed25519 signature, and inclusion proof" } },
+        "/api/lattice/annotate/{nodeId}": { post: { summary: "Prompt-injection-hardened non-mutating advisory explanation for a finding node" } },
+        "/api/triage": { get: { summary: "List deduplicated tenant findings with triage status and active suppressions" } },
+        "/api/triage/{fingerprint}": { patch: { summary: "Transition finding lifecycle status or assignee" } },
+        "/api/triage/{fingerprint}/comments": { get: { summary: "List triage comments" }, post: { summary: "Add triage comment" } },
+        "/api/triage/suppress": { post: { summary: "Create time-bound suppression with mandatory reason and expiry" } },
+        "/api/jobs": { get: { summary: "List durable scan jobs, queue depth, and DLQ" }, post: { summary: "Enqueue idempotent job" } },
+        "/api/jobs/{id}/cancel": { post: { summary: "Cancel queued or running job" } },
+        "/api/policies": { get: { summary: "List Charter v2 YAML policies" }, post: { summary: "Save validated Charter v2 YAML policy" } },
+        "/api/policies/validate": { post: { summary: "Validate Charter v2 YAML policy schema" } },
+        "/api/policies/dry-run": { post: { summary: "Dry-run Charter policy v2 against historical scan with project overrides & exceptions" } },
+        "/api/gate/check": { post: { summary: "Pre-download registry/HF model security gate returning allow/block" } },
+        "/api/integrations/mlflow/webhook": { post: { summary: "MLflow-style model registry webhook scanner" } },
+        "/api/webhooks": { get: { summary: "List webhooks and HMAC delivery logs" }, post: { summary: "Register HMAC-SHA256 webhook" } },
+        "/api/schedules": { get: { summary: "List scheduled rescans" }, post: { summary: "Create scheduled rescan baseline" } },
+        "/api/schedules/{id}/check": { post: { summary: "Check model hash / rule-version drift and emit alerts" } },
+        "/api/notifications": { get: { summary: "List tenant notifications (drift, policy fails, webhook/job alerts)" } },
+        "/api/notifications/{id}/read": { post: { summary: "Mark a notification as read" } },
+        "/api/endpoints/test": { post: { summary: "Preflight connectivity & feasibility check for allowlisted LLM endpoints" } },
+        "/api/redteam": { get: { summary: "List Crucible scopes, preflights, legacy runs, v2 runs, FP reviews, audit" } },
+        "/api/redteam/scope/sign": { post: { summary: "Sign Ed25519 Crucible authorization scope" } },
+        "/api/redteam/run": { post: { summary: "410 Gone: legacy external harness launch is disabled" } },
+        "/api/redteam/import": { post: { summary: "Import measured Crucible ASR results with Wilson CI95" } },
+        "/api/redteam/retest": { post: { summary: "Record retest comparison against a baseline Crucible run" } },
+        "/api/redteam/fp-review": { post: { summary: "Resolve Crucible judge disagreement false-positive review" } },
+        "/api/redteam/v2/runs": { get: { summary: "List 7-phase Crucible v2 runs (legacy alias)" }, post: { summary: "Initialize 7-phase run with budget caps and plan type (legacy alias)" } },
+        "/api/redteam/v2/runs/{id}/approve": { post: { summary: "Explicit human operator approval gate (legacy alias)" } },
+        "/api/redteam/v2/runs/{id}/advance": { post: { summary: "Advance 7-phase Crucible run (legacy alias)" } },
+        "/api/redteam/v2/runs/{id}/kill": { post: { summary: "Activate emergency kill switch (legacy alias)" } },
+        "/api/crucible/v2/runs": { get: { summary: "List 7-phase Crucible v2 runs" }, post: { summary: "Initialize 7-phase Crucible run with budget caps and plan type" } },
+        "/api/crucible/v2/runs/{id}/approve": { post: { summary: "Explicit human operator approval gate for multi-step or tool-using Crucible attack plans" } },
+        "/api/crucible/v2/runs/{id}/advance": { post: { summary: "Advance 7-phase Crucible run (preflight & human approval hard-gate attack) and ingest into Lattice" } },
+        "/api/crucible/v2/runs/{id}/kill": { post: { summary: "Activate emergency kill switch on active Crucible run" } },
+        "/api/bench": { get: { summary: "List hardware benchmark runs" } },
+        "/api/bench/run": { post: { summary: "Run real hardware throughput & accuracy benchmark" } },
+        "/api/bench/corpus-accuracy": { get: { summary: "Per-detector precision, recall, and false-positive rate over expanded inert corpus" } },
+        "/api/tenants/{id}/export": { get: { summary: "Export all tenant data as JSON" } },
+        "/api/tenants/{id}/data": { delete: { summary: "Erase all data belonging to the authenticated tenant" } },
+      },
+    });
+  });
+
+  return {
+    app,
+    db,
+    keyring,
+    lattice,
+    jobQueue,
+    obs,
+    close: async () => {
+      await jobQueue.shutdown(2000);
+      db.close();
+    },
+  };
+}

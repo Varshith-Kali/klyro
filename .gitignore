@@ -1,0 +1,102 @@
+# Node / JS build outputs
+node_modules/
+build/
+dist/
+dist-release/
+coverage/
+
+# Rust / Cargo outputs
+target/
+
+# Local scanner virtual environments & offline bundles
+.venvs/
+offline/
+.uv-cache/
+.tools/
+.aistudio/
+.chen/
+
+# Rust workspace is legacy out-of-scope code; no sidecar benchmark justified shipping it.
+crates/
+Cargo.toml
+Cargo.lock
+deny.toml
+rustfmt.toml
+rust-toolchain.toml
+fuzz/
+
+# Local databases & test/verify outputs
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite*
+playwright-report/
+test-results/
+evidence/*.log
+evidence/doctor.json
+evidence/bench.json
+evidence/SUMMARY.md
+evidence/LOCAL_REPORT.md
+evidence/E2E_REPORT.md
+evidence/git-commit.txt
+evidence/SHA256SUMS.txt
+evidence/runs/
+evidence/qa-results.json
+evidence/validation-results.json
+evidence/cleanup/
+
+# Host-specific plans, transcripts, and superseded assessments stay local.
+CLEANUP_PLAN.md
+HOST_REPORT.md
+CLAIMS_AUDIT.md
+KNOWN_LIMITATIONS.md
+TEST_REPORT.md
+VALIDATION_REPORT.md
+PLAN.md
+TEST_PLAN.md
+VALIDATION_PLAN.md
+ENVIRONMENT.md
+WIRING_MATRIX.md
+AUDIT.md
+SECURITY.md
+THREAT_MODEL.md
+CHANGELOG.md
+metadata.json
+action.yml
+docs/
+bin/
+
+# Legacy non-native launch and unrelated container/Rust workflows.
+Dockerfile*
+docker-compose*.yml
+run.sh
+run.ps1
+run-native.sh
+scripts/setup-wsl.sh
+scripts/bootstrap.sh
+scripts/doctor.sh
+scripts/verify-host.*
+scripts/verify-local.*
+scripts/release-sbom.sh
+scripts/self-sbom.sh
+scripts/package-release.mjs
+evidence/cleanup/backup-*/
+evidence/runs/*/perf-tmp/
+evidence/runs/*/ui/
+evidence/runs/*/screenshots/
+evidence/runs/*/playwright-report/
+
+# Python caches
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# OS / Editor / Environment
+.DS_Store
+Thumbs.db
+*.log
+.git-*/
+.env*
+!.env.example

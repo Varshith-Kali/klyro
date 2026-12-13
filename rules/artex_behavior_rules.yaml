@@ -1,0 +1,131 @@
+pack_name: "warden-artex-behavioral-core"
+version: "1.0.0"
+rules:
+  - id: "BEH-001-SCHEMA-THEN-BROAD-ENUM"
+    title: "Schema/SourceMap Fetch Followed by 20+ Distinct Non-Static Paths"
+    description: "Detects fetching of .map, swagger, openapi, env.js or config.json followed by 20+ distinct non-static paths within 10 minutes."
+    enabled: true
+    family: "recon_then_broad_enumeration"
+    window_seconds: 600
+    detector:
+      detector: "recon_then_broad_enumeration"
+      seed_substrings:
+        - ".map"
+        - "swagger"
+        - "openapi"
+        - "env.js"
+        - "config.json"
+      min_distinct_non_static_paths: 20
+
+  - id: "BEH-002-ITERATIVE-400-TO-200"
+    title: "3+ HTTP 400 Followed by HTTP 200 on Same Path Within 2 Minutes"
+    description: "Detects autonomous LLM payload schema self-correction where 3+ bad requests precede a valid 200 OK on the same endpoint."
+    enabled: true
+    family: "iterative400_to200_mutation"
+    window_seconds: 120
+    detector:
+      detector: "iterative400_to200_on_same_path"
+      min_400_count: 3
+
+  - id: "BEH-003-MULTI-UA-404-HARVEST"
+    title: "10+ Distinct User-Agents Getting HTTP 404 Within 10 Minutes"
+    description: "Detects user-agent rotation middleware probing nonexistent endpoints from a single source."
+    enabled: true
+    family: "multi_user_agent404_harvest"
+    window_seconds: 600
+    detector:
+      detector: "multi_user_agent404_harvest"
+      min_distinct_user_agents: 10
+
+  - id: "BEH-004-JA4-UA-ROTATION"
+    title: "3+ Distinct User-Agents on Single JA4 Fingerprint Within 30 Minutes"
+    description: "Detects TLS stack consistency (JA4) paired with spoofed or rotating HTTP User-Agent headers."
+    enabled: true
+    family: "ja4_user_agent_mismatch"
+    window_seconds: 1800
+    detector:
+      detector: "ja4_user_agent_rotation"
+      min_distinct_user_agents: 3
+
+  - id: "BEH-005-NO-UA-HIGH-RATE"
+    title: "30+ Requests/Min With Missing User-Agent Header"
+    description: "Detects unconfigured raw HTTP client loops issuing 30 or more headerless requests within 60 seconds."
+    enabled: true
+    family: "headerless_high_rate_probe"
+    window_seconds: 60
+    detector:
+      detector: "headerless_high_rate_burst"
+      min_requests: 30
+
+  - id: "BEH-006-PASSWORD-SPRAY"
+    title: "20+ Accounts Failing Authentication at 90%+ Failure Rate Over 15 Minutes"
+    description: "Detects distributed or paced credential spraying across 20 or more distinct accounts."
+    enabled: true
+    family: "low_and_slow_password_spray"
+    window_seconds: 900
+    detector:
+      detector: "password_spray_low_and_slow"
+      min_distinct_accounts: 20
+      min_failure_rate_bps: 9000
+
+  - id: "BEH-007-HOST-RECON-AND-SHELL"
+    title: "Host Rapid Command Burst, Web Shell Spawn, Webroot Script Drop, or Recon-to-Persist Chain"
+    description: "Detects 8+ cmdlines in 10s, web server spawning shell, 3+ scripts in webroot in 10m, or 4+ recon commands in 20s followed by download/chmod/crontab/cred-read."
+    enabled: true
+    family: "host_rapid_command_sequence"
+    window_seconds: 600
+    detector:
+      detector: "host_rapid_recon_and_execution"
+      min_distinct_cmdlines_in_short_window: 8
+      short_cmdline_window_seconds: 10
+      web_server_comms:
+        - "nginx"
+        - "apache2"
+        - "httpd"
+        - "node"
+        - "gunicorn"
+        - "uvicorn"
+        - "php-fpm"
+        - "java"
+      shell_comms:
+        - "sh"
+        - "bash"
+        - "dash"
+        - "zsh"
+        - "cmd"
+        - "cmd.exe"
+        - "powershell"
+        - "pwsh"
+      min_webroot_scripts_created: 3
+      min_recon_commands: 4
+      recon_window_seconds: 20
+
+  - id: "BEH-008-CLOUD-ASSUMED-ROLE-RECON"
+    title: "10+ Distinct Denied Cloud API Actions in 1 Min or 5+ Secrets Listed in 10 Min"
+    description: "Detects IAM permission enumeration by an assumed role or rapid secret vault harvesting."
+    enabled: true
+    family: "cloud_privilege_recon_and_secret_list"
+    window_seconds: 600
+    detector:
+      detector: "cloud_assumed_role_recon_and_secrets"
+      min_distinct_denied_actions: 10
+      denied_window_seconds: 60
+      min_secrets_listed: 5
+
+  - id: "BEH-009-SERVER-LLM-EGRESS"
+    title: "Unauthorized Egress From Production Server to External LLM API Domain"
+    description: "Detects autonomous agent C2 or in-implant LLM inference calls originating from server workloads."
+    enabled: true
+    family: "unauthorized_server_to_llm_egress"
+    window_seconds: 300
+    detector:
+      detector: "server_to_llm_egress"
+      forbidden_llm_domain_suffixes:
+        - "api.openai.com"
+        - "api.anthropic.com"
+        - "generativelanguage.googleapis.com"
+        - "api.mistral.ai"
+        - "api.deepseek.com"
+        - "api.together.xyz"
+        - "api.groq.com"
+        - "openrouter.ai"

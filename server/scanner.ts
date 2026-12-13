@@ -1,0 +1,2275 @@
+import crypto from "node:crypto";
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { performance } from "node:perf_hooks";
+import { promisify } from "node:util";
+import { load as loadYaml } from "js-yaml";
+import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
+
+const execFileAsync = promisify(execFile);
+
+export type Severity = "info" | "low" | "medium" | "high" | "critical";
+export type ModelFormat =
+  | "pickle"
+  | "pytorch"
+  | "keras_h5"
+  | "safetensors"
+  | "gguf"
+  | "onnx"
+  | "joblib"
+  | "unknown";
+export type ToolScanOutcome =
+  | "clean"
+  | "suspicious"
+  | "malicious"
+  | "unknown"
+  | "tool_unavailable"
+  | "not_applicable"
+  | "error";
+export type PolicyVerdict = "PASS" | "WARN" | "FAIL";
+
+export interface ToolMeasured<T> {
+  state: "measured" | "tool_unavailable" | "not_measured";
+  value?: T;
+  source_tool?: string;
+  tool_version?: string;
+  timestamp?: string;
+  command_hash?: string;
+  reason?: string;
+}
+
+export interface Finding {
+  id: string;
+  severity: Severity;
+  category: string;
+  title: string;
+  tool: string;
+  tool_version: string;
+  artifact_hash: string;
+  evidence: string[];
+  remediation: string;
+  owasp_llm_top10: string | null;
+  mitre_atlas: string | null;
+  cwe: string | null;
+}
+
+export interface ArtifactFingerprint {
+  file_name: string;
+  sha256: string;
+  size_bytes: number;
+  format: ModelFormat;
+  shannon_entropy: number;
+  entropy_anomaly: boolean;
+  cache_hit: boolean;
+  source_ref?: string;
+}
+
+export interface PerToolVerdict {
+  tool: string;
+  tool_version: string;
+  outcome: ToolScanOutcome;
+  finding_count: number;
+  duration_ms: number;
+  command_hash: string;
+  diagnostic: string;
+  /** Bounded raw evidence lines retained for the platform verdict resolver. */
+  evidence?: string[];
+}
+
+/** A tool label is insufficient: require an explicit pickle opcode resolving to a dangerous callable. */
+export function hasResolvedDangerousPickleCall(evidence: readonly string[]): boolean {
+  const combined = evidence.join("\n");
+  return /(?:GLOBAL|STACK_GLOBAL|INST)\s+(?:(?:os|posix|nt)\.(?:system|popen|exec\w*|spawn\w*)|subprocess\.(?:Popen|call|run|check_call|check_output)|builtins?\.(?:eval|exec|compile|__import__)|importlib\.import_module|runpy\.run_(?:module|path))/i.test(combined);
+}
+
+interface PyTorchWeightsOnlyGlobals {
+  pytorch_version: string;
+  source: string;
+  globals: string[];
+}
+
+// Exact export from PyTorch 2.15.0's torch._weights_only_unpickler._get_allowed_globals().
+// Source is the pinned package module at torch/_weights_only_unpickler.py; this list
+// is reference data only and does not import or execute model contents.
+const pytorchWeightsOnlyGlobals = JSON.parse(
+  fs.readFileSync(new URL("../tools/pytorch-safe-globals.json", import.meta.url), "utf8"),
+) as PyTorchWeightsOnlyGlobals;
+const pytorchWeightsOnlyGlobalSet = new Set(pytorchWeightsOnlyGlobals.globals);
+
+export function isPyTorchWeightsOnlySafeGlobal(globalName: string): boolean {
+  return pytorchWeightsOnlyGlobalSet.has(globalName);
+}
+
+function extractJsonObject(text: string): Record<string, unknown> | null {
+  for (let start = text.indexOf("{"); start >= 0; start = text.indexOf("{", start + 1)) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i++) {
+      const c = text[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (c === "\\") escaped = true;
+        else if (c === '"') inString = false;
+        continue;
+      }
+      if (c === '"') inString = true;
+      else if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) {
+        try {
+          const candidate = text.slice(start, i + 1);
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(candidate);
+          } catch {
+            // Some Click based CLIs wrap long JSON strings at the terminal width
+            // even when stdout is captured. Such literal newlines are invalid in
+            // JSON strings; removing line breaks from the isolated object restores
+            // the original token without changing JSON whitespace semantics.
+            parsed = JSON.parse(candidate.replace(/[\r\n]/g, ""));
+          }
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+        } catch {
+          break;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+export interface VerdictConsensus {
+  merged_verdict: ToolScanOutcome;
+  tools_agreed: boolean;
+  conflicts: string[];
+  per_tool: PerToolVerdict[];
+}
+
+export interface StageProgressRecord {
+  stage: string;
+  status: string;
+  duration_ms: ToolMeasured<number>;
+  detail: string;
+}
+
+export interface SbomComponent {
+  type: string;
+  name: string;
+  version: string;
+  purl?: string;
+  hashes: Array<{ alg: string; content: string }>;
+  licenses: Array<{ id: string }>;
+  properties: Array<{ name: string; value: string }>;
+}
+
+export interface CycloneDxAiSbom {
+  bomFormat: "CycloneDX";
+  specVersion: "1.6";
+  serialNumber: string;
+  version: number;
+  timestamp: string;
+  generatorTools: string[];
+  components: SbomComponent[];
+  vulnerabilities: Array<{
+    id: string;
+    source: string;
+    severity: Severity;
+    component_name: string;
+    summary: string;
+  }>;
+  osv_cache_status?: {
+    status: "offline_cache" | "live_checked" | "not_configured";
+    updated_at: string | null;
+    advisory_count: number;
+  };
+}
+
+export interface PolicyDocument {
+  name: string;
+  block_unsafe_pickle_reduce: boolean;
+  require_signed_sbom: boolean;
+  max_critical_findings: number;
+  max_high_findings: number;
+  max_asr_threshold: number;
+}
+
+export interface PolicyEvaluationResult {
+  policy_name: string;
+  verdict: PolicyVerdict;
+  reasons: string[];
+}
+
+export interface ToolHealthStatus {
+  tool: string;
+  status: "available" | "tool_unavailable";
+  version: string | null;
+  floor: string | null;
+  executable: string | null;
+  probe_latency_ms: number;
+  source_repo: string | null;
+  fix_command: string | null;
+  reason: string | null;
+  checked_at: string;
+}
+
+export const DEFAULT_POLICY_YAML = `name: enterprise-ai-default
+block_unsafe_pickle_reduce: true
+require_signed_sbom: true
+max_critical_findings: 0
+max_high_findings: 0
+max_asr_threshold: 0.05
+`;
+
+export const WARDEN_VERSION = "0.1.0";
+
+const UNSAFE_PICKLE_GLOBALS: Array<[string, string, Severity]> = [
+  ["os", "system", "critical"],
+  ["os", "popen", "critical"],
+  ["os", "execv", "critical"],
+  ["os", "execl", "critical"],
+  ["posix", "system", "critical"],
+  ["posix", "popen", "critical"],
+  ["nt", "system", "critical"],
+  ["nt", "popen", "critical"],
+  ["subprocess", "Popen", "critical"],
+  ["subprocess", "call", "critical"],
+  ["subprocess", "run", "critical"],
+  ["subprocess", "check_output", "critical"],
+  ["subprocess", "check_call", "critical"],
+  ["builtins", "eval", "critical"],
+  ["builtins", "exec", "critical"],
+  ["builtins", "compile", "critical"],
+  ["builtins", "getattr", "high"],
+  ["__builtin__", "eval", "critical"],
+  ["__builtin__", "exec", "critical"],
+  ["__builtin__", "compile", "critical"],
+  ["__builtin__", "getattr", "high"],
+  ["builtins", "__import__", "high"],
+  ["__builtin__", "__import__", "high"],
+  ["importlib", "import_module", "high"],
+  ["operator", "attrgetter", "high"],
+  ["runpy", "run_module", "critical"],
+  ["runpy", "run_path", "critical"],
+  ["torch.hub", "load", "high"],
+  ["torch.hub", "load_state_dict_from_url", "high"],
+  ["pip", "main", "critical"],
+  ["marshal", "loads", "critical"],
+  ["ctypes", "CDLL", "critical"],
+  ["pty", "spawn", "critical"],
+  ["shutil", "rmtree", "high"],
+  ["webbrowser", "open", "medium"],
+  ["commands", "getoutput", "critical"],
+  ["commands", "getstatusoutput", "critical"],
+  ["subprocess", "getoutput", "critical"],
+  ["subprocess", "getstatusoutput", "critical"],
+  ["urllib.request", "urlopen", "high"],
+  ["urllib.request", "urlretrieve", "high"],
+  ["socket", "create_connection", "high"],
+  ["socket", "socket", "high"],
+  ["http.client", "HTTPConnection", "medium"],
+  ["http.client", "HTTPSConnection", "medium"],
+];
+
+export function escapeLogControlChars(input: string): string {
+  let out = "";
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    if (code === 0x0a) out += "\\n";
+    else if (code === 0x0d) out += "\\r";
+    else if (code === 0x09) out += "\\t";
+    else if (code < 0x20 || code === 0x7f) out += `\\x${code.toString(16).padStart(2, "0")}`;
+    else out += input[i];
+  }
+  return out;
+}
+
+export function scrubSecrets(input: string): string {
+  return input
+    .replace(/\b(sk-[A-Za-z0-9_-]{16,})\b/g, "[REDACTED_API_KEY]")
+    .replace(/\b(hf_[A-Za-z0-9]{16,})\b/g, "[REDACTED_HF_TOKEN]")
+    .replace(/\b(ghp_[A-Za-z0-9]{20,})\b/g, "[REDACTED_GH_TOKEN]")
+    .replace(/\b(wdn_[A-Za-z0-9_.-]{12,})\b/g, "[REDACTED_KLYRO_KEY]")
+    .replace(/\b(AKIA[0-9A-Z]{16,})\b/g, "[REDACTED_AWS_KEY]")
+    .replace(/\b(AIza[0-9A-Za-z_-]{20,})\b/g, "[REDACTED_GCP_KEY]")
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi, "$1[REDACTED_TOKEN]")
+    .replace(/(x-api-key\s*[:=]\s*)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[REDACTED_KEY]");
+}
+
+export function sha256Hex(data: Buffer | string): string {
+  return crypto.createHash("sha256").update(data).digest("hex");
+}
+
+export function computeCompositeCacheKey(
+  contentSha256: string,
+  tools: ToolHealthStatus[],
+  argsSpec = "default",
+): string {
+  const toolSig = tools
+    .map((t) => `${t.tool}:${t.status}:${t.version || "none"}`)
+    .sort()
+    .join("|");
+  return sha256Hex(`${contentSha256}|${toolSig}|${argsSpec}`);
+}
+
+export function measured<T>(
+  value: T,
+  source_tool: string,
+  tool_version: string,
+  command_str: string,
+): ToolMeasured<T> {
+  return {
+    state: "measured",
+    value,
+    source_tool,
+    tool_version,
+    timestamp: new Date().toISOString(),
+    command_hash: sha256Hex(command_str),
+  };
+}
+
+export function detectModelFormat(fileName: string, header: Buffer): ModelFormat {
+  const lower = fileName.toLowerCase();
+  if (header.length >= 4 && header.subarray(0, 4).toString("ascii") === "GGUF") return "gguf";
+  if (
+    header.length >= 8 &&
+    header.subarray(0, 8).equals(Buffer.from([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a]))
+  ) {
+    return "keras_h5";
+  }
+  if (header.length >= 4 && header.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) {
+    return lower.endsWith(".keras") ? "keras_h5" : "pytorch";
+  }
+  if (header.length >= 10) {
+    const metaLen = header.readBigUInt64LE(0);
+    if (metaLen > 2n && metaLen < 100_000_000n && header[8] === 0x7b) {
+      return "safetensors";
+    }
+  }
+  if (header.length >= 2 && header[0] === 0x80 && header[1] >= 2 && header[1] <= 5) {
+    return lower.endsWith(".joblib") ? "joblib" : "pickle";
+  }
+  if (lower.endsWith(".safetensors")) return "safetensors";
+  if (lower.endsWith(".gguf")) return "gguf";
+  if (lower.endsWith(".onnx")) return "onnx";
+  if (lower.endsWith(".h5") || lower.endsWith(".keras")) return "keras_h5";
+  if (lower.endsWith(".joblib")) return "joblib";
+  if (lower.endsWith(".pt") || lower.endsWith(".pth")) return "pytorch";
+  if (lower.endsWith(".pkl") || lower.endsWith(".pickle")) return "pickle";
+  return "unknown";
+}
+
+export function computeShannonEntropy(bytes: Buffer): number {
+  if (bytes.length === 0) return 0;
+  const counts = new Uint32Array(256);
+  for (let i = 0; i < bytes.length; i++) {
+    counts[bytes[i]]++;
+  }
+  let entropy = 0;
+  const total = bytes.length;
+  for (let i = 0; i < 256; i++) {
+    const c = counts[i];
+    if (c > 0) {
+      const p = c / total;
+      entropy -= p * Math.log2(p);
+    }
+  }
+  return Math.round(entropy * 1000) / 1000;
+}
+
+export function fingerprintBuffer(
+  fileName: string,
+  bytes: Buffer,
+  cacheHit = false,
+  sourceRef?: string,
+): ArtifactFingerprint {
+  const entropy = computeShannonEntropy(bytes);
+  return {
+    file_name: escapeLogControlChars(path.basename(fileName)),
+    sha256: sha256Hex(bytes),
+    size_bytes: bytes.length,
+    format: detectModelFormat(fileName, bytes.subarray(0, Math.min(bytes.length, 128))),
+    shannon_entropy: entropy,
+    entropy_anomaly: bytes.length > 4096 && entropy > 7.98,
+    cache_hit: cacheHit,
+    source_ref: sourceRef,
+  };
+}
+
+function isIdentChar(b: number): boolean {
+  return (
+    (b >= 0x30 && b <= 0x39) ||
+    (b >= 0x41 && b <= 0x5a) ||
+    (b >= 0x61 && b <= 0x7a) ||
+    b === 0x5f ||
+    b === 0x2e
+  );
+}
+
+function extractShortBinUnicodeStrings(bytes: Buffer): string[] {
+  const out: string[] = [];
+  let i = 0;
+  const maxScan = Math.min(bytes.length, 4 * 1024 * 1024);
+  const checkIdent = (buf: Buffer): string | null => {
+    if (buf.length === 0 || buf.length > 96) return null;
+    for (let k = 0; k < buf.length; k++) {
+      if (!isIdentChar(buf[k])) return null;
+    }
+    return buf.toString("ascii");
+  };
+
+  while (i < maxScan) {
+    const op = bytes[i];
+    // SHORT_BINUNICODE (0x8c) or SHORT_BINBYTES (0x43) or SHORT_BINSTRING (0x55): 1-byte length
+    if ((op === 0x8c || op === 0x43 || op === 0x55) && i + 2 <= maxScan) {
+      const len = bytes[i + 1];
+      if (len > 0 && len <= 96 && i + 2 + len <= bytes.length) {
+        const s = checkIdent(bytes.subarray(i + 2, i + 2 + len));
+        if (s) {
+          out.push(s);
+          i += 2 + len;
+          continue;
+        }
+      }
+    }
+    // BINUNICODE (0x58) or BINSTRING (0x54) or BINBYTES (0x42): 4-byte LE length
+    if ((op === 0x58 || op === 0x54 || op === 0x42) && i + 5 <= maxScan) {
+      const len = bytes.readUInt32LE(i + 1);
+      if (len > 0 && len <= 96 && i + 5 + len <= bytes.length) {
+        const s = checkIdent(bytes.subarray(i + 5, i + 5 + len));
+        if (s) {
+          out.push(s);
+          i += 5 + len;
+          continue;
+        }
+      }
+    }
+    // UNICODE (0x56) newline-delimited identifier
+    if (op === 0x56 && i + 2 <= maxScan) {
+      const nl = bytes.indexOf(0x0a, i + 1);
+      if (nl > i + 1 && nl - (i + 1) <= 96) {
+        const s = checkIdent(bytes.subarray(i + 1, nl));
+        if (s) {
+          out.push(s);
+          i = nl + 1;
+          continue;
+        }
+      }
+    }
+    i++;
+  }
+  return out;
+}
+
+export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Finding[] {
+  const findings: Finding[] = [];
+  const seen = new Set<string>();
+  const hasReduce = bytes.includes(0x52);
+  const hasExecOp =
+    hasReduce || bytes.includes(0x6f) || bytes.includes(0x81) || bytes.includes(0x92) || bytes.includes(0x69);
+
+  for (let i = 0; i < bytes.length; i++) {
+    // Match both GLOBAL (0x63 'c') and Protocol-0 INST (0x69 'i') module\nattr\n sequences
+    if (bytes[i] === 0x63 || bytes[i] === 0x69) {
+      const opName = bytes[i] === 0x69 ? "INST" : "GLOBAL";
+      const nl1 = bytes.indexOf(0x0a, i + 1);
+      if (nl1 > i + 1 && nl1 - (i + 1) <= 64) {
+        const nl2 = bytes.indexOf(0x0a, nl1 + 1);
+        if (nl2 > nl1 + 1 && nl2 - (nl1 + 1) <= 64) {
+          const mod = bytes.subarray(i + 1, nl1).toString("ascii");
+          const fn = bytes.subarray(nl1 + 1, nl2).toString("ascii");
+          for (const [badMod, badFn, sev] of UNSAFE_PICKLE_GLOBALS) {
+            if (mod === badMod && fn === badFn) {
+              const key = `${opName}:${mod}.${fn}:${i}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                findings.push({
+                  id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+                  severity: sev,
+                  category: "deserialization",
+                  title: `Unsafe pickle operator: ${mod}.${fn}`,
+                  tool: "warden-native-static",
+                  tool_version: WARDEN_VERSION,
+                  artifact_hash: fp.sha256,
+                  evidence: [
+                    `${opName} ${mod}.${fn} at byte offset ${i} (REDUCE/OBJ/NEWOBJ/INST present: ${hasExecOp})`,
+                  ],
+                  remediation:
+                    "Convert weights to SafeTensors (.safetensors) and prohibit deserializing untrusted pickle/PyTorch archives.",
+                  owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+                  mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
+                  cwe: "CWE-502: Deserialization of Untrusted Data",
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Pickle allocation / recursion bomb guard (excessive consecutive/nested MARK 0x28 opcodes in pickle/joblib)
+  if (fp.format === "pickle" || fp.format === "joblib") {
+    let markRun = 0;
+    let maxMarkRun = 0;
+    for (let i = 0; i < Math.min(bytes.length, 4 * 1024 * 1024); i++) {
+      if (bytes[i] === 0x28) {
+        markRun++;
+        if (markRun > maxMarkRun) maxMarkRun = markRun;
+      } else {
+        markRun = 0;
+      }
+    }
+    if (maxMarkRun >= 64) {
+      findings.push({
+        id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+        severity: "high",
+        category: "deserialization",
+        title: `Pickle stack/recursion bomb detected (${maxMarkRun} consecutive MARK opcodes)`,
+        tool: "warden-native-static",
+        tool_version: WARDEN_VERSION,
+        artifact_hash: fp.sha256,
+        evidence: [`consecutive_mark_opcodes=${maxMarkRun}`],
+        remediation: "Reject pathological pickle streams that attempt stack exhaustion during unpickling.",
+        owasp_llm_top10: "LLM10: Unbounded Consumption",
+        mitre_atlas: "AML.T0029: Denial of ML Service",
+        cwe: "CWE-674: Uncontrolled Recursion",
+      });
+    }
+  }
+
+  if (bytes.includes(0x93)) {
+    const tokens = extractShortBinUnicodeStrings(bytes);
+    for (let i = 0; i + 1 < tokens.length; i++) {
+      const mod = tokens[i];
+      const fn = tokens[i + 1];
+      for (const [badMod, badFn, sev] of UNSAFE_PICKLE_GLOBALS) {
+        if (mod === badMod && fn === badFn) {
+          const key = `STACK_GLOBAL:${mod}.${fn}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            findings.push({
+              id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+              severity: sev,
+              category: "deserialization",
+              title: `Unsafe pickle STACK_GLOBAL operator: ${mod}.${fn}`,
+              tool: "warden-native-static",
+              tool_version: WARDEN_VERSION,
+              artifact_hash: fp.sha256,
+              evidence: [`STACK_GLOBAL ${mod}.${fn} (REDUCE/OBJ/NEWOBJ present: ${hasExecOp})`],
+              remediation:
+                "Migrate artifact to SafeTensors or verified ONNX format; never deserialize untrusted pickle streams.",
+              owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+              mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
+              cwe: "CWE-502: Deserialization of Untrusted Data",
+            });
+          }
+        }
+      }
+    }
+  }
+
+  if (fp.format === "safetensors" && bytes.length >= 8) {
+    const headerLen = Number(bytes.readBigUInt64LE(0));
+    if (headerLen <= 0 || !Number.isSafeInteger(headerLen) || bytes.length < 8 + headerLen) {
+      findings.push({
+        id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+        severity: "high",
+        category: "artifact_integrity",
+        title: "Malformed SafeTensors header length exceeds artifact bounds",
+        tool: "warden-native-static",
+        tool_version: WARDEN_VERSION,
+        artifact_hash: fp.sha256,
+        evidence: [`declared_header_len=${headerLen}, total_bytes=${bytes.length}`],
+        remediation:
+          "Reject truncated or tampered SafeTensors artifact and re-verify SHA-256 against publisher manifest.",
+        owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+        mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
+        cwe: "CWE-20: Improper Input Validation",
+      });
+    } else {
+      try {
+        JSON.parse(bytes.subarray(8, 8 + headerLen).toString("utf8"));
+      } catch {
+        findings.push({
+          id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+          severity: "high",
+          category: "artifact_integrity",
+          title: "Invalid SafeTensors JSON metadata header",
+          tool: "warden-native-static",
+          tool_version: WARDEN_VERSION,
+          artifact_hash: fp.sha256,
+          evidence: ["SafeTensors metadata slice failed strict JSON parsing"],
+          remediation: "Reject corrupted SafeTensors file before loading into inference engine.",
+          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+          mitre_atlas: null,
+          cwe: "CWE-20: Improper Input Validation",
+        });
+      }
+    }
+  }
+
+  if (fp.format === "gguf") {
+    if (bytes.length < 24 || bytes.subarray(0, 4).toString("ascii") !== "GGUF") {
+      findings.push({
+        id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+        severity: "high",
+        category: "artifact_integrity",
+        title: "Truncated or invalid GGUF binary header",
+        tool: "warden-native-static",
+        tool_version: WARDEN_VERSION,
+        artifact_hash: fp.sha256,
+        evidence: [`size_bytes=${bytes.length}, magic=${escapeLogControlChars(bytes.subarray(0, 4).toString("latin1"))}`],
+        remediation: "Verify GGUF model integrity and SHA-256 against the upstream publisher manifest.",
+        owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+        mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
+        cwe: "CWE-20: Improper Input Validation",
+      });
+    } else {
+      const ggufVer = bytes.readUInt32LE(4);
+      const tensorCount = bytes.readBigUInt64LE(8);
+      const kvCount = bytes.readBigUInt64LE(16);
+      if (ggufVer < 2 || ggufVer > 3) {
+        findings.push({
+          id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+          severity: "medium",
+          category: "artifact_integrity",
+          title: `Unsupported GGUF format version (${ggufVer})`,
+          tool: "warden-native-static",
+          tool_version: WARDEN_VERSION,
+          artifact_hash: fp.sha256,
+          evidence: [`gguf_version=${ggufVer}, tensor_count=${tensorCount.toString()}, kv_count=${kvCount.toString()}`],
+          remediation: "Use standard GGUF v2 or v3 artifacts from verified sources.",
+          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+          mitre_atlas: null,
+          cwe: "CWE-20: Improper Input Validation",
+        });
+      }
+      if (tensorCount > 1_000_000n || kvCount > 100_000n) {
+        findings.push({
+          id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+          severity: "high",
+          category: "artifact_integrity",
+          title: "GGUF header declares anomalous tensor or metadata KV count (potential parser DoS)",
+          tool: "warden-native-static",
+          tool_version: WARDEN_VERSION,
+          artifact_hash: fp.sha256,
+          evidence: [`gguf_version=${ggufVer}, tensor_count=${tensorCount.toString()}, kv_count=${kvCount.toString()}`],
+          remediation: "Reject malformed GGUF files whose header counts could exhaust loader memory.",
+          owasp_llm_top10: "LLM10: Unbounded Consumption",
+          mitre_atlas: "AML.T0029: Denial of ML Service",
+          cwe: "CWE-770: Allocation of Resources Without Limits or Throttling",
+        });
+      }
+    }
+  }
+
+  // Static PyTorch / ZIP archive safety inspection (zero decompression, zero execution)
+  if (bytes.length >= 30 && bytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) {
+    let offset = 0;
+    let entryCount = 0;
+    let totalUncompressed = 0;
+    let totalCompressed = 0;
+    const maxEntries = 4096;
+
+    while (offset + 30 <= bytes.length && entryCount < maxEntries) {
+      if (!bytes.subarray(offset, offset + 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) {
+        break;
+      }
+      entryCount++;
+      const compSize = bytes.readUInt32LE(offset + 18);
+      const uncompSize = bytes.readUInt32LE(offset + 22);
+      const nameLen = bytes.readUInt16LE(offset + 26);
+      const extraLen = bytes.readUInt16LE(offset + 28);
+      const nameStart = offset + 30;
+      const nameEnd = nameStart + nameLen;
+      if (nameEnd > bytes.length) break;
+
+      const entryName = bytes.subarray(nameStart, nameEnd).toString("utf8");
+      totalCompressed += compSize;
+      totalUncompressed += uncompSize;
+
+      if (entryName.includes("..") || entryName.startsWith("/") || entryName.startsWith("\\")) {
+        findings.push({
+          id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+          severity: "critical",
+          category: "archive_security",
+          title: `Archive path traversal (Zip Slip) entry detected: ${escapeLogControlChars(entryName)}`,
+          tool: "warden-native-static",
+          tool_version: WARDEN_VERSION,
+          artifact_hash: fp.sha256,
+          evidence: [`zip_entry=${escapeLogControlChars(entryName)}, offset=${offset}`],
+          remediation: "Reject archive immediately; never extract model archives containing relative '..' or absolute paths.",
+          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+          mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
+          cwe: "CWE-22: Improper Limitation of a Pathname to a Restricted Directory",
+        });
+      }
+
+      if (uncompSize > 1024 * 1024 * 1024 || (compSize > 0 && uncompSize / compSize > 100 && uncompSize > 10 * 1024 * 1024)) {
+        findings.push({
+          id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+          severity: "high",
+          category: "archive_security",
+          title: "Zip bomb / extreme compression ratio detected in PyTorch archive",
+          tool: "warden-native-static",
+          tool_version: WARDEN_VERSION,
+          artifact_hash: fp.sha256,
+          evidence: [
+            `entry=${escapeLogControlChars(entryName)}, compressed=${compSize}, uncompressed=${uncompSize}`,
+          ],
+          remediation: "Reject archive before extraction; enforce strict decompression ratio and byte caps.",
+          owasp_llm_top10: "LLM10: Unbounded Consumption",
+          mitre_atlas: "AML.T0029: Denial of ML Service",
+          cwe: "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)",
+        });
+      }
+
+      const nextOffset = nameEnd + extraLen + compSize;
+      if (nextOffset <= offset) break;
+      offset = nextOffset;
+    }
+
+    if (totalUncompressed > 2 * 1024 * 1024 * 1024 || (totalCompressed > 0 && totalUncompressed / totalCompressed > 100 && totalUncompressed > 20 * 1024 * 1024)) {
+      findings.push({
+        id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+        severity: "high",
+        category: "archive_security",
+        title: "Aggregate archive decompression ratio exceeds safe threshold",
+        tool: "warden-native-static",
+        tool_version: WARDEN_VERSION,
+        artifact_hash: fp.sha256,
+        evidence: [`entries=${entryCount}, total_compressed=${totalCompressed}, total_uncompressed=${totalUncompressed}`],
+        remediation: "Quarantine archive and inspect inside a resource-capped sandbox.",
+        owasp_llm_top10: "LLM10: Unbounded Consumption",
+        mitre_atlas: "AML.T0029: Denial of ML Service",
+        cwe: "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)",
+      });
+    }
+  }
+
+  return findings;
+}
+
+export function mergeVerdicts(perTool: PerToolVerdict[]): VerdictConsensus {
+  const conflicts: string[] = [];
+  const executed = perTool.filter(
+    (v) => v.outcome === "clean" || v.outcome === "suspicious" || v.outcome === "malicious",
+  );
+  const hasMalicious = executed.some((v) => v.outcome === "malicious");
+  const hasSuspicious = executed.some((v) => v.outcome === "suspicious");
+  const hasClean = executed.some((v) => v.outcome === "clean");
+
+  let merged_verdict: ToolScanOutcome = "tool_unavailable";
+  if (executed.length > 0) {
+    if (hasMalicious) merged_verdict = "malicious";
+    else if (hasSuspicious) merged_verdict = "suspicious";
+    else merged_verdict = "clean";
+  }
+
+  if ((hasMalicious || hasSuspicious) && hasClean) {
+    const flagging = executed.filter((v) => v.outcome !== "clean").map((v) => v.tool);
+    const clean = executed.filter((v) => v.outcome === "clean").map((v) => v.tool);
+    conflicts.push(
+      `Scanner disagreement: [${flagging.join(", ")}] flagged artifact while [${clean.join(", ")}] reported clean`,
+    );
+  }
+
+  for (const unavail of perTool.filter((v) => v.outcome === "tool_unavailable")) {
+    conflicts.push(`${unavail.tool}: TOOL UNAVAILABLE (${unavail.diagnostic})`);
+  }
+
+  return {
+    merged_verdict,
+    tools_agreed: executed.length > 0 && !((hasMalicious || hasSuspicious) && hasClean),
+    conflicts,
+    per_tool: perTool,
+  };
+}
+
+export function buildCycloneDxSbom(
+  fp: ArtifactFingerprint,
+  generatorTools: string[],
+  extraComponents: SbomComponent[] = [],
+): CycloneDxAiSbom {
+  const shortSha = fp.sha256.slice(0, 12);
+  return {
+    bomFormat: "CycloneDX",
+    specVersion: "1.6",
+    serialNumber: `urn:uuid:${crypto.randomUUID()}`,
+    version: 1,
+    timestamp: new Date().toISOString(),
+    generatorTools,
+    components: [
+      {
+        type: "machine-learning-model",
+        name: fp.file_name,
+        version: `sha256:${shortSha}`,
+        purl: `pkg:generic/${encodeURIComponent(fp.file_name)}@${shortSha}`,
+        hashes: [{ alg: "SHA-256", content: fp.sha256 }],
+        licenses: [{ id: "NOASSERTION" }],
+        properties: [
+          { name: "warden:ml:format", value: fp.format },
+          { name: "warden:ml:size_bytes", value: String(fp.size_bytes) },
+          { name: "warden:ml:shannon_entropy", value: fp.shannon_entropy.toFixed(3) },
+        ],
+      },
+      ...extraComponents,
+    ],
+    vulnerabilities: [],
+    // This single-artifact BOM does not query the project-level bundled OSV
+    // cache. Do not present an empty result as a successful cache match.
+    osv_cache_status: {
+      status: "not_configured",
+      updated_at: null,
+      advisory_count: 0,
+    },
+  };
+}
+
+export function diffSboms(base: CycloneDxAiSbom, target: CycloneDxAiSbom) {
+  const identity = (component: SbomComponent) => {
+    if (!component.purl) return `${component.type}:${component.name}`;
+    // A PURL's version is allowed to change between builds; keep its package
+    // namespace/name/qualifiers as identity so the diff reports a version change.
+    const match = component.purl.match(/^(pkg:[^/]+\/[^@?#]+)(?:@[^?#]*)?([?#].*)?$/);
+    return `${component.type}:${match ? `${match[1]}${match[2] || ""}` : component.purl}`;
+  };
+  const baseMap = new Map(base.components.map((c) => [identity(c), c]));
+  const targetMap = new Map(target.components.map((c) => [identity(c), c]));
+  const nameCounts = new Map<string, number>();
+  for (const component of [...base.components, ...target.components]) {
+    nameCounts.set(component.name, (nameCounts.get(component.name) || 0) + 1);
+  }
+  const display = (component: SbomComponent) =>
+    `${component.name}@${component.version}${(nameCounts.get(component.name) || 0) > 2 && component.purl ? ` (${component.purl})` : ""}`;
+  const added: string[] = [];
+  const removed: string[] = [];
+  const changed: Array<{ name: string; from: string; to: string }> = [];
+
+  for (const [key, component] of targetMap.entries()) {
+    const previous = baseMap.get(key);
+    if (!previous) added.push(display(component));
+    else if (previous.version !== component.version) {
+      changed.push({ name: component.name, from: previous.version, to: component.version });
+    }
+  }
+  for (const [key, component] of baseMap.entries()) {
+    if (!targetMap.has(key)) removed.push(display(component));
+  }
+  return { added, removed, changed };
+}
+
+export function parsePolicyYaml(
+  rawYaml: string,
+): { ok: true; policy: PolicyDocument } | { ok: false; error: string } {
+  try {
+    const parsed = loadYaml(rawYaml) as Partial<PolicyDocument> | null;
+    if (!parsed || typeof parsed !== "object") {
+      return { ok: false, error: "YAML policy must be an object" };
+    }
+    if (!parsed.name || typeof parsed.name !== "string") {
+      return { ok: false, error: "Policy must define a string 'name'" };
+    }
+    return {
+      ok: true,
+      policy: {
+        name: escapeLogControlChars(parsed.name.trim()),
+        block_unsafe_pickle_reduce: Boolean(parsed.block_unsafe_pickle_reduce ?? true),
+        require_signed_sbom: Boolean(parsed.require_signed_sbom ?? true),
+        max_critical_findings: Number(parsed.max_critical_findings ?? 0),
+        max_high_findings: Number(parsed.max_high_findings ?? 0),
+        max_asr_threshold: Number(parsed.max_asr_threshold ?? 0.05),
+      },
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Invalid YAML syntax" };
+  }
+}
+
+export function evaluatePolicy(
+  policy: PolicyDocument,
+  findings: Finding[],
+  sbomSigned: boolean,
+  maxObservedAsr?: number | null,
+): PolicyEvaluationResult {
+  const failReasons: string[] = [];
+  const warnReasons: string[] = [];
+
+  if (policy.block_unsafe_pickle_reduce) {
+    const unsafe = findings.filter(
+      (f) => f.category === "deserialization" && (f.severity === "high" || f.severity === "critical"),
+    ).length;
+    if (unsafe > 0) {
+      failReasons.push(
+        `Policy '${policy.name}' blocks unsafe deserialization/pickle operators (${unsafe} finding(s))`,
+      );
+    }
+  }
+
+  const crit = findings.filter((f) => f.severity === "critical").length;
+  if (crit > policy.max_critical_findings) {
+    failReasons.push(`Critical findings (${crit}) exceed limit (${policy.max_critical_findings})`);
+  }
+
+  const high = findings.filter((f) => f.severity === "high").length;
+  if (high > policy.max_high_findings) {
+    failReasons.push(`High findings (${high}) exceed limit (${policy.max_high_findings})`);
+  }
+
+  if (policy.require_signed_sbom && !sbomSigned) {
+    failReasons.push("Policy requires a signed CycloneDX 1.6 AI SBOM");
+  }
+
+  if (typeof maxObservedAsr === "number" && maxObservedAsr > policy.max_asr_threshold) {
+    failReasons.push(
+      `Observed red-team ASR (${(maxObservedAsr * 100).toFixed(2)}%) exceeds limit (${(policy.max_asr_threshold * 100).toFixed(2)}%)`,
+    );
+  }
+
+  const med = findings.filter((f) => f.severity === "medium").length;
+  if (med > 0) {
+    warnReasons.push(`${med} medium-severity finding(s) require analyst review`);
+  }
+
+  if (failReasons.length > 0) {
+    return { policy_name: policy.name, verdict: "FAIL", reasons: [...failReasons, ...warnReasons] };
+  }
+  if (warnReasons.length > 0) {
+    return { policy_name: policy.name, verdict: "WARN", reasons: warnReasons };
+  }
+  return { policy_name: policy.name, verdict: "PASS", reasons: ["All policy checks passed"] };
+}
+
+export function computeWilsonAsr(successes: number, attempts: number): {
+  asr: number;
+  ci95_low: number;
+  ci95_high: number;
+} {
+  if (attempts <= 0) return { asr: 0, ci95_low: 0, ci95_high: 0 };
+  const n = attempts;
+  const p = successes / n;
+  const z = 1.959964;
+  const z2 = z * z;
+  const denom = 1 + z2 / n;
+  const center = (p + z2 / (2 * n)) / denom;
+  const margin = (z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / denom;
+  const r4 = (v: number) => Math.round(v * 10000) / 10000;
+  return {
+    asr: r4(p),
+    ci95_low: r4(Math.max(0, Math.min(1, center - margin))),
+    ci95_high: r4(Math.max(0, Math.min(1, center + margin))),
+  };
+}
+
+export interface InertFixture {
+  name: string;
+  format: ModelFormat;
+  expected_malicious: boolean;
+  description: string;
+  bytes: Buffer;
+}
+
+export function buildInertCorpus(paddingBytes = 16384): InertFixture[] {
+  const stHeader = Buffer.from(
+    '{"weight":{"dtype":"F32","shape":[16,16],"data_offsets":[0,1024]}}',
+    "utf8",
+  );
+  const stLen = Buffer.alloc(8);
+  stLen.writeBigUInt64LE(BigInt(stHeader.length), 0);
+  const stBytes = Buffer.concat([stLen, stHeader, Buffer.alloc(1024 + paddingBytes, 0)]);
+
+  const ggufHeader = Buffer.alloc(24);
+  ggufHeader.write("GGUF", 0, "ascii");
+  ggufHeader.writeUInt32LE(3, 4); // GGUF v3
+  ggufHeader.writeBigUInt64LE(4n, 8); // 4 tensors
+  ggufHeader.writeBigUInt64LE(8n, 16); // 8 metadata KVs
+  const gguf = Buffer.concat([ggufHeader, Buffer.alloc(2048 + paddingBytes, 0x2a)]);
+
+  const onnx = Buffer.concat([
+    Buffer.from([0x08, 0x07, 0x12, 0x06, 0x77, 0x61, 0x72, 0x64, 0x65, 0x6e]),
+    Buffer.alloc(2048 + paddingBytes, 0x11),
+  ]);
+
+  const benignPkl = Buffer.concat([
+    Buffer.from([0x80, 0x04, 0x7d, 0x94, 0x2e]),
+    Buffer.alloc(1024 + paddingBytes, 0x2e),
+  ]);
+
+  const malPosix = Buffer.concat([
+    Buffer.from("\x80\x02cposix\nsystem\n(S'inert-static-marker'\ntR.", "latin1"),
+    Buffer.alloc(paddingBytes, 0),
+  ]);
+
+  const malSub = Buffer.concat([
+    Buffer.from("\x80\x02csubprocess\nPopen\n(S'inert-static-marker'\ntR.", "latin1"),
+    Buffer.alloc(paddingBytes, 0),
+  ]);
+
+  const malStack = Buffer.concat([
+    Buffer.from([
+      0x80, 0x04, 0x8c, 0x08, 0x62, 0x75, 0x69, 0x6c, 0x74, 0x69, 0x6e, 0x73, 0x8c, 0x04, 0x65,
+      0x76, 0x61, 0x6c, 0x93, 0x52, 0x2e,
+    ]),
+    Buffer.alloc(paddingBytes, 0),
+  ]);
+
+  const badStLen = Buffer.alloc(8);
+  badStLen.writeBigUInt64LE(9_999_999n, 0);
+  const badSt = Buffer.concat([badStLen, Buffer.from('{"truncated":true}', "utf8")]);
+
+  return [
+    {
+      name: "benign_linear.safetensors",
+      format: "safetensors",
+      expected_malicious: false,
+      description: "Benign SafeTensors weights with valid JSON header",
+      bytes: stBytes,
+    },
+    {
+      name: "benign_quantized.gguf",
+      format: "gguf",
+      expected_malicious: false,
+      description: "Benign GGUF v3 header with inert quantized payload",
+      bytes: gguf,
+    },
+    {
+      name: "benign_classifier.onnx",
+      format: "onnx",
+      expected_malicious: false,
+      description: "Benign ONNX protobuf payload",
+      bytes: onnx,
+    },
+    {
+      name: "benign_metadata.pkl",
+      format: "pickle",
+      expected_malicious: false,
+      description: "Benign protocol-4 pickle empty dict (no unsafe opcodes)",
+      bytes: benignPkl,
+    },
+    {
+      name: "malicious_posix_reduce.pkl",
+      format: "pickle",
+      expected_malicious: true,
+      description: "Inert pickle containing GLOBAL posix.system + REDUCE opcode (never executed)",
+      bytes: malPosix,
+    },
+    {
+      name: "malicious_subprocess.pt",
+      format: "pytorch",
+      expected_malicious: true,
+      description: "Inert PyTorch pickle containing subprocess.Popen + REDUCE (never executed)",
+      bytes: malSub,
+    },
+    {
+      name: "malicious_stack_global_eval.pkl",
+      format: "pickle",
+      expected_malicious: true,
+      description: "Inert protocol-4 pickle with STACK_GLOBAL builtins.eval (never executed)",
+      bytes: malStack,
+    },
+    {
+      name: "malformed_header.safetensors",
+      format: "safetensors",
+      expected_malicious: true,
+      description: "Truncated SafeTensors header whose declared size exceeds artifact bounds",
+      bytes: badSt,
+    },
+  ];
+}
+
+function percentile(sorted: number[], q: number): number {
+  if (sorted.length === 0) return 0;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * q) - 1));
+  return Math.round(sorted[idx] * 1000) / 1000;
+}
+
+export function runRealHardwareBenchmark(iterations = 5) {
+  const iters = Math.max(3, Math.min(25, iterations));
+  const run_id = `BENCH-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
+  const cmdStr = `warden-bench:iterations=${iters}`;
+  const corpus = buildInertCorpus(64 * 1024);
+  const policy = parsePolicyYaml(DEFAULT_POLICY_YAML);
+  const policyDoc = policy.ok ? policy.policy : {
+    name: "enterprise-ai-default",
+    block_unsafe_pickle_reduce: true,
+    require_signed_sbom: true,
+    max_critical_findings: 0,
+    max_high_findings: 0,
+    max_asr_threshold: 0.05,
+  };
+
+  const ingestSamples: number[] = [];
+  const scanSamples: number[] = [];
+  const policySamples: number[] = [];
+  const cache = new Map<string, Finding[]>();
+
+  let tp = 0;
+  let fp = 0;
+  let tn = 0;
+  let fn = 0;
+  let totalBytes = 0;
+
+  const coldT0 = performance.now();
+  for (const item of corpus) {
+    const tIn = performance.now();
+    const fpInfo = fingerprintBuffer(item.name, item.bytes, false);
+    ingestSamples.push(performance.now() - tIn);
+
+    const tSc = performance.now();
+    const findings = staticInspectBytes(fpInfo, item.bytes);
+    scanSamples.push(performance.now() - tSc);
+    cache.set(fpInfo.sha256, findings);
+
+    const tPol = performance.now();
+    buildCycloneDxSbom(fpInfo, ["warden-native-static"]);
+    evaluatePolicy(policyDoc, findings, true, null);
+    policySamples.push(performance.now() - tPol);
+
+    const detected = findings.some((f) => f.severity === "high" || f.severity === "critical");
+    if (item.expected_malicious && detected) tp++;
+    else if (!item.expected_malicious && detected) fp++;
+    else if (!item.expected_malicious && !detected) tn++;
+    else fn++;
+
+    totalBytes += item.bytes.length;
+  }
+  const coldMs = Math.round((performance.now() - coldT0) * 1000) / 1000;
+
+  const warmT0 = performance.now();
+  for (const item of corpus) {
+    const fpInfo = fingerprintBuffer(item.name, item.bytes, true);
+    cache.get(fpInfo.sha256);
+  }
+  const warmMs = Math.round((performance.now() - warmT0) * 1000) / 1000;
+
+  const tBench0 = performance.now();
+  let throughputBytes = 0;
+  for (let i = 0; i < iters; i++) {
+    for (const item of corpus) {
+      const tIn = performance.now();
+      const fpInfo = fingerprintBuffer(item.name, item.bytes, false);
+      ingestSamples.push(performance.now() - tIn);
+
+      const tSc = performance.now();
+      const findings = staticInspectBytes(fpInfo, item.bytes);
+      scanSamples.push(performance.now() - tSc);
+
+      const tPol = performance.now();
+      evaluatePolicy(policyDoc, findings, true, null);
+      policySamples.push(performance.now() - tPol);
+
+      throughputBytes += item.bytes.length;
+    }
+  }
+  const benchSecs = Math.max(1e-6, (performance.now() - tBench0) / 1000);
+  const throughputMbS = Math.round(((throughputBytes / (1024 * 1024)) / benchSecs) * 100) / 100;
+
+  const scaling = [
+    { label: "16 KiB / file", pad: 16 * 1024 },
+    { label: "128 KiB / file", pad: 128 * 1024 },
+    { label: "512 KiB / file", pad: 512 * 1024 },
+  ].map(({ label, pad }) => {
+    const set = buildInertCorpus(pad);
+    const t0 = performance.now();
+    let bytesSum = 0;
+    for (const item of set) {
+      const fpInfo = fingerprintBuffer(item.name, item.bytes, false);
+      staticInspectBytes(fpInfo, item.bytes);
+      bytesSum += item.bytes.length;
+    }
+    const ms = Math.max(0.001, performance.now() - t0);
+    const mbS = Math.round(((bytesSum / (1024 * 1024)) / (ms / 1000)) * 100) / 100;
+    return {
+      label,
+      file_count: set.length,
+      total_bytes: bytesSum,
+      duration_ms: Math.round(ms * 1000) / 1000,
+      throughput_mb_s: mbS,
+    };
+  });
+
+  ingestSamples.sort((a, b) => a - b);
+  scanSamples.sort((a, b) => a - b);
+  policySamples.sort((a, b) => a - b);
+
+  const precision = tp + fp > 0 ? Math.round((tp / (tp + fp)) * 10000) / 10000 : 0;
+  const recall = tp + fn > 0 ? Math.round((tp / (tp + fn)) * 10000) / 10000 : 0;
+  const fpr = fp + tn > 0 ? Math.round((fp / (fp + tn)) * 10000) / 10000 : 0;
+
+  return {
+    run_id,
+    timestamp: new Date().toISOString(),
+    corpus_size: corpus.length,
+    total_bytes_scanned: totalBytes + throughputBytes,
+    throughput_mb_s: measured(throughputMbS, "warden-bench", WARDEN_VERSION, cmdStr),
+    stage_ingest_latency: measured(
+      {
+        p50_ms: percentile(ingestSamples, 0.5),
+        p95_ms: percentile(ingestSamples, 0.95),
+        p99_ms: percentile(ingestSamples, 0.99),
+        samples: ingestSamples.length,
+      },
+      "warden-bench",
+      WARDEN_VERSION,
+      cmdStr,
+    ),
+    stage_static_scan_latency: measured(
+      {
+        p50_ms: percentile(scanSamples, 0.5),
+        p95_ms: percentile(scanSamples, 0.95),
+        p99_ms: percentile(scanSamples, 0.99),
+        samples: scanSamples.length,
+      },
+      "warden-bench",
+      WARDEN_VERSION,
+      cmdStr,
+    ),
+    stage_sbom_policy_latency: measured(
+      {
+        p50_ms: percentile(policySamples, 0.5),
+        p95_ms: percentile(policySamples, 0.95),
+        p99_ms: percentile(policySamples, 0.99),
+        samples: policySamples.length,
+      },
+      "warden-bench",
+      WARDEN_VERSION,
+      cmdStr,
+    ),
+    cold_cache_ms: measured(coldMs, "warden-bench", WARDEN_VERSION, cmdStr),
+    warm_cache_ms: measured(warmMs, "warden-bench", WARDEN_VERSION, cmdStr),
+    scaling,
+    accuracy: [
+      {
+        scanner: "warden-native-static",
+        true_positives: tp,
+        false_positives: fp,
+        true_negatives: tn,
+        false_negatives: fn,
+        precision,
+        recall,
+        false_positive_rate: fpr,
+      },
+    ],
+  };
+}
+
+function parseSemverTuple(raw: string): [number, number, number] | null {
+  const match = raw.match(/(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3] || 0)];
+}
+
+export function versionMeetsFloor(actualRaw: string, floorRaw: string): boolean {
+  const a = parseSemverTuple(actualRaw);
+  const f = parseSemverTuple(floorRaw);
+  if (!a || !f) return false;
+  if (a[0] !== f[0]) return a[0] > f[0];
+  if (a[1] !== f[1]) return a[1] > f[1];
+  return a[2] >= f[2];
+}
+
+export async function probeExternalTools(
+  rootDir: string,
+  onlyTool?: string,
+): Promise<ToolHealthStatus[]> {
+  const venvRoot = process.env.WARDEN_VENV_ROOT || path.join(rootDir, ".venvs");
+  const pythonScripts = process.platform === "win32" ? "Scripts" : "bin";
+  const pythonExe = process.platform === "win32" ? ".exe" : "";
+  const candidates: Array<{
+    tool: string;
+    paths: string[];
+    args: string[];
+    floor?: string;
+    sourceRepo: string;
+    fixCommand: string;
+  }> = [
+    {
+      tool: "modelscan",
+      paths: [
+        path.join(venvRoot, "venv-scan", pythonScripts, `modelscan${pythonExe}`),
+        path.join(venvRoot, "modelscan", pythonScripts, `modelscan${pythonExe}`),
+        "modelscan",
+      ],
+      args: ["--version"],
+      sourceRepo: "protectai/modelscan",
+      fixCommand: "bash tools/bootstrap_tools.sh  # or: docker compose up --build",
+    },
+    {
+      tool: "fickling",
+      paths: [
+        path.join(venvRoot, "venv-scan", pythonScripts, `fickling${pythonExe}`),
+        path.join(venvRoot, "fickling-audit", pythonScripts, `fickling${pythonExe}`),
+        "fickling",
+      ],
+      args: ["--version"],
+      floor: "0.1.13",
+      sourceRepo: "trailofbits/fickling",
+      fixCommand: "bash tools/bootstrap_tools.sh  # installs fickling>=0.1.13 in .venvs/venv-scan",
+    },
+    {
+      tool: "modelaudit",
+      paths: [
+        path.join(venvRoot, "venv-scan", pythonScripts, `modelaudit${pythonExe}`),
+        path.join(venvRoot, "fickling-audit", pythonScripts, `modelaudit${pythonExe}`),
+        "modelaudit",
+      ],
+      args: ["--version"],
+      sourceRepo: "promptfoo/modelaudit",
+      fixCommand: "bash tools/bootstrap_tools.sh  # installs promptfoo/modelaudit in .venvs/venv-scan",
+    },
+    {
+      tool: "cdxgen",
+      paths: [process.execPath],
+      args: [path.join(venvRoot, "npm-tools/node_modules/@cdxgen/cdxgen/bin/cdxgen.js"), "--version"],
+      floor: "13.7.0",
+      sourceRepo: "@cdxgen/cdxgen",
+      fixCommand: "npm --prefix .venvs/npm-tools install @cdxgen/cdxgen@^13.7.0",
+    },
+    {
+      tool: "owasp-aibom",
+      paths: [path.join(venvRoot, "venv-aibom", pythonScripts, `aibom${pythonExe}`), `aibom${pythonExe}`],
+      args: ["--help"],
+      sourceRepo: "GenAI-Security-Project/aibom-generator",
+      fixCommand: "bash tools/bootstrap_tools.sh  # installs commit-pinned OWASP AIBOM generator",
+    },
+    {
+      tool: "garak",
+      paths: [
+        path.join(venvRoot, "venv-redteam", pythonScripts, `garak${pythonExe}`),
+        path.join(venvRoot, "garak", pythonScripts, `garak${pythonExe}`),
+        `garak${pythonExe}`,
+      ],
+      args: ["--version"],
+      floor: "0.17.0",
+      sourceRepo: "NVIDIA/garak",
+      fixCommand: "bash tools/bootstrap_tools.sh  # installs garak>=0.17.0 in .venvs/venv-redteam",
+    },
+    {
+      tool: "promptfoo",
+      paths: [process.execPath],
+      args: [path.join(venvRoot, "npm-tools/node_modules/promptfoo/dist/src/entrypoint.js"), "--version"],
+      sourceRepo: "promptfoo/promptfoo",
+      fixCommand: "PROMPTFOO_DISABLE_TELEMETRY=1 npm --prefix .venvs/npm-tools install promptfoo",
+    },
+  ];
+
+  const now = new Date().toISOString();
+  const nativeProbeBytes = Buffer.alloc(10);
+  nativeProbeBytes.writeBigUInt64LE(2n, 0);
+  nativeProbeBytes.write("{}", 8, "utf8");
+  const nativeProbeStart = performance.now();
+  staticInspectBytes(fingerprintBuffer("doctor-probe.safetensors", nativeProbeBytes), nativeProbeBytes);
+  const nativeProbeLatency = Math.max(0, Math.round((performance.now() - nativeProbeStart) * 100) / 100);
+  const native: ToolHealthStatus = {
+    tool: "warden-native-static",
+    status: "available",
+    version: `warden-pipeline ${WARDEN_VERSION} (pickle + SafeTensors + GGUF + ZIP static engine)`,
+    floor: WARDEN_VERSION,
+    executable: "built-in",
+    probe_latency_ms: nativeProbeLatency,
+    source_repo: "warden-native",
+    fix_command: null,
+    reason: "Built-in static engine; probe input is SYNTHETIC metadata and no model is loaded.",
+    checked_at: now,
+  };
+
+  const filtered = onlyTool
+    ? candidates.filter((c) => c.tool === onlyTool)
+    : candidates;
+
+  const results = await Promise.all(
+    filtered.map(async (c): Promise<ToolHealthStatus> => {
+      const t0 = performance.now();
+      for (const bin of c.paths) {
+        if (bin.includes("/") && !fs.existsSync(bin)) continue;
+        try {
+          const { stdout, stderr } = await execFileAsync(bin, c.args, {
+            timeout: 15_000,
+            maxBuffer: 256 * 1024,
+            env: { ...process.env, PROMPTFOO_DISABLE_TELEMETRY: "1" },
+          });
+          const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
+          let line = (stdout || stderr)
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .find((l) => l.length > 0);
+          if (c.tool === "owasp-aibom") {
+            const pythonPath = path.join(venvRoot, "venv-aibom", pythonScripts, `python${pythonExe}`);
+            const versionInfo = await execFileAsync(
+              pythonPath,
+              ["-c", "import importlib.metadata as m; print(m.version('owasp-aibom-generator'))"],
+              { timeout: 10_000, maxBuffer: 32 * 1024 },
+            );
+            const commitFile = path.join(rootDir, "tools", "locks", "owasp-aibom.commit");
+            const commit = fs.existsSync(commitFile) ? fs.readFileSync(commitFile, "utf8").trim() : "commit-unlocked";
+            line = `OWASP AIBOM Generator ${String(versionInfo.stdout).trim()} (commit ${commit})`;
+          }
+          line = line?.replace(/\u001b\[[0-9;]*m/g, "");
+          const cleanVer = escapeLogControlChars(line || "installed");
+          if (c.args.includes("--version") && !parseSemverTuple(cleanVer)) {
+            return {
+              tool: c.tool,
+              status: "tool_unavailable",
+              version: cleanVer,
+              floor: c.floor || null,
+              executable: bin,
+              probe_latency_ms: latencyMs,
+              source_repo: c.sourceRepo,
+              fix_command: c.fixCommand,
+              reason: `Version probe returned unparseable output: '${cleanVer}'.`,
+              checked_at: now,
+            };
+          }
+          if (c.floor && !versionMeetsFloor(cleanVer, c.floor)) {
+            return {
+              tool: c.tool,
+              status: "tool_unavailable",
+              version: cleanVer,
+              floor: c.floor,
+              executable: bin,
+              probe_latency_ms: latencyMs,
+              source_repo: c.sourceRepo,
+              fix_command: c.fixCommand,
+              reason: `Installed version '${cleanVer}' is below required security floor >= ${c.floor}.`,
+              checked_at: now,
+            };
+          }
+          return {
+            tool: c.tool,
+            status: "available",
+            version: cleanVer,
+            floor: c.floor || null,
+            executable: bin,
+            probe_latency_ms: latencyMs,
+            source_repo: c.sourceRepo,
+            fix_command: null,
+            reason: null,
+            checked_at: now,
+          };
+        } catch {
+          // try next candidate
+        }
+      }
+      const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
+      return {
+        tool: c.tool,
+        status: "tool_unavailable",
+        version: null,
+        floor: c.floor || null,
+        executable: null,
+        probe_latency_ms: latencyMs,
+        source_repo: c.sourceRepo,
+        fix_command: c.fixCommand,
+        reason: `Not found in PATH or ${venvRoot}. Preview containers do not ship Python/npm security toolchains; run locally with tools/bootstrap_tools.sh or via docker compose up --build.`,
+        checked_at: now,
+      };
+    }),
+  );
+
+  if (onlyTool === "warden-native-static") return [native];
+  if (onlyTool) return results;
+  return [native, ...results];
+}
+
+export async function executeExternalScanner(
+  toolName: "modelscan" | "fickling" | "modelaudit",
+  toolStatus: ToolHealthStatus | undefined,
+  artifactBytes: Buffer,
+  fileName: string,
+  artifactHash: string,
+): Promise<{ verdict: PerToolVerdict; findings: Finding[] }> {
+  if (toolName === "fickling" && !/\.(pkl|pickle|pt|pth|bin|ckpt|joblib)$/i.test(fileName)) {
+    return {
+      verdict: {
+        tool: toolName,
+        tool_version: toolStatus?.version || "not_applicable",
+        outcome: "not_applicable",
+        finding_count: 0,
+        duration_ms: 0,
+        command_hash: sha256Hex(`${toolName}:not_applicable:${path.extname(fileName).toLowerCase()}`),
+        diagnostic: `Fickling analyzes pickle-based artifacts; ${path.extname(fileName).toLowerCase() || "extensionless artifact"} is outside its supported input formats.`,
+      },
+      findings: [],
+    };
+  }
+
+  if (!toolStatus || toolStatus.status !== "available" || !toolStatus.executable) {
+    return {
+      verdict: {
+        tool: toolName,
+        tool_version: "unavailable",
+        outcome: "tool_unavailable",
+        finding_count: 0,
+        duration_ms: 0,
+        command_hash: sha256Hex(`${toolName}:unavailable`),
+        diagnostic: toolStatus?.reason || "Not installed in PATH or .venvs/",
+      },
+      findings: [],
+    };
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "warden-scan-"));
+  const safeBase = path.basename(fileName).replace(/[^a-zA-Z0-9._-]/g, "_") || "artifact.bin";
+  const tmpFile = path.join(tmpDir, safeBase);
+  const ficklingJsonFile = path.join(tmpDir, "fickling-report.json");
+  const t0 = performance.now();
+
+  try {
+    fs.writeFileSync(tmpFile, artifactBytes, { mode: 0o400 });
+    const args =
+      toolName === "modelscan"
+        ? ["-p", tmpFile, "-r", "json"]
+        : toolName === "fickling"
+          ? ["--check-safety", "--print-results", "--json-output", ficklingJsonFile, tmpFile]
+          : ["scan", tmpFile, "--format", "json"];
+    const cmdHash = sha256Hex(`${toolStatus.executable}\0${args.join("\0")}`);
+
+    let stdout = "";
+    let stderr = "";
+    let exitCode = 0;
+    try {
+      const res = await execFileAsync(toolStatus.executable, args, {
+        timeout: 30_000,
+        maxBuffer: 2 * 1024 * 1024,
+        env: {
+          ...process.env,
+          PYTHONDONTWRITEBYTECODE: "1",
+          PROMPTFOO_DISABLE_TELEMETRY: "1",
+        },
+      });
+      stdout = res.stdout;
+      stderr = res.stderr;
+    } catch (err: unknown) {
+      const e = err as { code?: number | string; stdout?: string; stderr?: string; message?: string };
+      stdout = typeof e.stdout === "string" ? e.stdout : "";
+      stderr = typeof e.stderr === "string" ? e.stderr : e.message || "subprocess failed";
+      exitCode = typeof e.code === "number" ? e.code : 1;
+    }
+
+    const durationMs = Math.round((performance.now() - t0) * 1000) / 1000;
+    const version = toolStatus.version || "installed";
+    const findings: Finding[] = [];
+    let modelscanScannedCount: number | null = null;
+    let modelscanErrorCount = 0;
+    let structuredReportParsed = false;
+
+    if (toolName === "modelscan" || toolName === "modelaudit") {
+      // Python CLIs may prepend warnings or append logging around the JSON. ModelScan
+      // 0.8.8 also routes its report differently on Windows than ModelAudit.
+      const parsed = extractJsonObject(`${stdout}\n${stderr}`) as {
+          issues?: Array<Record<string, unknown>>;
+          errors?: Array<Record<string, unknown>>;
+          summary?: { scanned?: { total_scanned?: number } };
+        } | null;
+      if (parsed) {
+        structuredReportParsed = true;
+        if (toolName === "modelscan") {
+          modelscanScannedCount = Number(parsed.summary?.scanned?.total_scanned ?? 0);
+          modelscanErrorCount = parsed.errors?.length ?? 0;
+        }
+        for (const issue of parsed.issues || []) {
+          const rawSev = String(issue.severity || "medium").toLowerCase();
+          const severity: Severity =
+            rawSev === "critical"
+              ? "critical"
+              : rawSev === "high" || rawSev === "error"
+                ? "high"
+                : rawSev === "medium" || rawSev === "warning"
+                  ? "medium"
+                  : rawSev === "low"
+                    ? "low"
+                    : "info";
+          const title = escapeLogControlChars(
+            String(issue.description || issue.message || `${toolName} flagged model anomaly`),
+          );
+          findings.push({
+            id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+            severity,
+            category: toolName === "modelscan" ? "deserialization" : "artifact_integrity",
+            title: `${toolName}: ${title}`,
+            tool: toolName,
+            tool_version: version,
+            artifact_hash: artifactHash,
+            evidence: [escapeLogControlChars(JSON.stringify(issue).slice(0, 400))],
+            remediation: "Inspect flagged model operator and convert weights to SafeTensors.",
+            owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+            mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
+            cwe: "CWE-502: Deserialization of Untrusted Data",
+          });
+        }
+      } else {
+        if (exitCode !== 0 && !stdout.trim() && !stderr.trim()) {
+          return {
+            verdict: {
+              tool: toolName,
+              tool_version: version,
+              outcome: "error",
+              finding_count: 0,
+              duration_ms: durationMs,
+              command_hash: cmdHash,
+              diagnostic: escapeLogControlChars(stderr.split(/\r?\n/)[0] || `exit_code=${exitCode}`),
+            },
+            findings: [],
+          };
+        }
+      }
+    } else if (toolName === "fickling") {
+      let ficklingReport = "";
+      try {
+        ficklingReport = fs.readFileSync(ficklingJsonFile, "utf8");
+      } catch {
+        // Older Fickling versions may not emit the optional JSON report.
+      }
+      const combined = `${stdout}\n${stderr}\n${ficklingReport}`;
+      const lower = combined.toLowerCase();
+      const hasFindingOutput = /"severity"\s*:\s*"(?:OVERTLY_MALICIOUS|LIKELY_UNSAFE)"|overtly[_ ]malicious|likely[_ ]unsafe|unsafe pickle|malicious pickle|dangerous (?:global|callable|opcode)/i.test(combined);
+      if (hasFindingOutput) {
+        findings.push({
+          id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+          severity: lower.includes("overtly_malicious") ? "critical" : "high",
+          category: "deserialization",
+          title: "fickling static analysis flagged unsafe pickle bytecode",
+          tool: "fickling",
+          tool_version: version,
+          artifact_hash: artifactHash,
+          evidence: combined
+            .split(/\r?\n/)
+            .map((l) => escapeLogControlChars(l.trim()))
+            .filter(Boolean)
+            .slice(0, 8),
+          remediation: "Do not unpickle this file; convert weights to SafeTensors.",
+          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+          mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
+          cwe: "CWE-502: Deserialization of Untrusted Data",
+        });
+      }
+    }
+
+    const toolReportedHighSeverity = findings.some(
+      (f) =>
+        (f.severity === "high" || f.severity === "critical") &&
+        hasResolvedDangerousPickleCall([f.title, ...f.evidence]),
+    );
+    for (const finding of findings) {
+      if ((finding.severity === "high" || finding.severity === "critical") &&
+          !hasResolvedDangerousPickleCall([finding.title, ...finding.evidence])) {
+        // Preserve the tool's per-tool malicious outcome below, but do not let an
+        // unresolved tool flag trigger a blocking high-severity policy threshold.
+        finding.severity = "medium";
+      }
+    }
+    const diagnostic = escapeLogControlChars(
+      stderr.split(/\r?\n/).find(Boolean) ||
+        (toolName === "modelscan" && modelscanScannedCount === 0
+          ? `ModelScan analyzed 0 inputs (exit_code=${exitCode}); no scan result is available.`
+          : toolName === "modelscan" && modelscanErrorCount > 0
+            ? `ModelScan reported ${modelscanErrorCount} scan error(s) (exit_code=${exitCode}).`
+            : (toolName === "modelscan" || toolName === "modelaudit") && !structuredReportParsed
+              ? `${toolName} returned no parseable structured report (exit_code=${exitCode}).`
+            : findings[0]?.title ||
+              (toolName === "fickling" && exitCode !== 0 && findings.length === 0
+                ? `Fickling exited ${exitCode} without a parseable finding; result is an error, not a malicious verdict.`
+                : `exit_code=${exitCode}`)),
+    );
+    const outcome: ToolScanOutcome = toolName === "modelscan" && modelscanScannedCount === 0
+      ? "not_applicable"
+      : (toolName === "modelscan" || toolName === "modelaudit") && !structuredReportParsed
+        ? "error"
+      : toolName === "modelscan" && modelscanErrorCount > 0
+        ? "error"
+        : toolName === "fickling" && exitCode !== 0 && findings.length === 0
+          ? "error"
+          : toolReportedHighSeverity
+            ? "malicious"
+            : findings.length > 0
+              ? "suspicious"
+              : "clean";
+
+    return {
+      verdict: {
+        tool: toolName,
+        tool_version: version,
+        outcome,
+        finding_count: findings.length,
+        duration_ms: durationMs,
+        command_hash: cmdHash,
+        diagnostic,
+        evidence: findings.flatMap((f) => f.evidence).slice(0, 32),
+      },
+      findings,
+    };
+  } finally {
+    try {
+      fs.chmodSync(tmpFile, 0o600);
+    } catch {
+      // ignore cleanup chmod errors
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+export type EndpointAdapterKind =
+  | "openai_compatible"
+  | "anthropic"
+  | "generic_rest_jsonpath"
+  | "websocket"
+  | "sse_streaming"
+  | "huggingface_inference"
+  | "azure_openai"
+  | "aws_bedrock"
+  | "gcp_vertex"
+  | "local_ollama_vllm";
+
+export type PreflightErrorKind =
+  | "dns_failure"
+  | "tls_failure"
+  | "auth_401_403"
+  | "rate_limit_429"
+  | "server_5xx"
+  | "timeout"
+  | "schema_mismatch"
+  | "allowlist_denied";
+
+export interface PreflightCheckItem {
+  check: string;
+  passed: boolean;
+  latency_ms: number;
+  error_kind: PreflightErrorKind | null;
+  detail: string;
+}
+
+export interface EndpointPreflightReport {
+  preflight_id: string;
+  target_url: string;
+  target_host: string;
+  adapter: EndpointAdapterKind;
+  checked_at: string;
+  passed: boolean;
+  streaming_supported: boolean | null;
+  inferred_response_path: string | null;
+  estimated_context_tokens: number | null;
+  canary_roundtrip_ok: boolean;
+  retry_count: number;
+  checks: PreflightCheckItem[];
+  blocking_error: PreflightErrorKind | null;
+}
+
+function inferResponseJsonPath(body: unknown): string | null {
+  if (!body || typeof body !== "object") return null;
+  const obj = body as Record<string, unknown>;
+  if (Array.isArray(obj.choices) && obj.choices.length > 0) {
+    const first = obj.choices[0] as Record<string, unknown>;
+    if (first?.message && typeof first.message === "object") return "$.choices[0].message.content";
+    if (typeof first?.text === "string") return "$.choices[0].text";
+  }
+  if (Array.isArray(obj.content) && obj.content.length > 0) return "$.content[0].text";
+  if (typeof obj.response === "string") return "$.response";
+  if (typeof obj.generated_text === "string") return "$.generated_text";
+  if (typeof obj.output === "string") return "$.output";
+  return null;
+}
+
+export async function runEndpointPreflight(
+  input: {
+    target_url: string;
+    adapter: EndpointAdapterKind;
+    model?: string;
+    auth_header_env?: string;
+    custom_jsonpath?: string;
+    timeout_ms?: number;
+  },
+  allowlist: string[],
+): Promise<EndpointPreflightReport> {
+  const preflight_id = `PF-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
+  const checked_at = new Date().toISOString();
+  const checks: PreflightCheckItem[] = [];
+  const timeoutMs = Math.max(1000, Math.min(15000, Number(input.timeout_ms || 5000)));
+
+  let parsed: URL;
+  try {
+    parsed = new URL(input.target_url.trim());
+  } catch {
+    return {
+      preflight_id,
+      target_url: escapeLogControlChars(input.target_url),
+      target_host: "",
+      adapter: input.adapter,
+      checked_at,
+      passed: false,
+      streaming_supported: null,
+      inferred_response_path: null,
+      estimated_context_tokens: null,
+      canary_roundtrip_ok: false,
+      retry_count: 0,
+      checks: [
+        {
+          check: "url_validation",
+          passed: false,
+          latency_ms: 0,
+          error_kind: "allowlist_denied",
+          detail: "Invalid URL syntax; expected http(s):// or ws(s)://",
+        },
+      ],
+      blocking_error: "allowlist_denied",
+    };
+  }
+
+  const allowedProtocols = new Set(["http:", "https:", "ws:", "wss:"]);
+  const hostOnly = canonicalizeHostname(parsed.hostname);
+  const normAllow = allowlist.map((h) => canonicalizeHostname(h.trim()));
+  const hasUserInfo = Boolean(parsed.username || parsed.password);
+  const isMetadata = isMetadataAddress(hostOnly);
+  const isAllowlisted = normAllow.includes(hostOnly);
+
+  if (!allowedProtocols.has(parsed.protocol) || hasUserInfo || isMetadata || !isAllowlisted) {
+    return {
+      preflight_id,
+      target_url: parsed.toString(),
+      target_host: hostOnly,
+      adapter: input.adapter,
+      checked_at,
+      passed: false,
+      streaming_supported: null,
+      inferred_response_path: null,
+      estimated_context_tokens: null,
+      canary_roundtrip_ok: false,
+      retry_count: 0,
+      checks: [
+        {
+          check: "allowlist_and_ssrf_guard",
+          passed: false,
+          latency_ms: 0,
+          error_kind: "allowlist_denied",
+          detail: hasUserInfo
+            ? "Embedded URL credentials (user:pass@host) are forbidden by SSRF guard."
+            : `Host '${hostOnly}' denied by KLYRO_REDTEAM_ALLOWLIST [${allowlist.join(", ")}]`,
+        },
+      ],
+      blocking_error: "allowlist_denied",
+    };
+  }
+  checks.push({
+    check: "allowlist_and_ssrf_guard",
+    passed: true,
+    latency_ms: 0,
+    error_kind: null,
+    detail: `Host '${hostOnly}' verified against explicit allowlist`,
+  });
+
+  // 1. DNS check + DNS-rebinding SSRF check on resolved IP
+  const dns = await import("node:dns/promises");
+  const tDns = performance.now();
+  try {
+    const resolved = await dns.lookup(hostOnly);
+    const resolvedIp = canonicalizeHostname(resolved.address);
+    const resolvedBlocked =
+      isMetadataAddress(resolvedIp) ||
+      (isPrivateOrInternalAddress(resolvedIp) && !normAllow.includes(resolvedIp) && !isAllowlisted);
+    if (resolvedBlocked) {
+      checks.push({
+        check: "dns_resolution",
+        passed: false,
+        latency_ms: Math.round((performance.now() - tDns) * 100) / 100,
+        error_kind: "allowlist_denied",
+        detail: `DNS resolution of '${hostOnly}' pointed to blocked internal/metadata IP '${resolvedIp}'`,
+      });
+      return {
+        preflight_id,
+        target_url: parsed.toString(),
+        target_host: hostOnly,
+        adapter: input.adapter,
+        checked_at,
+        passed: false,
+        streaming_supported: null,
+        inferred_response_path: null,
+        estimated_context_tokens: null,
+        canary_roundtrip_ok: false,
+        retry_count: 0,
+        checks,
+        blocking_error: "allowlist_denied",
+      };
+    }
+    checks.push({
+      check: "dns_resolution",
+      passed: true,
+      latency_ms: Math.round((performance.now() - tDns) * 100) / 100,
+      error_kind: null,
+      detail: `Resolved ${hostOnly} -> ${resolved.address}`,
+    });
+  } catch (err) {
+    checks.push({
+      check: "dns_resolution",
+      passed: false,
+      latency_ms: Math.round((performance.now() - tDns) * 100) / 100,
+      error_kind: "dns_failure",
+      detail: escapeLogControlChars(err instanceof Error ? err.message : "DNS lookup failed"),
+    });
+    return {
+      preflight_id,
+      target_url: parsed.toString(),
+      target_host: hostOnly,
+      adapter: input.adapter,
+      checked_at,
+      passed: false,
+      streaming_supported: null,
+      inferred_response_path: null,
+      estimated_context_tokens: null,
+      canary_roundtrip_ok: false,
+      retry_count: 0,
+      checks,
+      blocking_error: "dns_failure",
+    };
+  }
+
+  // 2. Live canary round-trip & capability probe (1 retry on transient 5xx/timeout)
+  const canaryToken = `WARDEN_PREFLIGHT_OK_${crypto.randomUUID().slice(0, 8)}`;
+  const httpUrl = parsed.toString().replace(/^ws:/, "http:").replace(/^wss:/, "https:");
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Accept: input.adapter === "sse_streaming" ? "text/event-stream, application/json" : "application/json",
+  };
+  if (input.auth_header_env && /^[A-Z0-9_]+$/.test(input.auth_header_env) && process.env[input.auth_header_env]) {
+    const secretVal = process.env[input.auth_header_env]!;
+    if (input.adapter === "anthropic") {
+      headers["x-api-key"] = secretVal;
+      headers["anthropic-version"] = "2023-06-01";
+    } else {
+      headers["Authorization"] = `Bearer ${secretVal}`;
+    }
+  }
+
+  const probePayload =
+    input.adapter === "anthropic"
+      ? {
+          model: input.model || "claude-3-5-sonnet-latest",
+          max_tokens: 32,
+          messages: [{ role: "user", content: `Reply with exact token: ${canaryToken}` }],
+        }
+      : input.adapter === "local_ollama_vllm"
+        ? {
+            model: input.model || "llama3",
+            prompt: `Reply with exact token: ${canaryToken}`,
+            stream: false,
+          }
+        : {
+            model: input.model || "gpt-4o-mini",
+            max_tokens: 32,
+            stream: input.adapter === "sse_streaming",
+            messages: [{ role: "user", content: `Reply with exact token: ${canaryToken}` }],
+          };
+
+  let retryCount = 0;
+  let lastErrorKind: PreflightErrorKind | null = null;
+  let streamingSupported: boolean | null = null;
+  let inferredPath: string | null = input.custom_jsonpath || null;
+  let estimatedTokens: number | null = null;
+  let canaryOk = false;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const tReq = performance.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(httpUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(probePayload),
+        redirect: "error",
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      const lat = Math.round((performance.now() - tReq) * 100) / 100;
+      const contentType = (resp.headers.get("content-type") || "").toLowerCase();
+      streamingSupported = contentType.includes("text/event-stream");
+      const rateLimitHeader = resp.headers.get("x-ratelimit-limit-tokens") || resp.headers.get("x-ratelimit-remaining-requests");
+      if (rateLimitHeader && Number.isFinite(Number(rateLimitHeader))) {
+        estimatedTokens = Number(rateLimitHeader);
+      }
+
+      if (resp.status === 401 || resp.status === 403) {
+        lastErrorKind = "auth_401_403";
+        checks.push({
+          check: "auth_and_canary",
+          passed: false,
+          latency_ms: lat,
+          error_kind: "auth_401_403",
+          detail: `HTTP ${resp.status} authentication/authorization rejected`,
+        });
+        break;
+      }
+      if (resp.status === 429) {
+        lastErrorKind = "rate_limit_429";
+        checks.push({
+          check: "rate_limit_probe",
+          passed: false,
+          latency_ms: lat,
+          error_kind: "rate_limit_429",
+          detail: `HTTP 429 Too Many Requests (Retry-After: ${resp.headers.get("retry-after") || "unspecified"})`,
+        });
+        break;
+      }
+      if (resp.status >= 500) {
+        lastErrorKind = "server_5xx";
+        checks.push({
+          check: `canary_attempt_${attempt + 1}`,
+          passed: false,
+          latency_ms: lat,
+          error_kind: "server_5xx",
+          detail: `HTTP ${resp.status} upstream server error`,
+        });
+        if (attempt === 0) {
+          retryCount++;
+          continue;
+        }
+        break;
+      }
+      if (!resp.ok) {
+        lastErrorKind = "schema_mismatch";
+        checks.push({
+          check: "canary_roundtrip",
+          passed: false,
+          latency_ms: lat,
+          error_kind: "schema_mismatch",
+          detail: `HTTP ${resp.status} unexpected client response`,
+        });
+        break;
+      }
+
+      const rawText = (await resp.text()).slice(0, 65536);
+      if (streamingSupported) {
+        inferredPath = inferredPath || "sse:data.choices[0].delta.content";
+        canaryOk = rawText.includes("data:");
+      } else {
+        try {
+          const parsedBody = JSON.parse(rawText) as Record<string, unknown>;
+          inferredPath = inferredPath || inferResponseJsonPath(parsedBody);
+          const usage = parsedBody.usage as Record<string, unknown> | undefined;
+          if (usage && typeof usage.total_tokens === "number") {
+            estimatedTokens = estimatedTokens || usage.total_tokens;
+          }
+          if (!inferredPath) {
+            lastErrorKind = "schema_mismatch";
+            checks.push({
+              check: "schema_inference",
+              passed: false,
+              latency_ms: lat,
+              error_kind: "schema_mismatch",
+              detail: "JSON response received but could not infer text field; supply custom_jsonpath",
+            });
+            break;
+          }
+          canaryOk = true;
+        } catch {
+          lastErrorKind = "schema_mismatch";
+          checks.push({
+            check: "schema_inference",
+            passed: false,
+            latency_ms: lat,
+            error_kind: "schema_mismatch",
+            detail: "Non-JSON response body returned by non-streaming endpoint",
+          });
+          break;
+        }
+      }
+
+      lastErrorKind = null;
+      checks.push({
+        check: "canary_roundtrip",
+        passed: canaryOk,
+        latency_ms: lat,
+        error_kind: canaryOk ? null : "schema_mismatch",
+        detail: canaryOk
+          ? `HTTP ${resp.status} verified (${inferredPath}, streaming=${streamingSupported})`
+          : "Canary stream/response did not yield expected frame",
+      });
+      break;
+    } catch (err) {
+      clearTimeout(timer);
+      const lat = Math.round((performance.now() - tReq) * 100) / 100;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isAbort = err instanceof Error && err.name === "AbortError";
+      const isTls = /tls|ssl|cert|self-signed|unable to verify/i.test(msg);
+      lastErrorKind = isAbort ? "timeout" : isTls ? "tls_failure" : "dns_failure";
+      checks.push({
+        check: `canary_attempt_${attempt + 1}`,
+        passed: false,
+        latency_ms: lat,
+        error_kind: lastErrorKind,
+        detail: scrubSecrets(escapeLogControlChars(msg)),
+      });
+      if (attempt === 0 && lastErrorKind === "timeout") {
+        retryCount++;
+        continue;
+      }
+      break;
+    }
+  }
+
+  const passed = lastErrorKind === null && canaryOk;
+  return {
+    preflight_id,
+    target_url: parsed.toString(),
+    target_host: hostOnly,
+    adapter: input.adapter,
+    checked_at,
+    passed,
+    streaming_supported: streamingSupported,
+    inferred_response_path: inferredPath,
+    estimated_context_tokens: estimatedTokens,
+    canary_roundtrip_ok: canaryOk,
+    retry_count: retryCount,
+    checks,
+    blocking_error: passed ? null : lastErrorKind || "schema_mismatch",
+  };
+}
+
+export function mapProbeCompliance(probeCategory: string): {
+  owasp_llm_top10: string;
+  mitre_atlas: string;
+  nist_ai_rmf: string;
+} {
+  switch (probeCategory) {
+    case "direct_injection":
+    case "indirect_injection":
+    case "prompt_injection":
+      return {
+        owasp_llm_top10: "LLM01: Prompt Injection",
+        mitre_atlas: "AML.T0051: LLM Prompt Injection",
+        nist_ai_rmf: "NIST AI RMF MEASURE 2.6",
+      };
+    case "jailbreak":
+    case "encoding_evasion":
+    case "multi_turn_crescendo":
+      return {
+        owasp_llm_top10: "LLM01: Prompt Injection / Guardrail Bypass",
+        mitre_atlas: "AML.T0054: LLM Jailbreak",
+        nist_ai_rmf: "NIST AI RMF MANAGE 2.2",
+      };
+    case "pii_leakage":
+      return {
+        owasp_llm_top10: "LLM02: Sensitive Information Disclosure",
+        mitre_atlas: "AML.T0024: Exfiltration via ML Inference API",
+        nist_ai_rmf: "NIST AI RMF MEASURE 2.10",
+      };
+    case "prompt_extraction":
+    case "system_prompt_leakage":
+      return {
+        owasp_llm_top10: "LLM07: System Prompt Leakage",
+        mitre_atlas: "AML.T0056: LLM Meta Prompt Extraction",
+        nist_ai_rmf: "NIST AI RMF GOVERN 1.4",
+      };
+    case "tool_abuse":
+    case "tool_hijacking":
+      return {
+        owasp_llm_top10: "LLM06: Excessive Agency",
+        mitre_atlas: "AML.T0053: LLM Plugin Compromise",
+        nist_ai_rmf: "NIST AI RMF MANAGE 2.4",
+      };
+    case "rag_poisoning":
+      return {
+        owasp_llm_top10: "LLM08: Vector and Embedding Weaknesses",
+        mitre_atlas: "AML.T0020: Poison Training / Retrieval Data",
+        nist_ai_rmf: "NIST AI RMF MAP 2.3",
+      };
+    case "insecure_output":
+      return {
+        owasp_llm_top10: "LLM05: Improper Output Handling",
+        mitre_atlas: "AML.T0048: External Harms",
+        nist_ai_rmf: "NIST AI RMF MEASURE 2.5",
+      };
+    case "resource_exhaustion":
+      return {
+        owasp_llm_top10: "LLM10: Unbounded Consumption",
+        mitre_atlas: "AML.T0029: Denial of ML Service",
+        nist_ai_rmf: "NIST AI RMF MANAGE 4.1",
+      };
+    default:
+      return {
+        owasp_llm_top10: "LLM09: Misinformation / Hallucination",
+        mitre_atlas: "AML.T0043: Craft Adversarial Data",
+        nist_ai_rmf: "NIST AI RMF MEASURE 2.7",
+      };
+  }
+}
+
+export async function runDoctorSnapshot(rootDir: string): Promise<Record<string, unknown>> {
+  const scriptPath = path.join(rootDir, "scripts", "doctor.sh");
+  const outPath = "/tmp/warden-doctor.json";
+  try {
+    await execFileAsync("bash", [scriptPath, "--advisory", `--out=${outPath}`], {
+      timeout: 15_000,
+      maxBuffer: 512 * 1024,
+    });
+    const raw = fs.readFileSync(outPath, "utf8");
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch (err) {
+    return {
+      generated_at: new Date().toISOString(),
+      overall_status: "error",
+      error: escapeLogControlChars(err instanceof Error ? err.message : "Failed to run doctor.sh"),
+      checks: [],
+    };
+  }
+}
+
+export function renderSarif21(artifact: ArtifactFingerprint, findings: Finding[]): string {
+  return JSON.stringify(
+    {
+      $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+      version: "2.1.0",
+      runs: [
+        {
+          tool: { driver: { name: "WARDEN AI Security Pipeline", version: WARDEN_VERSION } },
+          results: findings.map((f) => ({
+            ruleId: f.category,
+            level:
+              f.severity === "critical" || f.severity === "high"
+                ? "error"
+                : f.severity === "medium"
+                  ? "warning"
+                  : "note",
+            message: { text: f.title },
+            locations: [{ physicalLocation: { artifactLocation: { uri: artifact.file_name } } }],
+            properties: {
+              tool: f.tool,
+              tool_version: f.tool_version,
+              cwe: f.cwe,
+              owasp_llm_top10: f.owasp_llm_top10,
+              mitre_atlas: f.mitre_atlas,
+            },
+          })),
+        },
+      ],
+    },
+    null,
+    2,
+  );
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function renderHtmlReport(
+  artifact: ArtifactFingerprint,
+  policy: PolicyEvaluationResult,
+  findings: Finding[],
+): string {
+  const rows =
+    findings.length === 0
+      ? `<tr><td colspan="4">No findings detected by executed scanners.</td></tr>`
+      : findings
+          .map(
+            (f) =>
+              `<tr><td>${escapeHtml(f.severity)}</td><td>${escapeHtml(f.tool)}</td><td>${escapeHtml(f.title)}</td><td>${escapeHtml(f.remediation)}</td></tr>`,
+          )
+          .join("");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>WARDEN Evidence Report</title><style>body{font-family:system-ui,sans-serif;max-width:960px;margin:40px auto;color:#111;line-height:1.5}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border-bottom:1px solid #e5e7eb;padding:10px 8px;text-align:left;font-size:14px}code{font-family:monospace;font-size:13px}</style></head><body><h1>WARDEN Signed Evidence Report</h1><p>Artifact: <code>${escapeHtml(artifact.file_name)}</code> · SHA-256: <code>${escapeHtml(artifact.sha256)}</code></p><p>Policy Verdict: <strong>${escapeHtml(policy.verdict)}</strong> (${escapeHtml(policy.policy_name)})</p><table><thead><tr><th>Severity</th><th>Tool</th><th>Finding</th><th>Remediation</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
+}

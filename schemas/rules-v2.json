@@ -1,0 +1,102 @@
+{
+  "rules_version": "2.0.0",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "tool_weights": {
+    "warden-native-static": 1.0,
+    "warden-rust-sidecar": 1.0,
+    "modelscan": 1.25,
+    "fickling": 1.35,
+    "modelaudit": 1.2
+  },
+  "verdict_thresholds": {
+    "malicious_min_score": 0.75,
+    "suspicious_min_score": 0.30
+  },
+  "outcome_scores": {
+    "malicious": 1.0,
+    "suspicious": 0.5,
+    "clean": 0.0
+  },
+  "rules": [
+    {
+      "rule_id": "WDN-PKL-001",
+      "detector": "pickle_global",
+      "category": "deserialization",
+      "severity": "critical",
+      "description": "Unsafe pickle GLOBAL opcode referencing code execution primitives (os/posix/nt.system, subprocess, eval, exec)",
+      "cwe": "CWE-502",
+      "owasp_llm_top10": "LLM05: Supply Chain Vulnerabilities",
+      "mitre_atlas": "AML.T0010: ML Supply Chain Compromise"
+    },
+    {
+      "rule_id": "WDN-PKL-002",
+      "detector": "pickle_stack_global",
+      "category": "deserialization",
+      "severity": "critical",
+      "description": "Unsafe pickle protocol 4+ STACK_GLOBAL opcode resolving code execution primitives",
+      "cwe": "CWE-502",
+      "owasp_llm_top10": "LLM05: Supply Chain Vulnerabilities",
+      "mitre_atlas": "AML.T0010: ML Supply Chain Compromise"
+    },
+    {
+      "rule_id": "WDN-ST-001",
+      "detector": "safetensors_header",
+      "category": "artifact_integrity",
+      "severity": "high",
+      "description": "Malformed, truncated, oversized, or invalid-JSON SafeTensors metadata header",
+      "cwe": "CWE-20",
+      "owasp_llm_top10": "LLM05: Supply Chain Vulnerabilities",
+      "mitre_atlas": "AML.T0010: ML Supply Chain Compromise"
+    },
+    {
+      "rule_id": "WDN-GGUF-001",
+      "detector": "gguf_header",
+      "category": "artifact_integrity",
+      "severity": "high",
+      "description": "Truncated GGUF binary header, unsupported version, or anomalous tensor/KV counts",
+      "cwe": "CWE-770",
+      "owasp_llm_top10": "LLM10: Unbounded Consumption",
+      "mitre_atlas": "AML.T0029: Denial of ML Service"
+    },
+    {
+      "rule_id": "WDN-ZIP-001",
+      "detector": "zip_slip",
+      "category": "archive_security",
+      "severity": "critical",
+      "description": "Archive entry attempts directory traversal ('..', leading '/', or '\\')",
+      "cwe": "CWE-22",
+      "owasp_llm_top10": "LLM05: Supply Chain Vulnerabilities",
+      "mitre_atlas": "AML.T0010: ML Supply Chain Compromise"
+    },
+    {
+      "rule_id": "WDN-ZIP-002",
+      "detector": "zip_bomb",
+      "category": "archive_security",
+      "severity": "high",
+      "description": "Archive entry or aggregate decompression ratio exceeds safe threshold (>100x or >1 GiB)",
+      "cwe": "CWE-409",
+      "owasp_llm_top10": "LLM10: Unbounded Consumption",
+      "mitre_atlas": "AML.T0029: Denial of ML Service"
+    },
+    {
+      "rule_id": "WDN-ZIP-003",
+      "detector": "zip_symlink",
+      "category": "archive_security",
+      "severity": "high",
+      "description": "ZIP central directory declares a POSIX symbolic link (0120000 mode bit) inside a model archive",
+      "cwe": "CWE-59",
+      "owasp_llm_top10": "LLM05: Supply Chain Vulnerabilities",
+      "mitre_atlas": "AML.T0010: ML Supply Chain Compromise"
+    },
+    {
+      "rule_id": "WDN-ZIP-004",
+      "detector": "zip_nested_archive",
+      "category": "archive_security",
+      "severity": "medium",
+      "description": "Model archive embeds a nested archive (.zip, .tar, .gz) or secondary pickle stream that may bypass shallow scanners",
+      "cwe": "CWE-502",
+      "owasp_llm_top10": "LLM05: Supply Chain Vulnerabilities",
+      "mitre_atlas": "AML.T0010: ML Supply Chain Compromise"
+    }
+  ]
+}

@@ -1,0 +1,307 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Klyro Refined Maroon & Gold Design System
+ * Discipline: 85-90% neutral warm alabaster / obsidian surfaces.
+ * Maroon reserved for primary actions, active nav indicator, slim top accent line, focus rings, key numerals.
+ * Gold reserved for subtle highlights: progress fills, posture ring arc, slider thumb, sparkline accents.
+ * Semantic states (success, warning, danger, info) are visually distinct and always paired with icon + label.
+ */
+
+:root {
+  /* Brand palette */
+  --maroon-700: #6D0E16;
+  --maroon-800: #5D1114;
+  --maroon-900: #3F0B0E;
+  --gold-300: #F0C97C;
+  --gold-500: #D3A761;
+  --gold-700: #B4863C;
+  --gold-text-aa: #7C571B; /* 6.3:1 AA on #FFFFFF */
+
+  /* Light warm neutrals (85-90% of viewport) */
+  --bg-canvas: #FAF8F5;
+  --bg-surface: #FFFFFF;
+  --bg-surface-translucent: rgba(250, 248, 245, 0.88);
+  --bg-subtle: #F3EFEA;
+  --bg-hover: #EDE7E0;
+  --border-hairline: rgba(28, 23, 21, 0.08);
+  --border-strong: rgba(28, 23, 21, 0.16);
+  --text-primary: #1C1715;
+  --text-secondary: #433B36;
+  --text-muted: #6B625C;
+
+  /* Active accent mappings */
+  --accent: #6D0E16;
+  --accent-hover: #5D1114;
+  --accent-deep: #3F0B0E;
+  --accent-soft: rgba(109, 14, 22, 0.08);
+  --gold-soft: rgba(211, 167, 97, 0.16);
+
+  /* Semantic state tokens (distinct from brand maroon) */
+  --sem-success: #2E7D5B;
+  --sem-success-text: #25664A; /* >= 6.4:1 on #FFFFFF */
+  --sem-success-bg: rgba(46, 125, 91, 0.10);
+  --sem-warning: #C98A1B;
+  --sem-warning-text: #8A5B0A; /* >= 5.5:1 on #FFFFFF */
+  --sem-warning-bg: rgba(201, 138, 27, 0.12);
+  --sem-danger: #B3261E;
+  --sem-danger-text: #B3261E; /* >= 6.4:1 on #FFFFFF */
+  --sem-danger-bg: rgba(179, 38, 30, 0.10);
+  --sem-info: #3B6FB6;
+  --sem-info-text: #2C5999; /* >= 6.8:1 on #FFFFFF */
+  --sem-info-bg: rgba(59, 111, 182, 0.10);
+
+  /* Single crisp elevation depth */
+  --shadow-card: 0 1px 2px rgba(28, 23, 21, 0.04), 0 6px 20px rgba(28, 23, 21, 0.03);
+  --shadow-elevated: 0 10px 30px rgba(28, 23, 21, 0.09);
+}
+
+.dark {
+  --bg-canvas: #121011;
+  --bg-surface: #1B1718;
+  --bg-surface-translucent: rgba(18, 16, 17, 0.88);
+  --bg-subtle: #241F20;
+  --bg-hover: #2E2729;
+  --border-hairline: rgba(243, 238, 233, 0.09);
+  --border-strong: rgba(243, 238, 233, 0.17);
+  --text-primary: #F3EEE9;
+  --text-secondary: #D4CBC3;
+  --text-muted: #B3A9A2;
+
+  /* In dark mode, keep primary CTA maroon-700 with white ink (11.1:1) and use gold-300/500 for inline accents */
+  --accent: #6D0E16;
+  --accent-hover: #83141E;
+  --accent-deep: #3F0B0E;
+  --accent-soft: rgba(240, 201, 124, 0.12);
+  --gold-soft: rgba(240, 201, 124, 0.14);
+  --gold-text-aa: #F0C97C; /* 11.6:1 on #1B1718 */
+
+  --sem-success: #2E7D5B;
+  --sem-success-text: #5EC496; /* >= 8.2:1 on #1B1718 */
+  --sem-success-bg: rgba(46, 125, 91, 0.22);
+  --sem-warning: #C98A1B;
+  --sem-warning-text: #F0C97C; /* >= 11.6:1 on #1B1718 */
+  --sem-warning-bg: rgba(201, 138, 27, 0.22);
+  --sem-danger: #B3261E;
+  --sem-danger-text: #F2807A; /* >= 7.1:1 on #1B1718 */
+  --sem-danger-bg: rgba(179, 38, 30, 0.24);
+  --sem-info: #3B6FB6;
+  --sem-info-text: #7CB0F5; /* >= 7.7:1 on #1B1718 */
+  --sem-info-bg: rgba(59, 111, 182, 0.22);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32), 0 8px 24px rgba(0, 0, 0, 0.24);
+  --shadow-elevated: 0 14px 40px rgba(0, 0, 0, 0.5);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", "Inter", "Segoe UI", sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 200ms ease-out, color 200ms ease-out;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    transition:
+      background-color 180ms ease-out,
+      border-color 180ms ease-out,
+      color 180ms ease-out,
+      opacity 180ms ease-out,
+      box-shadow 180ms ease-out,
+      transform 180ms ease-out;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role="tab"]:focus-visible,
+  [role="radio"]:focus-visible,
+  [role="switch"]:focus-visible {
+    outline: 2px solid var(--maroon-700);
+    outline-offset: 2px;
+  }
+
+  .dark button:focus-visible,
+  .dark a:focus-visible,
+  .dark input:focus-visible,
+  .dark select:focus-visible,
+  .dark textarea:focus-visible,
+  .dark [role="tab"]:focus-visible,
+  .dark [role="radio"]:focus-visible,
+  .dark [role="switch"]:focus-visible {
+    outline: 2px solid var(--gold-300);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Slim 2px maroon-to-gold top accent bar across the application chrome */
+.top-brand-accent {
+  height: 2px;
+  background: linear-gradient(90deg, #6D0E16 0%, #5D1114 68%, #D3A761 100%);
+}
+
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+}
+
+.surface-subtle {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+}
+
+.nav-glass {
+  background-color: var(--bg-surface-translucent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/*
+ * Single Hero Card: Low-saturation maroon-to-near-black gradient reserved strictly
+ * for the Overview Posture Score hero surface.
+ */
+.hero-posture-card {
+  background: linear-gradient(135deg, #3F0B0E 0%, #270C0E 52%, #181314 100%);
+  border: 1px solid rgba(211, 167, 97, 0.24);
+  border-radius: 20px;
+  color: #FAF8F5;
+  box-shadow: 0 12px 32px rgba(28, 12, 14, 0.22);
+}
+
+/* Primary & Secondary Button Primitives */
+.btn-maroon {
+  background-color: var(--maroon-700);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  font-weight: 600;
+}
+.btn-maroon:hover:not(:disabled) {
+  background-color: var(--maroon-800);
+}
+.btn-maroon:active:not(:disabled) {
+  background-color: var(--maroon-900);
+}
+.btn-maroon:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-neutral {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  font-weight: 500;
+}
+.btn-neutral:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+}
+
+/* Gold Range Slider */
+.gold-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  cursor: pointer;
+}
+
+.gold-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #D3A761;
+  border: 2px solid #6D0E16;
+  box-shadow: 0 2px 6px rgba(28, 23, 21, 0.24);
+  transition: transform 150ms ease-out, background-color 150ms ease-out;
+}
+.gold-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+  background: #F0C97C;
+}
+
+.gold-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #D3A761;
+  border: 2px solid #6D0E16;
+  box-shadow: 0 2px 6px rgba(28, 23, 21, 0.24);
+  transition: transform 150ms ease-out, background-color 150ms ease-out;
+}
+
+/* Skeleton shimmer */
+@keyframes warden-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--bg-subtle) 25%,
+    var(--bg-hover) 50%,
+    var(--bg-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: warden-shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes warden-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: warden-fade-in 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
