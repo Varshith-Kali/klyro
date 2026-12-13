@@ -45,6 +45,21 @@ function evaluateSplit(fixtures: ModelScanFixture[]) {
 }
 
 describe("Part 3: Model Scanning Validation (DEV, Sealed TEST-R2, Realistic Prevalence & Operational)", () => {
+  it("reuses the ingest fingerprint during taxonomy inspection without changing the verdict", () => {
+    const header = Buffer.from(JSON.stringify({ w: { dtype: "F32", shape: [1], data_offsets: [0, 4] } }), "utf8");
+    const prefix = Buffer.alloc(8);
+    prefix.writeBigUInt64LE(BigInt(header.length), 0);
+    const bytes = Buffer.concat([prefix, header, Buffer.alloc(4)]);
+    const fingerprint = fingerprintBuffer("reuse.safetensors", bytes);
+    const reused = inspectByTaxonomy("reuse.safetensors", bytes, fingerprint);
+    const recomputed = inspectByTaxonomy("reuse.safetensors", bytes);
+    expect(reused.verdict).toBe(recomputed.verdict);
+    expect(reused.support_tier).toBe(recomputed.support_tier);
+    expect(reused.findings.map((finding) => [finding.category, finding.title, finding.severity])).toEqual(
+      recomputed.findings.map((finding) => [finding.category, finding.title, finding.severity]),
+    );
+  });
+
   it("parses the version after a multi-line CLI banner", () => {
     expect(
       selectVersionOutputLine(

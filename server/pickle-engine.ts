@@ -60,7 +60,7 @@ export interface FpRegistryEntry {
   root_cause: string;
   justification: string;
   disposition: string;
-  approved_by: string;
+  evidence_source?: string;
   created_at: string;
   expires_at: string;
 }

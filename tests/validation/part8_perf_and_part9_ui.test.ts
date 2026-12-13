@@ -90,6 +90,12 @@ describe("Part 8 (Performance, Scaling, DB Backup/Migrations) & Part 9 (UI Wirin
       return Buffer.concat([len, hdr, Buffer.alloc(Math.max(4, sz - 8 - hdr.length), 0x11)]);
     };
     const sizeCurve: Array<{ label: string; bytes: number; ms: number; mb_s: number }> = [];
+    // Warm the same large-buffer path once so this CI regression budget measures
+    // steady-state inspection rather than first-call JIT compilation overhead.
+    const warmupBuf = makeSafeBuf(8 * 1024 * 1024);
+    fingerprintBuffer("warmup.safetensors", warmupBuf);
+    const warmupFingerprint = fingerprintBuffer("warmup.safetensors", warmupBuf);
+    inspectByTaxonomy("warmup.safetensors", warmupBuf, warmupFingerprint);
     for (const [label, sz] of [
       ["64KiB", 64 * 1024],
       ["1MiB", 1024 * 1024],
@@ -98,7 +104,7 @@ describe("Part 8 (Performance, Scaling, DB Backup/Migrations) & Part 9 (UI Wirin
       const buf = makeSafeBuf(sz);
       const t0 = performance.now();
       const fp = fingerprintBuffer(`scale_${label}.safetensors`, buf);
-      inspectByTaxonomy(`scale_${label}.safetensors`, buf);
+      inspectByTaxonomy(`scale_${label}.safetensors`, buf, fp);
       const dt = Math.max(0.05, performance.now() - t0);
       const mbS = Math.round(((buf.length / (1024 * 1024)) / (dt / 1000)) * 100) / 100;
       sizeCurve.push({ label, bytes: buf.length, ms: Math.round(dt * 100) / 100, mb_s: mbS });

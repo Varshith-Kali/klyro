@@ -332,7 +332,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     });
 
     const tB = performance.now();
-    const taxRes = inspectByTaxonomy(fileName, bytes);
+    const taxRes = inspectByTaxonomy(fileName, bytes, fp);
     let consensus: VerdictConsensusV2;
     let findings: ExtendedFinding[];
     if (cached) {

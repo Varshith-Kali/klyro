@@ -126,13 +126,12 @@ describe("Phase 2 — Model Scanning Hardening, Hostile Headers & Differential P
     }
   });
 
-  it("FP registry documents TinyGPT2 entries with exact tool, version, rule_code, justification, and future expiry", () => {
+  it("FP registry documents only evidence-backed TinyGPT2 annotations with exact tool, version, rule_code, and future expiry", () => {
     const fpReg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "config", "fp-registry.json"), "utf8"));
     expect(Array.isArray(fpReg.entries)).toBe(true);
     const maEntry = fpReg.entries.find((e: { id: string }) => e.id === "FP-2026-TINYGPT2-MA-REBUILD");
-    const fkEntry = fpReg.entries.find((e: { id: string }) => e.id === "FP-2026-TINYGPT2-FICKLING-LEGACY");
     expect(maEntry).toBeDefined();
-    expect(fkEntry).toBeDefined();
+    expect(fpReg.entries.some((e: { tool: string }) => e.tool === "fickling")).toBe(false);
     expect(maEntry.global_or_pattern).toContain("torch._utils._rebuild_tensor_v2");
     expect(new Date(maEntry.expires_at).getTime()).toBeGreaterThan(Date.now());
   });

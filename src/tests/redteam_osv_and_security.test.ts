@@ -481,7 +481,7 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
       });
       expect(diagRes.status).toBe(200);
       const diagJson = (await diagRes.json()) as { fp_registry?: { entry_count: number }; queue_autoscaling?: { backend: string } };
-      expect(diagJson.fp_registry?.entry_count).toBeGreaterThanOrEqual(2);
+      expect(diagJson.fp_registry?.entry_count).toBeGreaterThanOrEqual(1);
       expect(diagJson.queue_autoscaling?.backend).toBe("sqlite");
 
       // Path traversal on /api/aibom/project rejected

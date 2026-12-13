@@ -8,6 +8,7 @@ import {
   WARDEN_VERSION,
   type Finding,
   type Severity,
+  type ArtifactFingerprint,
 } from "./scanner.ts";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
 import {
@@ -503,9 +504,16 @@ export interface TaxonomyInspectionResult {
  * Guarantees: TIER_3 or unrecognized inputs NEVER emit 'clean' — they emit 'unknown'
  * with an explicit CoverageGap explaining why analysis did not occur.
  */
-export function inspectByTaxonomy(fileName: string, bytes: Buffer): TaxonomyInspectionResult {
+export function inspectByTaxonomy(
+  fileName: string,
+  bytes: Buffer,
+  precomputedFingerprint?: ArtifactFingerprint,
+): TaxonomyInspectionResult {
   const entry = classifyInputTaxonomy(fileName, bytes);
-  const hash = sha256Hex(bytes);
+  // The scan pipeline fingerprints the same immutable request buffer before
+  // taxonomy dispatch. Reuse that exact fingerprint to avoid a second full
+  // SHA-256 and entropy pass on multi-megabyte model files.
+  const hash = precomputedFingerprint?.sha256 ?? sha256Hex(bytes);
   const artifactId = `ART-${hash.slice(0, 16)}`;
 
   if (!entry) {
@@ -567,7 +575,7 @@ export function inspectByTaxonomy(fileName: string, bytes: Buffer): TaxonomyInsp
     entry.id === "gguf_ggml" ||
     entry.id === "zip_wheel"
   ) {
-    const fp = fingerprintBuffer(fileName, bytes, false);
+    const fp = precomputedFingerprint ?? fingerprintBuffer(fileName, bytes, false);
     findings.push(...staticInspectBytesV2(fp, bytes));
 
     // Also inspect GGUF embedded chat_template for Jinja SSTI
@@ -594,7 +602,7 @@ export function inspectByTaxonomy(fileName: string, bytes: Buffer): TaxonomyInsp
   } else if (entry.id === "keras_h5" || entry.id === "tf_savedmodel" || entry.id === "onnx" || entry.id === "numpy") {
     // Also run binary staticInspectBytesV2 when bytes are zero-length, spoofed pickle/ZIP, or ZIP-backed (.keras / .npz)
     if (bytes.length === 0 || magicIsPickle || magicIsZip) {
-      const fp = fingerprintBuffer(fileName, bytes, false);
+      const fp = precomputedFingerprint ?? fingerprintBuffer(fileName, bytes, false);
       findings.push(...staticInspectBytesV2(fp, bytes));
     }
     const text = bytes.toString("latin1");

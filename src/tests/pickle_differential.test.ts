@@ -136,19 +136,21 @@ describe("Workstream 4 — Full-Stack Pickle VM, PyTorch weights_only Allowlist 
 
   it("loads confirmed FP registry (TinyGPT2 ModelAudit & Fickling findings) with expiration validation", () => {
     const reg = loadConfirmedFpRegistry();
-    expect(reg.active.length).toBeGreaterThanOrEqual(2);
+    expect(reg.active.length).toBeGreaterThanOrEqual(1);
 
     const maFp = matchConfirmedFp("modelaudit", "0.3.0", "torch._utils._rebuild_tensor_v2");
     expect(maFp).not.toBeNull();
     expect(maFp?.disposition).toBe("confirmed_false_positive_keep_review_audit");
 
+    // The current real worker scan is clean after fixing the Fickling API adapter;
+    // stale historical Fickling suppression is intentionally not retained.
     const ficklingFp = matchConfirmedFp("fickling", "0.1.13", "FICKLING-NON_STANDARD_IMPORTS");
-    expect(ficklingFp).not.toBeNull();
+    expect(ficklingFp).toBeNull();
 
     // Verify expired entries are separated if evaluated far in the future
     const future = loadConfirmedFpRegistry(Date.parse("2099-01-01T00:00:00Z"));
     expect(future.active.length).toBe(0);
-    expect(future.expired.length).toBeGreaterThanOrEqual(2);
+    expect(future.expired.length).toBeGreaterThanOrEqual(1);
   });
 
   it("evaluates 40+ generated positives and 40+ generated benign negatives with Wilson 95% CIs (GENERATED)", () => {
