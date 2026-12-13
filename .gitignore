@@ -90,6 +90,11 @@ evidence/runs/*/playwright-report/
 evidence/wsl-exports/
 evidence/cloud-runs/*.tmp
 
+# Stryker in-place backups and generated HTML contain source snippets only.
+.stryker-tmp/
+stryker-setup-*.js
+reports/mutation/
+
 # Python caches
 __pycache__/
 .pytest_cache/

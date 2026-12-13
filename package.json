@@ -29,13 +29,13 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:no-model-load": "python scripts/check-no-model-load.py",
     "check:quality": "tsx scripts/check-code-quality.mjs",
-    "test:mutation": "tsx scripts/mutation-test.mjs",
+    "test:mutation": "stryker run",
     "bench:graph": "tsx scripts/bench-graph-scale.mjs",
     "claims-check": "node scripts/claims-check.mjs",
     "generate-docs": "node scripts/generate-docs.mjs",
     "check-ui-quality": "node scripts/check-ui-quality.mjs",
     "features:generate": "bun scripts/generate-feature-matrix.mjs",
-    "features:check": "bun scripts/check-feature-matrix.mjs --strict",
+    "features:check": "node scripts/check-capabilities.mjs",
     "capabilities:check": "node scripts/check-capabilities.mjs"
   },
   "dependencies": {
@@ -57,6 +57,9 @@
     "vitest": "^5.1.2"
   },
   "devDependencies": {
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -64,7 +67,6 @@
     "esbuild": "0.28.2",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
   }
 }

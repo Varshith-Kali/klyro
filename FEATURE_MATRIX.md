@@ -2,7 +2,7 @@
 
 Generated from source inventories by `scripts/generate-feature-matrix.mjs`. This inventory does not itself prove behavior.
 
-Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=45, BENCHMARK_ONLY=0, UNTESTED=196, NOT_APPLICABLE=0 (total 241).
+Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, UNTESTED=198, NOT_APPLICABLE=0 (total 245).
 
 | Feature ID | Kind | Owner | Linked test references | Benchmarks | Status |
 | --- | --- | --- | ---: | ---: | --- |
@@ -103,8 +103,10 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=45, BENCHMARK_ONLY=0, U
 | background-job:scan-fixture | background-job | server/app.ts | 0 | 0 | UNTESTED |
 | cli:bench-graph | cli | package.json | 0 | 0 | UNTESTED |
 | cli:build | cli | package.json | 20 | 0 | TESTED_NOT_BENCHMARKED |
+| cli:capabilities-check | cli | package.json | 0 | 0 | UNTESTED |
 | cli:check-doc-commands | cli | package.json | 0 | 0 | UNTESTED |
 | cli:check-lockfile | cli | package.json | 0 | 0 | UNTESTED |
+| cli:check-no-model-load | cli | package.json | 0 | 0 | UNTESTED |
 | cli:check-quality | cli | package.json | 0 | 0 | UNTESTED |
 | cli:check-secrets | cli | package.json | 0 | 0 | UNTESTED |
 | cli:check-ui-quality | cli | package.json | 0 | 0 | UNTESTED |
@@ -127,7 +129,7 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=45, BENCHMARK_ONLY=0, U
 | cli:ui-wiring-check | cli | package.json | 0 | 0 | UNTESTED |
 | cli:verify-all | cli | package.json | 0 | 0 | UNTESTED |
 | cli:verify-osv-positive-control | cli | package.json | 0 | 0 | UNTESTED |
-| cli:worker | cli | package.json | 10 | 0 | TESTED_NOT_BENCHMARKED |
+| cli:worker | cli | package.json | 14 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:database-url | configuration | server\worker-main.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:evidence-run-dir | configuration | scripts\run-ui-audit.mjs | 0 | 0 | UNTESTED |
 | configuration:graph-bench-nodes | configuration | scripts\bench-graph-scale.mjs | 0 | 0 | UNTESTED |
@@ -139,11 +141,16 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=45, BENCHMARK_ONLY=0, U
 | configuration:klyro-brand-name | configuration | server\brand-config.ts | 0 | 0 | UNTESTED |
 | configuration:klyro-brand-tagline | configuration | server\brand-config.ts | 0 | 0 | UNTESTED |
 | configuration:klyro-min-free-disk-bytes | configuration | scripts\load-test.mjs | 4 | 0 | TESTED_NOT_BENCHMARKED |
-| configuration:klyro-oidc-hs256-secret | configuration | server\security.ts | 4 | 0 | TESTED_NOT_BENCHMARKED |
-| configuration:klyro-oidc-issuer | configuration | server\security.ts | 4 | 0 | TESTED_NOT_BENCHMARKED |
+| configuration:klyro-node-executable | configuration | server\scanner.ts | 0 | 0 | UNTESTED |
+| configuration:klyro-oidc-allow-hs256-dev | configuration | server\security.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
+| configuration:klyro-oidc-audience | configuration | server\security.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
+| configuration:klyro-oidc-hs256-secret | configuration | server\security.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
+| configuration:klyro-oidc-issuer | configuration | server\security.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
+| configuration:klyro-oidc-jwks-url | configuration | server\security.ts | 1 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:klyro-workers | configuration | server\worker-service.ts | 0 | 0 | UNTESTED |
+| configuration:node-env | configuration | server\security.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:node-extra-ca-certs | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
-| configuration:path | configuration | server\redteam-gateway.ts | 20 | 0 | TESTED_NOT_BENCHMARKED |
+| configuration:path | configuration | server\scanner.ts | 20 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:platform-evidence-dir | configuration | scripts\run-real-redteam-100.mjs | 0 | 0 | UNTESTED |
 | configuration:platform-evidence-mode | configuration | scripts\evidence-location.mjs | 0 | 0 | UNTESTED |
 | configuration:platform-run-id | configuration | scripts\evidence-location.mjs | 0 | 0 | UNTESTED |
@@ -156,9 +163,6 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=45, BENCHMARK_ONLY=0, U
 | configuration:warden-data-dir | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
 | configuration:warden-db-path | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
 | configuration:warden-json-logs | configuration | server\observability.ts | 0 | 0 | UNTESTED |
-| configuration:warden-oidc-audience | configuration | server\security.ts | 0 | 0 | UNTESTED |
-| configuration:warden-oidc-hs256-secret | configuration | server\security.ts | 5 | 0 | TESTED_NOT_BENCHMARKED |
-| configuration:warden-oidc-issuer | configuration | server\security.ts | 5 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:warden-venv-root | configuration | server\scanner.ts | 0 | 0 | UNTESTED |
 | configuration:worker-concurrency | configuration | server\worker-main.ts | 0 | 0 | UNTESTED |
 | configuration:worker-id | configuration | server\worker-main.ts | 0 | 0 | UNTESTED |

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at": "2026-12-13T11:20:11.876Z",
+  "generated_at": "2026-12-13T13:31:39.055Z",
   "source_files": [
     "server/app.ts",
     "src/pages",
@@ -14,6 +14,7 @@
     "src\\tests\\graph_audit.test.ts",
     "src\\tests\\hub_assessment_pipeline.test.ts",
     "src\\tests\\jobs.test.ts",
+    "src\\tests\\oidc_jwks.test.ts",
     "src\\tests\\performance.test.ts",
     "src\\tests\\phase2_scanning_hardening.test.ts",
     "src\\tests\\pickle_differential.test.ts",
@@ -32,6 +33,7 @@
     "tests\\qa\\core_platform_validation.test.ts",
     "tests\\qa\\hf_validation.test.ts",
     "tests\\qa\\model_scan_validation.test.ts",
+    "tests\\qa\\no_model_load_guard.test.ts",
     "tests\\qa\\redteam_validation.test.ts",
     "tests\\qa\\repository_files.test.ts",
     "tests\\qa\\sbom_validation.test.ts",
@@ -1426,6 +1428,21 @@
       "status": "TESTED_NOT_BENCHMARKED"
     },
     {
+      "feature_id": "cli:capabilities-check",
+      "feature_type": "cli",
+      "name": "capabilities:check",
+      "description": "Package command: node scripts/check-capabilities.mjs",
+      "owner_module": "package.json",
+      "tags": [
+        "capabilities:check"
+      ],
+      "command": "node scripts/check-capabilities.mjs",
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "cli:check-doc-commands",
       "feature_type": "cli",
       "name": "check:doc-commands",
@@ -1450,6 +1467,21 @@
         "check:lockfile"
       ],
       "command": "node scripts/check-single-lockfile.mjs",
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "cli:check-no-model-load",
+      "feature_type": "cli",
+      "name": "check:no-model-load",
+      "description": "Package command: python scripts/check-no-model-load.py",
+      "owner_module": "package.json",
+      "tags": [
+        "check:no-model-load"
+      ],
+      "command": "python scripts/check-no-model-load.py",
       "test_ids": [],
       "benchmark_ids": [],
       "evidence_file": null,
@@ -1555,12 +1587,12 @@
       "feature_id": "cli:dev",
       "feature_type": "cli",
       "name": "dev",
-      "description": "Package command: tsx server.ts",
+      "description": "Package command: node --import tsx server.ts",
       "owner_module": "package.json",
       "tags": [
         "dev"
       ],
-      "command": "tsx server.ts",
+      "command": "node --import tsx server.ts",
       "test_ids": [
         "src\\tests\\jobs.test.ts#enforces exhaustive valid and invalid state transition matrix (no escape from terminal states)",
         "src\\tests\\jobs.test.ts#property-tests 200 randomized transition sequences against DurableJobQueue invariants",
@@ -1570,18 +1602,18 @@
         "src\\tests\\jobs.test.ts#marks slow jobs timed_out and routes them to DLQ",
         "src\\tests\\jobs.test.ts#enforces fair round-robin dequeue and per-tenant concurrency limits",
         "src\\tests\\jobs.test.ts#persists checkpoints, recovers stalled running jobs on restart, and drains gracefully on shutdown",
+        "src\\tests\\oidc_jwks.test.ts#pins RS256 and enforces signature, expiry, issuer, audience, and subject",
+        "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
+        "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
+        "src\\tests\\redteam_osv_and_security.test.ts#verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs",
+        "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers",
+        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
+        "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle",
+        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys and development-only HS256 JWT verification",
+        "src\\tests\\security_tenant_db.test.ts#rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI",
+        "src\\tests\\security_tenant_db.test.ts#B11: verifies versioned migrations, SQLite backup & restore round-trip, retention prune, and tenant export/delete",
         "src\\tests\\workers_cache_dag.test.ts#encodes and decodes framed length-prefixed JSON IPC and rejects schema violations",
-        "src\\tests\\workers_cache_dag.test.ts#runs real Python persistent worker: health ping, honest tool_unavailable, job recycling, crash recovery, and timeout isolation",
-        "src\\tests\\workers_cache_dag.test.ts#deduplicates 50 hard links, skips symlinks, and isolates per-item timeouts without hanging the batch",
-        "src\\tests\\workers_cache_dag.test.ts#enforces composite cache key invalidation and achieves <50ms warm cache hits",
-        "src\\tests\\workers_cache_dag.test.ts#schedules scan DAG: cache short-circuit, parallel tools, off-critical-path SBOM unless policy requires it",
-        "src\\tests\\workers_cache_dag.test.ts#builds verified cdxgen flags and audits BOM completeness against real lockfile ground truth",
-        "tests\\e2e\\klyro.spec.ts#UI-04..06: first-run shell loads with Klyro brand, zero demo banners, and keyboard-accessible navigation",
-        "tests\\e2e\\klyro.spec.ts#UI-07..10: navigates Assay, Ledger, Crucible, Lattice, Charter, Seal and verifies live API data",
-        "tests\\e2e\\klyro.spec.ts#UI-11..12: theme switch & command palette open cleanly without console errors",
-        "tests\\qa\\hf_validation.test.ts#HF-01: parses repo IDs, URLs, hf://, branches, tags, commit SHAs, datasets & spaces",
-        "tests\\qa\\hf_validation.test.ts#HF-03: achieves >= 90% precision & recall on labeled DEV & sealed TEST-R2 repo file selection",
-        "tests\\qa\\hf_validation.test.ts#HF-02, HF-12, HF-13: resolves revision SHA, picks auto_map code, rejects malicious paths, supports datasets & spaces"
+        "src\\tests\\workers_cache_dag.test.ts#runs real Python persistent worker: health ping, honest tool_unavailable, job recycling, crash recovery, and timeout isolation"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -1591,12 +1623,12 @@
       "feature_id": "cli:doctor",
       "feature_type": "cli",
       "name": "doctor",
-      "description": "Package command: tsx scripts/doctor-native.mjs",
+      "description": "Package command: node --import tsx scripts/doctor-native.mjs",
       "owner_module": "package.json",
       "tags": [
         "doctor"
       ],
-      "command": "tsx scripts/doctor-native.mjs",
+      "command": "node --import tsx scripts/doctor-native.mjs",
       "test_ids": [
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
@@ -1614,12 +1646,12 @@
       "feature_id": "cli:features-check",
       "feature_type": "cli",
       "name": "features:check",
-      "description": "Package command: bun scripts/check-feature-matrix.mjs --strict",
+      "description": "Package command: node scripts/check-capabilities.mjs",
       "owner_module": "package.json",
       "tags": [
         "features:check"
       ],
-      "command": "bun scripts/check-feature-matrix.mjs --strict",
+      "command": "node scripts/check-capabilities.mjs",
       "test_ids": [],
       "benchmark_ids": [],
       "evidence_file": null,
@@ -1733,7 +1765,7 @@
       "test_ids": [
         "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
         "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle",
-        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys (create, authenticate, enforce scope, revoke) and OIDC HS256 JWT hook",
+        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys and development-only HS256 JWT verification",
         "src\\tests\\security_tenant_db.test.ts#rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI",
         "src\\tests\\security_tenant_db.test.ts#B11: verifies versioned migrations, SQLite backup & restore round-trip, retention prune, and tenant export/delete"
       ],
@@ -1745,12 +1777,12 @@
       "feature_id": "cli:start",
       "feature_type": "cli",
       "name": "start",
-      "description": "Package command: node server.ts",
+      "description": "Package command: node --import tsx server.ts",
       "owner_module": "package.json",
       "tags": [
         "start"
       ],
-      "command": "node server.ts",
+      "command": "node --import tsx server.ts",
       "test_ids": [
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
@@ -1770,7 +1802,7 @@
         "src\\tests\\phase2_scanning_hardening.test.ts#handles hostile SafeTensors headers (2^60 declared length, huge tensor counts, deep JSON nesting) without OOM or hang",
         "src\\tests\\phase2_scanning_hardening.test.ts#inspects non-weight config, tokenizer Jinja SSTI, custom Python code, and MCP/agent manifests",
         "src\\tests\\phase2_scanning_hardening.test.ts#differential pickle coverage across protocols 0-5 and opcodes GLOBAL, STACK_GLOBAL, REDUCE, BUILD, NEWOBJ, INST, OBJ & memo",
-        "src\\tests\\phase2_scanning_hardening.test.ts#FP registry documents TinyGPT2 entries with exact tool, version, rule_code, justification, and future expiry",
+        "src\\tests\\phase2_scanning_hardening.test.ts#FP registry documents only evidence-backed TinyGPT2 annotations with exact tool, version, rule_code, and future expiry",
         "src\\tests\\postgres_and_sqlite_queue.test.ts#passes full enterprise queue, worker, lease-reclaim, DLQ & backup/restore suite on SQLite"
       ],
       "benchmark_ids": [],
@@ -1836,12 +1868,12 @@
       "feature_id": "cli:test-mutation",
       "feature_type": "cli",
       "name": "test:mutation",
-      "description": "Package command: tsx scripts/mutation-test.mjs",
+      "description": "Package command: stryker run",
       "owner_module": "package.json",
       "tags": [
         "test:mutation"
       ],
-      "command": "tsx scripts/mutation-test.mjs",
+      "command": "stryker run",
       "test_ids": [],
       "benchmark_ids": [],
       "evidence_file": null,
@@ -1896,13 +1928,17 @@
       "feature_id": "cli:worker",
       "feature_type": "cli",
       "name": "worker",
-      "description": "Package command: tsx server/worker-main.ts",
+      "description": "Package command: node --import tsx server/worker-main.ts",
       "owner_module": "package.json",
       "tags": [
         "worker"
       ],
-      "command": "tsx server/worker-main.ts",
+      "command": "node --import tsx server/worker-main.ts",
       "test_ids": [
+        "src\\tests\\pickle_differential.test.ts#loads exact PyTorch weights_only allowlist and enforces strict exact-match semantics",
+        "src\\tests\\pickle_differential.test.ts#handles protocols 0–5, STACK_GLOBAL, memoization (MEMOIZE/BINGET), INST, NEWOBJ_EX, and nested base64 pickles",
+        "src\\tests\\pickle_differential.test.ts#loads confirmed FP registry (TinyGPT2 ModelAudit & Fickling findings) with expiration validation",
+        "src\\tests\\pickle_differential.test.ts#evaluates 40+ generated positives and 40+ generated benign negatives with Wilson 95% CIs (GENERATED)",
         "src\\tests\\postgres_and_sqlite_queue.test.ts#passes full enterprise queue, worker, lease-reclaim, DLQ & backup/restore suite on SQLite",
         "src\\tests\\workers_cache_dag.test.ts#encodes and decodes framed length-prefixed JSON IPC and rejects schema violations",
         "src\\tests\\workers_cache_dag.test.ts#runs real Python persistent worker: health ping, honest tool_unavailable, job recycling, crash recovery, and timeout isolation",
@@ -2098,6 +2134,70 @@
       "status": "TESTED_NOT_BENCHMARKED"
     },
     {
+      "feature_id": "configuration:klyro-node-executable",
+      "feature_type": "configuration",
+      "name": "KLYRO_NODE_EXECUTABLE",
+      "description": "Environment setting referenced in server\\scanner.ts",
+      "owner_module": "server\\scanner.ts",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "configuration:klyro-oidc-allow-hs256-dev",
+      "feature_type": "configuration",
+      "name": "KLYRO_OIDC_ALLOW_HS256_DEV",
+      "description": "Environment setting referenced in server\\security.ts",
+      "owner_module": "server\\security.ts",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [
+        "src\\tests\\oidc_jwks.test.ts#pins RS256 and enforces signature, expiry, issuer, audience, and subject",
+        "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
+        "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
+        "src\\tests\\redteam_osv_and_security.test.ts#verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs",
+        "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers",
+        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
+        "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle",
+        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys and development-only HS256 JWT verification",
+        "src\\tests\\security_tenant_db.test.ts#rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI",
+        "src\\tests\\security_tenant_db.test.ts#B11: verifies versioned migrations, SQLite backup & restore round-trip, retention prune, and tenant export/delete"
+      ],
+      "benchmark_ids": [],
+      "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
+      "status": "TESTED_NOT_BENCHMARKED"
+    },
+    {
+      "feature_id": "configuration:klyro-oidc-audience",
+      "feature_type": "configuration",
+      "name": "KLYRO_OIDC_AUDIENCE",
+      "description": "Environment setting referenced in server\\security.ts",
+      "owner_module": "server\\security.ts",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [
+        "src\\tests\\oidc_jwks.test.ts#pins RS256 and enforces signature, expiry, issuer, audience, and subject",
+        "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
+        "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
+        "src\\tests\\redteam_osv_and_security.test.ts#verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs",
+        "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers",
+        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
+        "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle",
+        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys and development-only HS256 JWT verification",
+        "src\\tests\\security_tenant_db.test.ts#rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI",
+        "src\\tests\\security_tenant_db.test.ts#B11: verifies versioned migrations, SQLite backup & restore round-trip, retention prune, and tenant export/delete"
+      ],
+      "benchmark_ids": [],
+      "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
+      "status": "TESTED_NOT_BENCHMARKED"
+    },
+    {
       "feature_id": "configuration:klyro-oidc-hs256-secret",
       "feature_type": "configuration",
       "name": "KLYRO_OIDC_HS256_SECRET",
@@ -2107,10 +2207,16 @@
         "config"
       ],
       "test_ids": [
+        "src\\tests\\oidc_jwks.test.ts#pins RS256 and enforces signature, expiry, issuer, audience, and subject",
         "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
         "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
         "src\\tests\\redteam_osv_and_security.test.ts#verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs",
-        "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers"
+        "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers",
+        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
+        "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle",
+        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys and development-only HS256 JWT verification",
+        "src\\tests\\security_tenant_db.test.ts#rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI",
+        "src\\tests\\security_tenant_db.test.ts#B11: verifies versioned migrations, SQLite backup & restore round-trip, retention prune, and tenant export/delete"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2126,10 +2232,32 @@
         "config"
       ],
       "test_ids": [
+        "src\\tests\\oidc_jwks.test.ts#pins RS256 and enforces signature, expiry, issuer, audience, and subject",
         "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
         "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
         "src\\tests\\redteam_osv_and_security.test.ts#verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs",
-        "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers"
+        "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers",
+        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
+        "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle",
+        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys and development-only HS256 JWT verification",
+        "src\\tests\\security_tenant_db.test.ts#rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI",
+        "src\\tests\\security_tenant_db.test.ts#B11: verifies versioned migrations, SQLite backup & restore round-trip, retention prune, and tenant export/delete"
+      ],
+      "benchmark_ids": [],
+      "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
+      "status": "TESTED_NOT_BENCHMARKED"
+    },
+    {
+      "feature_id": "configuration:klyro-oidc-jwks-url",
+      "feature_type": "configuration",
+      "name": "KLYRO_OIDC_JWKS_URL",
+      "description": "Environment setting referenced in server\\security.ts",
+      "owner_module": "server\\security.ts",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [
+        "src\\tests\\oidc_jwks.test.ts#pins RS256 and enforces signature, expiry, issuer, audience, and subject"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2150,6 +2278,31 @@
       "status": "UNTESTED"
     },
     {
+      "feature_id": "configuration:node-env",
+      "feature_type": "configuration",
+      "name": "NODE_ENV",
+      "description": "Environment setting referenced in server\\security.ts",
+      "owner_module": "server\\security.ts",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [
+        "src\\tests\\oidc_jwks.test.ts#pins RS256 and enforces signature, expiry, issuer, audience, and subject",
+        "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
+        "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
+        "src\\tests\\redteam_osv_and_security.test.ts#verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs",
+        "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers",
+        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
+        "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle",
+        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys and development-only HS256 JWT verification",
+        "src\\tests\\security_tenant_db.test.ts#rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI",
+        "src\\tests\\security_tenant_db.test.ts#B11: verifies versioned migrations, SQLite backup & restore round-trip, retention prune, and tenant export/delete"
+      ],
+      "benchmark_ids": [],
+      "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
+      "status": "TESTED_NOT_BENCHMARKED"
+    },
+    {
       "feature_id": "configuration:node-extra-ca-certs",
       "feature_type": "configuration",
       "name": "NODE_EXTRA_CA_CERTS",
@@ -2167,8 +2320,8 @@
       "feature_id": "configuration:path",
       "feature_type": "configuration",
       "name": "PATH",
-      "description": "Environment setting referenced in server\\redteam-gateway.ts",
-      "owner_module": "server\\redteam-gateway.ts",
+      "description": "Environment setting referenced in server\\scanner.ts",
+      "owner_module": "server\\scanner.ts",
       "tags": [
         "config"
       ],
@@ -2388,60 +2541,6 @@
       "status": "UNTESTED"
     },
     {
-      "feature_id": "configuration:warden-oidc-audience",
-      "feature_type": "configuration",
-      "name": "WARDEN_OIDC_AUDIENCE",
-      "description": "Environment setting referenced in server\\security.ts",
-      "owner_module": "server\\security.ts",
-      "tags": [
-        "config"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "configuration:warden-oidc-hs256-secret",
-      "feature_type": "configuration",
-      "name": "WARDEN_OIDC_HS256_SECRET",
-      "description": "Environment setting referenced in server\\security.ts",
-      "owner_module": "server\\security.ts",
-      "tags": [
-        "config"
-      ],
-      "test_ids": [
-        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
-        "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle",
-        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys (create, authenticate, enforce scope, revoke) and OIDC HS256 JWT hook",
-        "src\\tests\\security_tenant_db.test.ts#rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI",
-        "src\\tests\\security_tenant_db.test.ts#B11: verifies versioned migrations, SQLite backup & restore round-trip, retention prune, and tenant export/delete"
-      ],
-      "benchmark_ids": [],
-      "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
-      "status": "TESTED_NOT_BENCHMARKED"
-    },
-    {
-      "feature_id": "configuration:warden-oidc-issuer",
-      "feature_type": "configuration",
-      "name": "WARDEN_OIDC_ISSUER",
-      "description": "Environment setting referenced in server\\security.ts",
-      "owner_module": "server\\security.ts",
-      "tags": [
-        "config"
-      ],
-      "test_ids": [
-        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
-        "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle",
-        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys (create, authenticate, enforce scope, revoke) and OIDC HS256 JWT hook",
-        "src\\tests\\security_tenant_db.test.ts#rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI",
-        "src\\tests\\security_tenant_db.test.ts#B11: verifies versioned migrations, SQLite backup & restore round-trip, retention prune, and tenant export/delete"
-      ],
-      "benchmark_ids": [],
-      "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
-      "status": "TESTED_NOT_BENCHMARKED"
-    },
-    {
       "feature_id": "configuration:warden-venv-root",
       "feature_type": "configuration",
       "name": "WARDEN_VENV_ROOT",
@@ -2619,7 +2718,7 @@
         "src\\tests\\phase2_scanning_hardening.test.ts#handles hostile SafeTensors headers (2^60 declared length, huge tensor counts, deep JSON nesting) without OOM or hang",
         "src\\tests\\phase2_scanning_hardening.test.ts#inspects non-weight config, tokenizer Jinja SSTI, custom Python code, and MCP/agent manifests",
         "src\\tests\\phase2_scanning_hardening.test.ts#differential pickle coverage across protocols 0-5 and opcodes GLOBAL, STACK_GLOBAL, REDUCE, BUILD, NEWOBJ, INST, OBJ & memo",
-        "src\\tests\\phase2_scanning_hardening.test.ts#FP registry documents TinyGPT2 entries with exact tool, version, rule_code, justification, and future expiry",
+        "src\\tests\\phase2_scanning_hardening.test.ts#FP registry documents only evidence-backed TinyGPT2 annotations with exact tool, version, rule_code, and future expiry",
         "src\\tests\\pickle_differential.test.ts#loads exact PyTorch weights_only allowlist and enforces strict exact-match semantics",
         "src\\tests\\pickle_differential.test.ts#handles protocols 0–5, STACK_GLOBAL, memoization (MEMOIZE/BINGET), INST, NEWOBJ_EX, and nested base64 pickles",
         "src\\tests\\pickle_differential.test.ts#loads confirmed FP registry (TinyGPT2 ModelAudit & Fickling findings) with expiration validation",
@@ -3146,6 +3245,7 @@
         "src\\tests\\graph_audit.test.ts#3.5: codec preserves edge.meta, full-node Merkle detects single-byte meta/tag tamper, and corrupted frames throw cleanly",
         "src\\tests\\graph_audit.test.ts#3.5 & 3.7: deleteScan + compaction re-chains Merkle roots cleanly, enforces tenant isolation & safe annotations",
         "src\\tests\\graph_audit.test.ts#3.5: persists and cryptographically verifies Lattice snapshots in live PostgreSQL 15",
+        "src\\tests\\oidc_jwks.test.ts#pins RS256 and enforces signature, expiry, issuer, audience, and subject",
         "src\\tests\\platform_security_audit.test.ts#1. Enforces strict HTTP security headers on API responses",
         "src\\tests\\platform_security_audit.test.ts#2. Blocks SSRF payloads (loopback, RFC1918, cloud metadata, non-HTTP schemes) on remote scan & endpoint preflight routes",
         "src\\tests\\platform_security_audit.test.ts#3. Static audit confirms zero shell: true or child_process exec/execSync shell vectors in server/",
@@ -3154,8 +3254,7 @@
         "src\\tests\\platform_security_audit.test.ts#6. Rejects path traversal (Zip-Slip) and POSIX symlink archive entries",
         "src\\tests\\platform_security_audit.test.ts#7. Enforces authentication, RBAC role separation, and multi-tenant IDOR isolation",
         "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
-        "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
-        "src\\tests\\redteam_osv_and_security.test.ts#verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs"
+        "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -3224,7 +3323,7 @@
       "test_ids": [
         "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
         "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle",
-        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys (create, authenticate, enforce scope, revoke) and OIDC HS256 JWT hook",
+        "src\\tests\\security_tenant_db.test.ts#supports scoped API keys and development-only HS256 JWT verification",
         "src\\tests\\security_tenant_db.test.ts#rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI",
         "src\\tests\\security_tenant_db.test.ts#B11: verifies versioned migrations, SQLite backup & restore round-trip, retention prune, and tenant export/delete",
         "src\\tests\\verdict_triage_policy.test.ts#returns explicit ",

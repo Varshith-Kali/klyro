@@ -51,5 +51,5 @@ jobs:
         run: bun run verify-osv-positive-control
       - name: Generate code-derived feature matrix
         run: bun run features:generate
-      - name: Enforce test and benchmark coverage per feature
-        run: bun run features:check
+      - name: Enforce runtime evidence for customer capabilities
+        run: bun run capabilities:check
