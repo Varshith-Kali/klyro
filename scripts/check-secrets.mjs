@@ -6,18 +6,9 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { listRepositoryFiles } from "./repository-files.mjs";
 
 const ROOT = process.cwd();
-const SKIP_DIRS = new Set([
-  "node_modules",
-  "dist",
-  ".git",
-  ".uv-cache",
-  ".venvs",
-  ".tools",
-  "coverage",
-]);
-
 const TEST_FIXTURE_ALLOWLIST = [
   /^src\/tests\//,
   /^tests\//,
@@ -40,52 +31,39 @@ const PATTERNS = [
 const findings = [];
 let filesScanned = 0;
 
-function walk(dir) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isSymbolicLink()) continue;
-    const full = path.join(dir, entry.name);
-    const rel = path.relative(ROOT, full).replace(/\\/g, "/");
-    if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name)) continue;
-      walk(full);
-      continue;
-    }
-    if (!/\.(ts|tsx|js|mjs|cjs|json|md|yml|yaml|toml|ps1|sh|sql|css|html|py)$/i.test(entry.name)) {
-      continue;
-    }
-    if (rel === "bun.lock" || rel === "package-lock.json") continue;
-    filesScanned++;
-    const isSyntheticTestFile = TEST_FIXTURE_ALLOWLIST.some((re) => re.test(rel));
-    const lines = fs.readFileSync(full, "utf8").split("\n");
-    lines.forEach((line, idx) => {
-      for (const pat of PATTERNS) {
-        pat.re.lastIndex = 0;
-        const m = pat.re.exec(line);
-        if (!m) continue;
-        // Skip clearly labeled synthetic markers inside test files
-        if (
-          isSyntheticTestFile &&
-          /test|fixture|fake|example|dummy|sample|scrub|redact|secret|abcdef|123456|sanitized|exfiltration|expect\(|AKIAIOSFODNN7EXAMPLE/i.test(
-            line,
-          )
-        ) {
-          continue;
-        }
-        findings.push({
-          file: rel,
-          line: idx + 1,
-          rule: pat.name,
-          excerpt: line.trim().slice(0, 120),
-        });
+for (const rel of listRepositoryFiles(ROOT)) {
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full) || !fs.lstatSync(full).isFile()) continue;
+  filesScanned++;
+  const isSyntheticTestFile = TEST_FIXTURE_ALLOWLIST.some((re) => re.test(rel));
+  const lines = fs.readFileSync(full, "utf8").split("\n");
+  lines.forEach((line, idx) => {
+    for (const pat of PATTERNS) {
+      pat.re.lastIndex = 0;
+      const m = pat.re.exec(line);
+      if (!m) continue;
+      // Skip clearly labeled synthetic markers inside test files
+      if (
+        isSyntheticTestFile &&
+        /test|fixture|fake|example|dummy|sample|scrub|redact|secret|abcdef|123456|sanitized|exfiltration|expect\(|AKIAIOSFODNN7EXAMPLE/i.test(
+          line,
+        )
+      ) {
+        continue;
       }
-    });
-  }
+      findings.push({
+        file: rel,
+        line: idx + 1,
+        rule: pat.name,
+        excerpt: line.trim().slice(0, 120),
+      });
+    }
+  });
 }
-
-walk(ROOT);
 
 const report = {
   status: findings.length === 0 ? "PASS" : "FAIL",
+  scan_scope: "Git-tracked files plus non-ignored untracked files",
   files_scanned: filesScanned,
   findings_count: findings.length,
   findings,

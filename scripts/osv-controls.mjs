@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { getEvidenceOutputDirectory, getRunLocation } from "./evidence-location.mjs";
 import { queryOsvBatch, isVersionAffectedByOsvRecord, MemoryOsvCacheStore } from "../server/osv-client.ts";
 
 /**
@@ -94,7 +95,7 @@ async function main() {
   const passed = exactMatches === comparisons.length && controlsPassed === comparisons.length && warmRes.cache_hits === CONTROL_PAIRS.length;
 
   const report = {
-    run_location: "CLOUD_RUN",
+    run_location: getRunLocation(),
     data_label: "REAL_TOOL",
     started_at: startedAt,
     duration_ms: Date.now() - t0,
@@ -118,8 +119,7 @@ async function main() {
     ),
   };
 
-  const outDir = path.resolve(process.cwd(), "evidence", "cloud-runs");
-  fs.mkdirSync(outDir, { recursive: true });
+  const outDir = getEvidenceOutputDirectory(process.cwd());
   const outPath = path.join(outDir, "osv-controls.json");
   fs.writeFileSync(outPath, JSON.stringify(report, null, 2), "utf8");
 

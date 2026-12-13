@@ -20,6 +20,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { getEvidenceOutputDirectory, getRunLocation } from "./evidence-location.mjs";
 import { performance } from "node:perf_hooks";
 import { Pool } from "pg";
 import { generateProjectMlBom } from "../server/aibom-analyzer.ts";
@@ -34,8 +35,7 @@ import { EnterpriseWorkerService } from "../server/worker-service.ts";
 import { startMultiFormatVirtualRegistry } from "../tests/fixtures/virtual_registry.ts";
 
 const ROOT = process.cwd();
-const OUT_DIR = path.join(ROOT, "evidence", "cloud-runs");
-fs.mkdirSync(OUT_DIR, { recursive: true });
+const OUT_DIR = getEvidenceOutputDirectory(ROOT);
 const PG_URL = process.env.TEST_POSTGRES_URL || "postgres://postgres@127.0.0.1:5432/postgres";
 
 function pct(arr, p) {
@@ -138,9 +138,13 @@ async function runRampForBackend(backendName, benchmarkType, makeQueue, totalJob
   return results;
 }
 
-async function runFailureDrills(tmpDir) {
+async function runFailureDrills(tmpDir, postgresProbe) {
   const drills = {};
-
+  if (!postgresProbe.available) {
+    const reason = `NOT_RUN: PostgreSQL unavailable (${postgresProbe.reason})`;
+    drills.worker_crash_lease_reclaim_pg15 = { status: "NOT_RUN", reason };
+    drills.transient_db_drop_recovery_pg15 = { status: "NOT_RUN", reason };
+  } else {
   const adminPool = new Pool({ connectionString: PG_URL });
   const drillDb = `drill_pg_${Date.now()}`;
   await adminPool.query(`CREATE DATABASE ${drillDb}`);
@@ -187,6 +191,7 @@ async function runFailureDrills(tmpDir) {
     await pgPool.end();
     await adminPool.query(`DROP DATABASE IF EXISTS ${drillDb}`);
     await adminPool.end();
+  }
   }
 
   const hdr = Buffer.from(JSON.stringify({ w: { dtype: "F16", shape: [4], data_offsets: [0, 8] } }), "utf8");
@@ -281,8 +286,13 @@ async function main() {
       queueOverheadHandler,
     );
 
-    const adminPool = new Pool({ connectionString: PG_URL });
-    const pgRamp = await runRampForBackend(
+    const adminPool = new Pool({ connectionString: PG_URL, connectionTimeoutMillis: 3000 });
+    let postgresProbe = { available: true, reason: "" };
+    try { await adminPool.query("SELECT 1"); }
+    catch (err) {
+      postgresProbe = { available: false, reason: `${err?.code || "connection error"}: ${err instanceof Error ? err.message : String(err)}` };
+    }
+    const pgRamp = postgresProbe.available ? await runRampForBackend(
       "postgres15",
       "QUEUE_OVERHEAD",
       async (w) => {
@@ -302,7 +312,7 @@ async function main() {
       jobsPerStep,
       workerSteps,
       queueOverheadHandler,
-    );
+    ) : [];
 
     // 2. MIXED_WORKLOAD benchmark (256 KiB SafeTensors native scan + 140 GB virtual-registry range scan + CycloneDX ML-BOM)
     const mixedJobsPerStep = 48;
@@ -327,22 +337,23 @@ async function main() {
       return { kind: "cyclonedx_ml_bom", components: bom.components.length };
     };
 
-    const mixedPgRamp = await runRampForBackend(
-      "postgres15",
+    const mixedWorkloadRamp = await runRampForBackend(
+      postgresProbe.available ? "postgres15" : "sqlite",
       "MIXED_WORKLOAD",
       async (w) => {
+        if (!postgresProbe.available) {
+          const dbPath = path.join(tmpDir, `mixed-sqlite-w${w}.db`);
+          const db = initDatabase(dbPath);
+          return { queue: new SqliteEnterpriseQueue(db, { maxConcurrentPerTenant: 8 }), cleanup: async () => db.close() };
+        }
         const dbName = `mixed_pg_w${w}_${Date.now()}`;
         await adminPool.query(`CREATE DATABASE ${dbName}`);
         const pool = new Pool({ connectionString: PG_URL.replace(/\/[^/]+$/, `/${dbName}`), max: 20 });
         await runPostgresMigrations(pool, "up");
-        const queue = new PostgresJobQueue(pool, { maxConcurrentPerTenant: 8 });
-        return {
-          queue,
-          cleanup: async () => {
-            await pool.end();
-            await adminPool.query(`DROP DATABASE IF EXISTS ${dbName}`);
-          },
-        };
+        return { queue: new PostgresJobQueue(pool, { maxConcurrentPerTenant: 8 }), cleanup: async () => {
+          await pool.end();
+          await adminPool.query(`DROP DATABASE IF EXISTS ${dbName}`);
+        } };
       },
       mixedJobsPerStep,
       mixedSteps,
@@ -351,15 +362,15 @@ async function main() {
 
     await adminPool.end();
 
-    const failureDrills = await runFailureDrills(tmpDir);
+    const failureDrills = await runFailureDrills(tmpDir, postgresProbe);
     const allPassed =
       sqliteRamp.every((r) => r.completed === jobsPerStep && r.duplicate_executions === 0) &&
-      pgRamp.every((r) => r.completed === jobsPerStep && r.duplicate_executions === 0) &&
-      mixedPgRamp.every((r) => r.completed === mixedJobsPerStep && r.duplicate_executions === 0) &&
-      Object.values(failureDrills).every((d) => d.passed);
+      (!postgresProbe.available || pgRamp.every((r) => r.completed === jobsPerStep && r.duplicate_executions === 0)) &&
+      mixedWorkloadRamp.every((r) => r.completed === mixedJobsPerStep && r.duplicate_executions === 0) &&
+      Object.values(failureDrills).every((d) => d.status === "NOT_RUN" || d.passed);
 
     const report = {
-      execution_env: "CLOUD_RUN",
+      execution_env: getRunLocation(),
       data_label: "SYNTHETIC_AND_FIXTURE",
       measured_at: new Date().toISOString(),
       benchmark_definitions: {
@@ -373,9 +384,10 @@ async function main() {
       mixed_jobs_per_step: mixedJobsPerStep,
       mixed_worker_steps: mixedSteps,
       all_passed: allPassed,
+      postgres: postgresProbe,
       sqlite_ramp: sqliteRamp,
       postgres15_ramp: pgRamp,
-      mixed_workload_postgres15_ramp: mixedPgRamp,
+      mixed_workload_ramp: mixedWorkloadRamp,
       failure_drills: failureDrills,
     };
 

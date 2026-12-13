@@ -2,16 +2,17 @@
 /**
  * Phase 3.6 — Synthetic 1,000,000+ Node Findings Graph Scale Benchmark (`npm run bench:graph`)
  *
- * Explicitly labeled SYNTHETIC / CLOUD_RUN.
+ * Explicitly labeled SYNTHETIC.
  * Benchmarks:
- *  1. 1,000,000-node + 1,000,000-edge indexed CSR adjacency store build throughput & peak RSS
+ *  1. 1,000,000-node generated indexed-array fixture construction & process RSS sample
  *  2. 200 indexed neighborhood (depth=2) & type/component blast-radius queries (p50/p95/p99 ms)
- *  3. Real ALTG columnar + Zstd-dictionary compression ratio on a 10,000-node scan slice
+ *  3. ALTG columnar + Zstd-dictionary compression ratio on a 10,000-node synthetic slice
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
+import { getEvidenceOutputDirectory, getRunLocation } from "./evidence-location.mjs";
 import { compressLatticeFrame, decompressLatticeFrame } from "../server/lattice/codec.ts";
 
 function pct(sorted, p) {
@@ -66,7 +67,7 @@ async function main() {
   }
 
   const buildMs = Math.round((performance.now() - tBuild0) * 100) / 100;
-  const ingestNodesPerSec = Math.round((TARGET_NODES / (buildMs / 1000)) * 100) / 100;
+  const fixtureConstructionNodesPerSec = Math.round((TARGET_NODES / (buildMs / 1000)) * 100) / 100;
 
   // Run 200 bounded blast-radius & 2-hop neighborhood queries
   const blastLatencies = [];
@@ -142,7 +143,7 @@ async function main() {
 
   const mem = process.memoryUsage();
   const report = {
-    run_location: "CLOUD_RUN",
+    run_location: getRunLocation(),
     data_label: "SYNTHETIC",
     measured_at: new Date().toISOString(),
     scale_graph: {
@@ -152,13 +153,13 @@ async function main() {
       components: NUM_COMPONENTS,
       findings: NUM_FINDINGS,
       build_ms: buildMs,
-      ingest_nodes_per_sec: ingestNodesPerSec,
+      fixture_construction_nodes_per_sec: fixtureConstructionNodesPerSec,
       queries_executed: 200,
       avg_nodes_visited_per_query: Math.round(totalVisited / 200),
       query_p50_ms: pct(blastLatencies, 50),
       query_p95_ms: pct(blastLatencies, 95),
       query_p99_ms: pct(blastLatencies, 99),
-      peak_rss_mb: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
+      rss_mb_at_sample: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
       heap_used_mb: Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10,
     },
     codec_10k_slice: {
@@ -178,8 +179,7 @@ async function main() {
       pct(blastLatencies, 99) < 50,
   };
 
-  const outDir = path.join(process.cwd(), "evidence", "cloud-runs");
-  fs.mkdirSync(outDir, { recursive: true });
+  const outDir = getEvidenceOutputDirectory(process.cwd());
   fs.writeFileSync(path.join(outDir, "graph-scale.json"), JSON.stringify(report, null, 2), "utf8");
   console.log(JSON.stringify(report, null, 2));
   if (!report.passed) process.exit(1);

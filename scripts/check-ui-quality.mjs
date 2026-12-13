@@ -11,6 +11,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { getEvidenceOutputDirectory, getRunLocation } from "./evidence-location.mjs";
 import zlib from "node:zlib";
 
 function hexToRgb(hex) {
@@ -144,7 +145,7 @@ function main() {
   const passed = allContrastPassed && allSelectPassed && bundle.budget_ok;
 
   const report = {
-    run_location: "CLOUD_RUN",
+    run_location: getRunLocation(),
     data_label: "REAL_TOOL",
     checked_at: new Date().toISOString(),
     contrast_pairs_checked: contrastResults.length,
@@ -156,8 +157,7 @@ function main() {
     contrast_results: contrastResults,
   };
 
-  const outDir = path.join(rootDir, "evidence", "cloud-runs");
-  fs.mkdirSync(outDir, { recursive: true });
+  const outDir = getEvidenceOutputDirectory(rootDir);
   fs.writeFileSync(path.join(outDir, "ui-quality.json"), JSON.stringify(report, null, 2), "utf8");
   console.log(JSON.stringify(report, null, 2));
   if (!passed) process.exit(1);

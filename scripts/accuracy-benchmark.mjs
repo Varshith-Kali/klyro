@@ -17,6 +17,7 @@
  */
 
 import fs from "node:fs";
+import { getEvidenceOutputDirectory, getRunLocation } from "./evidence-location.mjs";
 import path from "node:path";
 import { computeWilsonAsr, fingerprintBuffer } from "../server/scanner.ts";
 import { inspectByTaxonomy } from "../server/taxonomy.ts";
@@ -276,7 +277,7 @@ function main() {
   const totFn = classes.reduce((s, c) => s + c.fn, 0);
 
   const report = {
-    run_location: "CLOUD_RUN",
+    run_location: getRunLocation(),
     data_label: "GENERATED_SYNTHETIC_FIXTURES",
     independence_notice: "Generated synthetic harmless-marker fixtures; NEVER presented as independent real-world benchmark.",
     real_world_fp_rate_at_scale: "NOT_ESTABLISHED (see SCALE_VALIDATION_PLAN.md)",
@@ -298,8 +299,7 @@ function main() {
     passed: classes.every((c) => c.positive_samples >= 40 && c.recall >= 0.95 && c.precision >= 0.95),
   };
 
-  const outDir = path.join(process.cwd(), "evidence", "cloud-runs");
-  fs.mkdirSync(outDir, { recursive: true });
+  const outDir = getEvidenceOutputDirectory(process.cwd());
   fs.writeFileSync(path.join(outDir, "accuracy-benchmark.json"), JSON.stringify(report, null, 2), "utf8");
   console.log(JSON.stringify(report, null, 2));
   if (!report.passed) process.exit(1);

@@ -18,6 +18,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { getEvidenceOutputDirectory, getRunLocation } from "./evidence-location.mjs";
 import { performance } from "node:perf_hooks";
 import { Pool } from "pg";
 import { generateProjectMlBom } from "../server/aibom-analyzer.ts";
@@ -27,12 +28,11 @@ import { analyzePickleBytesStatic } from "../server/pickle-engine.ts";
 import { fingerprintBuffer, staticInspectBytes } from "../server/scanner.ts";
 import { PostgresJobQueue, runPostgresMigrations } from "../server/storage/postgres-queue.ts";
 import { SqliteEnterpriseQueue } from "../server/storage/sqlite-queue-adapter.ts";
-import { PersistentToolWorkerPool } from "../server/workers/tool-worker-pool.ts";
+import { PersistentToolWorkerPool, resolveVenvPython } from "../server/workers/tool-worker-pool.ts";
 
 const N = 30;
 const ROOT = process.cwd();
-const OUT_DIR = path.join(ROOT, "evidence", "cloud-runs");
-fs.mkdirSync(OUT_DIR, { recursive: true });
+const OUT_DIR = getEvidenceOutputDirectory(ROOT);
 
 function stats(samples) {
   const sorted = [...samples].sort((a, b) => a - b);
@@ -133,7 +133,7 @@ async function main() {
     // 4. Persistent Python worker IPC (cold spawn vs N=30 warm health pings)
     const pool = new PersistentToolWorkerPool({
       rootDir: ROOT,
-      pythonExecutable: "python3",
+      pythonExecutable: resolveVenvPython(ROOT, "modelscan"),
       maxJobsPerWorker: 500,
     });
     const workerWarmSamples = [];
@@ -166,12 +166,15 @@ async function main() {
 
     // 6. Real PostgreSQL 15 queue enqueue -> claim -> complete (N=30)
     const pgUrl = process.env.TEST_POSTGRES_URL || "postgres://postgres@127.0.0.1:5432/postgres";
-    const adminPool = new Pool({ connectionString: pgUrl });
-    const dbName = `perf_pg_${Date.now()}`;
-    await adminPool.query(`CREATE DATABASE ${dbName}`);
-    const pgPool = new Pool({ connectionString: pgUrl.replace(/\/[^/]+$/, `/${dbName}`) });
-    const pgQueueSamples = [];
+    const pgResult = { status: "NOT_RUN", reason: "PostgreSQL endpoint was not available", samples: [] };
+    const adminPool = new Pool({ connectionString: pgUrl, connectionTimeoutMillis: 3000 });
+    let pgPool;
+    let dbName;
     try {
+      await adminPool.query("SELECT 1");
+      dbName = `perf_pg_${Date.now()}`;
+      await adminPool.query(`CREATE DATABASE ${dbName}`);
+      pgPool = new Pool({ connectionString: pgUrl.replace(/\/[^/]+$/, `/${dbName}`), connectionTimeoutMillis: 3000 });
       await runPostgresMigrations(pgPool, "up");
       const pgQueue = new PostgresJobQueue(pgPool);
       for (let i = 0; i < N; i++) {
@@ -179,11 +182,17 @@ async function main() {
         await pgQueue.enqueue({ tenant_id: "perf", kind: "scan", payload: { i } });
         const job = await pgQueue.claimNext("perf-w1");
         await pgQueue.complete(job.job_id, "perf-w1", { ok: true });
-        pgQueueSamples.push(performance.now() - t0);
+        pgResult.samples.push(performance.now() - t0);
       }
+      pgResult.status = "PASS";
+      pgResult.reason = undefined;
+    } catch (err) {
+      const code = typeof err === "object" && err !== null && "code" in err ? String(err.code) : "";
+      if (!["ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "28P01", "3D000"].includes(code)) throw err;
+      pgResult.reason = `PostgreSQL NOT_RUN (${code || "connection/setup error"}): ${err instanceof Error ? err.message : String(err)}`;
     } finally {
-      await pgPool.end();
-      await adminPool.query(`DROP DATABASE IF EXISTS ${dbName}`);
+      if (pgPool) await pgPool.end();
+      if (dbName) await adminPool.query(`DROP DATABASE IF EXISTS ${dbName}`).catch(() => undefined);
       await adminPool.end();
     }
 
@@ -205,7 +214,7 @@ async function main() {
     }
 
     const report = {
-      execution_env: "CLOUD_RUN",
+      execution_env: getRunLocation(),
       data_label: "FIXTURE_AND_SYNTHETIC",
       measured_at: new Date().toISOString(),
       node_version: process.version,
@@ -230,14 +239,16 @@ async function main() {
           warm_ipc_ping_ms: stats(workerWarmSamples),
         },
         sqlite_queue_roundtrip: stats(sqliteQueueSamples),
-        postgres15_queue_roundtrip: stats(pgQueueSamples),
+        postgres15_queue_roundtrip: pgResult.status === "PASS"
+          ? { status: pgResult.status, ...stats(pgResult.samples) }
+          : { status: pgResult.status, reason: pgResult.reason },
         native_sbom_generation: {
           cold_ms: sbomColdMs,
           warm_cache_off: stats(sbomWarmSamples),
         },
       },
-      unverified_local_note:
-        "External Python/npm scanners (modelaudit, modelaudit-picklescan, modelscan, fickling, owasp-aibom, cdxgen) are not installed in this cloud container; run scripts/verify-host.ps1 on Windows to measure REAL_TOOL timings.",
+      tool_coverage_note:
+        "This profiler times native stages, cache, worker IPC, SQLite, and native SBOM generation. External model scanners and generators are measured separately by doctor and scripts/scan-real-model-fixtures.mjs; their timings are not included here.",
     };
 
     const outPath = path.join(OUT_DIR, "perf-baseline.json");

@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { getEvidenceOutputDirectory, getRunLocation } from "./evidence-location.mjs";
 
 const ROOT = process.cwd();
 
@@ -150,7 +151,7 @@ function main() {
   const passed = killRatePct >= thresholdPct;
 
   const report = {
-    run_location: "CLOUD_RUN",
+    run_location: getRunLocation(),
     data_label: "REAL_TOOL",
     checked_at: new Date().toISOString(),
     total_mutants: total,
@@ -162,8 +163,7 @@ function main() {
     mutants: results,
   };
 
-  const outDir = path.join(ROOT, "evidence", "cloud-runs");
-  fs.mkdirSync(outDir, { recursive: true });
+  const outDir = getEvidenceOutputDirectory(ROOT);
   fs.writeFileSync(path.join(outDir, "mutation-report.json"), JSON.stringify(report, null, 2), "utf8");
   console.log(JSON.stringify(report, null, 2));
   if (!passed) process.exit(1);

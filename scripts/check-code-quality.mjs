@@ -10,6 +10,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { getEvidenceOutputDirectory, getRunLocation } from "./evidence-location.mjs";
 
 const ROOT = process.cwd();
 const ALLOWED_PERMISSIVE = new Set([
@@ -178,7 +179,7 @@ function main() {
     licenses.disallowed.length === 0;
 
   const report = {
-    run_location: "CLOUD_RUN",
+    run_location: getRunLocation(),
     data_label: "REAL_TOOL",
     checked_at: new Date().toISOString(),
     files_analyzed: codeFiles.length,
@@ -196,8 +197,7 @@ function main() {
     passed,
   };
 
-  const outDir = path.join(ROOT, "evidence", "cloud-runs");
-  fs.mkdirSync(outDir, { recursive: true });
+  const outDir = getEvidenceOutputDirectory(ROOT);
   fs.writeFileSync(path.join(outDir, "code-quality.json"), JSON.stringify(report, null, 2), "utf8");
   console.log(JSON.stringify(report, null, 2));
   if (!passed) process.exit(1);

@@ -43,8 +43,12 @@ try {
     await settleUiAnimations(page);
     await page.locator("main").waitFor({ state: "visible", timeout: 20000 });
     const nav = page.locator('nav[aria-label="Primary navigation"] button');
-    const screenNames = await nav.allTextContents();
-    if (screenNames.length !== 10) throw new Error(`Expected 10 screen navigation items, found ${screenNames.length}`);
+    const screenNames = await nav.evaluateAll((buttons) => buttons.map((button) =>
+      button.getAttribute("aria-label") || button.getAttribute("title") || button.textContent?.trim() || "",
+    ));
+    if (screenNames.length !== 10 || screenNames.some((name) => !name) || new Set(screenNames).size !== 10) {
+      throw new Error(`Expected 10 uniquely labeled screen navigation items, found ${JSON.stringify(screenNames)}`);
+    }
     for (const theme of ["light", "dark"]) {
       if (theme === "dark") await page.getByRole("button", { name: "Toggle color appearance" }).click();
       for (let i = 0; i < screenNames.length; i++) {

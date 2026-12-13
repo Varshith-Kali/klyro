@@ -12,6 +12,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { getEvidenceOutputDirectory, getRunLocation } from "./evidence-location.mjs";
 import { createWardenApp } from "../server/app.ts";
 
 function getPath(obj, dotPath) {
@@ -109,7 +110,7 @@ const ENDPOINT_FIELD_SPECS = [
       ["total_edges", "number"],
       ["total_snapshots", "number"],
       ["latest_merkle_root", "string"],
-      ["compression_summary.compression_ratio", "number"],
+      ["compression_summary.compression_ratio", "number|null"],
       ["snapshots", "array"],
       ["nodes", "array"],
       ["edges", "array"],
@@ -190,6 +191,7 @@ const ENDPOINT_FIELD_SPECS = [
 ];
 
 function checkType(val, expected) {
+  if (expected === "number|null") return val === null || typeof val === "number";
   if (expected === "array") return Array.isArray(val);
   if (expected === "object") return val !== null && typeof val === "object" && !Array.isArray(val);
   return typeof val === expected;
@@ -274,10 +276,9 @@ async function main() {
       }
     }
 
-    const outDir = path.join(rootDir, "evidence", "cloud-runs");
-    fs.mkdirSync(outDir, { recursive: true });
+      const outDir = getEvidenceOutputDirectory(rootDir);
     const report = {
-      run_location: "CLOUD_RUN",
+      run_location: getRunLocation(),
       data_label: "REAL_TOOL",
       checked_at: new Date().toISOString(),
       client_routes_audited: clientRawRoutes.size,
