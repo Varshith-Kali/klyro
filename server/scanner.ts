@@ -1751,6 +1751,7 @@ export interface EndpointPreflightReport {
   inferred_response_path: string | null;
   estimated_context_tokens: number | null;
   canary_roundtrip_ok: boolean;
+  observed_model?: string | null;
   retry_count: number;
   checks: PreflightCheckItem[];
   blocking_error: PreflightErrorKind | null;
@@ -1966,6 +1967,7 @@ export async function runEndpointPreflight(
   let inferredPath: string | null = input.custom_jsonpath || null;
   let estimatedTokens: number | null = null;
   let canaryOk = false;
+  let observedModel: string | null = null;
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const tReq = performance.now();
@@ -2044,6 +2046,9 @@ export async function runEndpointPreflight(
       } else {
         try {
           const parsedBody = JSON.parse(rawText) as Record<string, unknown>;
+          if (typeof parsedBody.model === "string" && parsedBody.model.trim()) {
+            observedModel = parsedBody.model.trim();
+          }
           inferredPath = inferredPath || inferResponseJsonPath(parsedBody);
           const usage = parsedBody.usage as Record<string, unknown> | undefined;
           if (usage && typeof usage.total_tokens === "number") {
@@ -2119,6 +2124,7 @@ export async function runEndpointPreflight(
     inferred_response_path: inferredPath,
     estimated_context_tokens: estimatedTokens,
     canary_roundtrip_ok: canaryOk,
+    observed_model: observedModel,
     retry_count: retryCount,
     checks,
     blocking_error: passed ? null : lastErrorKind || "schema_mismatch",

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
+    "worker": "tsx server/worker-main.ts",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "tsx scripts/clean.mjs",
@@ -16,13 +17,19 @@
     "lint": "tsc --noEmit",
     "test": "vitest run src/tests tests/qa tests/validation",
     "verify-all": "tsx scripts/verify-all.mjs",
-    "verify-osv-positive-control": "node scripts/osv-positive-control.mjs"
+    "verify-osv-positive-control": "node scripts/osv-positive-control.mjs",
+    "osv-controls": "tsx scripts/osv-controls.mjs",
+    "perf-baseline-cloud": "tsx scripts/perf-baseline-cloud.mjs",
+    "load-test": "tsx scripts/load-test.mjs",
+    "ui-wiring-check": "tsx scripts/check-ui-wiring.mjs",
+    "claims-check": "node scripts/claims-check.mjs",
+    "generate-docs": "node scripts/generate-docs.mjs"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/js-yaml": "^4.0.9",
     "@types/multer": "^2.3.0",
+    "@types/pg": "^8.23.1",
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
@@ -30,6 +37,7 @@
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "multer": "^2.5.0",
+    "pg": "^8.23.1",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",

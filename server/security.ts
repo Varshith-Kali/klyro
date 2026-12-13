@@ -218,8 +218,8 @@ export function verifySessionToken(token: string, secret: Buffer): Authenticated
  * and WARDEN_OIDC_ISSUER are configured, validating iss, aud, exp, sub, tenant_id, role).
  */
 export function verifyOidcBearerToken(token: string): AuthenticatedPrincipal | null {
-  const issuer = process.env.WARDEN_OIDC_ISSUER?.trim();
-  const hsSecret = process.env.WARDEN_OIDC_HS256_SECRET?.trim();
+  const issuer = (process.env.KLYRO_OIDC_ISSUER || process.env.WARDEN_OIDC_ISSUER)?.trim();
+  const hsSecret = (process.env.KLYRO_OIDC_HS256_SECRET || process.env.WARDEN_OIDC_HS256_SECRET)?.trim();
   if (!issuer || !hsSecret) return null;
 
   const parts = token.split(".");
@@ -406,7 +406,7 @@ export function resolveRequestPrincipal(
 ): AuthenticatedPrincipal {
   const authHeader = req.headers.authorization;
   const apiKeyHeader = req.headers["x-api-key"];
-  const envKey = process.env.WARDEN_API_KEY?.trim();
+  const envKey = (process.env.KLYRO_API_KEY || process.env.WARDEN_API_KEY)?.trim();
   const tenantOverride =
     typeof req.headers["x-warden-tenant"] === "string" && /^[a-zA-Z0-9_-]{1,48}$/.test(req.headers["x-warden-tenant"])
       ? req.headers["x-warden-tenant"]

@@ -459,10 +459,64 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
             v{diag?.rules_version ?? "2.0.0"}
           </div>
           <div className="text-[11px] font-mono text-[var(--text-muted)]">
-            {diag?.migrations.length ?? 0} SQLite migrations · DLQ {dlqCount}
+            {diag?.migrations.length ?? 0} migrations · DLQ {dlqCount} · OSV cache {diag?.osv_cache?.cached_entries ?? 0}
           </div>
         </div>
       </div>
+
+      {/* Live Queue Lanes, Measured Throughput/ETA, Shared Cache & Confirmed FP Registry */}
+      {diag?.queue_autoscaling && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+          <div className="surface-card p-5 space-y-2">
+            <div className="text-xs font-semibold text-[var(--text-primary)]">Queue Lanes &amp; Measured ETA</div>
+            <div className="font-mono tabular-nums text-[var(--text-secondary)]">
+              Urgent: {diag.queue_autoscaling.queued_urgent} · Normal: {diag.queue_autoscaling.queued_normal} · Bulk: {diag.queue_autoscaling.queued_bulk}
+            </div>
+            <div className="font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
+              Active workers: {diag.queue_autoscaling.active_workers} · In-flight: {formatBytes(diag.queue_autoscaling.bytes_in_flight)} / {formatBytes(diag.queue_autoscaling.max_bytes_in_flight)}
+            </div>
+            <div className="font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
+              {diag.queue_autoscaling.measured_eta_seconds !== null
+                ? `Measured ETA: ${diag.queue_autoscaling.measured_eta_seconds}s (avg ${diag.queue_autoscaling.measured_avg_scan_ms}ms/scan)`
+                : diag.queue_autoscaling.measured_avg_scan_ms !== null
+                  ? `Queue idle (measured avg ${diag.queue_autoscaling.measured_avg_scan_ms}ms/scan)`
+                  : "ETA: not measured (no completed scan timings yet)"}
+            </div>
+          </div>
+
+          <div className="surface-card p-5 space-y-2">
+            <div className="text-xs font-semibold text-[var(--text-primary)]">Per-Stage Latency (Avg / p95)</div>
+            {(obs?.stages || []).length === 0 ? (
+              <div className="text-[11px] text-[var(--text-muted)]">No completed pipeline stages recorded yet.</div>
+            ) : (
+              <div className="space-y-1 font-mono text-[11px] tabular-nums">
+                {(obs?.stages || []).slice(0, 4).map((st) => (
+                  <div key={st.stage} className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--text-secondary)] truncate">{st.stage}</span>
+                    <span className="text-[var(--text-primary)]">{st.avg_ms}ms / p95 {st.p95_ms}ms</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="surface-card p-5 space-y-2">
+            <div className="text-xs font-semibold text-[var(--text-primary)]">
+              Confirmed Tool FP Registry ({diag.fp_registry?.entry_count ?? 0})
+            </div>
+            <div className="text-[11px] text-[var(--text-muted)]">
+              Known external-scanner false positives documented with root cause and expiry; never silent rule suppression.
+            </div>
+            <div className="space-y-1 font-mono text-[11px]">
+              {(diag.fp_registry?.entries || []).slice(0, 3).map((e) => (
+                <div key={e.id} className="text-[var(--text-secondary)] truncate">
+                  {e.id} · {e.tool} ({e.status})
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Durable Job Queue */}
       <div className="surface-card p-6 space-y-4">

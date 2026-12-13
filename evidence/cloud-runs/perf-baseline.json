@@ -1,0 +1,106 @@
+{
+  "execution_env": "CLOUD_RUN",
+  "data_label": "FIXTURE_AND_SYNTHETIC",
+  "measured_at": "2026-12-13T07:23:21.787Z",
+  "node_version": "v22.23.5",
+  "platform": "linux/x64",
+  "iterations_per_stage": 30,
+  "stages": {
+    "pickle_vm_parse_scan": {
+      "cold_ms": 2.541,
+      "warm_cache_off": {
+        "n": 30,
+        "min_ms": 0.023,
+        "mean_ms": 0.079,
+        "p50_ms": 0.043,
+        "p95_ms": 0.175,
+        "p99_ms": 0.733,
+        "max_ms": 0.733
+      }
+    },
+    "native_safetensors_scan": {
+      "cold_ms": 2.817,
+      "warm_cache_off": {
+        "n": 30,
+        "min_ms": 0.101,
+        "mean_ms": 0.483,
+        "p50_ms": 0.292,
+        "p95_ms": 1.194,
+        "p99_ms": 1.537,
+        "max_ms": 1.537
+      },
+      "serialization_warm": {
+        "n": 30,
+        "min_ms": 0.005,
+        "mean_ms": 0.009,
+        "p50_ms": 0.008,
+        "p95_ms": 0.018,
+        "p99_ms": 0.025,
+        "max_ms": 0.025
+      }
+    },
+    "shared_composite_cache": {
+      "cache_write_ms": {
+        "n": 30,
+        "min_ms": 0.598,
+        "mean_ms": 1.779,
+        "p50_ms": 0.742,
+        "p95_ms": 14.917,
+        "p99_ms": 16.642,
+        "max_ms": 16.642
+      },
+      "cache_on_hit_ms": {
+        "n": 30,
+        "min_ms": 0.031,
+        "mean_ms": 0.059,
+        "p50_ms": 0.044,
+        "p95_ms": 0.18,
+        "p99_ms": 0.181,
+        "max_ms": 0.181
+      }
+    },
+    "persistent_python_worker_ipc": {
+      "cold_spawn_and_first_ping_ms": 61.081,
+      "warm_ipc_ping_ms": {
+        "n": 30,
+        "min_ms": 0.245,
+        "mean_ms": 0.42,
+        "p50_ms": 0.331,
+        "p95_ms": 0.709,
+        "p99_ms": 0.936,
+        "max_ms": 0.936
+      }
+    },
+    "sqlite_queue_roundtrip": {
+      "n": 30,
+      "min_ms": 0.801,
+      "mean_ms": 0.953,
+      "p50_ms": 0.898,
+      "p95_ms": 1.176,
+      "p99_ms": 1.705,
+      "max_ms": 1.705
+    },
+    "postgres15_queue_roundtrip": {
+      "n": 30,
+      "min_ms": 4.454,
+      "mean_ms": 6.401,
+      "p50_ms": 5.616,
+      "p95_ms": 12.513,
+      "p99_ms": 18.28,
+      "max_ms": 18.28
+    },
+    "native_sbom_generation": {
+      "cold_ms": 17.524,
+      "warm_cache_off": {
+        "n": 30,
+        "min_ms": 0.478,
+        "mean_ms": 0.688,
+        "p50_ms": 0.545,
+        "p95_ms": 1.339,
+        "p99_ms": 2.379,
+        "max_ms": 2.379
+      }
+    }
+  },
+  "unverified_local_note": "External Python/npm scanners (modelaudit, modelaudit-picklescan, modelscan, fickling, owasp-aibom, cdxgen) are not installed in this cloud container; run scripts/verify-host.ps1 on Windows to measure REAL_TOOL timings."
+}

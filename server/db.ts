@@ -284,6 +284,33 @@ const MIGRATIONS: MigrationDef[] = [
       `);
     },
   },
+  {
+    version: 4,
+    name: "enterprise_queue_lanes_and_osv_cache",
+    up: (db) => {
+      addColumnIfMissing(db, "jobs", "lane", "TEXT NOT NULL DEFAULT 'normal'");
+      addColumnIfMissing(db, "jobs", "priority", "INTEGER NOT NULL DEFAULT 10");
+      addColumnIfMissing(db, "jobs", "estimated_bytes", "INTEGER NOT NULL DEFAULT 0");
+      addColumnIfMissing(db, "jobs", "worker_id", "TEXT");
+      addColumnIfMissing(db, "jobs", "lease_expires_at", "INTEGER");
+      addColumnIfMissing(db, "jobs", "heartbeat_at", "TEXT");
+
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_jobs_lane_priority ON jobs(state, priority ASC, next_run_at ASC);
+
+        CREATE TABLE IF NOT EXISTS osv_cache (
+          cache_key TEXT PRIMARY KEY,
+          ecosystem TEXT NOT NULL,
+          package_name TEXT NOT NULL,
+          version TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          fetched_at TEXT NOT NULL,
+          ttl_seconds INTEGER NOT NULL DEFAULT 86400
+        );
+        CREATE INDEX IF NOT EXISTS idx_osv_cache_fetched ON osv_cache(fetched_at DESC);
+      `);
+    },
+  },
 ];
 
 export function initDatabase(dbPath: string): DatabaseSync {

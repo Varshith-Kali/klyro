@@ -6,8 +6,18 @@ import { performance } from "node:perf_hooks";
 import express from "express";
 import multer from "multer";
 import { evaluateFullAccuracyCorpus } from "./accuracy.ts";
-import { generateProjectMlBom, validateCycloneDx16Schema } from "./aibom-analyzer.ts";
+import {
+  generateProjectMlBom,
+  generateProjectMlBomWithOsv,
+  validateCycloneDx16Schema,
+} from "./aibom-analyzer.ts";
 import { brandAliasMiddleware, getBrandConfig, resolveEnv } from "./brand-config.ts";
+import { LocalFilesystemObjectStore, SharedResultCache } from "./cache/object-cache.ts";
+import { SqliteOsvCacheStore } from "./osv-client.ts";
+import { loadConfirmedFpRegistry } from "./pickle-engine.ts";
+import { evaluateJudgeAgainstHumanLabels } from "./redteam-judge.ts";
+import { SqliteEnterpriseQueue } from "./storage/sqlite-queue-adapter.ts";
+import { scanRemoteArtifactTiered } from "./tiered-range-scanner.ts";
 import {
   backupDatabaseFile,
   deleteTenantData,
@@ -176,6 +186,15 @@ export function createWardenApp(opts: WardenAppOptions) {
   obs.log("info", "platform_cache_cleanup", cacheCleanup);
   const jobQueue = new DurableJobQueue(db, { maxConcurrentPerTenant: 2, maxGlobalConcurrency: 6 });
   jobQueue.recoverStalledJobs();
+  const enterpriseQueue = new SqliteEnterpriseQueue(db, {
+    maxConcurrentPerTenant: 2,
+    maxBytesInFlight: 512 * 1024 * 1024,
+  });
+  const osvStore = new SqliteOsvCacheStore(db);
+  const sharedCache = new SharedResultCache(
+    new LocalFilesystemObjectStore(path.join(os.tmpdir(), "klyro-object-cache")),
+  );
+  const fpRegistry = loadConfirmedFpRegistry();
 
   const sessionSecret = crypto.randomBytes(32);
 
@@ -639,19 +658,51 @@ export function createWardenApp(opts: WardenAppOptions) {
     });
   });
 
-  app.get("/api/diagnostics", (req, res) => {
-    const p = (req as ReqWithPrincipal).principal;
-    const queueDepth = jobQueue.getQueueDepth(p.tenant_id);
-    const snap = obs.getSnapshot(queueDepth);
-    res.json({
-      data_source: "live_api",
-      tenant_id: p.tenant_id,
-      rules_version: loadRulesV2().rules_version,
-      migrations: getAppliedMigrations(db),
-      signing_keys: keyring.listKeys(),
-      observability: snap,
-      disk: getDiskStatus(platformScratchDir()),
-    });
+  app.get("/api/diagnostics", async (req, res) => {
+    try {
+      const p = (req as ReqWithPrincipal).principal;
+      const queueDepth = jobQueue.getQueueDepth(p.tenant_id);
+      const snap = obs.getSnapshot(queueDepth);
+      const signals = await enterpriseQueue.getAutoscalingSignals();
+      const osvCount = (db.prepare("SELECT COUNT(*) AS cnt FROM osv_cache").get() as { cnt: number }).cnt;
+      const scanStage = snap.stages.find((s) => s.stage === "stage_b_scan");
+      const avgJobMs = scanStage && scanStage.count > 0 ? scanStage.avg_ms : null;
+      const totalQueued = signals.queued_total;
+      const measuredEtaSeconds =
+        avgJobMs !== null && totalQueued > 0
+          ? Math.round(((totalQueued * avgJobMs) / Math.max(1, signals.running_total || 1)) / 1000 * 10) / 10
+          : null;
+      res.json({
+        data_source: "live_api",
+        tenant_id: p.tenant_id,
+        rules_version: loadRulesV2().rules_version,
+        migrations: getAppliedMigrations(db),
+        signing_keys: keyring.listKeys(),
+        observability: snap,
+        disk: getDiskStatus(platformScratchDir()),
+        queue_autoscaling: {
+          ...signals,
+          queued_urgent: signals.queued_by_lane.urgent,
+          queued_normal: signals.queued_by_lane.normal,
+          queued_bulk: signals.queued_by_lane.bulk,
+          active_workers: signals.running_total,
+          measured_avg_scan_ms: avgJobMs,
+          measured_eta_seconds: measuredEtaSeconds,
+        },
+        shared_cache: sharedCache.getStats(),
+        osv_cache: {
+          cached_entries: osvCount,
+          backend: "sqlite_persistent",
+        },
+        fp_registry: {
+          entry_count: fpRegistry.active.length,
+          expired_count: fpRegistry.expired.length,
+          entries: fpRegistry.active,
+        },
+      });
+    } catch (err) {
+      res.status(500).json({ error: scrubSecrets(err instanceof Error ? err.message : "Diagnostics error") });
+    }
   });
 
   // Real Onboarding Checklist (strictly computed from persisted DB records — zero fake progress)
@@ -1176,13 +1227,81 @@ export function createWardenApp(opts: WardenAppOptions) {
           return;
         }
 
-        const scannedFiles: Array<{ path: string; scan_id: string; sha256: string; size_bytes: number; checksum_status: string }> = [];
+        const scannedFiles: Array<{
+          path: string;
+          scan_id: string;
+          sha256: string;
+          size_bytes: number;
+          checksum_status: string;
+          coverage_class: string;
+          bytes_inspected: number;
+          bytes_skipped: number;
+        }> = [];
         const skippedFiles: Array<{ path: string; reason: string }> = [];
         let firstScan: ScanRecordFull | null = null;
         for (const file of weightFiles.slice(0, 128)) {
           if (file.size !== null && file.size > maxArtifactBytes) {
-            skippedFiles.push({ path: file.path, reason: `declared size exceeds ${maxArtifactBytes} byte per-file cap` });
-            continue;
+            try {
+              const typeSeg = resolved.parsed.repo_type === "dataset" ? "datasets/" : resolved.parsed.repo_type === "space" ? "spaces/" : "";
+              const encodedPath = file.path.split("/").map(encodeURIComponent).join("/");
+              const fileUrl = `https://huggingface.co/${typeSeg}${resolved.parsed.repo_id}/resolve/${encodeURIComponent(resolved.resolved_sha)}/${encodedPath}`;
+              const tiered = await scanRemoteArtifactTiered({
+                url: fileUrl,
+                fileName: file.path,
+                totalBytes: file.size,
+                options: {
+                  allowedHosts: [
+                    "huggingface.co",
+                    "www.huggingface.co",
+                    "hf.co",
+                    "cdn-lfs.huggingface.co",
+                    "cdn-lfs-us-1.huggingface.co",
+                    "cdn-lfs-eu-1.huggingface.co",
+                    "us.aws.cdn.hf.co",
+                    "cas-bridge.xethub.hf.co",
+                  ],
+                  headers: process.env.HF_TOKEN ? { Authorization: `Bearer ${process.env.HF_TOKEN}` } : undefined,
+                  timeoutMs: 15_000,
+                },
+              });
+              const syntheticSummaryBuf = Buffer.from(
+                JSON.stringify({
+                  tiered_range_scan: true,
+                  file: file.path,
+                  coverage_class: tiered.coverage_class,
+                  bytes_inspected: tiered.bytes_inspected,
+                  bytes_skipped: tiered.bytes_skipped,
+                  severity_ladder: tiered.severity_ladder,
+                  findings: tiered.findings,
+                }),
+                "utf8",
+              );
+              const result = await executePipelineOnBuffer(
+                p.tenant_id,
+                `${repo.replace("/", "_")}/${file.path}`,
+                syntheticSummaryBuf,
+                policyName,
+                `hf-range://${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}`,
+                projectId,
+                p.username,
+              );
+              firstScan ||= result;
+              scannedFiles.push({
+                path: file.path,
+                scan_id: result.scan_id,
+                sha256: tiered.integrity.computed || result.artifact.sha256,
+                size_bytes: tiered.total_bytes || file.size,
+                checksum_status: tiered.integrity.status,
+                coverage_class: tiered.coverage_class,
+                bytes_inspected: tiered.bytes_inspected,
+                bytes_skipped: tiered.bytes_skipped,
+              });
+              continue;
+            } catch (err) {
+              const reason = err instanceof Error ? scrubSecrets(err.message) : "tiered range scan failed";
+              skippedFiles.push({ path: file.path, reason: `large_file_range_scan_failed: ${reason}` });
+              continue;
+            }
           }
           try {
             const downloaded = await downloadHfFile(resolved.parsed, resolved.resolved_sha, file.path, {
@@ -1208,6 +1327,9 @@ export function createWardenApp(opts: WardenAppOptions) {
               sha256: downloaded.sha256,
               size_bytes: downloaded.size_bytes,
               checksum_status: downloaded.checksum_status,
+              coverage_class: "FULL",
+              bytes_inspected: downloaded.size_bytes,
+              bytes_skipped: 0,
             });
           } catch (err) {
             if (err instanceof DiskGuardError) throw err;
@@ -1275,6 +1397,51 @@ export function createWardenApp(opts: WardenAppOptions) {
     const maxBytes = req.body?.max_bytes ? Number(req.body.max_bytes) : undefined;
     const timeoutMs = req.body?.timeout_ms ? Number(req.body.timeout_ms) : undefined;
     res.json(validateRemoteReference(uri, redteamAllowlist, { maxBytes, timeoutMs }));
+  });
+
+  app.post("/api/scans/remote-range", requireAccess("analyst", "write:scans"), async (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const url = String(req.body?.url || "").trim();
+    if (!url) {
+      res.status(400).json({ error: "Field 'url' is required." });
+      return;
+    }
+    const check = validateRemoteReference(url, redteamAllowlist);
+    if (!check.allowed) {
+      appendAudit(p.tenant_id, p.username, p.role, "SCAN_REMOTE_RANGE_BLOCKED", url, 403);
+      res.status(403).json({ error: check.reason || "Remote URL blocked by SSRF allowlist." });
+      return;
+    }
+    try {
+      const inferredName =
+        typeof req.body?.file_name === "string" && req.body.file_name.trim()
+          ? req.body.file_name.trim()
+          : path.basename(new URL(url).pathname) || "remote-artifact.bin";
+      const totalBytes = Number(req.body?.total_bytes) > 0 ? Number(req.body.total_bytes) : 1024 * 1024;
+      const report = await scanRemoteArtifactTiered({
+        url,
+        fileName: inferredName,
+        totalBytes,
+        options: {
+          allowedHosts: [
+            ...redteamAllowlist,
+            "huggingface.co",
+            "www.huggingface.co",
+            "hf.co",
+            "cdn-lfs.huggingface.co",
+            "cdn-lfs-us-1.huggingface.co",
+            "cdn-lfs-eu-1.huggingface.co",
+            "us.aws.cdn.hf.co",
+            "cas-bridge.xethub.hf.co",
+          ],
+          timeoutMs: req.body?.timeout_ms ? Math.min(30_000, Number(req.body.timeout_ms)) : 15_000,
+        },
+      });
+      appendAudit(p.tenant_id, p.username, p.role, "SCAN_REMOTE_RANGE", `${report.file_name}:${report.coverage_class}`, 200);
+      res.json(report);
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? scrubSecrets(err.message) : "Remote tiered range scan failed" });
+    }
   });
 
   app.get("/api/scans/accuracy", (_req, res) => {
@@ -1528,7 +1695,7 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
 
   // SBOM (tenant-scoped)
-  app.post("/api/aibom/project", requireAccess("analyst", "write:scans"), (req, res) => {
+  app.post("/api/aibom/project", requireAccess("analyst", "write:scans"), async (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const rel = typeof req.body?.project_path === "string" ? req.body.project_path.trim() : "";
     if (!rel || path.isAbsolute(rel)) {
@@ -1553,10 +1720,28 @@ export function createWardenApp(opts: WardenAppOptions) {
         res.status(400).json({ error: "Project path must point to a directory." });
         return;
       }
+      const useLiveOsv = req.body?.live_osv === true;
+      if (useLiveOsv) {
+        const enriched = await generateProjectMlBomWithOsv(realTarget, {
+          projectName: path.basename(realTarget),
+          osv: { store: osvStore, allowNetwork: true, offlineOnly: req.body?.offline_only === true },
+        });
+        const validation = validateCycloneDx16Schema(enriched.bom);
+        appendAudit(p.tenant_id, p.username, p.role, "AIBOM_PROJECT_GENERATE", `${path.basename(realTarget)}:${enriched.bom.components.length}`, validation.valid ? 200 : 422);
+        res.status(validation.valid ? 200 : 422).json({
+          bom: enriched.bom,
+          validation,
+          osv_freshness: enriched.osv_freshness,
+          osv_fetched_at: enriched.osv_fetched_at,
+          osv_cache_hits: enriched.osv_cache_hits,
+          osv_live_fetches: enriched.osv_live_fetches,
+        });
+        return;
+      }
       const bom = generateProjectMlBom(realTarget, { projectName: path.basename(realTarget) });
       const validation = validateCycloneDx16Schema(bom);
       appendAudit(p.tenant_id, p.username, p.role, "AIBOM_PROJECT_GENERATE", `${path.basename(realTarget)}:${bom.components.length}`, validation.valid ? 200 : 422);
-      res.status(validation.valid ? 200 : 422).json({ bom, validation });
+      res.status(validation.valid ? 200 : 422).json({ bom, validation, osv_freshness: "offline_snapshot" });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? escapeLogControlChars(err.message) : "Unable to read project directory." });
     }
@@ -1821,6 +2006,7 @@ export function createWardenApp(opts: WardenAppOptions) {
       .prepare("SELECT * FROM audit_log WHERE tenant_id = ? AND action LIKE 'REDTEAM_%' ORDER BY rowid DESC LIMIT 50")
       .all(p.tenant_id);
     const v2_runs = listRedTeamV2Runs(db, p.tenant_id);
+    const judge_calibration = evaluateJudgeAgainstHumanLabels([]);
 
     res.json({
       allowlist: redteamAllowlist,
@@ -1831,7 +2017,12 @@ export function createWardenApp(opts: WardenAppOptions) {
       v2_runs,
       fp_reviews,
       audit,
+      judge_calibration,
     });
+  });
+
+  app.get("/api/redteam/judge/calibration", (_req, res) => {
+    res.json(evaluateJudgeAgainstHumanLabels([]));
   });
 
   app.post("/api/redteam/scope/sign", requireAccess("admin", "run:redteam"), (req, res) => {
@@ -2466,7 +2657,9 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/scans/taxonomy": { get: { summary: "Explicit Tier-1/2/3 input taxonomy and detector coverage matrix (legacy alias)" } },
         "/api/assay/taxonomy": { get: { summary: "Explicit Tier-1/2/3 input taxonomy and detector coverage matrix" } },
         "/api/scans/remote-validate": { post: { summary: "SSRF-guarded allowlist and cap validator for remote model/dataset references" } },
+        "/api/scans/remote-range": { post: { summary: "Tiered HTTP Range remote artifact inspector with explicit coverage classes and integrity reporting" } },
         "/api/assay/remote-validate": { post: { summary: "SSRF-guarded allowlist and cap validator for remote model/dataset references" } },
+        "/api/redteam/judge/calibration": { get: { summary: "Two-annotator human-labeled red-team judge calibration status (NOT_ESTABLISHED until labeled data exists)" } },
         "/api/scans/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report (legacy alias)" } },
         "/api/assay/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report" } },
         "/api/scans/{id}": { get: { summary: "Full Assay scan report with Lattice Merkle reference" } },

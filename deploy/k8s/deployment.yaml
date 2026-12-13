@@ -1,0 +1,106 @@
+# Kubernetes Scale-Out Manifest (STATUS: UNVERIFIED_LOCAL — cluster deployment template)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: platform-api
+  labels:
+    app: platform-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: platform-api
+  template:
+    metadata:
+      labels:
+        app: platform-api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/org/ai-security-platform:latest
+          ports:
+            - containerPort: 3000
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: KLYRO_STORAGE_BACKEND
+              value: postgres
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: platform-secrets
+                  key: database-url
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "2"
+              memory: "2Gi"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: platform-worker
+  labels:
+    app: platform-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: platform-worker
+  template:
+    metadata:
+      labels:
+        app: platform-worker
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/org/ai-security-platform:latest
+          command: ["npm", "run", "worker"]
+          env:
+            - name: KLYRO_STORAGE_BACKEND
+              value: postgres
+            - name: KLYRO_WORKERS
+              value: "4"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: platform-secrets
+                  key: database-url
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "4"
+              memory: "4Gi"
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: platform-worker-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: platform-worker
+  minReplicas: 2
+  maxReplicas: 16
+  metrics:
+    - type: External
+      external:
+        metric:
+          name: warden_queue_jobs
+          selector:
+            matchLabels:
+              state: queued
+        target:
+          type: AverageValue
+          averageValue: "10"

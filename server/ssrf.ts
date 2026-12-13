@@ -75,3 +75,24 @@ export function isPrivateOrInternalAddress(hostOrIp: string): boolean {
 export function canonicalizeHostname(rawHostname: string): string {
   return rawHostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
 }
+
+export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error("Malformed remote URL.");
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error(`Unsupported remote URL scheme '${parsed.protocol}'.`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("Remote URL must not include embedded credentials.");
+  }
+  const host = canonicalizeHostname(parsed.hostname);
+  if (!host || isMetadataAddress(host) || isPrivateOrInternalAddress(host)) {
+    throw new Error(`SSRF guard blocked disallowed host '${host}'.`);
+  }
+  return parsed;
+}
+

@@ -61,8 +61,14 @@ CREATE TABLE IF NOT EXISTS jobs (
   job_id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
   kind TEXT NOT NULL,
-  state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'cancelling', 'done', 'failed', 'timed_out')),
+  state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'cancelling', 'done', 'failed', 'timed_out', 'poisoned')),
+  lane TEXT NOT NULL DEFAULT 'normal' CHECK (lane IN ('urgent', 'normal', 'bulk')),
+  priority INTEGER NOT NULL DEFAULT 200,
+  estimated_bytes BIGINT NOT NULL DEFAULT 0,
   idempotency_key TEXT,
+  worker_id TEXT,
+  lease_expires_at BIGINT,
+  heartbeat_at BIGINT,
   payload_json JSONB NOT NULL,
   checkpoint_json JSONB,
   result_json JSONB,
@@ -79,7 +85,19 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_pg_jobs_tenant_idem
   ON jobs(tenant_id, idempotency_key)
   WHERE idempotency_key IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_pg_jobs_state_next ON jobs(state, next_run_at);
+CREATE INDEX IF NOT EXISTS idx_pg_jobs_state_prio_next ON jobs(state, priority DESC, next_run_at ASC);
+CREATE INDEX IF NOT EXISTS idx_pg_jobs_lease ON jobs(state, lease_expires_at) WHERE state = 'running';
+
+CREATE TABLE IF NOT EXISTS osv_cache (
+  cache_key TEXT PRIMARY KEY,
+  ecosystem TEXT NOT NULL,
+  package_name TEXT NOT NULL,
+  version TEXT NOT NULL,
+  payload_json JSONB NOT NULL,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ttl_seconds INTEGER NOT NULL DEFAULT 86400
+);
+CREATE INDEX IF NOT EXISTS idx_pg_osv_cache_fetched ON osv_cache(fetched_at DESC);
 
 CREATE TABLE IF NOT EXISTS job_dlq (
   dlq_id TEXT PRIMARY KEY,

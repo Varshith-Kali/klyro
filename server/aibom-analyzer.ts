@@ -965,3 +965,148 @@ export function verifySbomEnvelope(env: SignedSbomEnvelope): { valid: boolean; r
   const ok = crypto.verify(null, Buffer.from(canonical, "utf8"), pubKey, Buffer.from(env.signature_hex, "hex"));
   return ok ? { valid: true, reason: "signature_verified" } : { valid: false, reason: "ed25519_signature_invalid" };
 }
+
+/**
+ * Produces a deterministic, canonicalized CycloneDX 1.6 ML-BOM where components,
+ * dependencies, vulnerabilities, and properties are sorted identically across runs
+ * so byte-for-byte diffs and Ed25519 signatures remain stable.
+ */
+export function canonicalizeCycloneDx(bom: CycloneDx16MlBom): CycloneDx16MlBom {
+  const components = [...bom.components]
+    .map((c) => ({
+      ...c,
+      licenses: [...c.licenses].sort((a, b) => a.license.id.localeCompare(b.license.id)),
+      hashes: [...c.hashes].sort((a, b) => a.alg.localeCompare(b.alg) || a.content.localeCompare(b.content)),
+      properties: [...c.properties].sort((a, b) => a.name.localeCompare(b.name) || a.value.localeCompare(b.value)),
+    }))
+    .sort((a, b) => a["bom-ref"].localeCompare(b["bom-ref"]));
+
+  const dependencies = [...bom.dependencies]
+    .map((d) => ({ ref: d.ref, dependsOn: [...new Set(d.dependsOn)].sort() }))
+    .sort((a, b) => a.ref.localeCompare(b.ref));
+
+  const vulnerabilities = [...bom.vulnerabilities]
+    .map((v) => ({
+      ...v,
+      affects: [...v.affects].sort((a, b) => a.ref.localeCompare(b.ref)),
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id) || (a.affects[0]?.ref || "").localeCompare(b.affects[0]?.ref || ""));
+
+  const properties = [...bom.properties].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.value.localeCompare(b.value),
+  );
+
+  return {
+    ...bom,
+    components,
+    dependencies,
+    vulnerabilities,
+    properties,
+  };
+}
+
+export interface PersistentOsvEnrichmentOptions {
+  store?: import("./osv-client.ts").OsvCacheStore;
+  allowNetwork?: boolean;
+  offlineOnly?: boolean;
+  ttlSeconds?: number;
+  apiBaseUrl?: string;
+}
+
+/**
+ * Generates a canonical CycloneDX 1.6 ML-BOM enriched with the persistent OSV client
+ * (replacing the stale offline table as default) and records explicit freshness states:
+ * `live_cached` | `no_vulnerabilities_found` | `not_queried` | `data_stale` | `offline_snapshot`.
+ */
+export async function generateProjectMlBomWithOsv(
+  projectDir: string,
+  options: {
+    projectName?: string;
+    projectVersion?: string;
+    deterministicTimestamp?: string;
+    osv?: PersistentOsvEnrichmentOptions;
+  } = {},
+): Promise<{
+  bom: CycloneDx16MlBom;
+  osv_freshness: import("./osv-client.ts").OsvFreshnessState;
+  osv_fetched_at: string | null;
+  osv_cache_hits: number;
+  osv_live_fetches: number;
+}> {
+  const { queryOsvBatch } = await import("./osv-client.ts");
+  const base = generateProjectMlBom(projectDir, options);
+
+  const queryPkgs: Array<{ ref: string; ecosystem: "npm" | "PyPI" | "Go" | "crates.io"; name: string; version: string }> = [];
+  for (const c of base.components) {
+    if (!c.purl || !c.version || c.version === "unpinned" || c.version === "unknown" || c.version.startsWith("git+")) {
+      continue;
+    }
+    const cleanVer = c.version.replace(/^[=<>~^!]+/, "");
+    if (!cleanVer) continue;
+    if (c.purl.startsWith("pkg:npm/")) {
+      queryPkgs.push({ ref: c["bom-ref"], ecosystem: "npm", name: c.name, version: cleanVer });
+    } else if (c.purl.startsWith("pkg:pypi/")) {
+      queryPkgs.push({ ref: c["bom-ref"], ecosystem: "PyPI", name: c.name, version: cleanVer });
+    } else if (c.purl.startsWith("pkg:golang/")) {
+      queryPkgs.push({ ref: c["bom-ref"], ecosystem: "Go", name: c.name, version: cleanVer });
+    } else if (c.purl.startsWith("pkg:cargo/")) {
+      queryPkgs.push({ ref: c["bom-ref"], ecosystem: "crates.io", name: c.name, version: cleanVer });
+    }
+  }
+
+  const osvRes = await queryOsvBatch(
+    queryPkgs.map((q) => ({ ecosystem: q.ecosystem, name: q.name, version: q.version })),
+    {
+      store: options.osv?.store,
+      allowNetwork: options.osv?.allowNetwork,
+      offlineOnly: options.osv?.offlineOnly,
+      ttlSeconds: options.osv?.ttlSeconds,
+      apiBaseUrl: options.osv?.apiBaseUrl,
+    },
+  );
+
+  const vulns: AibomVulnerability[] = [];
+  for (let i = 0; i < queryPkgs.length; i++) {
+    const q = queryPkgs[i];
+    const r = osvRes.results[i];
+    if (!r) continue;
+    for (const adv of r.advisories) {
+      vulns.push({
+        id: adv.id,
+        source: { name: "OSV", url: adv.url },
+        ratings: [{ severity: adv.severity }],
+        affects: [{ ref: q.ref }],
+        description: adv.summary,
+      });
+    }
+  }
+
+  const filteredProps = base.properties.filter((p) => p.name !== "aibom:osv_cache_status");
+  filteredProps.push({
+    name: "aibom:osv_cache_status",
+    value: JSON.stringify({
+      mode: osvRes.freshness,
+      updated_at: osvRes.fetched_at,
+      queried_count: osvRes.queried_count,
+      cache_hits: osvRes.cache_hits,
+      live_fetches: osvRes.live_fetches,
+      ttl_seconds: osvRes.ttl_seconds,
+      warnings: osvRes.warnings,
+    }),
+  });
+
+  const canonical = canonicalizeCycloneDx({
+    ...base,
+    vulnerabilities: vulns,
+    properties: filteredProps,
+  });
+
+  return {
+    bom: canonical,
+    osv_freshness: osvRes.freshness,
+    osv_fetched_at: osvRes.fetched_at,
+    osv_cache_hits: osvRes.cache_hits,
+    osv_live_fetches: osvRes.live_fetches,
+  };
+}
+

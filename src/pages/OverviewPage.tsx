@@ -392,7 +392,7 @@ export function OverviewPage({
               Scanner &amp; Supply-Chain Health
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Live probe of native and upstream external binaries. Missing tools surface full diagnostics and copyable setup commands — never simulated.
+              Live probe of native and upstream external binaries. Missing tools surface full diagnostics and copyable setup commands — never fabricated.
             </p>
           </div>
           <button

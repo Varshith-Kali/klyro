@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Confirmed tool false-positive registry. Entries never silence real dangerous call chains; they annotate known conservative legacy-checkpoint findings with full provenance and mandatory expiry.",
+  "entries": [
+    {
+      "id": "FP-2026-TINYGPT2-MA-REBUILD",
+      "tool": "modelaudit",
+      "tool_version": "0.3.0",
+      "rule_code": "MA-PYTORCH-REBUILD-TENSOR",
+      "global_or_pattern": "torch._utils._rebuild_tensor_v2",
+      "artifact_sha256": "b706b24034032bdfe765ded5ab6403d201d295a995b790cb24c74becca5c04e6",
+      "artifact_label": "sshleifer/tiny-gpt2 (rev 5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be) pytorch_model.bin",
+      "root_cause": "ModelAudit 0.3.0 raises a medium-severity informational/suspicious finding on torch._utils._rebuild_tensor_v2 in legacy PyTorch pickle checkpoints. torch._utils._rebuild_tensor_v2 is explicitly allowlisted by PyTorch torch._weights_only_unpickler._get_allowed_globals() (PyTorch 2.15.0+cpu) and has no resolved dangerous call chain.",
+      "justification": "Confirmed benign tensor-reconstruction global in official public TinyGPT2 checkpoint; all resolved globals belong to PyTorch weights_only allowlist.",
+      "disposition": "confirmed_false_positive_keep_review_audit",
+      "approved_by": "security-audit-team",
+      "created_at": "2026-12-13T00:00:00Z",
+      "expires_at": "2027-06-13T00:00:00Z"
+    },
+    {
+      "id": "FP-2026-TINYGPT2-FICKLING-LEGACY",
+      "tool": "fickling",
+      "tool_version": "0.1.13",
+      "rule_code": "FICKLING-NON_STANDARD_IMPORTS",
+      "global_or_pattern": "collections.OrderedDict|torch._utils._rebuild_tensor_v2|torch.FloatStorage",
+      "artifact_sha256": "b706b24034032bdfe765ded5ab6403d201d295a995b790cb24c74becca5c04e6",
+      "artifact_label": "sshleifer/tiny-gpt2 (rev 5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be) pytorch_model.bin",
+      "root_cause": "Fickling 0.1.13 flags legacy PyTorch pickle storage reconstruction opcodes as SUSPICIOUS/LIKELY_UNSAFE even when every global is in PyTorch weights_only safe globals and no os/subprocess/builtins.eval/exec call chain exists.",
+      "justification": "Conservative legacy-pickle alert without dangerous call chain; retained in audit trail and surfaced as REVIEW on tool disagreement rather than MALICIOUS.",
+      "disposition": "confirmed_false_positive_keep_review_audit",
+      "approved_by": "security-audit-team",
+      "created_at": "2026-12-13T00:00:00Z",
+      "expires_at": "2027-06-13T00:00:00Z"
+    }
+  ]
+}

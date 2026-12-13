@@ -1,0 +1,15 @@
+# Helm default values (STATUS: UNVERIFIED_LOCAL)
+api:
+  replicas: 2
+  port: 3000
+worker:
+  replicas: 2
+  concurrencyPerPod: 4
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 16
+    targetQueuedPerPod: 10
+storage:
+  backend: postgres
+  s3Bucket: platform-cache

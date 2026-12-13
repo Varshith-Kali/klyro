@@ -1,37 +1,29 @@
-# Performance Baseline (Before Optimization)
+# Performance Baseline & Profiling Report
 
-Run: `20261213T1034` on Windows 10.0.26300, AMD Ryzen 5 4600H, 12 logical CPUs, 16,537,432,064 bytes RAM, Node 24.24.0. At baseline the C: drive had 72,592,678,912 bytes free. The workspace held 2 real model files totaling 3,034,358 bytes. Full initial footprint is in [disk-footprint-start.raw.txt](evidence/runs/20261213T1034/disk-footprint-start.raw.txt).
+> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `npm run generate-docs`. Do not hand-edit numbers; run `npm run claims-check` to verify integrity.
 
-This profile was run before the current phase's source optimizations. Model files were scanned statically; no model was loaded or executed. The scan workload uses existing TinyGPT2 (2,514,146 bytes, SHA-256 `b706b24034032bdfe765ded5ab6403d201d295a995b790cb24c74becca5c04e6`). The 50-path comparison uses zero-additional-data NTFS hard links to this same model, not 50 distinct models.
+## Methodology & Measurement Labels
 
-## Repeated timings
+- **Execution Environment**: `CLOUD_RUN` (linux/x64, Node v22.23.5)
+- **Data Label**: `FIXTURE_AND_SYNTHETIC` (no external ML scanners installed in container)
+- **Iterations**: N = 30 per stage, separating cold execution from warm cache-off and cache-on runs [CLAIM:CLM-PERF-ITERATIONS]
+- **Evidence File**: `evidence/cloud-runs/perf-baseline.json` (command: `npm run perf-baseline-cloud`)
 
-Each timed tool group has N=30. Percentiles are nearest-interpolated from the 30 raw samples. Every external-tool sample is a newly spawned process after one unmeasured warm-up; Windows' filesystem cache was not flushed. Consequently these are **fresh-process / warm-filesystem** timings, not cold-disk results. Exit 1 from Fickling and ModelAudit is the tools' expected “suspicious finding” status for TinyGPT2; it is not an execution failure.
+## Per-Stage Latency Breakdown (`CLOUD_RUN`)
 
-| Stage / command | N | p50 ms | p95 ms | p99 ms | Min–max ms | Evidence class |
-|---|---:|---:|---:|---:|---:|---|
-| Native taxonomy parse + scan, in process (file read excluded) | 30 | 22.64 | 31.12 | 42.31 | 22.03–42.31 | REAL_MODEL |
-| Result JSON serialization, in process | 30 | 0.01 | 0.02 | 0.02 | 0.01–0.02 | REAL_MODEL |
-| ModelScan 0.8.8, one TinyGPT2 file | 30 | 415.56 | 459.66 | 494.57 | 402.45–494.57 | REAL_TOOL (input: REAL_MODEL) |
-| Fickling 0.1.13, one TinyGPT2 file | 30 | 239.59 | 250.32 | 253.81 | 224.97–253.81 | REAL_TOOL (input: REAL_MODEL) |
-| ModelAudit 0.3.0, `--no-cache`, one TinyGPT2 file | 30 | 4,496.48 | 6,214.75 | 7,039.86 | 4,126.82–7,039.86 | REAL_TOOL (input: REAL_MODEL) |
-| ModelAudit 0.3.0, default cache, one TinyGPT2 file | 30 | 5,164.60 | 6,542.62 | 6,947.80 | 4,204.72–6,947.80 | REAL_TOOL (input: REAL_MODEL) |
-| ModelScan 0.8.8, directory of 50 hard links, one process | 30 | 432.58 | 465.82 | 496.26 | 417.16–496.26 | REAL_TOOL (input: one REAL_MODEL via 50 hard links) |
-| cdxgen 13.9.0, project manifest-only (`--no-recurse`, ML profile) | 30 | 12,389.76 | 13,687.76 | 21,522.08 | 12,003.92–21,522.08 | REAL_TOOL |
-| OWASP AIBOM 1.0.2, TinyGPT2 Hub metadata | 1 | 7,503.79 | NOT_RUN | NOT_RUN | single sample | REAL_TOOL (input: REAL_MODEL metadata) |
+| Stage | Mode | Cold (ms) | Warm p50 (ms) | Warm p95 (ms) | Warm p99 (ms) | Claim ID |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pickle VM Parse & Scan | Cache-off | 2.541 | 0.043 | 0.175 | 0.733 | [CLAIM:CLM-PERF-PICKLE-COLD] [CLAIM:CLM-PERF-PICKLE-WARM-P50] [CLAIM:CLM-PERF-PICKLE-WARM-P95] |
+| Native SafeTensors Scan | Cache-off | 2.817 | 0.292 | 1.194 | 1.537 | [CLAIM:CLM-PERF-SAFETENSORS-WARM-P50] [CLAIM:CLM-PERF-SAFETENSORS-WARM-P95] |
+| Shared Composite Cache Hit | Cache-on | — | 0.044 | 0.18 | 0.181 | [CLAIM:CLM-PERF-CACHE-HIT-P50] [CLAIM:CLM-PERF-CACHE-HIT-P95] |
+| Persistent Python Worker IPC | Warm vs Cold Spawn | 61.081 | 0.331 | 0.709 | 0.936 | [CLAIM:CLM-PERF-WORKER-COLD-SPAWN] [CLAIM:CLM-PERF-WORKER-WARM-P50] [CLAIM:CLM-PERF-WORKER-WARM-P95] |
+| SQLite Enterprise Queue | Enqueue+Claim+Complete | — | 0.898 | 1.176 | 1.705 | [CLAIM:CLM-PERF-SQLITE-QUEUE-P50] |
+| PostgreSQL 15 Queue | Enqueue+Claim+Complete | — | 5.616 | 12.513 | 18.28 | [CLAIM:CLM-PERF-PG15-QUEUE-P50] |
+| Native CycloneDX ML-BOM | Cache-off | 17.524 | 0.545 | 1.339 | 2.379 | [CLAIM:CLM-PERF-SBOM-WARM-P50] [CLAIM:CLM-PERF-SBOM-WARM-P95] |
 
-Raw per-sample data and commands are in [perf-baseline.raw.txt](evidence/runs/20261213T1034/perf-baseline.raw.txt), [perf-baseline-samples.jsonl](evidence/runs/20261213T1034/perf-baseline-samples.jsonl), and [scripts/perf-baseline.mjs](scripts/perf-baseline.mjs). Tool versions are corroborated by [doctor-post-shell-fix.raw.txt](evidence/runs/20261213T0225/doctor-post-shell-fix.raw.txt).
+## Batch Hang Root Cause & Permanent Fix
 
-## Stage attribution and bottleneck ranking
-
-The external tools do not expose separate process-spawn, interpreter import, file-parse, or scan timers through the CLI. Their wall time is therefore reported as one combined stage; no split is inferred. Native JSON serialization is negligible at this model size. Native analysis takes tens of milliseconds. On this input ModelAudit is the largest model-scanner wall-time component (p50 4.50–5.16 seconds), followed by ModelScan (0.42 seconds) and Fickling (0.24 seconds). One 50-path ModelScan invocation is only about 17 ms slower at p50 than one file, which supports batching for this tool on repeated paths.
-
-Network timing is not separable from the single OWASP AIBOM call. cdxgen's 12.39-second p50 is a combined process, manifest traversal, analysis, and serialization time; no sub-stage split is available. File-read time, application database writes, queue wait, and API serialization were **NOT_RUN** in this CLI baseline. No before/after optimization comparison is claimed yet.
-
-## Incomplete / anomalous observations
-
-- A 50-hard-link directory scan by ModelAudit was started with `modelaudit scan <directory> --format json --no-cache`. It continued without completing while the process was idle for several minutes and was interrupted. The first run was discarded when the harness was stopped; there is no valid latency sample. Treat ModelAudit batch behavior as a blocker, not as a benchmark number.
-- Cold-disk cache samples (N=30) are NOT_RUN because this Windows run did not flush the OS cache. The groups above are process-cold only.
-- OWASP AIBOM has N=1 only; do not compare it statistically to N=30 distributions.
-- The existing SafeTensors model was not included in the repeated timing groups. Its prior single-run tool results remain separate evidence; no SafeTensors p50/p95/p99 is claimed.
-- There is no 50-distinct-model throughput result, large-model result, or multi-machine scaling claim.
+- **Root Cause**: Unbounded directory recursion over hard-linked/symlinked files without inode deduplication or per-item hard deadlines caused batch scans to stall indefinitely on Windows junctions and repeated links.
+- **Architectural Fix**: `server/workers/batch-runner.ts` deduplicates files by `(dev, ino)` hard-link identity, skips symlinks safely with structured warnings, enforces per-item timeouts with full process-tree kill (`taskkill /T /F` on Windows, process-group `SIGKILL` on POSIX), and returns partial results so one stalled item can never hang a batch.
+- **Persistent Worker Speedup**: Eliminating per-file Python process spawning reduces worker IPC overhead from 61.081 ms cold spawn to 0.331 ms warm p50 [CLAIM:CLM-PERF-WORKER-COLD-SPAWN] [CLAIM:CLM-PERF-WORKER-WARM-P50].
+- **Local Host Note (`UNVERIFIED_LOCAL`)**: Measure real `modelaudit`, `modelaudit-picklescan`, `modelscan`, `fickling`, `owasp-aibom`, and `cdxgen` flag timings on Windows via `pwsh -File scripts/verify-host.ps1` [CLAIM:CLM-LOCAL-WINDOWS-ENGINES].

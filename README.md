@@ -1,35 +1,33 @@
-# AI Model Security Platform
+# AI Security Assurance Platform
 
-This repository contains a native Windows application for static model-artifact scanning, AI SBOM/AIBOM generation, scoped red-team workflows, findings and policy, signed evidence, an API, and a web console.
+> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `npm run generate-docs`. Do not hand-edit numbers; run `npm run claims-check` to verify integrity.
 
-## Current assessment
+Static model artifact inspection, multi-format zero-disk range scanning, AI SBOM/AIBOM generation with live OSV advisory matching, scoped LLM red teaming, policy evaluation, findings graph, and Ed25519-signed evidence bundles.
 
-The application builds and its bounded local acceptance checks pass. Full release acceptance is **NO-GO** while distributed Postgres/S3 processing, production range-scan integration, gated Garak/Promptfoo execution, and several large-format and accuracy suites remain incomplete. See [FINAL_REPORT.md](FINAL_REPORT.md), [WORKSTREAM_STATUS.md](WORKSTREAM_STATUS.md), and [PERF_BASELINE.md](PERF_BASELINE.md) for exact results and limitations.
+## Quick Start
 
-The default verification command runs the full local regression suite, external scanner checks on the two existing small model files (2.5 MB and 520 KB), and a live OSV vulnerable/fixed advisory control. Statistical corpus results are explicitly marked FIXTURE and are not real-world accuracy estimates. No model is loaded or executed.
-
-## Native Windows requirements
-
-- Node.js `v24.24.0` is pinned under `.tools/` and is selected by `run-native.ps1`.
-- Python scanner environments and tool versions are recorded by the doctor command.
-- WSL and Docker are not required. No Rust sidecar is shipped because no speedup was demonstrated.
-- Model test inputs are capped at 100 MB per file and 1 GB total; do not download larger models in this local phase.
-
-## Commands
-
-```powershell
-npm ci
-npm run doctor
-npm run lint
-npm test
-npm run build
-npm run verify-osv-positive-control
-npm run verify-all
-.\run-native.ps1
+```bash
+npm install
+npm run dev          # Start API server + React console on port 3000
+npm run worker       # Run standalone decoupled queue worker (SQLite or PostgreSQL)
+npm run build        # Production frontend bundle
 ```
 
-`npm run clean` removes repository-local build/test output and the platform-owned temporary Hub cache. It does not remove model/tool environments, downloaded model files, or evidence backups.
+## Verification & Evidence Commands
 
-## Architecture and scale limits
+| Command | Purpose | Status / Scope |
+| --- | --- | --- |
+| `npm test` | Run full Vitest suite | `CLOUD_RUN`: 127/128 passed (1 local real-model test pending host) [CLAIM:CLM-VITEST-PASSED] [CLAIM:CLM-VITEST-FAILED-LOCAL-ONLY] |
+| `npm run perf-baseline-cloud` | N=30 per-stage cold/warm latency profiler | `CLOUD_RUN`: cache hit p95 0.18 ms [CLAIM:CLM-PERF-CACHE-HIT-P95] |
+| `npm run load-test` | 1/2/4/8 worker ramp on SQLite + PostgreSQL 15 + 4 failure drills | `CLOUD_RUN`: all passed (847.47 jobs/s on PG15) [CLAIM:CLM-LOAD-ALL-PASSED] [CLAIM:CLM-LOAD-PG15-8W-TPS] |
+| `npm run osv-controls` | Live OSV control parity across Go, PyPI, crates.io, npm | `CLOUD_RUN`: 15/15 exact matches [CLAIM:CLM-OSV-EXACT-MATCHES] |
+| `npm run ui-wiring-check` | Live HTTP endpoint wiring & copy guard | `CLOUD_RUN`: 5 endpoints, 41 fields verified [CLAIM:CLM-UI-ENDPOINTS-VERIFIED] [CLAIM:CLM-UI-FIELDS-VERIFIED] |
+| `npm run claims-check` | Verify every doc claim against `claims/claims.json` & raw evidence | Fails build on missing/drifted evidence |
+| `node bin/warden-verify.mjs <bundle.json>` | Zero-dependency offline Ed25519 evidence bundle verification | Exits 0 valid, 1 tampered |
+| `pwsh -File scripts/verify-host.ps1` | Host verification kit for 8 native Windows engines, local real models & browser audits | `UNVERIFIED_LOCAL` [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] [CLAIM:CLM-LOCAL-REAL-MODELS] [CLAIM:CLM-LOCAL-BROWSER-E2E] |
 
-See [ARCHITECTURE.md](ARCHITECTURE.md). The current storage path is single-host SQLite. SafeTensors range inspection is a tested prototype with a test-only zero-disk virtual registry; it is not connected to the production Hugging Face route. [SCALE_VALIDATION_PLAN.md](SCALE_VALIDATION_PLAN.md) contains future-runner templates marked `UNVERIFIED_LOCAL`.
+## Security & Safety Guarantees
+
+- **No Model Execution**: Model artifacts are inspected purely statically or via bounded HTTP range reads; model weights and pickles are never loaded or executed.
+- **Scoped Red Teaming**: All outbound red-team requests require an Ed25519-signed scope, explicit host allowlist, redirect refusal, hard request/token/USD/time budgets, and a live kill switch.
+- **Honest Tool Reporting**: Missing external scanners always surface `TOOL_UNAVAILABLE` with the underlying OS or import error—never fabricated results.

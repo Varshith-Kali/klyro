@@ -1,0 +1,298 @@
+import { afterAll, describe, expect, it } from "vitest";
+import {
+  auditSafeTensorsShardIndex,
+  scanRemoteArtifactTiered,
+} from "../../server/tiered-range-scanner.ts";
+import {
+  buildVirtualZipArchive,
+  startMultiFormatVirtualRegistry,
+  type MultiFormatVirtualRegistryHandle,
+} from "../../tests/fixtures/virtual_registry.ts";
+
+const handles: MultiFormatVirtualRegistryHandle[] = [];
+afterAll(async () => {
+  for (const h of handles) await h.close();
+});
+
+function buildSafeTensorsObject(totalBytes: number, headerObj: Record<string, unknown>) {
+  const headerJson = Buffer.from(JSON.stringify(headerObj), "utf8");
+  const prefix = Buffer.alloc(8);
+  prefix.writeBigUInt64LE(BigInt(headerJson.length));
+  return {
+    totalBytes,
+    regions: [{ offset: 0, data: Buffer.concat([prefix, headerJson]) }],
+  };
+}
+
+function buildGgufObject(totalBytes: number, kvEntries: Array<{ key: string; value: string }>) {
+  const parts: Buffer[] = [];
+  const hdr = Buffer.alloc(24);
+  hdr.write("GGUF", 0, "ascii");
+  hdr.writeUInt32LE(3, 4); // version 3
+  hdr.writeBigUInt64LE(1n, 8); // tensor_count
+  hdr.writeBigUInt64LE(BigInt(kvEntries.length), 16); // kv_count
+  parts.push(hdr);
+  for (const kv of kvEntries) {
+    const kb = Buffer.from(kv.key, "utf8");
+    const vb = Buffer.from(kv.value, "utf8");
+    const kLen = Buffer.alloc(8);
+    kLen.writeBigUInt64LE(BigInt(kb.length));
+    const vType = Buffer.alloc(4);
+    vType.writeUInt32LE(8, 0); // GGUF_TYPE_STRING
+    const vLen = Buffer.alloc(8);
+    vLen.writeBigUInt64LE(BigInt(vb.length));
+    parts.push(kLen, kb, vType, vLen, vb);
+  }
+  return {
+    totalBytes,
+    regions: [{ offset: 0, data: Buffer.concat(parts) }],
+  };
+}
+
+describe("Workstream 2 — Production Tiered Range Scanner & Zero-Disk Virtual Registry (CLOUD_RUN / SYNTHETIC)", () => {
+  it("inspects 140 GB SafeTensors header with <20 KB transferred and audits sharded indexes", async () => {
+    const total140Gb = 140 * 1024 * 1024 * 1024;
+    const reg = await startMultiFormatVirtualRegistry({
+      "llama-70b.safetensors": buildSafeTensorsObject(total140Gb, {
+        __metadata__: { format: "pt" },
+        "layers.0.weight": { dtype: "BF16", shape: [8192, 8192], data_offsets: [0, 134217728] },
+      }),
+      "evil-meta.safetensors": buildSafeTensorsObject(10 * 1024 * 1024 * 1024, {
+        __metadata__: { chat_template: "{{ ''.__class__.__mro__[1].__subclasses__() }}" },
+        "w.0": { dtype: "F16", shape: [16], data_offsets: [0, 32] },
+      }),
+    });
+    handles.push(reg);
+
+    const benign = await scanRemoteArtifactTiered({
+      url: reg.urlFor("llama-70b.safetensors"),
+      fileName: "llama-70b.safetensors",
+      totalBytes: total140Gb,
+      options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
+    });
+    expect(benign.coverage_class).toBe("HEADER_ONLY");
+    expect(benign.severity_ladder).toBe("CLEAN");
+    expect(benign.bytes_inspected).toBeLessThan(20_000);
+    expect(benign.undetectable_classes.length).toBeGreaterThan(0);
+    expect(reg.bytes_served()).toBeLessThan(20_000);
+
+    const evilMeta = await scanRemoteArtifactTiered({
+      url: reg.urlFor("evil-meta.safetensors"),
+      fileName: "evil-meta.safetensors",
+      totalBytes: 10 * 1024 * 1024 * 1024,
+      options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
+    });
+    expect(evilMeta.findings.some((f) => f.code === "ST-METADATA-INJECTION")).toBe(true);
+    expect(["SUSPICIOUS", "MALICIOUS"]).toContain(evilMeta.severity_ladder);
+
+    // Sharded SafeTensors index audit: missing, extra, and traversal shard paths
+    const idxJson = JSON.stringify({
+      weight_map: {
+        "layer.0": "model-00001-of-00003.safetensors",
+        "layer.1": "model-00002-of-00003.safetensors",
+        "layer.2": "../escape.safetensors",
+      },
+    });
+    const audit = auditSafeTensorsShardIndex(idxJson, [
+      "model-00001-of-00003.safetensors",
+      "unexpected-extra.safetensors",
+    ]);
+    expect(audit.valid).toBe(false);
+    expect(audit.missing_shards).toContain("model-00002-of-00003.safetensors");
+    expect(audit.extra_shards).toContain("unexpected-extra.safetensors");
+    expect(audit.inconsistent_paths.some((p) => p.includes("../escape.safetensors"))).toBe(true);
+    expect(audit.findings.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("scans multi-GB PyTorch ZIP & ZIP64 archives via EOCD/CD range reads and detects malicious pickle, duplicates, header mismatches, zip-slip, symlinks, and nested zips", async () => {
+    const benignPickle = Buffer.from("ctorch._utils\n_rebuild_tensor_v2\n(S'storage'\ntR.", "ascii");
+    const maliciousPickle = Buffer.from("cos\nsystem\n(S'HARMLESS_MARKER'\ntR.", "ascii");
+
+    // 5 GB virtual PyTorch ZIP64 with benign pickle (tensor gap skipped)
+    const benignZip64 = buildVirtualZipArchive(
+      [
+        { name: "archive/data.pkl", data: benignPickle },
+        { name: "archive/data/0", data: Buffer.alloc(64, 0x41) },
+      ],
+      { virtualPaddingBeforeCd: 5 * 1024 * 1024 * 1024, useZip64: true },
+    );
+
+    // Malicious PyTorch ZIP with hostile pickle + duplicate entry + LFH mismatch + zip-slip + symlink + nested zip
+    const hostileZip = buildVirtualZipArchive([
+      { name: "archive/data.pkl", data: benignPickle },
+      { name: "archive/data.pkl", data: maliciousPickle },
+      { name: "archive/innocent.pkl", lfhNameOverride: "archive/spoofed.pkl", data: benignPickle },
+      { name: "../evil_escape.pkl", data: maliciousPickle },
+      { name: "archive/link_member", data: Buffer.from("/etc/passwd"), unixMode: 0o120777 },
+      { name: "archive/inner.zip", data: Buffer.from("PK\x03\x04dummy") },
+    ]);
+
+    const reg = await startMultiFormatVirtualRegistry({
+      "big-benign.pt": benignZip64,
+      "hostile.pt": hostileZip,
+    });
+    handles.push(reg);
+
+    const resBenign = await scanRemoteArtifactTiered({
+      url: reg.urlFor("big-benign.pt"),
+      fileName: "big-benign.pt",
+      totalBytes: benignZip64.totalBytes,
+      options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
+    });
+    expect(resBenign.format).toBe("pytorch_zip");
+    expect(resBenign.coverage_class).toBe("STRUCTURAL");
+    expect(resBenign.severity_ladder).toBe("CLEAN");
+    expect(resBenign.bytes_inspected).toBeLessThan(200_000);
+
+    const resHostile = await scanRemoteArtifactTiered({
+      url: reg.urlFor("hostile.pt"),
+      fileName: "hostile.pt",
+      totalBytes: hostileZip.totalBytes,
+      options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
+    });
+    expect(resHostile.severity_ladder).toBe("MALICIOUS");
+    const codes = new Set(resHostile.findings.map((f) => f.code));
+    expect(codes.has("ZIP-DUPLICATE-ENTRY")).toBe(true);
+    expect(codes.has("ZIP-HEADER-MISMATCH")).toBe(true);
+    expect(codes.has("ZIP-SLIP")).toBe(true);
+    expect(codes.has("ZIP-SYMLINK")).toBe(true);
+    expect(codes.has("ZIP-NESTED-ARCHIVE")).toBe(true);
+    expect(codes.has("PKL-DANGEROUS-CALL")).toBe(true);
+  });
+
+  it("scans GGUF (benign & SSTI chat_template), ONNX (external_data traversal & custom op), Keras/H5, configs, and 50 GB legacy pickle stream (PARTIAL)", async () => {
+    const ggufEvil = buildGgufObject(20 * 1024 * 1024 * 1024, [
+      { key: "general.architecture", value: "llama" },
+      { key: "tokenizer.chat_template", value: "{{ cycler.__init__.__globals__.os.popen('id').read() }}" },
+    ]);
+
+    const onnxBytes = Buffer.from(
+      "onnx_proto_header\0custom_domain::EvilCustomOp\0location\0../../../etc/shadow\0",
+      "utf8",
+    );
+
+    const configBytes = Buffer.from(
+      JSON.stringify({
+        auto_map: { AutoModel: "modeling_custom.EvilModel" },
+        chat_template: "{{ ''.__class__.__mro__[1].__subclasses__() }}",
+      }),
+      "utf8",
+    );
+
+    const legacy50Gb = {
+      totalBytes: 50 * 1024 * 1024 * 1024,
+      regions: [{ offset: 0, data: Buffer.from("ctorch._utils\n_rebuild_tensor_v2\n(S'ok'\ntR", "ascii") }],
+    };
+
+    const reg = await startMultiFormatVirtualRegistry({
+      "evil.gguf": ggufEvil,
+      "bad.onnx": { totalBytes: onnxBytes.length, regions: [{ offset: 0, data: onnxBytes }] },
+      "config.json": { totalBytes: configBytes.length, regions: [{ offset: 0, data: configBytes }] },
+      "legacy-50gb.pkl": legacy50Gb,
+    });
+    handles.push(reg);
+
+    const rGguf = await scanRemoteArtifactTiered({
+      url: reg.urlFor("evil.gguf"),
+      fileName: "evil.gguf",
+      totalBytes: ggufEvil.totalBytes,
+      options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
+    });
+    expect(rGguf.format).toBe("gguf");
+    expect(rGguf.coverage_class).toBe("HEADER_ONLY");
+    expect(rGguf.findings.some((f) => f.code === "GGUF-CHAT-TEMPLATE-SSTI")).toBe(true);
+    expect(rGguf.severity_ladder).toBe("MALICIOUS");
+
+    const rOnnx = await scanRemoteArtifactTiered({
+      url: reg.urlFor("bad.onnx"),
+      fileName: "bad.onnx",
+      totalBytes: onnxBytes.length,
+      options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
+    });
+    expect(rOnnx.format).toBe("onnx");
+    expect(rOnnx.findings.some((f) => f.code === "ONNX-EXTDATA-TRAVERSAL")).toBe(true);
+
+    const rCfg = await scanRemoteArtifactTiered({
+      url: reg.urlFor("config.json"),
+      fileName: "config.json",
+      totalBytes: configBytes.length,
+      options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
+    });
+    expect(rCfg.coverage_class).toBe("FULL");
+    expect(rCfg.findings.some((f) => f.code === "HF-AUTO-MAP")).toBe(true);
+    expect(rCfg.findings.some((f) => f.code === "TOKENIZER-SSTI")).toBe(true);
+
+    // 50 GB legacy pickle stream must hit budget cleanly, report PARTIAL, and NEVER report CLEAN
+    const rLegacy = await scanRemoteArtifactTiered({
+      url: reg.urlFor("legacy-50gb.pkl"),
+      fileName: "legacy-50gb.pkl",
+      totalBytes: legacy50Gb.totalBytes,
+      options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true, maxInspectBytes: 512 * 1024, chunkBytes: 128 * 1024, timeBudgetMs: 1500 } as never,
+    });
+    expect(rLegacy.coverage_class).toBe("PARTIAL");
+    expect(rLegacy.severity_ladder).not.toBe("CLEAN");
+    expect(rLegacy.undetectable_classes).toContain("unscanned_trailing_pickle_opcodes");
+    expect(rLegacy.bytes_inspected).toBeLessThanOrEqual(1024 * 1024);
+  });
+
+  it("handles hostile registry modes: 429 burst recovery, ignore-range refusal, wrong-content-range refusal, redirect SSRF block, and slow-loris timeout", async () => {
+    const validSt = buildSafeTensorsObject(1024 * 1024, {
+      w: { dtype: "F16", shape: [4], data_offsets: [0, 8] },
+    });
+    const reg = await startMultiFormatVirtualRegistry({
+      "burst429.safetensors": { ...validSt, mode: "burst-429", fail429Count: 2 },
+      "ignore.safetensors": { ...validSt, mode: "ignore-range" },
+      "wrong-cr.safetensors": { ...validSt, mode: "wrong-content-range" },
+      "redirect.safetensors": { ...validSt, mode: "redirect" },
+      "slow.safetensors": { ...validSt, mode: "slow-loris", slowDelayMs: 3_000 },
+    });
+    handles.push(reg);
+
+    // 429 burst recovers cleanly via retry/backoff
+    const ok429 = await scanRemoteArtifactTiered({
+      url: reg.urlFor("burst429.safetensors"),
+      fileName: "burst429.safetensors",
+      totalBytes: validSt.totalBytes,
+      options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true, max429Retries: 3 },
+    });
+    expect(ok429.coverage_class).toBe("HEADER_ONLY");
+    expect(ok429.severity_ladder).toBe("CLEAN");
+
+    // Hostile servers must fail closed
+    await expect(
+      scanRemoteArtifactTiered({
+        url: reg.urlFor("ignore.safetensors"),
+        fileName: "ignore.safetensors",
+        totalBytes: validSt.totalBytes,
+        options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
+      }),
+    ).rejects.toThrow(/206|Range/i);
+
+    await expect(
+      scanRemoteArtifactTiered({
+        url: reg.urlFor("wrong-cr.safetensors"),
+        fileName: "wrong-cr.safetensors",
+        totalBytes: validSt.totalBytes,
+        options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
+      }),
+    ).rejects.toThrow(/Content-Range|mismatch/i);
+
+    await expect(
+      scanRemoteArtifactTiered({
+        url: reg.urlFor("redirect.safetensors"),
+        fileName: "redirect.safetensors",
+        totalBytes: validSt.totalBytes,
+        options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
+      }),
+    ).rejects.toThrow(/metadata|private|blocked|SSRF|redirect/i);
+
+    await expect(
+      scanRemoteArtifactTiered({
+        url: reg.urlFor("slow.safetensors"),
+        fileName: "slow.safetensors",
+        totalBytes: validSt.totalBytes,
+        options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true, timeoutMs: 200 },
+      }),
+    ).rejects.toThrow(/abort|timed out|timeout/i);
+  });
+});

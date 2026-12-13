@@ -1,43 +1,30 @@
 # Platform Architecture
 
-This describes the current single-host implementation. The dotted future path is planned, not implemented or validated.
+> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `npm run generate-docs`. Do not hand-edit numbers; run `npm run claims-check` to verify integrity.
 
-```mermaid
-flowchart LR
-  UI[React console] --> API[Express API]
-  API --> HF[Hugging Face resolver]
-  HF --> SC[Native format analysis]
-  API --> TOOLS[External scanner adapters]
-  SC --> VERDICT[Verdict merger and policy]
-  TOOLS --> VERDICT
-  VERDICT --> DB[(SQLite via node:sqlite)]
-  API --> BOM[SBOM and AIBOM analysis]
-  BOM --> DB
-  API --> RT[Scoped red-team engine]
-  RT --> DB
-  DB --> GRAPH[Findings and evidence graph]
-  GRAPH --> API
-  API -. planned .-> QUEUE[Durable multi-worker queue]
-  QUEUE -. planned .-> PG[(PostgreSQL)]
-  QUEUE -. planned .-> OBJ[(S3-compatible object store)]
-```
+## Core Subsystems
 
-## Current module boundaries
+1. **Static Model Inspection & Differential Engine**:
+   - Primary local pickle analyzer: `modelaudit-picklescan` executed in-process inside persistent Python workers (`tools/python_tool_worker.py`, managed by `server/workers/tool-worker-pool.ts`) over a framed JSON stdio protocol with health pings, memory ceilings, job-count recycling, and process-tree kill on timeout [CLAIM:CLM-PERF-WORKER-WARM-P50].
+   - Native TypeScript Pickle VM (`server/pickle-engine.ts`): full stack-machine evaluator for protocols 0-5 (`GLOBAL`, `STACK_GLOBAL`, `REDUCE`, `NEWOBJ_EX`, `INST`, memoization, bounded nested base64 recursion) paired with exact-match PyTorch `weights_only` safe globals (`tools/pytorch-safe-globals.json`) and an expiring confirmed false-positive registry (`config/fp-registry.json`) [CLAIM:CLM-PERF-PICKLE-WARM-P50].
+   - Zero-disk Multi-Format Tiered Range Scanner (`server/tiered-range-scanner.ts`): inspects remote SafeTensors headers, PyTorch ZIP64/hostile ZIP structures, GGUF metadata/`chat_template`, ONNX `external_data`, tokenizer/config SSTI, and legacy pickle streams via HTTP Range requests without downloading full model weights.
 
-- `src/` contains the browser console and typed API client.
-- `server/app.ts` owns HTTP routes, request validation, authentication, diagnostics, and orchestration.
-- `server/hf-resolver.ts` validates Hub references, selects security-relevant files, downloads bounded artifacts, and verifies available hashes.
-- `server/scanner.ts`, `server/taxonomy.ts`, and `server/range-scan.ts` implement local static inspection, scanner adapters, and the SafeTensors range-header prototype. The range prototype is not wired into the production Hub scan route.
-- `server/verdict.ts` merges scanner results and applies versioned verdict rules; disagreement maps to REVIEW.
-- `server/redteam-engine.ts` implements scoped, audited platform-native phases. Garak and Promptfoo are installed and probed, but their execution is not integrated through this gate.
-- `server/aibom-analyzer.ts` creates project/model BOM data and uses a bundled offline advisory table. A separate live OSV positive control validates one advisory boundary; the production BOM path does not use that live result cache.
-- `server/jobs.ts`, `server/db.ts`, and `server/lattice/` persist local jobs and findings in SQLite. A Postgres queue, S3 store, and independent worker service are not present.
-- `server/disk-guard.ts` exposes free-space/scratch controls and limits Hugging Face download admission.
+2. **Execution DAG, Batch Isolation & Shared Cache**:
+   - `server/workers/scan-dag.ts` orchestrates content-hash lookup -> composite cache short-circuit -> parallel static stages -> off-critical-path SBOM enrichment [CLAIM:CLM-PERF-CACHE-HIT-P95].
+   - `server/cache/object-cache.ts` keys results by `(content_sha256, tool_name, tool_version, normalized_args, rules_version)` so any tool or rule update automatically invalidates stale hits.
+   - `server/workers/batch-runner.ts` prevents directory hangs via `(dev, ino)` hard-link deduplication, symlink refusal, and per-item timeout isolation.
 
-## Runtime and storage decisions
+3. **Enterprise Durable Queue & Decoupled Worker Process**:
+   - Unified `EnterpriseJobQueue` contract implemented for both SQLite (`server/storage/sqlite-queue-adapter.ts`) and PostgreSQL 15 (`server/storage/postgres-queue.ts`, schema in `migrations/postgres.sql` and `migrations/postgres_down.sql`) with priority lanes (`urgent`, `normal`, `bulk`), idempotency keys, per-tenant concurrency & bytes-in-flight fairness, lease heartbeats, expired-lease reclamation, and poison-job quarantine to DLQ [CLAIM:CLM-LOAD-ALL-PASSED].
+   - Standalone worker process entry point: `server/worker-main.ts` (`npm run worker`) backed by `server/worker-service.ts`.
 
-Native startup pins the extracted Node `v24.24.0` binary under `.tools/`; this satisfies the declared `>=22.15.0 <25` range and the cdxgen runtime floor. SQLite uses Node's built-in `node:sqlite` API and is experimental in the tested runtime. The current choice avoids another native addon, but remains a stability limitation. PostgreSQL-backed parity has not been demonstrated.
+4. **Scoped Red-Teaming Gateway & Judge Discipline**:
+   - `server/redteam-gateway.ts` enforces Ed25519-signed scope verification, explicit host allowlists, 3xx redirect refusal, hard request/token/USD/time caps, live kill switch, and hash-chained audit logs.
+   - `server/redteam-judge.ts` runs instruction-following preflight checks, prohibits claiming "safe" on zero-bypass runs (using `"no evidence of success"`), and keeps judge calibration explicitly `NOT_ESTABLISHED` until two-annotator real-model human labels exist [CLAIM:CLM-LOCAL-REDTEAM-HUMAN-KAPPA].
 
-## Deployment boundary
+5. **Supply Chain (AI SBOM / AIBOM) & Persistent OSV Client**:
+   - `server/osv-client.ts` queries `api.osv.dev/v1/querybatch` with persistent SQLite/PostgreSQL caching, multi-ecosystem version range comparison (npm, PyPI, Go, crates.io), and explicit freshness states [CLAIM:CLM-OSV-EXACT-MATCHES].
+   - Deterministic Ed25519-signed CycloneDX 1.6 ML-BOMs (`server/aibom-analyzer.ts`) and offline verification CLI (`bin/warden-verify.mjs`).
 
-The current UI/API/database combination is a single-host application. PostgreSQL, durable distributed workers, S3-compatible content storage, multi-tenant fairness, and cluster-scale recovery remain future architecture work and must not be presented as deployed capabilities.
+6. **Web Console & API Contract Parity**:
+   - Express API (`server/app.ts`) exposes `/ready`, `/api/diagnostics`, `/api/overview`, `/api/redteam`, `/api/doctor`, and RBAC-enforced mutation routes verified across 53 client routes and 41 live UI fields [CLAIM:CLM-CONTRACTS-ROUTES] [CLAIM:CLM-UI-FIELDS-VERIFIED].

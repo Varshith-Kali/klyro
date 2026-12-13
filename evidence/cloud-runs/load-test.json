@@ -1,0 +1,164 @@
+{
+  "execution_env": "CLOUD_RUN",
+  "data_label": "SYNTHETIC_AND_FIXTURE",
+  "measured_at": "2026-12-13T07:24:00.675Z",
+  "jobs_per_step": 200,
+  "worker_steps": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "all_passed": true,
+  "sqlite_ramp": [
+    {
+      "backend": "sqlite",
+      "workers": 1,
+      "total_jobs": 200,
+      "completed": 200,
+      "failed": 0,
+      "duplicate_executions": 0,
+      "wall_ms": 222.24,
+      "throughput_jobs_per_sec": 899.93,
+      "queue_wait_p50_ms": 142.623,
+      "queue_wait_p95_ms": 224.786,
+      "queue_wait_p99_ms": 226.616,
+      "run_p50_ms": 0.045,
+      "run_p95_ms": 0.072,
+      "rss_mb": 192.1
+    },
+    {
+      "backend": "sqlite",
+      "workers": 2,
+      "total_jobs": 200,
+      "completed": 200,
+      "failed": 0,
+      "duplicate_executions": 0,
+      "wall_ms": 200.76,
+      "throughput_jobs_per_sec": 996.19,
+      "queue_wait_p50_ms": 120.375,
+      "queue_wait_p95_ms": 195.705,
+      "queue_wait_p99_ms": 196.257,
+      "run_p50_ms": 0.037,
+      "run_p95_ms": 0.07,
+      "rss_mb": 194.7
+    },
+    {
+      "backend": "sqlite",
+      "workers": 4,
+      "total_jobs": 200,
+      "completed": 200,
+      "failed": 0,
+      "duplicate_executions": 0,
+      "wall_ms": 215.98,
+      "throughput_jobs_per_sec": 926.02,
+      "queue_wait_p50_ms": 135.058,
+      "queue_wait_p95_ms": 228.806,
+      "queue_wait_p99_ms": 230.84,
+      "run_p50_ms": 0.029,
+      "run_p95_ms": 0.078,
+      "rss_mb": 196.3
+    },
+    {
+      "backend": "sqlite",
+      "workers": 8,
+      "total_jobs": 200,
+      "completed": 200,
+      "failed": 0,
+      "duplicate_executions": 0,
+      "wall_ms": 196.18,
+      "throughput_jobs_per_sec": 1019.46,
+      "queue_wait_p50_ms": 130.601,
+      "queue_wait_p95_ms": 200.905,
+      "queue_wait_p99_ms": 202.233,
+      "run_p50_ms": 0.019,
+      "run_p95_ms": 0.084,
+      "rss_mb": 197.3
+    }
+  ],
+  "postgres15_ramp": [
+    {
+      "backend": "postgres15",
+      "workers": 1,
+      "total_jobs": 200,
+      "completed": 200,
+      "failed": 0,
+      "duplicate_executions": 0,
+      "wall_ms": 1019.39,
+      "throughput_jobs_per_sec": 196.2,
+      "queue_wait_p50_ms": 572.896,
+      "queue_wait_p95_ms": 990.535,
+      "queue_wait_p99_ms": 1009.529,
+      "run_p50_ms": 0.068,
+      "run_p95_ms": 0.139,
+      "rss_mb": 202.4
+    },
+    {
+      "backend": "postgres15",
+      "workers": 2,
+      "total_jobs": 200,
+      "completed": 200,
+      "failed": 0,
+      "duplicate_executions": 0,
+      "wall_ms": 473.97,
+      "throughput_jobs_per_sec": 421.97,
+      "queue_wait_p50_ms": 298.74,
+      "queue_wait_p95_ms": 492.457,
+      "queue_wait_p99_ms": 500.772,
+      "run_p50_ms": 0.034,
+      "run_p95_ms": 0.085,
+      "rss_mb": 220.7
+    },
+    {
+      "backend": "postgres15",
+      "workers": 4,
+      "total_jobs": 200,
+      "completed": 200,
+      "failed": 0,
+      "duplicate_executions": 0,
+      "wall_ms": 345.09,
+      "throughput_jobs_per_sec": 579.57,
+      "queue_wait_p50_ms": 227.418,
+      "queue_wait_p95_ms": 376.874,
+      "queue_wait_p99_ms": 381.144,
+      "run_p50_ms": 0.029,
+      "run_p95_ms": 0.062,
+      "rss_mb": 222.9
+    },
+    {
+      "backend": "postgres15",
+      "workers": 8,
+      "total_jobs": 200,
+      "completed": 200,
+      "failed": 0,
+      "duplicate_executions": 0,
+      "wall_ms": 236,
+      "throughput_jobs_per_sec": 847.47,
+      "queue_wait_p50_ms": 173.997,
+      "queue_wait_p95_ms": 295.35,
+      "queue_wait_p99_ms": 306.341,
+      "run_p50_ms": 0.02,
+      "run_p95_ms": 0.054,
+      "rss_mb": 224.9
+    }
+  ],
+  "failure_drills": {
+    "worker_crash_lease_reclaim_pg15": {
+      "passed": true,
+      "reclaimed_count": 1,
+      "recovered_attempts": 2
+    },
+    "transient_db_drop_recovery": {
+      "passed": true,
+      "final_state": "done"
+    },
+    "registry_429_burst_recovery": {
+      "passed": true,
+      "requests_made": 4
+    },
+    "disk_guard_low_space_refusal": {
+      "passed": true,
+      "message": "Requested operation would cross the configured free-space watermark."
+    }
+  }
+}

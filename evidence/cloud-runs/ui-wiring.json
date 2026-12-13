@@ -1,0 +1,46 @@
+{
+  "run_location": "CLOUD_RUN",
+  "data_label": "REAL_TOOL",
+  "checked_at": "2026-12-13T07:24:25.479Z",
+  "endpoints_checked": 5,
+  "total_fields_verified": 41,
+  "copy_violations": [],
+  "passed": true,
+  "results": [
+    {
+      "endpoint": "/api/diagnostics",
+      "http_status": 200,
+      "checked_fields": 18,
+      "missing_fields": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/overview",
+      "http_status": 200,
+      "checked_fields": 8,
+      "missing_fields": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/redteam",
+      "http_status": 200,
+      "checked_fields": 5,
+      "missing_fields": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/doctor?skip_network=1",
+      "http_status": 200,
+      "checked_fields": 6,
+      "missing_fields": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/ready",
+      "http_status": 200,
+      "checked_fields": 4,
+      "missing_fields": [],
+      "ok": true
+    }
+  ]
+}

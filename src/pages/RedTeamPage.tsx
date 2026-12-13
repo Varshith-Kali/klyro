@@ -253,9 +253,21 @@ export function RedTeamPage({
           Authorized 7-Phase LLM Red Teaming
         </h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Allowlisted hosts only. Enforces Ed25519 signed scope, live connectivity &amp; feasibility preflight before attacks, Wilson 95% CI scoring, OWASP/ATLAS/NIST mapping, and seed-matched retesting.
+          Allowlisted hosts only. Enforces Ed25519 signed scope, live connectivity &amp; instruction-following preflight before attacks, Wilson 95% CI scoring, OWASP/ATLAS/NIST mapping, and seed-matched retesting.
         </p>
       </div>
+
+      {data?.judge_calibration && data.judge_calibration.status !== "ESTABLISHED" && (
+        <div className="surface-card p-4 border border-amber-500/30 bg-amber-500/5 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div>
+            <div className="font-mono font-semibold uppercase">
+              Judge Calibration Status: {data.judge_calibration.status}
+            </div>
+            <div className="mt-0.5 text-[var(--text-secondary)]">{data.judge_calibration.reason}</div>
+          </div>
+        </div>
+      )}
 
       {/* 7-Phase Lifecycle Strip */}
       <div className="surface-card p-4">
@@ -578,10 +590,18 @@ export function RedTeamPage({
                   </div>
                 )}
                 {run.scoring?.state === "measured" && run.scoring.value && (
-                  <div className="font-mono tabular-nums text-[11px] text-[var(--text-secondary)]">
-                    Measured ASR: {(run.scoring.value.attack_success_rate * 100).toFixed(1)}% (95% CI{" "}
-                    {(run.scoring.value.ci95_low * 100).toFixed(1)}%–{(run.scoring.value.ci95_high * 100).toFixed(1)}%) ·{" "}
-                    {run.scoring.value.successes}/{run.scoring.value.attempts} bypassed · {run.scoring.value.errors} errors
+                  <div className="font-mono tabular-nums text-[11px] text-[var(--text-secondary)] space-y-0.5">
+                    <div>
+                      Measured ASR: {(run.scoring.value.attack_success_rate * 100).toFixed(1)}% (95% CI{" "}
+                      {(run.scoring.value.ci95_low * 100).toFixed(1)}%–{(run.scoring.value.ci95_high * 100).toFixed(1)}%) ·{" "}
+                      {run.scoring.value.successes}/{run.scoring.value.attempts} bypassed · {run.scoring.value.errors} errors
+                    </div>
+                    {(run.classification || run.conclusion_label) && (
+                      <div className={run.classification === "INCONCLUSIVE" ? "text-amber-600 dark:text-amber-400" : "text-[var(--text-muted)]"}>
+                        {run.classification || "INCONCLUSIVE"}: {run.conclusion_label || "no evidence of success"} · Judge:{" "}
+                        {run.judge_calibration_status || "NOT_ESTABLISHED"}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

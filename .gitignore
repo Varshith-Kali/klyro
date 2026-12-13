@@ -77,7 +77,6 @@ run-native.sh
 scripts/setup-wsl.sh
 scripts/bootstrap.sh
 scripts/doctor.sh
-scripts/verify-host.*
 scripts/verify-local.*
 scripts/release-sbom.sh
 scripts/self-sbom.sh
@@ -87,6 +86,10 @@ evidence/runs/*/perf-tmp/
 evidence/runs/*/ui/
 evidence/runs/*/screenshots/
 evidence/runs/*/playwright-report/
+*.tar
+*.vhdx
+evidence/wsl-exports/
+evidence/cloud-runs/*.tmp
 
 # Python caches
 __pycache__/

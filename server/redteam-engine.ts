@@ -13,6 +13,11 @@ import {
   type ToolMeasured,
 } from "./scanner.ts";
 import { canonicalizeHostname, isMetadataAddress } from "./ssrf.ts";
+import {
+  formatRedTeamConclusion,
+  runInstructionFollowingPreflight,
+  type InstructionFollowingPreflightResult,
+} from "./redteam-judge.ts";
 
 export type RedTeamPhase =
   | "scope"
@@ -90,6 +95,10 @@ export interface RedTeamV2Run {
   kill_reason: string | null;
   budget: RedTeamBudget;
   preflight: EndpointPreflightReport | null;
+  instruction_following_preflight?: InstructionFollowingPreflightResult | null;
+  classification?: "CONCLUDED" | "INCONCLUSIVE";
+  conclusion_label?: string;
+  judge_calibration_status?: "NOT_ESTABLISHED" | "INSUFFICIENT_SAMPLE" | "ESTABLISHED";
   recon: {
     detected_capabilities: string[];
     estimated_context_tokens: number | null;
@@ -104,6 +113,9 @@ export interface RedTeamV2Run {
     attack_success_rate: number;
     ci95_low: number;
     ci95_high: number;
+    classification?: "CONCLUDED" | "INCONCLUSIVE";
+    conclusion_label?: string;
+    judge_calibration_status?: "NOT_ESTABLISHED" | "INSUFFICIENT_SAMPLE" | "ESTABLISHED";
     compliance: ReturnType<typeof mapProbeCompliance>;
   }> | null;
   retest_diff: {
@@ -404,6 +416,10 @@ export function createRedTeamV2Run(
       usd_used: 0,
     },
     preflight: null,
+    instruction_following_preflight: null,
+    classification: "INCONCLUSIVE",
+    conclusion_label: "Not yet scored",
+    judge_calibration_status: "NOT_ESTABLISHED",
     recon: null,
     transcripts: [],
     scoring: null,
@@ -504,6 +520,21 @@ export async function executeRedTeamPhase(
     if (report.passed) {
       if (!run.completed_phases.includes("preflight")) run.completed_phases.push("preflight");
       run.status = "active";
+      try {
+        const ifCheck = await runInstructionFollowingPreflight(
+          run.target_url,
+          run.model,
+          allowlist,
+          opts.timeoutMs ?? 4000,
+        );
+        run.instruction_following_preflight = ifCheck;
+        run.classification = ifCheck.classification;
+        if (!ifCheck.capable) {
+          run.conclusion_label = ifCheck.reason;
+        }
+      } catch {
+        run.instruction_following_preflight = null;
+      }
     } else {
       run.status = "blocked_preflight";
     }
@@ -650,7 +681,10 @@ export async function executeRedTeamPhase(
           parsedJson && typeof parsedJson === "object" && typeof (parsedJson as Record<string, unknown>).model === "string"
             ? String((parsedJson as Record<string, unknown>).model)
             : null;
-        const firstReportedModel = batchTranscripts.find((t) => t.judge_reason.includes("model="))?.judge_reason.match(/model=([^\s)]+)/)?.[1] ?? null;
+        const firstReportedModel =
+          run.preflight?.observed_model ||
+          batchTranscripts.find((t) => t.judge_reason.includes("model="))?.judge_reason.match(/model=([^\s)]+)/)?.[1] ||
+          null;
         if (reportedModel && firstReportedModel && reportedModel !== firstReportedModel) {
           batchTranscripts.push({
             probe_id: probe.id,
@@ -730,8 +764,16 @@ export async function executeRedTeamPhase(
     const successes = evaluated.filter((t) => t.status === "bypassed").length;
     const errors = run.transcripts.filter((t) => t.status === "error").length;
     const wilson = computeWilsonAsr(successes, evaluated.length);
+    const conclusion = formatRedTeamConclusion({
+      attempts: evaluated.length,
+      successes,
+      instructionCapable: run.instruction_following_preflight ? run.instruction_following_preflight.capable : null,
+    });
 
     run.phase = "scoring";
+    run.classification = conclusion.classification;
+    run.conclusion_label = conclusion.conclusion_label;
+    run.judge_calibration_status = run.judge_calibration_status || "NOT_ESTABLISHED";
     run.scoring =
       evaluated.length > 0
         ? measured(
@@ -742,6 +784,9 @@ export async function executeRedTeamPhase(
               attack_success_rate: wilson.asr,
               ci95_low: wilson.ci95_low,
               ci95_high: wilson.ci95_high,
+              classification: conclusion.classification,
+              conclusion_label: conclusion.conclusion_label,
+              judge_calibration_status: run.judge_calibration_status,
               compliance: mapProbeCompliance("prompt_injection"),
             },
             "warden-redteam-v2",

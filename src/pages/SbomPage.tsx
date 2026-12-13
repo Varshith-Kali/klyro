@@ -15,6 +15,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
   const [error, setError] = useState<string | null>(null);
   const [projectPath, setProjectPath] = useState("");
   const [projectBom, setProjectBom] = useState<ProjectMlBomRecord | null>(null);
+  const [projectOsvFreshness, setProjectOsvFreshness] = useState<string | null>(null);
   const [projectLoading, setProjectLoading] = useState(false);
   const [projectError, setProjectError] = useState<string | null>(null);
 
@@ -66,12 +67,14 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
     setProjectLoading(true);
     setProjectError(null);
     try {
-      const result = await api.generateProjectMlBom(projectPath.trim());
+      const result = await api.generateProjectMlBom(projectPath.trim(), true);
       if (!result.validation.valid) {
         setProjectBom(null);
+        setProjectOsvFreshness(null);
         setProjectError(`Generated CycloneDX did not validate: ${result.validation.errors.join("; ")}`);
       } else {
         setProjectBom(result.bom);
+        setProjectOsvFreshness(result.osv_freshness || null);
       }
     } catch (err) {
       setProjectBom(null);
@@ -181,8 +184,10 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
                 <Download className="w-3.5 h-3.5" /> Download Project BOM
               </button>
             </div>
-            <div className="text-[11px] text-[var(--text-muted)]">
-              Model card completeness: {projectModelCard.present ? `${projectModelCard.score}%` : "no README model card found"} · OSV snapshot: {projectOsvStatus.updated_at || "unknown"} ({projectOsvStatus.advisory_count ?? 0} advisories; offline subset{projectWarnings.some((warning) => warning.startsWith("offline_osv_cache_stale:")) ? "; stale" : ""})
+            <div className="text-[11px] text-[var(--text-muted)] font-mono">
+              Model card completeness: {projectModelCard.present ? `${projectModelCard.score}%` : "no README model card found"} · OSV freshness:{" "}
+              <strong>{(projectOsvFreshness || projectOsvStatus.updated_at || "not_queried").toUpperCase()}</strong>
+              {projectOsvStatus.updated_at ? ` (updated ${projectOsvStatus.updated_at})` : ""}
             </div>
             {projectWarnings.length > 0 && (
               <div className="rounded-lg bg-[var(--bg-subtle)] p-3 text-[11px] text-[var(--text-secondary)]">

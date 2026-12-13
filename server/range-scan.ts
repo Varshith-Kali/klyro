@@ -18,6 +18,9 @@ export interface RangeReadOptions {
   timeoutMs?: number;
   allowLoopbackForTests?: boolean;
   signal?: AbortSignal;
+  headers?: Record<string, string>;
+  max429Retries?: number;
+  retryBaseMs?: number;
 }
 
 export interface RangeReadResult {
@@ -32,8 +35,33 @@ function normalizeHost(host: string): string {
   return host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
 }
 
+function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new RangeReadError("NETWORK_ERROR", "Range request cancelled during backoff"));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new RangeReadError("NETWORK_ERROR", "Range request cancelled during backoff"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 /** Fetch exactly one byte range; redirects and unpinned private DNS answers fail closed. */
-export async function readHttpRange(urlValue: string, start: number, end: number, options: RangeReadOptions, redirectCount = 0): Promise<RangeReadResult> {
+export async function readHttpRange(
+  urlValue: string,
+  start: number,
+  end: number,
+  options: RangeReadOptions,
+  redirectCount = 0,
+  attempt = 0,
+): Promise<RangeReadResult> {
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start) {
     throw new RangeReadError("INVALID_URL", "Byte range bounds are invalid.");
   }
@@ -69,7 +97,12 @@ export async function readHttpRange(urlValue: string, start: number, end: number
     const finishError = (error: Error) => { if (!settled) { settled = true; reject(error); } };
     const req = transport.request(url, {
       method: "GET",
-      headers: { Range: `bytes=${start}-${end}`, Accept: "application/octet-stream", "Accept-Encoding": "identity" },
+      headers: {
+        ...(options.headers || {}),
+        Range: `bytes=${start}-${end}`,
+        Accept: "application/octet-stream",
+        "Accept-Encoding": "identity",
+      },
       timeout: options.timeoutMs ?? 10_000,
       ...(pinnedAddress ? {
         servername: host,
@@ -78,7 +111,25 @@ export async function readHttpRange(urlValue: string, start: number, end: number
         },
       } : {}),
     }, (res) => {
-      if (res.statusCode === 429) { res.resume(); finishError(new RangeReadError("RATE_LIMITED", "Registry rate limit returned HTTP 429.")); return; }
+      if (res.statusCode === 429) {
+        const retryAfterSec = Number(res.headers["retry-after"] || 0);
+        res.resume();
+        const maxRetries = options.max429Retries ?? 0;
+        if (attempt < maxRetries) {
+          const base = options.retryBaseMs ?? 100;
+          const jitter = Math.floor(Math.random() * Math.max(10, base));
+          const delayMs = retryAfterSec > 0
+            ? Math.min(5_000, retryAfterSec * 1000)
+            : Math.min(5_000, base * Math.pow(2, attempt) + jitter);
+          settled = true;
+          sleepWithSignal(delayMs, options.signal)
+            .then(() => readHttpRange(urlValue, start, end, options, redirectCount, attempt + 1))
+            .then(resolve, reject);
+          return;
+        }
+        finishError(new RangeReadError("RATE_LIMITED", "Registry rate limit returned HTTP 429."));
+        return;
+      }
       if ((res.statusCode || 0) >= 300 && (res.statusCode || 0) < 400) {
         const location = res.headers.location;
         res.resume();
@@ -90,7 +141,11 @@ export async function readHttpRange(urlValue: string, start: number, end: number
           finishError(new RangeReadError("REDIRECT_BLOCKED", "Registry range redirect target is outside the safe host allowlist.")); return;
         }
         settled = true;
-        readHttpRange(redirected.toString(), start, end, options, redirectCount + 1).then(resolve, reject);
+        // Strip Authorization header when redirecting to a different host (CDN)
+        const nextOptions = redirectHost !== host && options.headers
+          ? { ...options, headers: Object.fromEntries(Object.entries(options.headers).filter(([k]) => k.toLowerCase() !== "authorization")) }
+          : options;
+        readHttpRange(redirected.toString(), start, end, nextOptions, redirectCount + 1, attempt).then(resolve, reject);
         return;
       }
       if (res.statusCode !== 206) { res.resume(); finishError(new RangeReadError("RANGE_UNSUPPORTED", `Registry did not honor byte range (HTTP ${res.statusCode ?? "unknown"}).`)); return; }

@@ -163,7 +163,16 @@ export interface ScanDetail {
     resolved_revision: string;
     scope: "selected_model_weight_files_only";
     expected_weight_files: number;
-    scanned_weight_files: Array<{ path: string; scan_id: string; sha256: string; size_bytes: number; checksum_status: string }>;
+    scanned_weight_files: Array<{
+      path: string;
+      scan_id: string;
+      sha256: string;
+      size_bytes: number;
+      checksum_status: string;
+      coverage_class?: string;
+      bytes_inspected?: number;
+      bytes_skipped?: number;
+    }>;
     skipped_weight_files: Array<{ path: string; reason: string }>;
     truncated: boolean;
     weight_coverage_complete: boolean;
@@ -337,6 +346,13 @@ export interface RedTeamData {
   preflights?: EndpointPreflightReport[];
   fp_reviews?: FpReviewItem[];
   v2_runs?: RedTeamV2RunRecord[];
+  judge_calibration?: {
+    status: "ESTABLISHED" | "INSUFFICIENT_SAMPLE" | "NOT_ESTABLISHED";
+    reason: string;
+    sample_count: number;
+    real_model_count: number;
+    cohens_kappa: number | null;
+  };
   runs: Array<{
     run_id: string;
     created_at: string;
@@ -503,10 +519,17 @@ export const api = {
       target_id: string;
       diff: { added: string[]; removed: string[]; changed: Array<{ name: string; from: string; to: string }> };
     }>(`/api/sbom/diff?base=${encodeURIComponent(base)}&target=${encodeURIComponent(target)}`),
-  generateProjectMlBom: (project_path: string) =>
-    request<{ bom: ProjectMlBomRecord; validation: { valid: boolean; errors: string[] } }>(
+  generateProjectMlBom: (project_path: string, live_osv = true) =>
+    request<{
+      bom: ProjectMlBomRecord;
+      validation: { valid: boolean; errors: string[] };
+      osv_freshness?: "live_cached" | "no_vulnerabilities_found" | "not_queried" | "data_stale" | "offline_snapshot";
+      osv_fetched_at?: string | null;
+      osv_cache_hits?: number;
+      osv_live_fetches?: number;
+    }>(
       "/api/aibom/project",
-      { method: "POST", body: JSON.stringify({ project_path }) },
+      { method: "POST", body: JSON.stringify({ project_path, live_osv }) },
     ),
   redteam: () => request<RedTeamData>("/api/redteam"),
   testEndpointPreflight: (body: {
@@ -812,6 +835,31 @@ export interface DiagnosticsSnapshot {
     tool_stats: Array<{ tool: string; total: number; failed: number; unavailable: number; failure_rate: number }>;
     recent_spans: Array<{ trace_id: string; span_id: string; name: string; started_at: string; duration_ms: number; status: string }>;
   };
+  queue_autoscaling?: {
+    queued_urgent: number;
+    queued_normal: number;
+    queued_bulk: number;
+    oldest_queued_age_ms: number;
+    active_workers: number;
+    bytes_in_flight: number;
+    max_bytes_in_flight: number;
+    measured_avg_scan_ms: number | null;
+    measured_eta_seconds: number | null;
+  };
+  shared_cache?: {
+    hits: number;
+    misses: number;
+    hit_rate: number;
+    writes: number;
+  };
+  osv_cache?: {
+    cached_entries: number;
+    backend: string;
+  };
+  fp_registry?: {
+    entry_count: number;
+    entries: Array<{ id: string; tool: string; target_pattern: string; status: string; expires_at: string }>;
+  };
 }
 
 export interface RedTeamV2RunRecord {
@@ -843,6 +891,9 @@ export interface RedTeamV2RunRecord {
     tokens_used: number;
     usd_used: number;
   };
+  classification?: "CONCLUDED" | "INCONCLUSIVE";
+  conclusion_label?: string;
+  judge_calibration_status?: "NOT_ESTABLISHED" | "INSUFFICIENT_SAMPLE" | "ESTABLISHED";
   scoring: ToolMeasured<{
     attempts: number;
     successes: number;
@@ -850,6 +901,9 @@ export interface RedTeamV2RunRecord {
     attack_success_rate: number;
     ci95_low: number;
     ci95_high: number;
+    classification?: "CONCLUDED" | "INCONCLUSIVE";
+    conclusion_label?: string;
+    judge_calibration_status?: "NOT_ESTABLISHED" | "INSUFFICIENT_SAMPLE" | "ESTABLISHED";
   }> | null;
   retest_diff: {
     baseline_asr: number;

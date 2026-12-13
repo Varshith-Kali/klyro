@@ -1,0 +1,217 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Pool } from "pg";
+import { afterAll, describe, expect, it } from "vitest";
+import { initDatabase } from "../../server/db.ts";
+import { PostgresJobQueue, runPostgresMigrations } from "../../server/storage/postgres-queue.ts";
+import { SqliteEnterpriseQueue } from "../../server/storage/sqlite-queue-adapter.ts";
+import type { AsyncJobQueue } from "../../server/storage/types.ts";
+import { EnterpriseWorkerService, PoisonJobError } from "../../server/worker-service.ts";
+
+const PG_URL = process.env.TEST_POSTGRES_URL || "postgres://postgres@127.0.0.1:5432/postgres";
+const tmpDirs: string[] = [];
+
+afterAll(() => {
+  for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
+});
+
+async function runQueueParitySuite(createQueue: () => Promise<{ queue: AsyncJobQueue; cleanup: () => Promise<void> }>) {
+  const { queue, cleanup } = await createQueue();
+  try {
+    // 1. Priority lanes: urgent > normal > bulk
+    await queue.enqueue({ tenant_id: "t1", kind: "scan", lane: "bulk", payload: { n: "bulk" } });
+    await queue.enqueue({ tenant_id: "t1", kind: "scan", lane: "normal", payload: { n: "normal" } });
+    await queue.enqueue({ tenant_id: "t1", kind: "scan", lane: "urgent", payload: { n: "urgent" } });
+
+    const c1 = await queue.claimNext("w1");
+    const c2 = await queue.claimNext("w2");
+    const c3 = await queue.claimNext("w3");
+    expect(c1?.lane).toBe("urgent");
+    expect(c2?.lane).toBe("normal");
+    expect(c3?.lane).toBe("bulk");
+    await queue.complete(c1!.job_id, "w1", { ok: 1 });
+    await queue.complete(c2!.job_id, "w2", { ok: 2 });
+    await queue.complete(c3!.job_id, "w3", { ok: 3 });
+
+    // 2. Idempotency deduplication
+    const first = await queue.enqueue({
+      tenant_id: "t1",
+      kind: "scan",
+      idempotency_key: "idem-key-1",
+      payload: { target: "a" },
+    });
+    const dup = await queue.enqueue({
+      tenant_id: "t1",
+      kind: "scan",
+      idempotency_key: "idem-key-1",
+      payload: { target: "a" },
+    });
+    expect(first.deduplicated).toBe(false);
+    expect(dup.deduplicated).toBe(true);
+    expect(dup.job.job_id).toBe(first.job.job_id);
+    const claimedIdem = await queue.claimNext("w1");
+    await queue.complete(claimedIdem!.job_id, "w1", { done: true });
+
+    // 3. Bytes-in-flight admission control & per-tenant fairness quota
+    const big1 = await queue.enqueue({
+      tenant_id: "t-fair-1",
+      kind: "scan",
+      estimated_bytes: 800_000,
+      payload: { idx: 1 },
+    });
+    await queue.enqueue({
+      tenant_id: "t-fair-1",
+      kind: "scan",
+      estimated_bytes: 800_000,
+      payload: { idx: 2 },
+    });
+    const smallT2 = await queue.enqueue({
+      tenant_id: "t-fair-2",
+      kind: "scan",
+      estimated_bytes: 100_000,
+      payload: { idx: 3 },
+    });
+
+    const b1 = await queue.claimNext("w1", { maxBytesInFlight: 1_000_000, maxConcurrentPerTenant: 1 });
+    expect(b1?.job_id).toBe(big1.job.job_id);
+    // Second 800 KB job exceeds remaining 200 KB budget and tenant-1 concurrency=1, so tenant-2 small job is picked
+    const b2 = await queue.claimNext("w2", { maxBytesInFlight: 1_000_000, maxConcurrentPerTenant: 1 });
+    expect(b2?.job_id).toBe(smallT2.job.job_id);
+    // Remaining budget is 100 KB so big2 cannot start until b1 completes
+    const b3 = await queue.claimNext("w3", { maxBytesInFlight: 1_000_000, maxConcurrentPerTenant: 1 });
+    expect(b3).toBeNull();
+    await queue.complete(b1!.job_id, "w1", { ok: true });
+    await queue.complete(b2!.job_id, "w2", { ok: true });
+    const b4 = await queue.claimNext("w3", { maxBytesInFlight: 1_000_000, maxConcurrentPerTenant: 1 });
+    expect(b4).not.toBeNull();
+    await queue.complete(b4!.job_id, "w3", { ok: true });
+
+    // 4. Lease heartbeat & expired lease reclamation (worker crash drill)
+    await queue.enqueue({ tenant_id: "t1", kind: "scan", max_attempts: 3, payload: { crash: true } });
+    const crashed = await queue.claimNext("dead-worker", { leaseMs: 250 });
+    expect(crashed).not.toBeNull();
+    expect(await queue.heartbeat(crashed!.job_id, "dead-worker", 250)).toBe(true);
+    await new Promise((r) => setTimeout(r, 320));
+    const reclaimed = await queue.reclaimExpiredLeases();
+    expect(reclaimed).toBeGreaterThanOrEqual(1);
+    const recovered = await queue.claimNext("live-worker");
+    expect(recovered?.job_id).toBe(crashed!.job_id);
+    expect(recovered?.attempts).toBe(2);
+    await queue.complete(recovered!.job_id, "live-worker", { recovered: true });
+
+    // 5. Poison-job quarantine goes straight to DLQ without retry exhaustion
+    const poison = await queue.enqueue({ tenant_id: "t1", kind: "poison_kind", max_attempts: 5, payload: { bad: 1 } });
+    const pClaim = await queue.claimNext("w1");
+    expect(pClaim?.job_id).toBe(poison.job.job_id);
+    const pRes = await queue.failOrRetry(pClaim!.job_id, "w1", "Corrupt header magic", { poison: true });
+    expect(pRes.state).toBe("poisoned");
+    const dlq = await queue.listDlq("t1");
+    expect(dlq.some((d) => d.job_id === poison.job.job_id)).toBe(true);
+
+    // 6. Concurrent multi-worker claim via EnterpriseWorkerService (zero double-processing)
+    const processedIds = new Map<string, number>();
+    const totalBatch = 24;
+    for (let i = 0; i < totalBatch; i++) {
+      await queue.enqueue({ tenant_id: `tenant-${i % 3}`, kind: "fast_echo", payload: { i } });
+    }
+    await queue.enqueue({ tenant_id: "tenant-0", kind: "poison_handler", payload: { bad: true } });
+
+    const service = new EnterpriseWorkerService(queue, { workerCount: 4, leaseMs: 5_000, pollIntervalMs: 10 });
+    service.registerHandler("fast_echo", async (job) => {
+      processedIds.set(job.job_id, (processedIds.get(job.job_id) ?? 0) + 1);
+      await new Promise((r) => setTimeout(r, 5));
+      return { echoed: job.payload.i };
+    });
+    service.registerHandler("poison_handler", async () => {
+      throw new PoisonJobError("Unparseable poison input");
+    });
+
+    service.start();
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      const m = service.getMetrics();
+      if (m.jobs_completed >= totalBatch && m.jobs_poisoned >= 1) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    const drain = await service.drain(3_000);
+    expect(drain.drained).toBe(true);
+    expect(processedIds.size).toBe(totalBatch);
+    for (const [, count] of processedIds) {
+      expect(count).toBe(1); // Zero double processing
+    }
+
+    const signals = await queue.getAutoscalingSignals();
+    expect(signals.backend).toBe(queue.backend);
+    expect(signals.dlq_total).toBeGreaterThanOrEqual(2);
+  } finally {
+    await cleanup();
+  }
+}
+
+describe("Workstream 3 — Enterprise Queue Parity on SQLite and Real PostgreSQL 15 (CLOUD_RUN)", () => {
+  it("passes full enterprise queue, worker, lease-reclaim, DLQ & backup/restore suite on SQLite", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sqlite-q-"));
+    tmpDirs.push(dir);
+    const dbPath = path.join(dir, "app.db");
+    const db = initDatabase(dbPath);
+
+    await runQueueParitySuite(async () => ({
+      queue: new SqliteEnterpriseQueue(db, { leaseMs: 5_000 }),
+      cleanup: async () => {
+        // Backup & restore verification before closing
+        const backupPath = path.join(dir, "backup.db");
+        db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+        fs.copyFileSync(dbPath, backupPath);
+        const restored = initDatabase(backupPath);
+        const count = (restored.prepare("SELECT COUNT(*) AS c FROM jobs").get() as { c: number }).c;
+        expect(count).toBeGreaterThan(20);
+        restored.close();
+        db.close();
+      },
+    }));
+  });
+
+  it("passes migrations up/down/up and full FOR UPDATE SKIP LOCKED parity suite on real PostgreSQL 15", async () => {
+    const adminPool = new Pool({ connectionString: PG_URL });
+    const dbName = `platform_test_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    await adminPool.query(`CREATE DATABASE ${dbName}`);
+
+    const testUrl = PG_URL.replace(/\/[^/]+$/, `/${dbName}`);
+    const testPool = new Pool({ connectionString: testUrl, max: 16 });
+
+    try {
+      // Verify forward, rollback, and re-apply migrations cleanly
+      const up1 = await runPostgresMigrations(testPool, "up");
+      expect(up1.direction).toBe("up");
+      const tablesBefore = await testPool.query(
+        "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
+      );
+      expect(tablesBefore.rows.map((r) => r.tablename)).toContain("jobs");
+      expect(tablesBefore.rows.map((r) => r.tablename)).toContain("osv_cache");
+
+      const down1 = await runPostgresMigrations(testPool, "down");
+      expect(down1.direction).toBe("down");
+      const tablesAfterDown = await testPool.query(
+        "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
+      );
+      expect(tablesAfterDown.rows).toHaveLength(0);
+
+      const up2 = await runPostgresMigrations(testPool, "up");
+      expect(up2.direction).toBe("up");
+
+      await runQueueParitySuite(async () => ({
+        queue: new PostgresJobQueue(testPool, { leaseMs: 5_000 }),
+        cleanup: async () => {},
+      }));
+    } finally {
+      await testPool.end();
+      await adminPool.query(
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
+        [dbName],
+      );
+      await adminPool.query(`DROP DATABASE IF EXISTS ${dbName}`);
+      await adminPool.end();
+    }
+  });
+});

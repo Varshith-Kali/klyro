@@ -178,9 +178,11 @@ export function ScanDetailPage({
   const verdictAccent =
     scan.consensus.merged_verdict === "malicious"
       ? "border-red-500/40 bg-red-500/5"
-      : scan.consensus.merged_verdict === "review" || scan.consensus.merged_verdict === "suspicious"
+      : scan.consensus.merged_verdict === "suspicious"
         ? "border-amber-500/40 bg-amber-500/5"
-        : "border-emerald-500/40 bg-emerald-500/5";
+        : scan.consensus.merged_verdict === "review"
+          ? "border-sky-500/40 bg-sky-500/5"
+          : "border-emerald-500/40 bg-emerald-500/5";
 
   return (
     <div className="space-y-8">
@@ -247,6 +249,11 @@ export function ScanDetailPage({
             <div className="text-2xl font-semibold uppercase tracking-tight text-[var(--text-primary)]">
               {scan.consensus.merged_verdict} · Policy {scan.policy_result.verdict}
             </div>
+            {scan.consensus.merged_verdict === "review" && (
+              <div className="text-xs text-sky-700 dark:text-sky-300">
+                REVIEW: non-allowlisted or unusual constructs detected; requires analyst review (distinct from confirmed MALICIOUS).
+              </div>
+            )}
           </div>
           <div className="text-xs font-mono text-[var(--text-muted)] sm:text-right">
             <div>SHA-256: {scan.artifact.sha256.slice(0, 24)}…</div>
@@ -261,6 +268,42 @@ export function ScanDetailPage({
           ))}
         </ul>
       </div>
+
+      {/* Per-File Inspection Coverage & Integrity (Hugging Face / Remote Range) */}
+      {scan.hf_repository_scan && (
+        <div className="surface-card p-6 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Repository File Inspection Coverage ({scan.hf_repository_scan.repo_id})
+            </h2>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+              rev {scan.hf_repository_scan.resolved_revision.slice(0, 12)} · {scan.hf_repository_scan.scanned_weight_files.length}/{scan.hf_repository_scan.expected_weight_files} weight file(s)
+            </span>
+          </div>
+          <div className="divide-y divide-[var(--border-hairline)] border border-[var(--border-hairline)] rounded-xl overflow-hidden font-mono">
+            {scan.hf_repository_scan.scanned_weight_files.map((wf) => {
+              const cov = wf.coverage_class || "FULL";
+              const isPartial = cov !== "FULL";
+              return (
+                <div key={wf.path} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-surface)]">
+                  <span className="text-[var(--text-primary)]">{wf.path}</span>
+                  <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                    <span className={isPartial ? "text-amber-600 dark:text-amber-400 font-semibold" : "text-emerald-600 dark:text-emerald-400 font-semibold"}>
+                      {cov}
+                    </span>
+                    <span className="text-[var(--text-muted)]">integrity={wf.checksum_status}</span>
+                    {wf.bytes_inspected !== undefined && (
+                      <span className="text-[var(--text-muted)]">
+                        inspected {formatBytes(wf.bytes_inspected)} / {formatBytes(wf.size_bytes)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Per-Tool Verdicts — Full Diagnostics */}
       <div className="surface-card p-6 space-y-4">
