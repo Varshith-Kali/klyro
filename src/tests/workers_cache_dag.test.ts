@@ -24,6 +24,7 @@ import {
 } from "../../server/workers/tool-worker-protocol.ts";
 
 const ROOT = process.cwd();
+const PYTHON = process.platform === "win32" ? "python" : "python3";
 const tmpDirs: string[] = [];
 function makeTmp(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -67,7 +68,7 @@ describe("Workstream 1 — Persistent Tool Workers, Batch Guard, Cache & DAG (CL
   it("runs real Python persistent worker: health ping, honest tool_unavailable, job recycling, crash recovery, and timeout isolation", async () => {
     const pool = new PersistentToolWorkerPool({
       rootDir: ROOT,
-      pythonExecutable: "python3",
+      pythonExecutable: PYTHON,
       maxJobsPerWorker: 2,
       defaultTimeoutMs: 5_000,
       maxConcurrencyPerTool: 2,
@@ -110,7 +111,7 @@ describe("Workstream 1 — Persistent Tool Workers, Batch Guard, Cache & DAG (CL
     );
     const slowPool = new PersistentToolWorkerPool({
       rootDir: ROOT,
-      pythonExecutable: "python3",
+      pythonExecutable: PYTHON,
       workerScriptPath: slowScript,
       defaultTimeoutMs: 250,
     });

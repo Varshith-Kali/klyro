@@ -5,6 +5,7 @@ import {
   isPyTorchWeightsOnlySafeGlobal,
   fingerprintBuffer,
   probeExternalTools,
+  selectVersionOutputLine,
   type PerToolVerdict,
 } from "../../server/scanner.ts";
 import { inspectByTaxonomy } from "../../server/taxonomy.ts";
@@ -44,6 +45,14 @@ function evaluateSplit(fixtures: ModelScanFixture[]) {
 }
 
 describe("Part 3: Model Scanning Validation (DEV, Sealed TEST-R2, Realistic Prevalence & Operational)", () => {
+  it("parses the version after a multi-line CLI banner", () => {
+    expect(
+      selectVersionOutputLine(
+        ["====", "Current version 0.127.0 is lower than latest 0.128.0", "====================", "0.127.0"].join("\n"),
+      ),
+    ).toBe("0.127.0");
+  });
+
   it("resolves only explicit dangerous pickle call opcodes, not safe PyTorch globals", () => {
     expect(isPyTorchWeightsOnlySafeGlobal("torch._utils._rebuild_tensor_v2")).toBe(true);
     expect(isPyTorchWeightsOnlySafeGlobal("os.system")).toBe(false);

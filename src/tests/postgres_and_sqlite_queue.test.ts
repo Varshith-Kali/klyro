@@ -8,8 +8,9 @@ import { PostgresJobQueue, runPostgresMigrations } from "../../server/storage/po
 import { SqliteEnterpriseQueue } from "../../server/storage/sqlite-queue-adapter.ts";
 import type { AsyncJobQueue } from "../../server/storage/types.ts";
 import { EnterpriseWorkerService, PoisonJobError } from "../../server/worker-service.ts";
+import { POSTGRES_READY, POSTGRES_TEST_URL } from "../../tests/helpers/postgres-ready.ts";
 
-const PG_URL = process.env.TEST_POSTGRES_URL || "postgres://postgres@127.0.0.1:5432/postgres";
+const PG_URL = POSTGRES_TEST_URL;
 const tmpDirs: string[] = [];
 
 afterAll(() => {
@@ -172,7 +173,7 @@ describe("Workstream 3 — Enterprise Queue Parity on SQLite and Real PostgreSQL
     }));
   });
 
-  it("passes migrations up/down/up and full FOR UPDATE SKIP LOCKED parity suite on real PostgreSQL 15", async () => {
+  it.skipIf(!POSTGRES_READY)("passes migrations up/down/up and full FOR UPDATE SKIP LOCKED parity suite on real PostgreSQL 15", async () => {
     const adminPool = new Pool({ connectionString: PG_URL });
     const dbName = `platform_test_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     await adminPool.query(`CREATE DATABASE ${dbName}`);

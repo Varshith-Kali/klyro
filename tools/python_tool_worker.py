@@ -22,11 +22,15 @@ import base64
 import io
 import json
 import os
-import resource
 import sys
 import time
 import traceback
 from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    import resource
+except ImportError:  # Windows has no `resource`; RSS is queried through Win32 below.
+    resource = None  # type: ignore[assignment]
 
 
 def get_rss_bytes() -> int:
@@ -54,6 +58,8 @@ def get_rss_bytes() -> int:
             handle = ctypes.windll.kernel32.GetCurrentProcess()
             if ctypes.windll.psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
                 return int(counters.WorkingSetSize)
+            return 0
+        if resource is None:
             return 0
         usage = resource.getrusage(resource.RUSAGE_SELF)
         # Linux ru_maxrss is KiB; macOS is bytes

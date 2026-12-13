@@ -155,9 +155,9 @@ export interface ScanRecordFull {
     snapshot_id: string;
     merkle_root: string;
     support_tier: SupportTier;
-    coverage_score: number;
+    coverage_score: number | null;
     gaps_count: number;
-    compression_ratio: number;
+    compression_ratio: number | null;
   };
   evidence_bundle: {
     bundle_id: string;
@@ -1239,7 +1239,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           path: string;
           priority: string;
           scan_id: string;
-          sha256: string;
+          sha256: string | null;
           size_bytes: number;
           checksum_status: string;
           coverage_class: string;
@@ -1299,7 +1299,7 @@ export function createWardenApp(opts: WardenAppOptions) {
                 path: file.path,
                 priority: file.priority,
                 scan_id: result.scan_id,
-                sha256: tiered.integrity.computed || result.artifact.sha256,
+                sha256: tiered.integrity.computed || null,
                 size_bytes: tiered.total_bytes || file.size,
                 checksum_status: tiered.integrity.status,
                 coverage_class: tiered.coverage_class,

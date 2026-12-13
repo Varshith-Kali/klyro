@@ -63,6 +63,47 @@ function makeSbom(comps: Array<{ name: string; version: string; purl?: string }>
 }
 
 describe("Phase 3 — Findings Graph Audit & Hardening Invariants (CLOUD_RUN)", () => {
+  it("preserves unmeasured finding scores through the columnar codec", () => {
+    const node: LatticeNode = {
+      id: "FND-unmeasured",
+      type: "Finding",
+      label: "Score unavailable",
+      tenant_id: "t1",
+      scan_id: "s1",
+      meta: {},
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    const { payload } = encodeLatticeColumnar([node], []);
+    const decoded = decodeLatticeColumnar(payload).nodes[0];
+    expect(decoded.confidence).toBeUndefined();
+    expect(decoded.agreement_score).toBeUndefined();
+  });
+
+  it("does not claim scanner agreement when fewer than two tools ran", () => {
+    const db = initDatabase(":memory:");
+    const engine = new LatticeEngine(db, new SigningKeyring(db));
+    const bytes = Buffer.from("qa-clean-model-marker");
+    const sha = crypto.createHash("sha256").update(bytes).digest("hex");
+    const { coverage } = engine.ingestScan({
+      tenant_id: "tenant-agreement",
+      scan_id: "SCAN-AGREEMENT-UNKNOWN",
+      artifact_bytes: bytes,
+      file_name: "unknown-consensus.safetensors",
+      sha256: sha,
+      format: "safetensors",
+      support_tier: "TIER_1",
+      findings: [],
+      per_tool: [
+        { tool: "modelscan", tool_version: "0.8.8", outcome: "tool_unavailable", duration_ms: 0, finding_count: 0, command_hash: "", diagnostic: "not installed" },
+      ],
+      sbom: makeSbom([]),
+      policy_result: { policy_name: "default", verdict: "PASS", reasons: [] },
+    });
+    expect(coverage.tools_agreed).toBeNull();
+    expect(coverage.agreement_score).toBeNull();
+    db.close();
+  });
+
   it("3.1 & 3.3: lossless scan round-trip (ingestScan -> reconstructScanReport) captures all entities, coverage, tool outcomes, SBOM vulns & seal", () => {
     const db = initDatabase(":memory:");
     const keyring = new SigningKeyring(db);

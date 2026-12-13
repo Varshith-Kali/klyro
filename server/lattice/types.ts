@@ -204,11 +204,11 @@ export interface ArtifactCoverageMap {
   coverage_class?: CoverageClassLabel;
   bytes_inspected?: number;
   bytes_skipped?: number;
-  coverage_score: number;
+  coverage_score: number | null;
   analyses_ran: AnalyzerRunCoverage[];
   gaps: CoverageGap[];
-  tools_agreed: boolean;
-  agreement_score: number;
+  tools_agreed: boolean | null;
+  agreement_score: number | null;
   disagreements: Array<{
     rule_or_topic: string;
     tools_flagged: string[];
@@ -223,7 +223,7 @@ export interface LatticeCompressionMetrics {
   interned_columnar_bytes: number;
   zstd_plain_bytes: number;
   zstd_dict_bytes: number;
-  compression_ratio: number;
+  compression_ratio: number | null;
   dict_improvement_pct: number;
   cas_logical_bytes: number;
   cas_unique_bytes: number;
@@ -313,7 +313,7 @@ export interface ReconstructedScanReport {
     coverage_class: CoverageClassLabel;
     bytes_inspected: number;
     bytes_skipped: number;
-    coverage_score: number;
+    coverage_score: number | null;
     gaps_count: number;
   } | null;
   tool_runs: Array<{
@@ -331,7 +331,7 @@ export interface ReconstructedScanReport {
     rule_id?: string;
     tool?: string;
     provenance_tools: string[];
-    agreement_score: number;
+    agreement_score: number | null;
     disagreement: boolean;
     evidence_lines: string[];
     remediation: string;

@@ -10,6 +10,17 @@ import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } f
 
 const execFileAsync = promisify(execFile);
 
+function resolveNodeExecutable(): string {
+  const configured = process.env.KLYRO_NODE_EXECUTABLE?.trim();
+  if (configured && fs.existsSync(configured)) return configured;
+  const executable = process.platform === "win32" ? "node.exe" : "node";
+  for (const dir of (process.env.PATH || "").split(path.delimiter).filter(Boolean)) {
+    const candidate = path.join(dir, executable);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return process.execPath;
+}
+
 export type Severity = "info" | "low" | "medium" | "high" | "critical";
 export type ModelFormat =
   | "pickle"
@@ -1317,6 +1328,19 @@ function parseSemverTuple(raw: string): [number, number, number] | null {
   return [Number(match[1]), Number(match[2]), Number(match[3] || 0)];
 }
 
+export function selectVersionOutputLine(output: string): string {
+  const lines = output
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim())
+    .filter(Boolean);
+  return (
+    lines.find((line) => /^v?\d+\.\d+(?:\.\d+)?$/.test(line)) ||
+    lines.find((line) => parseSemverTuple(line)) ||
+    lines[0] ||
+    ""
+  );
+}
+
 export function versionMeetsFloor(actualRaw: string, floorRaw: string): boolean {
   const a = parseSemverTuple(actualRaw);
   const f = parseSemverTuple(floorRaw);
@@ -1331,6 +1355,7 @@ export async function probeExternalTools(
   onlyTool?: string,
 ): Promise<ToolHealthStatus[]> {
   const venvRoot = process.env.WARDEN_VENV_ROOT || path.join(rootDir, ".venvs");
+  const nodeExecutable = resolveNodeExecutable();
   const pythonScripts = process.platform === "win32" ? "Scripts" : "bin";
   const pythonExe = process.platform === "win32" ? ".exe" : "";
   const candidates: Array<{
@@ -1377,7 +1402,7 @@ export async function probeExternalTools(
     },
     {
       tool: "cdxgen",
-      paths: [process.execPath],
+      paths: [nodeExecutable],
       args: [path.join(venvRoot, "npm-tools/node_modules/@cdxgen/cdxgen/bin/cdxgen.js"), "--version"],
       floor: "13.7.0",
       sourceRepo: "@cdxgen/cdxgen",
@@ -1404,7 +1429,7 @@ export async function probeExternalTools(
     },
     {
       tool: "promptfoo",
-      paths: [process.execPath],
+      paths: [nodeExecutable],
       args: [path.join(venvRoot, "npm-tools/node_modules/promptfoo/dist/src/entrypoint.js"), "--version"],
       sourceRepo: "promptfoo/promptfoo",
       fixCommand: "PROMPTFOO_DISABLE_TELEMETRY=1 npm --prefix .venvs/npm-tools install promptfoo",
@@ -1447,10 +1472,7 @@ export async function probeExternalTools(
             env: { ...process.env, PROMPTFOO_DISABLE_TELEMETRY: "1" },
           });
           const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
-          let line = (stdout || stderr)
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .find((l) => l.length > 0);
+          let line = selectVersionOutputLine(`${stdout || ""}\n${stderr || ""}`);
           if (c.tool === "owasp-aibom") {
             const pythonPath = path.join(venvRoot, "venv-aibom", pythonScripts, `python${pythonExe}`);
             const versionInfo = await execFileAsync(

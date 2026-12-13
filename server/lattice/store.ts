@@ -422,9 +422,9 @@ export class LatticeEngine {
       const cleanTools = activeToolNames.filter((t) => !provTools.includes(t)).sort();
       const hasDisagreement = activeToolNames.length > 1 && cleanTools.length > 0;
       const agreementScore =
-        activeToolNames.length > 0
+        activeToolNames.length > 1
           ? Math.round((provTools.length / activeToolNames.length) * 1000) / 1000
-          : 1;
+          : undefined;
 
       if (hasDisagreement) {
         disagreements.push({
@@ -437,8 +437,7 @@ export class LatticeEngine {
 
       const calConf =
         detectorCalibration[primary.detector || ""] ??
-        detectorCalibration[primary.rule_id || ""] ??
-        0.92;
+        detectorCalibration[primary.rule_id || ""];
 
       const tags = Array.from(
         new Set(
@@ -820,6 +819,9 @@ export class LatticeEngine {
       edges.push(makeEdge(input.tenant_id, input.scan_id, "attests", sealNodeId, policyNodeId));
     }
 
+    const measuredAgreements = correlatedNodes.flatMap((node) =>
+      node.agreement_score == null ? [] : [node.agreement_score],
+    );
     const coverage: ArtifactCoverageMap = {
       artifact_id: artifactNodeId,
       artifact_label: input.file_name,
@@ -832,15 +834,15 @@ export class LatticeEngine {
       coverage_score: coverageScore,
       analyses_ran: analysesRan,
       gaps,
-      tools_agreed: disagreements.length === 0,
+      tools_agreed: analysesRan.filter((run) => run.status === "ran").length < 2 ? null : disagreements.length === 0,
       agreement_score:
-        correlatedNodes.length > 0
+        measuredAgreements.length > 0
           ? Math.round(
-              (correlatedNodes.reduce((s, n) => s + (n.agreement_score ?? 1), 0) /
-                correlatedNodes.length) *
+              (measuredAgreements.reduce((s, score) => s + score, 0) /
+                measuredAgreements.length) *
                 1000,
             ) / 1000
-          : 1,
+          : null,
       disagreements,
       updated_at: now,
     };
@@ -1019,8 +1021,8 @@ export class LatticeEngine {
           severity: tr.category === "data_exfil" ? "critical" : "high",
           rule_id: `RT-${tr.probe_id}`,
           tool: "redteam-v2",
-          confidence: 0.95,
-          agreement_score: 1,
+          confidence: undefined,
+          agreement_score: undefined,
           provenance_tools: ["redteam-v2"],
           disagreement: false,
           tags: [tr.category, "LLM01: Prompt Injection", "AML.T0051: LLM Prompt Injection"],
@@ -1089,8 +1091,8 @@ export class LatticeEngine {
         findings_count: input.transcripts.filter((t) => t.category === cat && t.status === "bypassed").length,
       })),
       gaps,
-      tools_agreed: true,
-      agreement_score: 1,
+      tools_agreed: null,
+      agreement_score: null,
       disagreements: [],
       updated_at: now,
     };
@@ -1284,7 +1286,7 @@ export class LatticeEngine {
           rule_id: f.rule_id,
           tool: f.tool,
           provenance_tools: f.provenance_tools || (f.tool ? [f.tool] : []),
-          agreement_score: f.agreement_score ?? 1,
+          agreement_score: f.agreement_score ?? null,
           disagreement: Boolean(f.disagreement),
           evidence_lines: Array.isArray(evNode?.meta.lines)
             ? (evNode!.meta.lines as string[])
@@ -1325,7 +1327,7 @@ export class LatticeEngine {
             coverage_class: (covNode.meta.coverage_class as CoverageClassLabel) || "FULL",
             bytes_inspected: Number(covNode.meta.bytes_inspected || 0),
             bytes_skipped: Number(covNode.meta.bytes_skipped || 0),
-            coverage_score: Number(covNode.meta.coverage_score ?? 1),
+            coverage_score: typeof covNode.meta.coverage_score === "number" ? covNode.meta.coverage_score : null,
             gaps_count: Number(covNode.meta.gaps_count || 0),
           }
         : null,
@@ -1643,7 +1645,7 @@ export class LatticeEngine {
         interned_columnar_bytes: colSum,
         zstd_plain_bytes: zpSum,
         zstd_dict_bytes: zdSum,
-        compression_ratio: zdSum > 0 ? Math.round((rawSum / zdSum) * 100) / 100 : 1,
+        compression_ratio: zdSum > 0 ? Math.round((rawSum / zdSum) * 100) / 100 : null,
         dict_improvement_pct: zpSum > 0 ? Math.round(((zpSum - zdSum) / zpSum) * 10000) / 100 : 0,
         cas_logical_bytes: casStats.logical_bytes,
         cas_unique_bytes: casStats.unique_bytes,
@@ -1997,7 +1999,7 @@ export class LatticeEngine {
     return {
       finding_id: f.id,
       verdict_mutated: false,
-      summary: `Rule ${f.rule_id || "unknown"} (${f.severity || "info"}) flagged by ${(f.provenance_tools || [f.tool]).join(", ")} with agreement ${Math.round((f.agreement_score ?? 1) * 100)}%. Evidence excerpt: ${capped}`,
+      summary: `Rule ${f.rule_id || "unknown"} (${f.severity || "info"}) flagged by ${(f.provenance_tools || [f.tool]).join(", ")} with agreement ${f.agreement_score == null ? "not measured" : `${Math.round(f.agreement_score * 100)}%`}. Evidence excerpt: ${capped}`,
       evidence_path_steps: steps,
       injection_signals_stripped: strippedCount,
       token_cap_enforced: 128,

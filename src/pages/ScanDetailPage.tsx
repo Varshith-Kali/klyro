@@ -309,7 +309,7 @@ export function ScanDetailPage({
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Per-Tool Verdicts & Agreement</h2>
           <span className="text-xs font-mono text-[var(--text-muted)]">
-            {scan.consensus.tools_agreed ? "Executed scanners agreed" : "Disagreement / conflict noted"}
+            {scan.consensus.tools_agreed == null ? "Scanner agreement not measured" : scan.consensus.tools_agreed ? "Executed scanners agreed" : "Disagreement / conflict noted"}
           </span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

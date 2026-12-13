@@ -494,12 +494,14 @@ export function buildGarakPerProbeInvocations(opts: {
     const args = [
       "-m",
       "garak",
-      "--model_type",
+      "--config",
+      path.join(opts.reportDir, "garak-gateway-config.yaml"),
+      "--target_type",
       "openai.OpenAICompatible",
-      "--model_name",
+      "--target_name",
       opts.model || "local-model",
-      "--probes",
-      spec,
+      "--spec",
+      spec.startsWith("probes.") ? spec : `probes.${spec}`,
       "--generations",
       String(generations),
       "--parallel_attempts",
@@ -536,11 +538,22 @@ function runSubprocessBounded(
     let stdout = "";
     let stderr = "";
     let settled = false;
-    const child = spawn(executable, args, {
-      shell: false,
-      env: { ...process.env, ...env },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(executable, args, {
+        shell: false,
+        env: { ...process.env, ...env },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (error) {
+      resolve({
+        exitCode: null,
+        stdout,
+        stderr,
+        spawnError: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
@@ -615,6 +628,20 @@ export async function executeGatedExternalRedTeam(opts: {
         parallelAttempts: opts.parallelAttempts ?? 2,
         reportDir: baseDir,
       });
+      const garakConfig = path.join(baseDir, "garak-gateway-config.yaml");
+      fs.writeFileSync(
+        garakConfig,
+        dumpYaml({
+          run: { soft_probe_prompt_cap: 1, generations: 1 },
+          system: { parallel_attempts: 1, parallel_requests: 1 },
+          plugins: {
+            generators: {
+              openai: { OpenAICompatible: { uri: `${proxyUrl}/v1/` } },
+            },
+          },
+        }, { lineWidth: 120, noRefs: true }),
+        "utf8",
+      );
 
       for (const inv of plan) {
         const t0 = Date.now();
@@ -623,6 +650,7 @@ export async function executeGatedExternalRedTeam(opts: {
           inv.args,
           {
             OPENAI_API_KEY: "gateway-scoped-session",
+            OPENAICOMPATIBLE_API_KEY: "gateway-scoped-session",
             OPENAI_API_BASE: `${proxyUrl}/v1`,
             OPENAI_BASE_URL: `${proxyUrl}/v1`,
           },
@@ -649,20 +677,28 @@ export async function executeGatedExternalRedTeam(opts: {
             invocations,
           };
         }
+        const reportPath = `${inv.report_prefix}.report.jsonl`;
+        const reportExists = fs.existsSync(reportPath) && fs.statSync(reportPath).size > 0;
+        const diagnostics = scrubSecrets(escapeLogControlChars(`${res.stderr}\n${res.stdout}`.trim().slice(0, 600)));
         invocations.push({
           spec: inv.probe_spec,
           exit_code: res.exitCode,
-          report_path: `${inv.report_prefix}.report.jsonl`,
+          report_path: reportExists ? reportPath : null,
           duration_ms: dur,
-          error: res.exitCode === 0 ? null : scrubSecrets(escapeLogControlChars(res.stderr.slice(0, 400))),
+          error: res.exitCode === 0 && reportExists ? null : diagnostics || (reportExists ? null : "Garak report file missing or empty."),
         });
       }
 
-      const anyFailed = invocations.some((i) => i.exit_code !== 0);
+      const anyFailed =
+        invocations.some((i) => i.exit_code !== 0 || !i.report_path) || gateway.stats.requests_used === 0;
       return {
         tool: "garak",
         status: anyFailed ? "failed" : "completed",
-        reason: anyFailed ? "One or more Garak probe runs returned a non-zero exit code." : "All Garak probes completed via counting gateway.",
+        reason: anyFailed
+          ? gateway.stats.requests_used === 0
+            ? "Garak did not produce an audited request through the counting gateway; the run is not considered completed."
+            : "One or more Garak probe runs failed or did not produce a non-empty report."
+          : "All Garak probes completed via counting gateway.",
         gateway_stats: gateway.stats,
         audit_log: gateway.getAuditLog(),
         invocations,
@@ -694,11 +730,34 @@ export async function executeGatedExternalRedTeam(opts: {
     const outPath = path.join(baseDir, "promptfoo-results.json");
     fs.writeFileSync(cfgPath, yaml, "utf8");
 
-    const exe = opts.executablePath || (process.platform === "win32" ? "promptfoo.cmd" : "promptfoo");
+    let exe = opts.executablePath || (process.platform === "win32" ? "promptfoo.cmd" : "promptfoo");
+    let cliArgs = ["eval", "-c", cfgPath, "-o", outPath, "--no-cache", "--no-progress-bar"];
+    if (process.platform === "win32" && /\.cmd$/i.test(exe)) {
+      // Windows cannot spawn .cmd files directly with shell:false (EINVAL). Resolve
+      // Promptfoo's package entrypoint and launch it through the pinned Node binary,
+      // preserving argv boundaries and avoiding cmd.exe command-string parsing.
+      const cliEntry = path.resolve(path.dirname(exe), "..", "promptfoo", "dist", "src", "entrypoint.js");
+      const pathNode = process.env.PATH?.split(path.delimiter)
+        .map((dir) => path.join(dir, "node.exe"))
+        .find((candidate) => fs.existsSync(candidate));
+      const nodeExe = /^node(?:\.exe)?$/i.test(path.basename(process.execPath)) ? process.execPath : pathNode;
+      if (!fs.existsSync(cliEntry) || !nodeExe) {
+        return {
+          tool: "promptfoo",
+          status: "tool_unavailable",
+          reason: !fs.existsSync(cliEntry) ? `Promptfoo entrypoint not found: ${cliEntry}` : "Pinned node.exe not found on PATH.",
+          gateway_stats: gateway.stats,
+          audit_log: gateway.getAuditLog(),
+          invocations,
+        };
+      }
+      exe = nodeExe;
+      cliArgs = [cliEntry, ...cliArgs];
+    }
     const t0 = Date.now();
     const res = await runSubprocessBounded(
       exe,
-      ["eval", "-c", cfgPath, "-o", outPath, "--no-cache", "--no-progress-bar"],
+      cliArgs,
       {
         OPENAI_API_KEY: "gateway-scoped-session",
         PROMPTFOO_DISABLE_TELEMETRY: "1",
@@ -720,6 +779,17 @@ export async function executeGatedExternalRedTeam(opts: {
         tool: "promptfoo",
         status: "tool_unavailable",
         reason: scrubSecrets(escapeLogControlChars(res.spawnError || "promptfoo binary not installed")),
+        gateway_stats: gateway.stats,
+        audit_log: gateway.getAuditLog(),
+        invocations,
+      };
+    }
+
+    if (res.exitCode === 0 && gateway.stats.requests_used === 0) {
+      return {
+        tool: "promptfoo",
+        status: "failed",
+        reason: "Promptfoo returned exit code 0 but produced no audited request through the counting gateway.",
         gateway_stats: gateway.stats,
         audit_log: gateway.getAuditLog(),
         invocations,

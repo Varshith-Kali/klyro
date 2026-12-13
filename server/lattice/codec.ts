@@ -298,8 +298,8 @@ export function encodeLatticeColumnar(
     findings.sevs.push(SEV_TO_CODE[f.severity || "info"] ?? 0);
     findings.rules.push(interner.intern(f.rule_id || ""));
     findings.tools.push(interner.intern(f.tool || ""));
-    findings.confs_bps.push(Math.round((f.confidence ?? 0.9) * 10000));
-    findings.agrees_bps.push(Math.round((f.agreement_score ?? 1) * 10000));
+    findings.confs_bps.push(f.confidence == null ? -1 : Math.round(f.confidence * 10000));
+    findings.agrees_bps.push(f.agreement_score == null ? -1 : Math.round(f.agreement_score * 10000));
     findings.disagrees.push(f.disagreement ? 1 : 0);
     findings.tags.push((f.tags || []).map((t) => interner.intern(t)));
     findings.prov.push((f.provenance_tools || []).map((t) => interner.intern(t)));
@@ -396,8 +396,8 @@ export function decodeLatticeColumnar(payload: ColumnarLatticePayload): {
       rule_id: sym(payload.findings.rules[i]) || undefined,
       tool: sym(payload.findings.tools[i]) || undefined,
       content_sha256: csha,
-      confidence: payload.findings.confs_bps[i] / 10000,
-      agreement_score: payload.findings.agrees_bps[i] / 10000,
+      confidence: payload.findings.confs_bps[i] < 0 ? undefined : payload.findings.confs_bps[i] / 10000,
+      agreement_score: payload.findings.agrees_bps[i] < 0 ? undefined : payload.findings.agrees_bps[i] / 10000,
       disagreement: payload.findings.disagrees[i] === 1,
       tags: payload.findings.tags[i].map(sym),
       provenance_tools: payload.findings.prov[i].map(sym),

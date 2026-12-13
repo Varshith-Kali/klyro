@@ -493,7 +493,7 @@ export function LatticePage({ onNavigate }: { onNavigate: (screen: string) => vo
         <div className="surface-card p-4">
           <div className="text-[11px] font-medium text-[var(--text-muted)]">Zstd-Dict Ratio</div>
           <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-[var(--maroon-700)] dark:text-[#F0C97C]">
-            <AnimatedNumber value={comp?.compression_ratio ?? 1} decimals={2} suffix="x" />
+            {comp?.compression_ratio == null ? "—" : <AnimatedNumber value={comp.compression_ratio} decimals={2} suffix="x" />}
           </div>
           <div className="mt-1 text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
             {formatBytes(comp?.raw_json_bytes ?? 0)} → {formatBytes(comp?.zstd_dict_bytes ?? 0)}
@@ -897,8 +897,8 @@ export function LatticePage({ onNavigate }: { onNavigate: (screen: string) => vo
                       {selectedNode.provenance_tools && (
                         <div className="font-mono text-[11px] text-[var(--text-secondary)]">
                           Tools: {selectedNode.provenance_tools.join(", ")} · Agreement:{" "}
-                          {Math.round((selectedNode.agreement_score ?? 1) * 100)}% · Confidence:{" "}
-                          {Math.round((selectedNode.confidence ?? 0.9) * 100)}%
+                          {selectedNode.agreement_score == null ? "not measured" : `${Math.round(selectedNode.agreement_score * 100)}%`} · Confidence:{" "}
+                          {selectedNode.confidence == null ? "not measured" : `${Math.round(selectedNode.confidence * 100)}%`}
                         </div>
                       )}
                       <div className="flex flex-wrap gap-2">
@@ -1016,15 +1016,15 @@ export function LatticePage({ onNavigate }: { onNavigate: (screen: string) => vo
                     {cov.artifact_label} ({cov.support_tier} · {cov.input_type})
                   </span>
                   <span className="font-mono tabular-nums text-[var(--text-secondary)]">
-                    {Math.round(cov.coverage_score * 100)}% covered · {cov.gaps.length} gap(s) · agreement{" "}
-                    {Math.round(cov.agreement_score * 100)}%
+                    {cov.coverage_score == null ? "not measured" : `${Math.round(cov.coverage_score * 100)}%`} covered · {cov.gaps.length} gap(s) · agreement{" "}
+                    {cov.agreement_score == null ? "not measured" : `${Math.round(cov.agreement_score * 100)}%`}
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
                   <div
                     className="h-full rounded-full"
                     style={{
-                      width: `${Math.max(3, Math.round(cov.coverage_score * 100))}%`,
+                      width: `${Math.max(3, Math.round((cov.coverage_score ?? 0) * 100))}%`,
                       background: "linear-gradient(90deg, #6D0E16 0%, #D3A761 100%)",
                     }}
                   />

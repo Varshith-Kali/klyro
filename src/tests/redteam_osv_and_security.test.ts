@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
+import { POSTGRES_READY, POSTGRES_TEST_URL } from "../../tests/helpers/postgres-ready.ts";
 import { canonicalizeCycloneDx, generateProjectMlBomWithOsv } from "../../server/aibom-analyzer.ts";
 import { createWardenApp } from "../../server/app.ts";
 import { initDatabase } from "../../server/db.ts";
@@ -373,28 +374,12 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
     });
     expect(offline.freshness).toBe("offline_snapshot");
 
-    // SQLite & Postgres OSV cache store roundtrip
+    // SQLite OSV cache store roundtrip
     const db = initDatabase(":memory:");
     const sqStore = new SqliteOsvCacheStore(db);
     await sqStore.set("npm:pkg@1.0.0", "npm", "pkg", "1.0.0", '{"ok":true}', 3600);
     expect((await sqStore.get("npm:pkg@1.0.0"))?.payload_json).toBe('{"ok":true}');
     db.close();
-
-    const pgUrl = process.env.TEST_POSTGRES_URL || "postgres://postgres@127.0.0.1:5432/postgres";
-    const adminPool = new Pool({ connectionString: pgUrl });
-    const dbName = `osv_test_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-    await adminPool.query(`CREATE DATABASE ${dbName}`);
-    const testPool = new Pool({ connectionString: pgUrl.replace(/\/[^/]+$/, `/${dbName}`) });
-    try {
-      await runPostgresMigrations(testPool, "up");
-      const pgStore = new PostgresOsvCacheStore(testPool);
-      await pgStore.set("PyPI:torch@2.5.0", "PyPI", "torch", "2.5.0", '{"ok":true}', 3600);
-      expect((await pgStore.get("PyPI:torch@2.5.0"))?.payload_json).toContain("true");
-    } finally {
-      await testPool.end();
-      await adminPool.query(`DROP DATABASE IF EXISTS ${dbName}`);
-      await adminPool.end();
-    }
 
     // Deterministic canonicalized CycloneDX 1.6 BOM + Ed25519 signature tamper detection
     const projDir = makeTmp("bom-det-");
@@ -412,6 +397,23 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
     expect(kr.verify(bomJson, sig.signature_hex, sig.key_id).valid).toBe(true);
     expect(kr.verify(bomJson.replace("requests", "evilpkg"), sig.signature_hex, sig.key_id).valid).toBe(false);
     sigDb.close();
+  });
+
+  it.skipIf(!POSTGRES_READY)("roundtrips the persistent OSV cache on native PostgreSQL", async () => {
+    const adminPool = new Pool({ connectionString: POSTGRES_TEST_URL });
+    const dbName = `osv_test_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    await adminPool.query(`CREATE DATABASE ${dbName}`);
+    const testPool = new Pool({ connectionString: POSTGRES_TEST_URL.replace(/\/[^/]+$/, `/${dbName}`) });
+    try {
+      await runPostgresMigrations(testPool, "up");
+      const pgStore = new PostgresOsvCacheStore(testPool);
+      await pgStore.set("PyPI:torch@2.5.0", "PyPI", "torch", "2.5.0", '{"ok":true}', 3600);
+      expect((await pgStore.get("PyPI:torch@2.5.0"))?.payload_json).toContain("true");
+    } finally {
+      await testPool.end();
+      await adminPool.query(`DROP DATABASE IF EXISTS ${dbName}`);
+      await adminPool.end();
+    }
   });
 
   it("passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers", async () => {

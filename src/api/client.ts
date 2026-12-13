@@ -154,19 +154,19 @@ export interface ScanDetail {
     snapshot_id: string;
     merkle_root: string;
     support_tier: "TIER_1" | "TIER_2" | "TIER_3";
-    coverage_score: number;
+    coverage_score: number | null;
     gaps_count: number;
-    compression_ratio: number;
+    compression_ratio: number | null;
   };
   hf_repository_scan?: {
     repo_id: string;
     resolved_revision: string;
-    scope: "selected_model_weight_files_only";
+    scope: "weights_custom_code_and_configs";
     expected_weight_files: number;
     scanned_weight_files: Array<{
       path: string;
       scan_id: string;
-      sha256: string;
+      sha256: string | null;
       size_bytes: number;
       checksum_status: string;
       coverage_class?: string;
@@ -1107,7 +1107,7 @@ export interface LatticeCompressionRecord {
   interned_columnar_bytes: number;
   zstd_plain_bytes: number;
   zstd_dict_bytes: number;
-  compression_ratio: number;
+  compression_ratio: number | null;
   dict_improvement_pct: number;
   cas_logical_bytes: number;
   cas_unique_bytes: number;
@@ -1144,7 +1144,7 @@ export interface LatticeCoverageMapRecord {
   scan_id: string;
   input_type: string;
   support_tier: "TIER_1" | "TIER_2" | "TIER_3";
-  coverage_score: number;
+  coverage_score: number | null;
   analyses_ran: Array<{
     analyzer: string;
     version: string;
@@ -1154,8 +1154,8 @@ export interface LatticeCoverageMapRecord {
     reason?: string;
   }>;
   gaps: LatticeGapRecord[];
-  tools_agreed: boolean;
-  agreement_score: number;
+  tools_agreed: boolean | null;
+    agreement_score: number | null;
   disagreements: Array<{
     rule_or_topic: string;
     tools_flagged: string[];
