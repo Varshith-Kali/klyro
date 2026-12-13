@@ -251,10 +251,10 @@ export function RedTeamPage({
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Authorized 7-Phase LLM Red Teaming
+          AI Red Teaming
         </h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Allowlisted hosts only. Enforces Ed25519 signed scope, live connectivity &amp; instruction-following preflight before attacks, Wilson 95% CI scoring, OWASP/ATLAS/NIST mapping, and seed-matched retesting.
+          Test only an authorized model endpoint. The workflow signs the target scope, checks connectivity, then gates attack runs behind budget limits and an operator kill switch.
         </p>
       </div>
 
@@ -292,12 +292,13 @@ export function RedTeamPage({
       {error && <div className="text-xs text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">{error}</div>}
       {message && <div className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">{message}</div>}
 
+      <div className="flex flex-col gap-6">
       {/* Phase 2: Connectivity & Feasibility Preflight */}
-      <form onSubmit={handleRunPreflight} className="surface-card p-6 space-y-4">
+      <form onSubmit={handleRunPreflight} className="surface-card p-6 space-y-4 order-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
             <Radio className="w-4 h-4 text-[var(--accent)]" />
-            Phase 2 · Connectivity &amp; Feasibility Preflight (Required Before Attack Phases)
+            Step 2 · Check endpoint connection (required before a live run)
           </h2>
           <span className="text-[11px] font-mono text-[var(--text-muted)]">
             Allowlist: {(data?.allowlist || []).join(", ")}
@@ -395,12 +396,12 @@ export function RedTeamPage({
         )}
       </form>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 order-1">
         <form onSubmit={handleSignScope} className="surface-card p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
               <KeyRound className="w-4 h-4 text-[var(--accent)]" />
-              Phase 1 · Sign Authorization Scope (Ed25519)
+              Step 1 · Authorize the target and probe scope
             </h2>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -437,13 +438,12 @@ export function RedTeamPage({
           </button>
         </form>
 
-        <div className="surface-card p-6 space-y-5">
-          <div className="space-y-2 pb-4 border-b border-[var(--border-hairline)]">
+        <details className="surface-card group">
+          <summary className="cursor-pointer list-none p-6">
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">External harness execution</h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              Garak and Promptfoo execution is disabled until wired through the signed-scope budget gateway. This form records operator-reported counts only; the platform does not verify raw tool logs. Use the scoped endpoint runner in the run workflow below.
-            </p>
-          </div>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">Optional report import. Imported counts are operator-reported and are not verified by Klyro.</p>
+          </summary>
+          <div className="px-6 pb-6">
           <form onSubmit={handleImportCapture} className="space-y-3">
             <h3 className="text-xs font-semibold text-[var(--text-secondary)] flex items-center gap-1.5">
               <FileUp className="w-3.5 h-3.5" />
@@ -475,7 +475,9 @@ export function RedTeamPage({
               Record Reported Counts
             </button>
           </form>
-        </div>
+          </div>
+        </details>
+      </div>
       </div>
 
       {/* Red-Team v2 Resumable 7-Phase State Machine with Budget Caps & Kill Switch */}

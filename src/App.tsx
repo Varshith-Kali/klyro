@@ -45,16 +45,17 @@ import { NotificationsDrawer } from "./components/NotificationsDrawer";
 import { ShortcutsModal } from "./components/ShortcutsModal";
 import { ToastProvider, useToast } from "./components/ui";
 import { BRAND } from "./config/brand";
-import { BenchPage } from "./pages/BenchPage";
-import { DiagnosticsPage } from "./pages/DiagnosticsPage";
-import { LatticePage } from "./pages/LatticePage";
-import { OverviewPage } from "./pages/OverviewPage";
-import { PoliciesPage } from "./pages/PoliciesPage";
-import { RedTeamPage } from "./pages/RedTeamPage";
-import { SbomPage } from "./pages/SbomPage";
-import { ScanDetailPage } from "./pages/ScanDetailPage";
-import { ScanPage } from "./pages/ScanPage";
-import { TriagePage } from "./pages/TriagePage";
+
+const BenchPage = React.lazy(() => import("./pages/BenchPage").then((m) => ({ default: m.BenchPage })));
+const DiagnosticsPage = React.lazy(() => import("./pages/DiagnosticsPage").then((m) => ({ default: m.DiagnosticsPage })));
+const LatticePage = React.lazy(() => import("./pages/LatticePage").then((m) => ({ default: m.LatticePage })));
+const OverviewPage = React.lazy(() => import("./pages/OverviewPage").then((m) => ({ default: m.OverviewPage })));
+const PoliciesPage = React.lazy(() => import("./pages/PoliciesPage").then((m) => ({ default: m.PoliciesPage })));
+const RedTeamPage = React.lazy(() => import("./pages/RedTeamPage").then((m) => ({ default: m.RedTeamPage })));
+const SbomPage = React.lazy(() => import("./pages/SbomPage").then((m) => ({ default: m.SbomPage })));
+const ScanDetailPage = React.lazy(() => import("./pages/ScanDetailPage").then((m) => ({ default: m.ScanDetailPage })));
+const ScanPage = React.lazy(() => import("./pages/ScanPage").then((m) => ({ default: m.ScanPage })));
+const TriagePage = React.lazy(() => import("./pages/TriagePage").then((m) => ({ default: m.TriagePage })));
 
 type ScreenId =
   | "overview"
@@ -70,18 +71,18 @@ type ScreenId =
 
 const NAV_ITEMS: Array<{ id: ScreenId; label: string; shortLabel: string; icon: React.ReactNode }> = [
   { id: "overview", label: "Overview", shortLabel: "Home", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
-  { id: "scan", label: `${BRAND.modules.assay.name} · Scan`, shortLabel: "Scan", icon: <ScanLine className="w-4 h-4 shrink-0" /> },
-  { id: "lattice", label: `${BRAND.modules.lattice.name} · Graph`, shortLabel: "Graph", icon: <Network className="w-4 h-4 shrink-0" /> },
-  { id: "detail", label: "Scan Detail", shortLabel: "Detail", icon: <FileSearch className="w-4 h-4 shrink-0" /> },
-  { id: "triage", label: `${BRAND.modules.seal.name} & Triage`, shortLabel: "Triage", icon: <ClipboardCheck className="w-4 h-4 shrink-0" /> },
-  { id: "sbom", label: `${BRAND.modules.ledger.name} · AISBOM`, shortLabel: "AISBOM", icon: <Package className="w-4 h-4 shrink-0" /> },
-  { id: "redteam", label: `${BRAND.modules.crucible.name} · Red Team`, shortLabel: "Red Team", icon: <Crosshair className="w-4 h-4 shrink-0" /> },
-  { id: "policies", label: `${BRAND.modules.charter.name} · Policy`, shortLabel: "Policy", icon: <FileCheck2 className="w-4 h-4 shrink-0" /> },
+  { id: "scan", label: "Scan a Model", shortLabel: "Scan", icon: <ScanLine className="w-4 h-4 shrink-0" /> },
+  { id: "detail", label: "Scan Results", shortLabel: "Results", icon: <FileSearch className="w-4 h-4 shrink-0" /> },
+  { id: "triage", label: "Findings & Triage", shortLabel: "Findings", icon: <ClipboardCheck className="w-4 h-4 shrink-0" /> },
+  { id: "sbom", label: "AISBOM Inventory", shortLabel: "AISBOM", icon: <Package className="w-4 h-4 shrink-0" /> },
+  { id: "lattice", label: "Relationship Graph", shortLabel: "Graph", icon: <Network className="w-4 h-4 shrink-0" /> },
+  { id: "policies", label: "Policies", shortLabel: "Policy", icon: <FileCheck2 className="w-4 h-4 shrink-0" /> },
+  { id: "redteam", label: "AI Red Teaming", shortLabel: "Red Team", icon: <Crosshair className="w-4 h-4 shrink-0" /> },
   { id: "bench", label: "Benchmarks", shortLabel: "Bench", icon: <Gauge className="w-4 h-4 shrink-0" /> },
-  { id: "diagnostics", label: "Diagnostics", shortLabel: "Health", icon: <Activity className="w-4 h-4 shrink-0" /> },
+  { id: "diagnostics", label: "System Health", shortLabel: "Health", icon: <Activity className="w-4 h-4 shrink-0" /> },
 ];
 
-const MOBILE_PRIMARY_SCREENS: ScreenId[] = ["overview", "scan", "lattice", "triage"];
+const MOBILE_PRIMARY_SCREENS: ScreenId[] = ["overview", "scan", "detail", "triage"];
 
 function readStoredBool(key: string, fallback: boolean): boolean {
   try {
@@ -368,41 +369,47 @@ function KlyroConsoleShell() {
             className="flex-1 p-2 space-y-1 overflow-y-auto panel-scroll"
             aria-label="Primary navigation"
           >
-            {NAV_ITEMS.map((item) => {
+            {NAV_ITEMS.map((item, index) => {
               const active = screen === item.id;
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setScreen(item.id)}
-                  aria-current={active ? "page" : undefined}
-                  aria-label={item.label}
-                  title={!railExpanded ? item.label : undefined}
-                  className={`relative w-full flex items-center ${
-                    railExpanded ? "gap-2.5 px-2.5 justify-start" : "justify-center px-0"
-                  } py-2 rounded-xl text-[13px] font-medium whitespace-nowrap cursor-pointer ${
-                    active
-                      ? "bg-[var(--bg-subtle)] text-[var(--maroon-700)] dark:text-[#F0C97C] font-semibold"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-[var(--maroon-700)] dark:bg-[#D3A761]"
-                    />
+                <React.Fragment key={item.id}>
+                  {railExpanded && (index === 1 || index === 4 || index === 6) && (
+                    <div className={`px-2.5 ${index === 1 ? "pt-3" : "pt-5"} pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]`}>
+                      {index === 1 ? "Model security" : index === 4 ? "Inventory & analysis" : "Governance & operations"}
+                    </div>
                   )}
-                  <span
-                    className={
+                  <button
+                    type="button"
+                    onClick={() => setScreen(item.id)}
+                    aria-current={active ? "page" : undefined}
+                    aria-label={item.label}
+                    title={!railExpanded ? item.label : undefined}
+                    className={`relative w-full flex items-center ${
+                      railExpanded ? "gap-2.5 px-2.5 justify-start" : "justify-center px-0"
+                    } py-2 rounded-xl text-[13px] font-medium whitespace-nowrap cursor-pointer ${
                       active
-                        ? "text-[var(--maroon-700)] dark:text-[#D3A761]"
-                        : "text-[var(--text-muted)]"
-                    }
+                        ? "bg-[var(--bg-subtle)] text-[var(--maroon-700)] dark:text-[#F0C97C] font-semibold"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--text-primary)]"
+                    }`}
                   >
-                    {item.icon}
-                  </span>
-                  {railExpanded && <span className="truncate">{item.label}</span>}
-                </button>
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-[var(--maroon-700)] dark:bg-[#D3A761]"
+                      />
+                    )}
+                    <span
+                      className={
+                        active
+                          ? "text-[var(--maroon-700)] dark:text-[#D3A761]"
+                          : "text-[var(--text-muted)]"
+                      }
+                    >
+                      {item.icon}
+                    </span>
+                    {railExpanded && <span className="truncate">{item.label}</span>}
+                  </button>
+                </React.Fragment>
               );
             })}
           </nav>
@@ -611,6 +618,7 @@ function KlyroConsoleShell() {
                 </div>
               )}
 
+              <React.Suspense fallback={<div className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">Loading workspace section…</div>}>
               {screen === "overview" && (
                 <OverviewPage
                   data={overview}
@@ -674,6 +682,7 @@ function KlyroConsoleShell() {
               {screen === "diagnostics" && (
                 <DiagnosticsPage onRequireAuth={() => setAuthModalOpen(true)} />
               )}
+              </React.Suspense>
             </div>
           </main>
         </div>

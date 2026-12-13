@@ -39,6 +39,26 @@ export interface HubScanRecord {
   findings: Array<{ severity: Severity }>;
   sbom: CycloneDxAiSbom;
   lattice?: { snapshot_id: string };
+  hf_repository_scan?: {
+    repo_id: string;
+    resolved_revision: string;
+    scope: "weights_custom_code_and_configs";
+    repository_file_count: number;
+    repository_listing_complete: boolean;
+    expected_weight_files: number;
+    scanned_weight_files: Array<HubScannedFileSummary & { checksum_status?: string }>;
+    skipped_weight_files: Array<{ path: string; reason: string }>;
+    expected_non_weight_files: number;
+    scanned_non_weight_files: Array<HubScannedFileSummary & { checksum_status?: string }>;
+    skipped_non_weight_files: Array<{ path: string; reason: string }>;
+    skipped_files: Array<{ path: string; reason: string }>;
+    truncated: boolean;
+    weight_coverage_complete: boolean;
+    config_and_code_coverage_complete: boolean;
+    selected_non_weight_files_not_scanned: string[];
+    rejected_file_count: number;
+    metadata_warnings: string[];
+  };
 }
 import type { SigningKeyring } from "./security.ts";
 import { assertSafeRemoteUrl, canonicalizeHostname, isMetadataAddress } from "./ssrf.ts";
@@ -802,18 +822,24 @@ export interface HubAssessmentDeps {
 }
 
 const VERDICT_RANK: Record<string, number> = {
-  FAIL: 5,
-  MALICIOUS: 5,
-  SUSPICIOUS: 4,
-  WARN: 3,
-  TOOL_UNAVAILABLE: 2,
-  UNSUPPORTED: 2,
-  CLEAN: 1,
-  PASS: 1,
+  fail: 5,
+  malicious: 5,
+  suspicious: 4,
+  review: 3,
+  warn: 3,
+  tool_unavailable: 2,
+  unsupported: 2,
+  unknown: 2,
+  error: 2,
+  clean: 1,
+  pass: 1,
+  not_applicable: 0,
 };
 
-function worseVerdict(a: string, b: string): string {
-  return (VERDICT_RANK[b] || 0) > (VERDICT_RANK[a] || 0) ? b : a;
+export function worseVerdict(a: string, b: string): string {
+  const rankA = VERDICT_RANK[a.toLowerCase()] ?? 0;
+  const rankB = VERDICT_RANK[b.toLowerCase()] ?? 0;
+  return (rankB > rankA ? b : a).toUpperCase();
 }
 
 export async function runUnifiedHubAssessment(
@@ -831,6 +857,7 @@ export async function runUnifiedHubAssessment(
   const stages: HubPipelineStage[] = [];
   const scannedFiles: HubScannedFileSummary[] = [];
   const skippedFiles: Array<{ path: string; reason: string }> = [];
+  let hfCoverage: NonNullable<HubScanRecord["hf_repository_scan"]> | undefined;
   const pulledTextArtifacts: PulledTextArtifact[] = [];
   const allScanRecords: HubScanRecord[] = [];
 
@@ -880,6 +907,23 @@ export async function runUnifiedHubAssessment(
       (f) => f.priority === "custom_code" || f.priority === "config_manifest",
     );
 
+    const selectedWeightPaths = new Set(weightFiles.map((file) => file.path));
+    const selectedNonWeightPaths = new Set(nonWeightFiles.map((file) => file.path));
+    const weightScanCap = 16;
+    const nonWeightScanCap = 32;
+    for (const file of resolved.selection_plan.skipped) {
+      skippedFiles.push({ path: file.path, reason: `not_selected: ${file.reason}` });
+    }
+    for (const file of resolved.selection_plan.rejected) {
+      skippedFiles.push({ path: file.path, reason: `rejected_by_selection_policy: ${file.reason}` });
+    }
+    for (const file of weightFiles.slice(weightScanCap)) {
+      skippedFiles.push({ path: file.path, reason: `assessment_file_cap (${weightScanCap} weight files)` });
+    }
+    for (const file of nonWeightFiles.slice(nonWeightScanCap)) {
+      skippedFiles.push({ path: file.path, reason: `assessment_file_cap (${nonWeightScanCap} config/code files)` });
+    }
+
     if (weightFiles.length === 0 && nonWeightFiles.length === 0) {
       throw new HubOrchestratorError(
         "no_scannable_files",
@@ -890,7 +934,7 @@ export async function runUnifiedHubAssessment(
 
     const tScan = performance.now();
     // Pull & scan weights (full download <= 25 MiB, tiered HTTP Range inspection > 25 MiB)
-    for (const file of weightFiles.slice(0, 16)) {
+    for (const file of weightFiles.slice(0, weightScanCap)) {
       if (file.size !== null && file.size > maxArtifactBytes) {
         try {
           const typeSeg =
@@ -991,7 +1035,7 @@ export async function runUnifiedHubAssessment(
     }
 
     // Pull & scan custom Python code, configs, tokenizers, chat templates, README, MCP manifests
-    for (const file of nonWeightFiles.slice(0, 32)) {
+    for (const file of nonWeightFiles.slice(0, nonWeightScanCap)) {
       if (file.size !== null && file.size > maxConfigBytes) {
         skippedFiles.push({ path: file.path, reason: `exceeds_config_cap (${file.size} B > ${maxConfigBytes} B)` });
         continue;
@@ -1052,6 +1096,30 @@ export async function runUnifiedHubAssessment(
       duration_ms: scanOnlyMs,
       detail: `Scanned ${scannedFiles.length} artifact(s) across weights, custom Python, configs, and chat templates.`,
     });
+    const skippedWeightFiles = skippedFiles.filter((file) => selectedWeightPaths.has(file.path));
+    const skippedNonWeightFiles = skippedFiles.filter((file) => selectedNonWeightPaths.has(file.path));
+    const scannedWeightFiles = scannedFiles.filter((file) => selectedWeightPaths.has(file.path));
+    const scannedNonWeightFiles = scannedFiles.filter((file) => selectedNonWeightPaths.has(file.path));
+    hfCoverage = {
+      repo_id: resolved.parsed.repo_id,
+      resolved_revision: resolved.resolved_sha,
+      scope: "weights_custom_code_and_configs",
+      repository_file_count: resolved.selection_plan.observed_file_count,
+      repository_listing_complete: !resolved.selection_plan.truncated_listing,
+      expected_weight_files: weightFiles.length,
+      scanned_weight_files: scannedWeightFiles,
+      skipped_weight_files: skippedWeightFiles,
+      expected_non_weight_files: nonWeightFiles.length,
+      scanned_non_weight_files: scannedNonWeightFiles,
+      skipped_non_weight_files: skippedNonWeightFiles,
+      skipped_files: skippedFiles,
+      truncated: weightFiles.length > weightScanCap || nonWeightFiles.length > nonWeightScanCap || resolved.selection_plan.truncated_listing,
+      weight_coverage_complete: skippedWeightFiles.length === 0 && weightFiles.length <= weightScanCap,
+      config_and_code_coverage_complete: skippedNonWeightFiles.length === 0 && nonWeightFiles.length <= nonWeightScanCap,
+      selected_non_weight_files_not_scanned: skippedNonWeightFiles.map((file) => file.path),
+      rejected_file_count: resolved.selection_plan.rejected.length,
+      metadata_warnings: resolved.selection_plan.metadata_warnings,
+    };
   } else if (parsed.provider === "ollama" && parsed.ollama) {
     // Pull OCI manifest from Ollama Registry without downloading multi-GB weights
     const dl = await fetchBoundedHubBytes(
@@ -1329,6 +1397,7 @@ export async function runUnifiedHubAssessment(
     if (vDiff !== 0) return vDiff;
     return b.findings.length - a.findings.length;
   })[0];
+  if (hfCoverage) primaryScan.hf_repository_scan = hfCoverage;
 
   let overallVerdict = "CLEAN";
   let overallPolicyVerdict = "PASS";

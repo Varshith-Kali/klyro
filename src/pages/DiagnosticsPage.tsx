@@ -214,10 +214,10 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            Diagnostics, Host Doctor &amp; Key Operations
+            System health &amp; access
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Live cross-platform preflight checks, OpenTelemetry spans, Prometheus telemetry, durable SQLite job queue, and Ed25519 keyring rotation.
+            Check scanner and host availability, inspect background jobs and telemetry, and manage scoped API access.
           </p>
         </div>
         <div className="flex items-center gap-2">

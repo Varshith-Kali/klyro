@@ -6,6 +6,7 @@ import {
   formatShortTime,
   type ScanRegressionRecord,
   type ScanSummary,
+  type Severity,
   type TriageItemRecord,
   type TriageStatus,
 } from "../api/client";
@@ -23,6 +24,7 @@ export function TriagePage({
   const [items, setItems] = useState<TriageItemRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [severityFilter, setSeverityFilter] = useState<"all" | Severity>("all");
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -67,15 +69,17 @@ export function TriagePage({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
-      (i) =>
+    return items.filter((i) => {
+      if (severityFilter !== "all" && i.severity !== severityFilter) return false;
+      if (!q) return true;
+      return (
         i.title.toLowerCase().includes(q) ||
         i.category.toLowerCase().includes(q) ||
         i.fingerprint.toLowerCase().includes(q) ||
-        (i.assignee || "").toLowerCase().includes(q),
-    );
-  }, [items, query]);
+        (i.assignee || "").toLowerCase().includes(q)
+      );
+    });
+  }, [items, query, severityFilter]);
 
   async function handleStatusChange(fingerprint: string, status: TriageStatus) {
     setError(null);
@@ -151,10 +155,10 @@ export function TriagePage({
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Finding Triage &amp; Scan Regressions
+          Findings &amp; Triage
         </h1>
         <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-          Deduplicated findings across scans with lifecycle tracking, mandatory-reason expiring suppressions, analyst comments, and scan-to-scan regression diffs.
+          Review and update findings from completed scans. Search by title or fingerprint, record remediation notes, and compare two scans for regressions.
         </p>
       </div>
 
@@ -169,6 +173,20 @@ export function TriagePage({
         </div>
       )}
 
+      <section className="grid grid-cols-2 xl:grid-cols-4 gap-3" aria-label="Triage queue summary">
+        {[
+          { label: "Findings in current view", value: items.length },
+          { label: "New or confirmed", value: items.filter((item) => item.status === "new" || item.status === "confirmed").length },
+          { label: "Accepted risk", value: items.filter((item) => item.status === "accepted-risk").length },
+          { label: "Fixed or false positive", value: items.filter((item) => item.status === "fixed" || item.status === "false-positive").length },
+        ].map((stat) => (
+          <div key={stat.label} className="surface-card p-4">
+            <div className="text-[11px] text-[var(--text-muted)]">{stat.label}</div>
+            <div className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">{stat.value}</div>
+          </div>
+        ))}
+      </section>
+
       {/* Filter & Search Bar */}
       <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -182,8 +200,22 @@ export function TriagePage({
             className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Filter className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+          <Select
+            value={severityFilter}
+            onChange={(value) => setSeverityFilter(value as "all" | Severity)}
+            ariaLabel="Filter by finding severity"
+            className="w-36"
+            options={[
+              { value: "all", label: "All severities" },
+              { value: "critical", label: "Critical" },
+              { value: "high", label: "High" },
+              { value: "medium", label: "Medium" },
+              { value: "low", label: "Low" },
+              { value: "info", label: "Info" },
+            ]}
+          />
           <Select
             value={statusFilter}
             onChange={setStatusFilter}
@@ -368,18 +400,12 @@ export function TriagePage({
       </div>
 
       {/* Scan-to-Scan Regression Diff */}
-      <div className="surface-card p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-              <GitCompare className="w-4 h-4 text-[var(--accent)]" />
-              Scan-to-Scan Regression Detector
-            </h2>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Compare any baseline scan against a newer release to detect newly introduced, persisting, or resolved vulnerabilities.
-            </p>
-          </div>
-        </div>
+      <details className="surface-card group">
+        <summary className="cursor-pointer list-none p-5">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2"><GitCompare className="w-4 h-4 text-[var(--accent)]" />Compare two scans</h2>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">Optional: identify new, persistent, and resolved findings between a baseline and a later scan.</p>
+        </summary>
+        <div className="px-5 pb-5 space-y-4">
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <Select
@@ -459,7 +485,8 @@ export function TriagePage({
             )}
           </div>
         )}
-      </div>
+        </div>
+      </details>
     </div>
   );
 }

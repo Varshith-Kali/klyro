@@ -177,10 +177,10 @@ export function PoliciesPage({
     <div className="space-y-8 animate-fade-in">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-          Policies &amp; Signed Evidence Reports
+          Policies &amp; Evidence
         </h1>
         <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-          Tune policy thresholds visually or edit YAML v2 directly, dry-run against historical scans, and verify Ed25519 bundles.
+          Adjust release thresholds, validate a draft, preview its effect on a saved scan, and verify signed evidence.
         </p>
       </div>
 

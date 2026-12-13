@@ -52,10 +52,10 @@ export function BenchPage({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Real Hardware Benchmarks
+            Performance benchmarks
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Live throughput, stage latency percentiles, cache speedup, and detection accuracy measured on this host against the inert corpus.
+            Measure scanner speed and accuracy on this host using the built-in benchmark corpus. Choose more iterations for a steadier measurement.
           </p>
         </div>
         <div className="flex items-center gap-2.5">

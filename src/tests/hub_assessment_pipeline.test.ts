@@ -6,9 +6,95 @@ import {
   analyzeStaticRedTeamSurface,
   extractDependenciesFromRepoFiles,
   parseHubReference,
+  worseVerdict,
 } from "../../server/hub-orchestrator.ts";
+import { resolveHfRepository, selectSecurityRelevantFiles } from "../../server/hf-resolver.ts";
 
 describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI Red Teaming)", () => {
+  it("orders lowercase scanner verdicts conservatively when aggregating a repository assessment", () => {
+    expect(worseVerdict("CLEAN", "review")).toBe("REVIEW");
+    expect(worseVerdict("clean", "suspicious")).toBe("SUSPICIOUS");
+    expect(worseVerdict("WARN", "PASS")).toBe("WARN");
+    expect(worseVerdict("CLEAN", "unknown")).toBe("UNKNOWN");
+  });
+
+  it("scans common tokenizer vocab and merge assets instead of silently treating them as generic files", () => {
+    const plan = selectSecurityRelevantFiles([
+      { path: "config.json", type: "file", size: 42 },
+      { path: "merges.txt", type: "file", size: 128 },
+      { path: "vocab.json", type: "file", size: 256 },
+      { path: "vocab.txt", type: "file", size: 96 },
+      { path: "README.md", type: "file", size: 500 },
+      { path: ".gitattributes", type: "file", size: 90 },
+    ]);
+
+    const selectedPaths = plan.selected.map((file) => file.path);
+    expect(selectedPaths).toContain("merges.txt");
+    expect(selectedPaths).toContain("vocab.json");
+    expect(selectedPaths).toContain("vocab.txt");
+    for (const path of ["config.json", "README.md"]) {
+      expect(selectedPaths).toContain(path);
+    }
+    expect(plan.skipped.map((file) => file.path)).toEqual([".gitattributes"]);
+    expect([...plan.selected, ...plan.skipped, ...plan.rejected].map((file) => file.path).sort()).toEqual([
+      ".gitattributes", "README.md", "config.json", "merges.txt", "vocab.json", "vocab.txt",
+    ]);
+    expect(plan.observed_file_count).toBe(6);
+
+    const capped = selectSecurityRelevantFiles([
+      { path: "a.bin", type: "file", size: 10 },
+      { path: "b.bin", type: "file", size: 10 },
+      { path: "config.json", type: "file", size: 10 },
+    ], undefined, 2);
+    expect(capped.truncated_listing).toBe(true);
+    expect(capped.observed_file_count).toBe(3);
+    expect(capped.selected.length + capped.skipped.length + capped.rejected.length).toBe(3);
+    expect(capped.skipped.some((file) => file.reason === "selection_file_count_cap")).toBe(true);
+  });
+
+  it("follows Hugging Face tree pagination and makes the observed inventory explicit", async () => {
+    let baseUrl = "";
+    const paginationServer = http.createServer((req, res) => {
+      const url = new URL(req.url || "/", baseUrl);
+      if (url.pathname === "/api/models/example/tokenizer/revision/main") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ sha: "0123456789abcdef", siblings: [] }));
+        return;
+      }
+      if (url.pathname === "/api/models/example/tokenizer/tree/0123456789abcdef" && url.searchParams.get("cursor") === null) {
+        res.writeHead(200, {
+          "Content-Type": "application/json",
+          Link: `<${baseUrl}/api/models/example/tokenizer/tree/0123456789abcdef?cursor=next>; rel="next"`,
+        });
+        res.end(JSON.stringify([{ path: "merges.txt", type: "file", size: 20 }]));
+        return;
+      }
+      if (url.pathname === "/api/models/example/tokenizer/tree/0123456789abcdef" && url.searchParams.get("cursor") === "next") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify([{ path: "vocab.json", type: "file", size: 30 }]));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    paginationServer.listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => paginationServer.once("listening", resolve));
+    const address = paginationServer.address() as AddressInfo;
+    baseUrl = `http://127.0.0.1:${address.port}`;
+
+    try {
+      const resolved = await resolveHfRepository("example/tokenizer", {
+        baseUrl,
+        allowedHosts: ["127.0.0.1"],
+      });
+      expect(resolved.selection_plan.observed_file_count).toBe(2);
+      expect(resolved.selection_plan.selected.map((file) => file.path)).toEqual(["merges.txt", "vocab.json"]);
+      expect(resolved.selection_plan.truncated_listing).toBe(false);
+    } finally {
+      await new Promise<void>((resolve, reject) => paginationServer.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
   let hubServer: http.Server;
   let hubBaseUrl = "";
   let chatServer: http.Server;
@@ -218,7 +304,13 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     });
     const body = (await res.json()) as {
       assessment_id: string;
-      model_scan_summary: { primary_scan_id: string; total_files_scanned: number };
+      model_scan_summary: {
+        primary_scan_id: string;
+        total_files_scanned: number;
+        overall_verdict: string;
+        overall_policy_verdict: string;
+        scanned_files: Array<{ verdict: string; policy_verdict: string }>;
+      };
       aisbom: {
         format: string;
         license: string | null;
@@ -239,6 +331,16 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
 
     expect(body.assessment_id).toMatch(/^HUB-/);
     expect(body.model_scan_summary.total_files_scanned).toBe(6);
+    const verdictRank: Record<string, number> = {
+      malicious: 5, suspicious: 4, review: 3, tool_unavailable: 2, unknown: 2, error: 2, clean: 1, not_applicable: 0,
+    };
+    const expectedOverall = body.model_scan_summary.scanned_files
+      .map((file) => file.verdict.toLowerCase())
+      .sort((a, b) => (verdictRank[b] ?? 0) - (verdictRank[a] ?? 0))[0]
+      ?.toUpperCase();
+    expect(body.model_scan_summary.overall_verdict).toBe(expectedOverall);
+    expect(body.model_scan_summary.overall_verdict).not.toBe("CLEAN");
+    expect(body.model_scan_summary.overall_policy_verdict).toBe("WARN");
     expect(body.aisbom.format).toBe("CycloneDX 1.6 AISBOM");
     expect(body.aisbom.license).toBe("apache-2.0");
     expect(body.aisbom.base_model).toBe("Qwen/Qwen2.5-0.5B");

@@ -27,6 +27,25 @@ const SEV_ORDER: Record<Severity, number> = {
   info: 0,
 };
 
+function explainVerdict(verdict: ScanDetail["consensus"]["merged_verdict"]): string {
+  switch (verdict) {
+    case "clean": return "No issue was detected by scanners that completed. This does not prove the model is safe.";
+    case "review": return "An unusual or unsupported construct needs a human review; this is not a confirmed malicious verdict.";
+    case "suspicious": return "One or more scanners found a suspicious structure. Review the findings and scanner evidence below.";
+    case "malicious": return "A scanner identified a dangerous pattern. Treat this artifact as unsafe until investigated.";
+    case "tool_unavailable": return "Required scanner tooling was unavailable, so the result is incomplete.";
+    case "not_applicable": return "This artifact format did not apply to the available scanners.";
+    case "error": return "A scanner failed while inspecting this artifact. Review the scanner diagnostics below.";
+    default: return "The available scanners could not determine a reliable outcome. Review coverage and diagnostics.";
+  }
+}
+
+function explainPolicy(verdict: ScanDetail["policy_result"]["verdict"]): string {
+  if (verdict === "PASS") return "Meets the active policy thresholds.";
+  if (verdict === "WARN") return "Policy requires a review of the reasons listed below.";
+  return "Blocked by the active policy thresholds.";
+}
+
 interface SavedFilterView {
   id: string;
   name: string;
@@ -82,6 +101,14 @@ export function ScanDetailPage({
   const [activeViewId, setActiveViewId] = useState<string>("all");
   const [newViewName, setNewViewName] = useState("");
   const [savingView, setSavingView] = useState(false);
+  const [scanSearch, setScanSearch] = useState("");
+
+  const visibleScans = useMemo(() => {
+    const q = scanSearch.trim().toLowerCase();
+    return [...allScans]
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+      .filter((s) => !q || `${s.file_name} ${s.id} ${s.verdict} ${s.policy_verdict}`.toLowerCase().includes(q));
+  }, [allScans, scanSearch]);
 
   const allViews = useMemo(() => [...BUILTIN_VIEWS, ...customViews], [customViews]);
 
@@ -154,24 +181,55 @@ export function ScanDetailPage({
   if (!scan) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Scan Detail</h1>
-        <div className="surface-card p-10 text-center space-y-3">
-          <p className="text-sm text-[var(--text-secondary)]">Select a persisted scan to inspect findings and tool verdicts.</p>
-          {allScans.length > 0 && (
-            <div className="pt-2 flex flex-wrap justify-center gap-2">
-              {allScans.slice(0, 6).map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => onSelectScan(s.id)}
-                  className="px-3.5 py-1.5 text-xs font-mono rounded-xl border border-[var(--border-hairline)] hover:bg-[var(--bg-subtle)]"
-                >
-                  {s.file_name} ({s.verdict})
-                </button>
-              ))}
-            </div>
-          )}
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">Scan results</h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">Each row is a separate scan run. Repeated model names are separate records; use scan time and ID to choose the run you want to inspect.</p>
         </div>
+        {allScans.length === 0 ? (
+          <div className="surface-card p-10 text-center space-y-3">
+            <p className="text-sm font-medium text-[var(--text-primary)]">No scans have been saved yet.</p>
+            <p className="text-xs text-[var(--text-secondary)]">Run a model scan first. Its results will appear here.</p>
+            <button type="button" onClick={onBack} className="btn-maroon px-4 py-2 text-xs">Go to overview</button>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Saved scan runs</div><div className="mt-1 text-xl font-semibold tabular-nums">{allScans.length}</div></div>
+              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Findings across listed runs</div><div className="mt-1 text-xl font-semibold tabular-nums">{allScans.reduce((sum, item) => sum + item.findings_count, 0)}</div></div>
+              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Runs needing review</div><div className="mt-1 text-xl font-semibold tabular-nums">{allScans.filter((item) => ["malicious", "suspicious", "review", "unknown", "error", "tool_unavailable"].includes(item.verdict)).length}</div></div>
+            </div>
+            <section className="surface-card overflow-hidden" aria-label="Saved scan runs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border-hairline)]">
+                <div><h2 className="text-sm font-semibold text-[var(--text-primary)]">All scan runs</h2><p className="mt-1 text-xs text-[var(--text-muted)]">Newest first · select a row to view the complete record</p></div>
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-2.5" />
+                  <input value={scanSearch} onChange={(event) => setScanSearch(event.target.value)} type="search" aria-label="Search saved scans" placeholder="Search model, scan ID, verdict…" className="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
+                </div>
+              </div>
+              {visibleScans.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[var(--text-muted)]">No saved scans match this search.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left text-xs">
+                    <thead className="bg-[var(--bg-subtle)] text-[10px] uppercase tracking-wide text-[var(--text-muted)]"><tr><th className="px-5 py-3 font-semibold">Model / artifact</th><th className="px-3 py-3 font-semibold">Verdict</th><th className="px-3 py-3 font-semibold">Policy</th><th className="px-3 py-3 text-right font-semibold">Findings</th><th className="px-3 py-3 font-semibold">Run time</th><th className="px-5 py-3 font-semibold">Scan ID</th></tr></thead>
+                    <tbody className="divide-y divide-[var(--border-hairline)]">
+                      {visibleScans.map((item) => (
+                        <tr key={item.id} className="hover:bg-[var(--bg-subtle)]/70">
+                          <td className="px-5 py-3"><button type="button" onClick={() => onSelectScan(item.id)} className="text-left font-semibold text-[var(--accent)] hover:underline">{item.file_name}</button><div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">{item.format} · {formatBytes(item.size_bytes)}</div></td>
+                          <td className="px-3 py-3 font-semibold uppercase text-[var(--text-primary)]">{item.verdict.replace(/_/g, " ")}</td>
+                          <td className="px-3 py-3 font-mono">{item.policy_verdict}</td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums">{item.findings_count}</td>
+                          <td className="px-3 py-3 text-[var(--text-secondary)]">{formatShortTime(item.created_at)}</td>
+                          <td className="px-5 py-3 font-mono text-[10px] text-[var(--text-muted)]">{item.id}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </div>
     );
   }
@@ -200,7 +258,7 @@ export function ScanDetailPage({
           </button>
           <div>
             <div className="text-xs font-mono text-[var(--text-muted)]">
-              {scan.scan_id} · {formatShortTime(scan.timestamp)}
+              Scan run · {formatShortTime(scan.timestamp)}
             </div>
             <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
               {scan.artifact.file_name}
@@ -212,11 +270,11 @@ export function ScanDetailPage({
             <Select
               value={scan.scan_id}
               onChange={onSelectScan}
-              ariaLabel="Switch scan"
-              className="min-w-[180px]"
+              ariaLabel="Switch scan run"
+              className="min-w-[280px]"
               options={allScans.map((s) => ({
                 value: s.id,
-                label: `${s.file_name} (${s.verdict})`,
+                label: `${s.file_name} · ${s.verdict} · ${formatShortTime(s.created_at)} · ${s.id.slice(-6)}`,
               }))}
             />
           )}
@@ -241,13 +299,12 @@ export function ScanDetailPage({
       <div className={`surface-card p-6 border ${verdictAccent} space-y-4`}>
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="text-xs font-mono uppercase tracking-wider text-[var(--text-muted)]">
-              Merged Consensus Verdict · {scan.artifact.format} · {formatBytes(scan.artifact.size_bytes)} · Entropy{" "}
-              {scan.artifact.shannon_entropy}
-            </div>
+            <div className="text-xs font-medium text-[var(--text-muted)]">Model scan outcome · {scan.artifact.format} · {formatBytes(scan.artifact.size_bytes)}</div>
             <div className="text-2xl font-semibold uppercase tracking-tight text-[var(--text-primary)]">
-              {scan.consensus.merged_verdict} · Policy {scan.policy_result.verdict}
+              {scan.consensus.merged_verdict.replace(/_/g, " ")} <span className="text-base font-medium">· Policy {scan.policy_result.verdict}</span>
             </div>
+            <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">{explainVerdict(scan.consensus.merged_verdict)}</p>
+            <p className="text-xs text-[var(--text-secondary)]">{explainPolicy(scan.policy_result.verdict)}</p>
             {scan.consensus.merged_verdict === "review" && (
               <div className="text-xs text-sky-700 dark:text-sky-300">
                 REVIEW: non-allowlisted or unusual constructs detected; requires analyst review (distinct from confirmed MALICIOUS).
@@ -268,50 +325,144 @@ export function ScanDetailPage({
         </ul>
       </div>
 
+      {/* Operator summary: identify the model and its result before exposing scanner diagnostics. */}
+      <section className="space-y-3" aria-label="Scan summary">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">Scan at a glance</h2>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">Artifact identity, inspection scope, findings, and scanner execution for this scan.</p>
+          </div>
+          <span className="text-[11px] font-mono text-[var(--text-muted)]">{formatShortTime(scan.timestamp)}</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div className="surface-card p-4 min-w-0">
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">Model / artifact</div>
+            <div className="mt-1 truncate text-sm font-semibold text-[var(--text-primary)]" title={scan.artifact.file_name}>{scan.artifact.file_name}</div>
+            <div className="mt-1 text-[11px] text-[var(--text-secondary)]">{scan.artifact.format} · {formatBytes(scan.artifact.size_bytes)}</div>
+            <div className="mt-1 truncate font-mono text-[10px] text-[var(--text-muted)]" title={scan.artifact.source_ref || scan.artifact.sha256}>
+              {scan.artifact.source_ref || `SHA-256 ${scan.artifact.sha256.slice(0, 16)}…`}
+            </div>
+          </div>
+          <div className="surface-card p-4 min-w-0">
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">Inspection scope</div>
+            <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+              {scan.hf_repository_scan
+                ? `${scan.hf_repository_scan.scanned_weight_files.length + (scan.hf_repository_scan.scanned_non_weight_files?.length || 0)} files inspected`
+                : "1 uploaded or local artifact"}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
+              {scan.hf_repository_scan
+                ? `${scan.hf_repository_scan.skipped_files?.length ?? (scan.hf_repository_scan.skipped_weight_files.length + (scan.hf_repository_scan.skipped_non_weight_files?.length || 0))} files skipped or excluded`
+                : "Single-artifact scan; repository files are not included"}
+            </div>
+          </div>
+          <div className="surface-card p-4 min-w-0">
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">Findings</div>
+            <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{scan.findings.length} total</div>
+            <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
+              {(["critical", "high", "medium", "low", "info"] as Severity[])
+                .map((severity) => `${scan.findings.filter((finding) => finding.severity === severity).length} ${severity}`)
+                .join(" · ")}
+            </div>
+          </div>
+          <div className="surface-card p-4 min-w-0">
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">Scanner execution</div>
+            <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+              {scan.consensus.per_tool.filter((tool) => !["tool_unavailable", "not_applicable", "error"].includes(tool.outcome)).length}/{scan.consensus.per_tool.length} completed
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
+              {scan.consensus.tools_agreed === null ? "Agreement not measured" : scan.consensus.tools_agreed ? "Executed scanners agree" : "Review scanner disagreement below"}
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Per-File Inspection Coverage & Integrity (Hugging Face / Remote Range) */}
       {scan.hf_repository_scan && (
-        <div className="surface-card p-6 space-y-3 text-xs">
+        <section className="surface-card p-6 space-y-4 text-xs" aria-label="Repository file coverage">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Repository File Inspection Coverage ({scan.hf_repository_scan.repo_id})
-            </h2>
-            <span className="font-mono text-[11px] text-[var(--text-muted)]">
-              rev {scan.hf_repository_scan.resolved_revision.slice(0, 12)} · {scan.hf_repository_scan.scanned_weight_files.length}/{scan.hf_repository_scan.expected_weight_files} weight file(s)
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">Files inspected in this model repository</h2>
+              <p className="mt-1 text-[11px] text-[var(--text-secondary)]">{scan.hf_repository_scan.repo_id} · revision {scan.hf_repository_scan.resolved_revision.slice(0, 12)} · weights, tokenizer assets, selected code, and configs; excluded files are listed below</p>
+            </div>
+            <span className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${scan.hf_repository_scan.weight_coverage_complete && (scan.hf_repository_scan.config_and_code_coverage_complete ?? true) && scan.hf_repository_scan.repository_listing_complete !== false && !scan.hf_repository_scan.truncated ? "bg-[var(--sem-success-bg)] text-[var(--sem-success-text)]" : "bg-[var(--sem-warning-bg)] text-[var(--sem-warning-text)]"}`}>
+              {scan.hf_repository_scan.weight_coverage_complete && (scan.hf_repository_scan.config_and_code_coverage_complete ?? true) && scan.hf_repository_scan.repository_listing_complete !== false && !scan.hf_repository_scan.truncated ? "Selected scope complete" : "Coverage is partial"}
             </span>
           </div>
-          <div className="divide-y divide-[var(--border-hairline)] border border-[var(--border-hairline)] rounded-xl overflow-hidden font-mono">
-            {scan.hf_repository_scan.scanned_weight_files.map((wf) => {
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
+            <div className="surface-subtle rounded-xl p-3"><div className="text-[10px] text-[var(--text-muted)]">Weight files</div><div className="mt-1 font-mono font-semibold">{scan.hf_repository_scan.scanned_weight_files.length} scanned / {scan.hf_repository_scan.expected_weight_files} selected</div></div>
+            <div className="surface-subtle rounded-xl p-3"><div className="text-[10px] text-[var(--text-muted)]">Config &amp; code</div><div className="mt-1 font-mono font-semibold">{scan.hf_repository_scan.scanned_non_weight_files?.length ?? 0} scanned / {scan.hf_repository_scan.expected_non_weight_files ?? "—"} selected</div></div>
+            <div className="surface-subtle rounded-xl p-3"><div className="text-[10px] text-[var(--text-muted)]">Skipped / excluded</div><div className="mt-1 font-mono font-semibold">{scan.hf_repository_scan.skipped_files?.length ?? (new Set([...scan.hf_repository_scan.skipped_weight_files.map((file) => file.path), ...(scan.hf_repository_scan.skipped_non_weight_files || []).map((file) => file.path), ...scan.hf_repository_scan.selected_non_weight_files_not_scanned]).size + scan.hf_repository_scan.rejected_file_count)}</div></div>
+            <div className="surface-subtle rounded-xl p-3"><div className="text-[10px] text-[var(--text-muted)]">Repository files observed</div><div className="mt-1 font-mono font-semibold">{scan.hf_repository_scan.repository_file_count ?? "Not recorded"} · {scan.hf_repository_scan.repository_listing_complete === false ? "listing capped" : "listing complete"}</div></div>
+            <div className="surface-subtle rounded-xl p-3"><div className="text-[10px] text-[var(--text-muted)]">Repository limits</div><div className="mt-1 font-mono font-semibold">{scan.hf_repository_scan.truncated ? "File selection capped" : "No file-count cap reached"}</div></div>
+          </div>
+          <div className="overflow-hidden rounded-xl border border-[var(--border-hairline)]">
+            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] gap-3 bg-[var(--bg-subtle)] px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]"><span>File</span><span>Inspection coverage</span><span>Result</span></div>
+            <div className="divide-y divide-[var(--border-hairline)] font-mono">
+            {[...scan.hf_repository_scan.scanned_weight_files, ...(scan.hf_repository_scan.scanned_non_weight_files || [])].map((wf) => {
               const cov = wf.coverage_class || "FULL";
               const isPartial = cov !== "FULL";
               return (
-                <div key={wf.path} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-surface)]">
-                  <span className="text-[var(--text-primary)]">{wf.path}</span>
-                  <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                <div key={wf.path} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] items-start sm:items-center gap-2 px-4 py-2.5 bg-[var(--bg-surface)]">
+                  <span className="break-all text-[var(--text-primary)]">{wf.path}</span>
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] sm:justify-end">
                     <span className={isPartial ? "text-amber-600 dark:text-amber-400 font-semibold" : "text-emerald-600 dark:text-emerald-400 font-semibold"}>
                       {cov}
                     </span>
-                    <span className="text-[var(--text-muted)]">integrity={wf.checksum_status}</span>
+                    <span className="text-[var(--text-muted)]">{wf.checksum_status ? `Integrity ${wf.checksum_status}` : "Integrity not reported"}</span>
                     {wf.bytes_inspected !== undefined && (
                       <span className="text-[var(--text-muted)]">
-                        inspected {formatBytes(wf.bytes_inspected)} / {formatBytes(wf.size_bytes)}
+                        {formatBytes(wf.bytes_inspected)} / {formatBytes(wf.size_bytes)} inspected
                       </span>
                     )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] sm:justify-end">
+                    <span className="text-[var(--text-secondary)]">{wf.verdict ? `${wf.verdict.replace(/_/g, " ")} · ${wf.findings_count ?? 0} finding(s)` : "Inspected"}</span>
+                    {wf.scan_id && wf.scan_id !== scan.scan_id && <button type="button" onClick={() => onSelectScan(wf.scan_id!)} className="font-semibold text-[var(--accent)] hover:underline">Open file result</button>}
                   </div>
                 </div>
               );
             })}
+            {(scan.hf_repository_scan.skipped_files || [...scan.hf_repository_scan.skipped_weight_files, ...(scan.hf_repository_scan.skipped_non_weight_files || [])]).map((file) => (
+              <div key={`skipped:${file.path}`} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 px-4 py-2.5 bg-[var(--sem-warning-bg)]/40">
+                <span className="break-all text-[var(--text-primary)]">{file.path}</span>
+                <span className="text-[11px] font-semibold text-[var(--sem-warning-text)]">Not scanned</span><span className="text-[11px] text-[var(--sem-warning-text)] sm:text-right">{file.reason}</span>
+              </div>
+            ))}
+            {!scan.hf_repository_scan.skipped_files && scan.hf_repository_scan.selected_non_weight_files_not_scanned
+              .filter((file) => !(scan.hf_repository_scan?.skipped_non_weight_files || []).some((skipped) => skipped.path === file))
+              .map((file) => (
+                <div key={`not-scanned:${file}`} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] items-start gap-2 px-4 py-2.5 bg-[var(--sem-warning-bg)]/40">
+                  <span className="break-all text-[var(--text-primary)]">{file}</span>
+                  <span className="text-[11px] text-[var(--sem-warning-text)] sm:text-right">Selected by repository listing, not scanned</span>
+                </div>
+              ))}
+            {scan.hf_repository_scan.scanned_weight_files.length + (scan.hf_repository_scan.scanned_non_weight_files?.length ?? 0) === 0 && (
+              <div className="px-4 py-5 text-center text-[var(--text-muted)]">No repository files were recorded as scanned.</div>
+            )}
+            </div>
           </div>
-        </div>
+          {scan.hf_repository_scan.metadata_warnings.length > 0 && (
+            <div className="rounded-xl border border-[var(--sem-warning)]/30 bg-[var(--sem-warning-bg)] p-3 text-[11px] text-[var(--sem-warning-text)]">
+              <strong>Repository metadata warnings:</strong> {scan.hf_repository_scan.metadata_warnings.join(" · ")}
+            </div>
+          )}
+          <p className="text-[10px] text-[var(--text-muted)]">Coverage applies to the selected repository scope. Files rejected by selection rules and inaccessible repository files may not have individual scan results; see counts and warnings above.</p>
+        </section>
       )}
 
       {/* Per-Tool Verdicts — Full Diagnostics */}
-      <div className="surface-card p-6 space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Per-Tool Verdicts & Agreement</h2>
-          <span className="text-xs font-mono text-[var(--text-muted)]">
-            {scan.consensus.tools_agreed == null ? "Scanner agreement not measured" : scan.consensus.tools_agreed ? "Executed scanners agreed" : "Disagreement / conflict noted"}
+      <details className="surface-card group">
+        <summary className="cursor-pointer list-none p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Scanner details</h2>
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">Per-tool verdicts, diagnostic messages, and scanner agreement</p>
+          </div>
+          <span className="text-xs font-mono text-[var(--text-secondary)]">
+            {scan.consensus.per_tool.filter((tool) => !["tool_unavailable", "not_applicable", "error"].includes(tool.outcome)).length}/{scan.consensus.per_tool.length} ran · {scan.consensus.tools_agreed == null ? "agreement not measured" : scan.consensus.tools_agreed ? "agree" : "disagreement"}
           </span>
-        </div>
+        </summary>
+        <div className="px-5 pb-5 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {scan.consensus.per_tool.map((v) => (
             <div key={v.tool} className="surface-subtle p-4 space-y-2">
@@ -352,7 +503,8 @@ export function ScanDetailPage({
             ))}
           </div>
         )}
-      </div>
+        </div>
+      </details>
 
       {/* Unified Findings Table with Saved Filter Views */}
       <div className="surface-card overflow-hidden">

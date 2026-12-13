@@ -117,10 +117,10 @@ export function OverviewPage({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            Security Posture Overview
+            Workspace overview
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Every figure below is computed from persisted scans, live tool probes, and verified red-team runs.
+            Current scan results, finding severity, and scanner availability for this workspace.
           </p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -385,6 +385,12 @@ export function OverviewPage({
       </div>
 
       {/* Scanner Health Panel — Zero Truncation, Guided Copyable Fix & Per-Tool Re-probe */}
+      <details className="group">
+        <summary className="surface-card p-4 cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-[var(--text-primary)]">
+          <span>Scanner availability and fixes</span>
+          <span className="text-xs font-mono font-normal text-[var(--text-secondary)]">{availableCount}/{tools.length} available · open details</span>
+        </summary>
+        <div className="pt-3">
       <div className="surface-card p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -546,6 +552,8 @@ export function OverviewPage({
           })}
         </div>
       </div>
+        </div>
+      </details>
 
       {/* Recent Scans & Active Red-Team Runs */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

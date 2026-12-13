@@ -37,6 +37,7 @@ export interface HfFileSelectionPlan {
   selected: SelectedHfFile[];
   skipped: SelectedHfFile[];
   rejected: SelectedHfFile[];
+  observed_file_count: number;
   metadata_warnings: string[];
   truncated_listing: boolean;
 }
@@ -102,6 +103,11 @@ const CONFIG_EXACT_NAMES = new Set([
   "config.json",
   "tokenizer_config.json",
   "tokenizer.json",
+  // Tokenizer vocabularies and merge rules directly affect tokenization and
+  // can carry malformed or adversarial content; account for them explicitly.
+  "vocab.json",
+  "vocab.txt",
+  "merges.txt",
   "added_tokens.json",
   "special_tokens_map.json",
   "generation_config.json",
@@ -433,11 +439,21 @@ export function selectSecurityRelevantFiles(
   const metadataWarnings: string[] = [];
 
   let truncatedListing = false;
-  let working = entries;
-  if (entries.length > maxFiles) {
+  const files = entries.filter((entry) => entry.type !== "directory");
+  let working = files;
+  if (files.length > maxFiles) {
     truncatedListing = true;
-    metadataWarnings.push(`absurd_file_count:${entries.length}_capped_at_${maxFiles}`);
-    working = entries.slice(0, maxFiles);
+    metadataWarnings.push(`absurd_file_count:${files.length}_capped_at_${maxFiles}`);
+    working = files.slice(0, maxFiles);
+    for (const entry of files.slice(maxFiles)) {
+      skipped.push({
+        path: entry.path,
+        priority: "ignored_asset",
+        selected: false,
+        reason: "selection_file_count_cap",
+        size: entry.size ?? null,
+      });
+    }
   }
 
   const autoMapFiles = extractAutoMapPythonFiles(configJson);
@@ -625,6 +641,7 @@ export function selectSecurityRelevantFiles(
     selected,
     skipped,
     rejected,
+    observed_file_count: files.length,
     metadata_warnings: metadataWarnings,
     truncated_listing: truncatedListing,
   };
@@ -756,6 +773,16 @@ function assertRedirectAllowed(targetUrl: string, allowedHosts: string[]): URL {
     throw new HfResolverError("ssrf_redirect_blocked", `SSRF guard blocked redirect to disallowed host '${host}'.`);
   }
   return u;
+}
+
+function nextTreePageUrl(linkHeader: string | null, currentUrl: string, allowedHosts: string[]): string | null {
+  if (!linkHeader) return null;
+  for (const match of linkHeader.matchAll(/<([^>]+)>\s*;\s*rel\s*=\s*"?([^";,]+)"?/gi)) {
+    if (match[2].trim().split(/\s+/).includes("next")) {
+      return assertRedirectAllowed(new URL(match[1], currentUrl).toString(), allowedHosts).toString();
+    }
+  }
+  return null;
 }
 
 async function fetchWithGuardAndRetry(
@@ -912,15 +939,27 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
 
   // Fetch full tree listing if available, fallback to siblings
   let entries: HfRepoFileEntry[] = [];
+  let treeListingTruncated = false;
   try {
-    const treeUrl = `${apiPrefix}/tree/${encodeURIComponent(resolvedSha)}?recursive=true`;
-    const treeResp = await fetchWithGuardAndRetry(treeUrl, opts);
-    const treeJson = (await treeResp.json()) as HfRepoFileEntry[];
-    if (Array.isArray(treeJson)) {
-      entries = treeJson;
+    let treeUrl: string | null = `${apiPrefix}/tree/${encodeURIComponent(resolvedSha)}?recursive=true&limit=1000`;
+    const allowedTreeHosts = [...new Set([...DEFAULT_HF_HOSTS, ...(opts.allowedHosts || []), new URL(baseUrl).hostname])];
+    while (treeUrl) {
+      const treeResp = await fetchWithGuardAndRetry(treeUrl, { ...opts, allowedHosts: allowedTreeHosts });
+      const treeJson = (await treeResp.json()) as HfRepoFileEntry[];
+      if (!Array.isArray(treeJson)) throw new HfResolverError("network_error", "Hugging Face tree page was not a file list.");
+
+      const remaining = HF_MAX_REPO_FILES - entries.length;
+      entries.push(...treeJson.slice(0, remaining));
+      const nextUrl = nextTreePageUrl(treeResp.headers.get("link"), treeUrl, allowedTreeHosts);
+      if (treeJson.length > remaining || (entries.length >= HF_MAX_REPO_FILES && nextUrl)) {
+        treeListingTruncated = true;
+        break;
+      }
+      treeUrl = nextUrl;
     }
   } catch (err) {
     // Only fall back to siblings if tree endpoint is 404; rethrow security/auth/network errors
+    if (entries.length > 0) throw err;
     if (err instanceof HfResolverError && err.code === "not_found_404" && Array.isArray(meta.siblings)) {
       entries = meta.siblings.map((s) => ({ path: s.rfilename, type: "file", size: s.size, lfs: s.lfs }));
     } else if (Array.isArray(meta.siblings) && !(err instanceof HfResolverError && err.code === "ssrf_redirect_blocked")) {
@@ -942,6 +981,10 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
   }
 
   const selectionPlan = selectSecurityRelevantFiles(entries, configJson);
+  if (treeListingTruncated) {
+    selectionPlan.truncated_listing = true;
+    selectionPlan.metadata_warnings.push(`tree_listing_capped_at_${HF_MAX_REPO_FILES}_files`);
+  }
   const result: ResolvedHfRepo = {
     parsed,
     resolved_sha: resolvedSha,

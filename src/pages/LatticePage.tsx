@@ -31,7 +31,6 @@ import {
 } from "../api/client";
 import { MultiSelect, Select } from "../components/Dropdowns";
 import { AnimatedNumber, AnimatedTabs, SegmentedControl, useToast } from "../components/ui";
-import { BRAND } from "../config/brand";
 
 type LatticeTab = "graph" | "coverage" | "diff" | "taxonomy" | "accuracy";
 type GraphViewMode = "canvas" | "table";
@@ -374,14 +373,11 @@ export function LatticePage({ onNavigate }: { onNavigate: (screen: string) => vo
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--maroon-700)] dark:text-[#D3A761]">
-            {BRAND.name.toUpperCase()} · {BRAND.modules.lattice.name.toUpperCase()} CORE
-          </div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] mt-1">
-            Findings Graph &amp; Coverage Intelligence
+            Relationship Graph
           </h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Lossless content-addressed findings graph, Merkle-chained Zstd snapshots, progressive neighborhood exploration, and coverage gaps.
+            Explore how scanned models, files, components, and findings connect. Choose a scan snapshot, search or filter the graph, then open a finding for its evidence path.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -393,7 +389,7 @@ export function LatticePage({ onNavigate }: { onNavigate: (screen: string) => vo
                 className="btn-neutral px-3 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <FileJson className="w-3.5 h-3.5" />
-                Reconstruct Report
+                Rebuild scan report
               </button>
               <button
                 type="button"
@@ -402,7 +398,7 @@ export function LatticePage({ onNavigate }: { onNavigate: (screen: string) => vo
                 className="btn-maroon px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
-                {verifying ? "Verifying…" : "Verify Merkle & Seal"}
+                {verifying ? "Verifying…" : "Verify snapshot"}
               </button>
             </>
           )}

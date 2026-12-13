@@ -248,7 +248,7 @@ export function ScanPage({
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Scan &amp; Assess Models</h1>
         <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-          Pull any Hugging Face or open-source hub model URL for streamlined Model Scanning, CycloneDX 1.6 AISBOM generation, and AI Red Teaming — or inspect local artifacts directly. Untrusted model weights are never executed.
+          Scan one local artifact or assess a public model repository. Results show the model identity, files inspected, files skipped, findings, and AISBOM coverage. Untrusted model weights are never loaded.
         </p>
       </div>
 
@@ -263,10 +263,10 @@ export function ScanPage({
             setError(null);
           }}
           tabs={[
-            { id: "hub_url", label: "Model Hub URL (Full Assessment)" },
-            { id: "upload", label: "Upload Artifact" },
-            { id: "inert_fixture", label: "Inert Test Corpus", badge: fixtures.length || undefined },
-            { id: "local_path", label: "Allowlisted Local Path" },
+            { id: "hub_url", label: "Model repository" },
+            { id: "upload", label: "Upload one file" },
+            { id: "inert_fixture", label: "Test fixtures", badge: fixtures.length || undefined },
+            { id: "local_path", label: "Local file path" },
           ]}
         />
 
@@ -283,12 +283,12 @@ export function ScanPage({
                     type="text"
                     value={hubUrl}
                     onChange={(e) => setHubUrl(e.target.value)}
-                    placeholder="https://huggingface.co/org/model · hf://org/model · https://ollama.com/library/qwen2.5:0.5b · ModelScope / GitHub URL"
+                  placeholder="https://huggingface.co/sshleifer/tiny-gpt2"
                     className="w-full pl-10 pr-3.5 py-2.5 text-sm font-mono rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
                   />
                 </div>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Automatically pulls security-relevant weights (with tiered HTTP Range for &gt;25 MiB shards), custom Python modules, configs, tokenizers, and Jinja chat templates, generates a signed CycloneDX 1.6 AISBOM, and runs AI Red-Team alignment surface analysis.
+                  Enter a supported model repository URL for a real assessment. The result lists inspected and skipped files with coverage details. Large files may receive bounded partial inspection.
                 </p>
               </div>
 
@@ -628,6 +628,58 @@ export function ScanPage({
               )}
             </div>
           </div>
+
+          <section className="surface-card overflow-hidden" aria-label="Model repository file coverage">
+            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 px-5 py-4 border-b border-[var(--border-hairline)]">
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">What was inspected</h2>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  {hubResult.display_name} · revision {hubResult.resolved_revision.slice(0, 12)} · {hubResult.model_scan_summary.total_files_scanned} scanned · {hubResult.model_scan_summary.total_files_skipped} skipped
+                </p>
+              </div>
+              <span className="text-[11px] text-[var(--text-muted)]">Rows below come from the completed repository assessment.</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left text-xs">
+                <thead className="bg-[var(--bg-subtle)] text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-5 py-2.5 font-semibold">Repository file</th>
+                    <th className="px-3 py-2.5 font-semibold">Type / coverage</th>
+                    <th className="px-3 py-2.5 font-semibold">Size</th>
+                    <th className="px-3 py-2.5 font-semibold">Result</th>
+                    <th className="px-5 py-2.5 text-right font-semibold">Findings</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-hairline)]">
+                  {hubResult.model_scan_summary.scanned_files.map((file) => (
+                    <tr key={`${file.path}:${file.scan_id}`}>
+                      <td className="px-5 py-3 font-mono text-[var(--text-primary)] break-all">{file.path}</td>
+                      <td className="px-3 py-3 text-[var(--text-secondary)]">{file.priority.replace(/_/g, " ")} · {file.coverage_class}</td>
+                      <td className="px-3 py-3 font-mono text-[var(--text-secondary)]">{formatBytes(file.size_bytes)}</td>
+                      <td className="px-3 py-3">
+                        <span className="font-semibold text-[var(--text-primary)]">{file.verdict}</span>
+                        <span className="ml-1.5 text-[var(--text-muted)]">Policy {file.policy_verdict}</span>
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono tabular-nums text-[var(--text-primary)]">{file.findings_count}</td>
+                    </tr>
+                  ))}
+                  {hubResult.model_scan_summary.skipped_files.map((file) => (
+                    <tr key={`skipped:${file.path}`} className="bg-[var(--sem-warning-bg)]/40">
+                      <td className="px-5 py-3 font-mono text-[var(--text-primary)] break-all">{file.path}</td>
+                      <td className="px-3 py-3 font-semibold text-[var(--sem-warning-text)]" colSpan={3}>Not scanned · {file.reason}</td>
+                      <td className="px-5 py-3 text-right text-[var(--text-muted)]">—</td>
+                    </tr>
+                  ))}
+                  {hubResult.model_scan_summary.scanned_files.length + hubResult.model_scan_summary.skipped_files.length === 0 && (
+                    <tr><td colSpan={5} className="px-5 py-8 text-center text-[var(--text-muted)]">The backend returned no per-file coverage records for this assessment.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-5 py-3 border-t border-[var(--border-hairline)] text-[10px] leading-relaxed text-[var(--text-muted)]">
+              This list reports files selected by the hub assessment pipeline. It does not claim every file in the upstream repository was scanned; skipped files show the reason returned by the backend.
+            </div>
+          </section>
 
           {/* Static Alignment / Prompt Template Surface Risks */}
           {hubResult.redteam.static_surface.risks.length > 0 && (

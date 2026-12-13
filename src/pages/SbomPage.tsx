@@ -19,6 +19,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
   const [projectOsvFreshness, setProjectOsvFreshness] = useState<string | null>(null);
   const [projectLoading, setProjectLoading] = useState(false);
   const [projectError, setProjectError] = useState<string | null>(null);
+  const [componentQuery, setComponentQuery] = useState("");
 
   useEffect(() => {
     if (!selectedId && scans.length > 0) setSelectedId(scans[0].id);
@@ -100,16 +101,20 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
   const projectModelCard = JSON.parse(projectBomProperties.get("aibom:model_card_assessment") || "{}") as { present?: boolean; score?: number };
   const projectOsvStatus = JSON.parse(projectBomProperties.get("aibom:osv_cache_status") || "{}") as { updated_at?: string; advisory_count?: number };
   const projectWarnings = (projectBom?.properties || []).filter((property) => property.name === "aibom:warning").map((property) => property.value);
+  const visibleComponents = (detail?.sbom.components || []).filter((component) => {
+    const query = componentQuery.trim().toLowerCase();
+    return !query || `${component.name} ${component.version} ${component.type} ${component.purl || ""}`.toLowerCase().includes(query);
+  });
 
   return (
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            AISBOM Explorer
+            AI Inventory (AISBOM)
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Inspect the scanned model artifact's CycloneDX 1.6 AISBOM, SHA-256 pin, license assertion, advisory coverage, and build-to-build diffs.
+            Select a completed scan to review model components, dependencies, licenses, advisory matches, and signed exports.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -153,13 +158,12 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
           {error}
         </div>
       )}
-      <section className="surface-card p-5 space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Generate a Project AISBOM</h2>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Analyze real manifests, model weights, notebooks, model cards, and container definitions inside the server's configured scan directory.
-          </p>
-        </div>
+      <details className="surface-card group">
+        <summary className="cursor-pointer list-none p-5">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Generate inventory for a project folder</h2>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">Optional: scan manifests, model files, notebooks, and container definitions within the configured scan directory.</p>
+        </summary>
+        <div className="px-5 pb-5 space-y-4">
         <form onSubmit={(event) => void handleProjectBom(event)} className="flex flex-col sm:flex-row gap-2">
           <input
             value={projectPath}
@@ -211,7 +215,8 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
             </div>
           </div>
         )}
-      </section>
+        </div>
+      </details>
       {loading && (
         <div role="status" className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">
           Loading the selected scan's AISBOM…
@@ -280,12 +285,20 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
               <div className="font-mono text-[var(--text-muted)] break-all">
                 {detail.sbom.serialNumber}
               </div>
-              <div className="font-mono text-[var(--text-secondary)]">
-                {detail.sbom.components.length} component(s)
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-mono text-[var(--text-secondary)]">{visibleComponents.length} / {detail.sbom.components.length} components</span>
+                <input
+                  type="search"
+                  value={componentQuery}
+                  onChange={(event) => setComponentQuery(event.target.value)}
+                  aria-label="Search AISBOM components"
+                  placeholder="Search components…"
+                  className="w-48 px-3 py-1.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
+                />
               </div>
             </div>
             <div className="divide-y divide-[var(--border-hairline)]">
-              {detail.sbom.components.map((c, idx) => (
+              {visibleComponents.map((c, idx) => (
                 <div key={idx} className="py-4 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -307,6 +320,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
                   </div>
                 </div>
               ))}
+              {visibleComponents.length === 0 && <div className="py-8 text-center text-xs text-[var(--text-muted)]">No components match this search.</div>}
             </div>
           </div>
 
