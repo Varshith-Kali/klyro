@@ -42,7 +42,6 @@ function main() {
   const registry = readJson("claims/claims.json");
   const evidenceFiles = new Map();
 
-  // Synchronize CLOUD_RUN expected_value fields directly from raw evidence JSON
   for (const claim of registry.claims) {
     if (claim.execution_env === "CLOUD_RUN") {
       if (!evidenceFiles.has(claim.evidence_file)) {
@@ -62,11 +61,13 @@ function main() {
 
   fs.writeFileSync(REGISTRY_PATH, JSON.stringify(registry, null, 2) + "\n", "utf8");
 
-  const vitest = readJson("evidence/cloud-runs/vitest-summary.json");
   const perf = readJson("evidence/cloud-runs/perf-baseline.json");
   const load = readJson("evidence/cloud-runs/load-test.json");
-  const osv = readJson("evidence/cloud-runs/osv-controls.json");
-  const hygiene = readJson("evidence/cloud-runs/hygiene-checks.json");
+  const graphScale = readJson("evidence/cloud-runs/graph-scale.json");
+  const acc = readJson("evidence/cloud-runs/accuracy-benchmark.json");
+  const uiQuality = readJson("evidence/cloud-runs/ui-quality.json");
+  const codeQuality = readJson("evidence/cloud-runs/code-quality.json");
+  const mutation = readJson("evidence/cloud-runs/mutation-report.json");
 
   const claimById = new Map(registry.claims.map((c) => [c.id, c]));
   const val = (id) => claimById.get(id)?.expected_value;
@@ -79,35 +80,35 @@ function main() {
 ${headerNotice}
 ## Executive Readiness Status
 
-- **Current Release Gate**: **CONDITIONAL / PENDING_HOST_VERIFICATION** — All cloud-verifiable architecture, performance, concurrency, security, supply-chain, and UI wiring workstreams are implemented and backed by raw \`CLOUD_RUN\` transcripts. Final production sign-off requires running the host verification kit (\`scripts/verify-host.ps1\`) on the target Windows host where the eight external scanners and local real small models reside [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] [CLAIM:CLM-LOCAL-REAL-MODELS].
-- **Honesty & Data Labeling Policy**: \`CLOUD_RUN\` evidence is strictly separated from \`UNVERIFIED_LOCAL\` items. Synthetic, fixture, real-tool, and real-model datasets are never mixed in a single metric.
-- **Settled Rust Decision**: No custom Rust binary or sidecar was created. Pickle static analysis uses \`modelaudit-picklescan\` inside persistent Python workers (when installed on the host) paired with the platform's full-stack TypeScript Pickle VM (protocols 0-5) for differential verification and zero-dependency fallback.
+- **Current Release Gate**: **CONDITIONAL / PENDING_HOST_VERIFICATION** — All cloud-verifiable engineering, Findings Graph hardening, multi-format model scanning, UI redesign, code quality, mutation testing, security audit, concurrency, and supply-chain gates passed with raw \`CLOUD_RUN\` evidence. Final sign-off requires running \`pwsh -File scripts/verify-host.ps1\` on the target Windows host where the native scanners and local small models reside [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] [CLAIM:CLM-LOCAL-REAL-MODELS].
+- **Honesty & Data Labeling Policy**: \`CLOUD_RUN\` evidence is strictly separated from \`UNVERIFIED_LOCAL\` items. \`REAL_MODEL\`, \`REAL_TOOL\`, \`SYNTHETIC\`, \`FIXTURE\`, and \`GENERATED_SYNTHETIC_FIXTURES\` labels are never mixed in one metric.
+- **Settled Rust Decision**: No custom Rust binary or sidecar was written. Pickle static analysis uses \`modelaudit-picklescan\` in-process inside persistent Python workers paired with the platform's TypeScript Pickle VM (protocols 0-5).
 
 ## Verified Cloud Evidence Summary (\`CLOUD_RUN\`)
 
 | Area | Metric / Check | Observed Value | Data Label | Evidence Source | Claim ID |
 | --- | --- | --- | --- | --- | --- |
-| Automated Test Suite | Vitest test cases executed | ${val("CLM-VITEST-TOTAL")} tests | FIXTURE_AND_SYNTHETIC | \`evidence/cloud-runs/vitest-summary.json\` | [CLAIM:CLM-VITEST-TOTAL] |
-| Automated Test Suite | Vitest test cases passed | ${val("CLM-VITEST-PASSED")} tests | FIXTURE_AND_SYNTHETIC | \`evidence/cloud-runs/vitest-summary.json\` | [CLAIM:CLM-VITEST-PASSED] |
-| Local-Only Test Gap | Cloud test failure due to gitignored local weights (\`range_scan.test.ts\`) | ${val("CLM-VITEST-FAILED-LOCAL-ONLY")} test | REAL_MODEL | \`evidence/cloud-runs/vitest-summary.json\` | [CLAIM:CLM-VITEST-FAILED-LOCAL-ONLY] |
+| Default Test Suite | Vitest tests passed / total (${val("CLM-VITEST-FAILED")} failed, ${val("CLM-VITEST-SKIPPED-HOST")} host-only skipped) | ${val("CLM-VITEST-PASSED")} / ${val("CLM-VITEST-TOTAL")} tests | FIXTURE_AND_SYNTHETIC | \`evidence/cloud-runs/vitest-summary.json\` | [CLAIM:CLM-VITEST-PASSED] [CLAIM:CLM-VITEST-TOTAL] [CLAIM:CLM-VITEST-FAILED] [CLAIM:CLM-VITEST-SKIPPED-HOST] |
+| Findings Graph Scale | Synthetic scale graph nodes & p95 neighborhood query | ${val("CLM-GRAPH-SCALE-NODES")} nodes / ${val("CLM-GRAPH-SCALE-QUERY-P95")} ms | SYNTHETIC | \`evidence/cloud-runs/graph-scale.json\` | [CLAIM:CLM-GRAPH-SCALE-NODES] [CLAIM:CLM-GRAPH-SCALE-QUERY-P95] |
+| Findings Graph Codec | 10k-node ALTG v2 Zstd dictionary compression (exact roundtrip) | ${val("CLM-GRAPH-CODEC-RATIO")}x | SYNTHETIC | \`evidence/cloud-runs/graph-scale.json\` | [CLAIM:CLM-GRAPH-CODEC-RATIO] |
+| Synthetic Detection Benchmark | 6 technique classes (40/class) TP & benign control FP (real-world FP rate NOT_ESTABLISHED) | ${val("CLM-ACCURACY-SYNTH-TP")} TP / ${val("CLM-ACCURACY-SYNTH-FP")} FP | GENERATED_SYNTHETIC_FIXTURES | \`evidence/cloud-runs/accuracy-benchmark.json\` | [CLAIM:CLM-ACCURACY-SYNTH-TP] [CLAIM:CLM-ACCURACY-SYNTH-FP] |
 | Performance (N=${val("CLM-PERF-ITERATIONS")}) | Shared composite cache hit p95 | ${val("CLM-PERF-CACHE-HIT-P95")} ms | FIXTURE | \`evidence/cloud-runs/perf-baseline.json\` | [CLAIM:CLM-PERF-CACHE-HIT-P95] [CLAIM:CLM-PERF-ITERATIONS] |
-| Performance (N=${val("CLM-PERF-ITERATIONS")}) | Persistent Python worker warm IPC ping p50 (vs ${val("CLM-PERF-WORKER-COLD-SPAWN")} ms cold spawn) | ${val("CLM-PERF-WORKER-WARM-P50")} ms | REAL_TOOL | \`evidence/cloud-runs/perf-baseline.json\` | [CLAIM:CLM-PERF-WORKER-WARM-P50] [CLAIM:CLM-PERF-WORKER-COLD-SPAWN] |
-| Scale & Durability | Load ramp (1/2/4/8 workers x 200 jobs) + 4 failure drills | ${val("CLM-LOAD-ALL-PASSED")} | SYNTHETIC_AND_FIXTURE | \`evidence/cloud-runs/load-test.json\` | [CLAIM:CLM-LOAD-ALL-PASSED] |
-| Scale & Durability | PostgreSQL 15 8-worker throughput (0 duplicates) | ${val("CLM-LOAD-PG15-8W-TPS")} jobs/s | SYNTHETIC_AND_FIXTURE | \`evidence/cloud-runs/load-test.json\` | [CLAIM:CLM-LOAD-PG15-8W-TPS] [CLAIM:CLM-LOAD-PG15-DUPLICATES] |
-| Scale & Durability | SQLite 8-worker throughput | ${val("CLM-LOAD-SQLITE-8W-TPS")} jobs/s | SYNTHETIC_AND_FIXTURE | \`evidence/cloud-runs/load-test.json\` | [CLAIM:CLM-LOAD-SQLITE-8W-TPS] |
+| Performance (N=${val("CLM-PERF-ITERATIONS")}) | Persistent Python worker warm IPC p50 (vs ${val("CLM-PERF-WORKER-COLD-SPAWN")} ms cold) | ${val("CLM-PERF-WORKER-WARM-P50")} ms | REAL_TOOL | \`evidence/cloud-runs/perf-baseline.json\` | [CLAIM:CLM-PERF-WORKER-WARM-P50] [CLAIM:CLM-PERF-WORKER-COLD-SPAWN] |
+| Queue Overhead Benchmark | PG15 8-worker \`QUEUE_OVERHEAD\` dispatch (42-byte pickle, 0 dupes) | ${val("CLM-LOAD-PG15-8W-TPS")} jobs/s | SYNTHETIC | \`evidence/cloud-runs/load-test.json\` | [CLAIM:CLM-LOAD-PG15-8W-TPS] [CLAIM:CLM-LOAD-PG15-DUPLICATES] |
+| Mixed Workload Benchmark | PG15 4-worker \`MIXED_WORKLOAD\` (${val("CLM-LOAD-MIXED-PG15-COMPLETED")} realistic jobs, 0 failures) | ${val("CLM-LOAD-MIXED-PG15-4W-TPS")} jobs/s | SYNTHETIC_AND_FIXTURE | \`evidence/cloud-runs/load-test.json\` | [CLAIM:CLM-LOAD-MIXED-PG15-4W-TPS] [CLAIM:CLM-LOAD-MIXED-PG15-COMPLETED] |
 | Supply Chain (OSV) | Exact advisory-set matches vs live \`api.osv.dev\` (Go, PyPI, crates.io, npm) | ${val("CLM-OSV-EXACT-MATCHES")} / ${val("CLM-OSV-TOTAL-PAIRS")} pairs | REAL_TOOL | \`evidence/cloud-runs/osv-controls.json\` | [CLAIM:CLM-OSV-EXACT-MATCHES] [CLAIM:CLM-OSV-TOTAL-PAIRS] |
-| Supply Chain (OSV) | Offline warm cache hits on second batch query | ${val("CLM-OSV-WARM-CACHE-HITS")} / ${val("CLM-OSV-TOTAL-PAIRS")} pairs | REAL_TOOL | \`evidence/cloud-runs/osv-controls.json\` | [CLAIM:CLM-OSV-WARM-CACHE-HITS] |
-| API & UI Wiring | Live endpoints and response fields verified (0 copy violations) | ${val("CLM-UI-ENDPOINTS-VERIFIED")} endpoints / ${val("CLM-UI-FIELDS-VERIFIED")} fields | REAL_TOOL | \`evidence/cloud-runs/hygiene-checks.json\` | [CLAIM:CLM-UI-ENDPOINTS-VERIFIED] [CLAIM:CLM-UI-FIELDS-VERIFIED] |
-| API Contracts | Client routes matching OpenAPI paths | ${val("CLM-CONTRACTS-ROUTES")} routes | FIXTURE | \`evidence/cloud-runs/hygiene-checks.json\` | [CLAIM:CLM-CONTRACTS-ROUTES] |
+| UI Wiring & Contracts | Live endpoints, fields & client routes audited (0 orphans, 0 copy violations) | ${val("CLM-UI-ENDPOINTS-VERIFIED")} endpoints / ${val("CLM-UI-FIELDS-VERIFIED")} fields / ${val("CLM-CONTRACTS-ROUTES")} routes | REAL_TOOL | \`evidence/cloud-runs/ui-wiring.json\` | [CLAIM:CLM-UI-ENDPOINTS-VERIFIED] [CLAIM:CLM-UI-FIELDS-VERIFIED] [CLAIM:CLM-CONTRACTS-ROUTES] |
+| UI Quality & Budget | Min WCAG 2.1 AA contrast across 22 pairs & gzipped JS bundle | ${val("CLM-UI-CONTRAST-MIN")}:1 / ${val("CLM-UI-JS-GZIP-BYTES")} B | REAL_TOOL | \`evidence/cloud-runs/ui-quality.json\` | [CLAIM:CLM-UI-CONTRAST-MIN] [CLAIM:CLM-UI-JS-GZIP-BYTES] |
+| Code Quality & Mutation | Circular imports, SPDX runtime deps, mutation kill score | ${val("CLM-QUALITY-CIRCULAR")} cycles / ${val("CLM-QUALITY-LICENSES")} pkgs / ${val("CLM-MUTATION-SCORE")}% | REAL_TOOL | \`evidence/cloud-runs/code-quality.json\` & \`mutation-report.json\` | [CLAIM:CLM-QUALITY-CIRCULAR] [CLAIM:CLM-QUALITY-LICENSES] [CLAIM:CLM-MUTATION-SCORE] |
 
-## Pending Host Verification Items (\`UNVERIFIED_LOCAL\`)
+## Pending Host Verification & Not-Proven Items (\`UNVERIFIED_LOCAL\`)
 
-The following items cannot be observed in this Linux cloud container because the eight native Windows scanner toolchains, real small model files, live target LLMs, and host Chromium browser are local to the user's machine. Execute \`pwsh -File scripts/verify-host.ps1\` (or \`bash scripts/verify-host.sh\`) on the host to generate local evidence:
+The following items cannot be proven in this Linux cloud container and remain \`UNVERIFIED_LOCAL\` until \`pwsh -File scripts/verify-host.ps1\` (or \`bash scripts/verify-host.sh\`) is executed on the target host:
 
-1. **External 8-Engine Worker-vs-CLI Conformance** (\`UNVERIFIED_LOCAL\`, \`REAL_TOOL\`): Verify identical findings, severities, and codes across \`modelaudit\`, \`modelaudit-picklescan\`, \`modelscan\`, \`fickling\`, \`owasp-aibom\`, \`cdxgen\`, \`garak\`, and \`promptfoo\` [CLAIM:CLM-LOCAL-WINDOWS-ENGINES].
-2. **Real Small Model Corpus & Range Scan** (\`UNVERIFIED_LOCAL\`, \`REAL_MODEL\`): Verify real small models (<=100 MB per file, <=1 GB total) and local \`data/real-models/tiny-random-bert/model.safetensors\` in \`src/tests/range_scan.test.ts\` [CLAIM:CLM-LOCAL-REAL-MODELS].
-3. **Human Red-Team Judge Calibration** (\`UNVERIFIED_LOCAL\`, \`REAL_MODEL\`): Collect two-annotator labels on real instruction-following LLM endpoints to establish Cohen's kappa >= 0.80 (currently reported honestly as \`NOT_ESTABLISHED\`) [CLAIM:CLM-LOCAL-REDTEAM-HUMAN-KAPPA].
-4. **Browser E2E, Accessibility & Lighthouse Audits** (\`UNVERIFIED_LOCAL\`, \`REAL_TOOL\`): Run Playwright end-to-end flows, axe WCAG 2.1 AA checks, and Lighthouse budgets using \`lighthouserc.json\` [CLAIM:CLM-LOCAL-BROWSER-E2E].
+1. **External 8-Engine Worker-vs-CLI Conformance** (\`UNVERIFIED_LOCAL\`, \`REAL_TOOL\`): Verify identical findings across \`modelaudit\`, \`modelaudit-picklescan\`, \`modelscan\`, \`fickling\`, \`owasp-aibom\`, \`cdxgen\`, \`garak\`, and \`promptfoo\` on Windows [CLAIM:CLM-LOCAL-WINDOWS-ENGINES].
+2. **Real Small Model Corpus & Real-World FP Rate** (\`UNVERIFIED_LOCAL\`, \`REAL_MODEL\`): \`accuracy-benchmark.json\` uses generated synthetic fixtures; real-world false-positive rate at scale is \`NOT_ESTABLISHED\` until evaluated on host small models (<=100 MB/file, <=1 GB total) via \`npm run test:host\` [CLAIM:CLM-LOCAL-REAL-MODELS].
+3. **Human Red-Team Judge Calibration** (\`UNVERIFIED_LOCAL\`, \`REAL_MODEL\`): Two-annotator Cohen's kappa >= 0.80 on real instruction-following LLM endpoints remains \`NOT_ESTABLISHED\` [CLAIM:CLM-LOCAL-REDTEAM-HUMAN-KAPPA].
+4. **Host Browser E2E, Axe & Lighthouse Audits** (\`UNVERIFIED_LOCAL\`, \`REAL_TOOL\`): Playwright E2E, live axe WCAG 2.1 AA, and Lighthouse CI runs require a host browser [CLAIM:CLM-LOCAL-BROWSER-E2E].
 `;
 
   // 2. PERF_BASELINE.md
@@ -145,15 +146,14 @@ ${headerNotice}
   const wsStatus = `# Workstream Status Register
 
 ${headerNotice}
-| Workstream | Scope | Cloud Verification (\`CLOUD_RUN\`) | Host Verification (\`UNVERIFIED_LOCAL\`) | Claim Links |
+| Phase / Workstream | Scope | Cloud Verification (\`CLOUD_RUN\`) | Host Verification (\`UNVERIFIED_LOCAL\`) | Claim Links |
 | --- | --- | --- | --- | --- |
-| WS 1: Performance Architecture | Persistent Python/Node workers, framed JSON IPC, inode-deduped batch isolation, composite cache, scan DAG, cdxgen flag profiles, pinned slim requirements | Completed & verified in cloud (warm IPC p50 ${val("CLM-PERF-WORKER-WARM-P50")} ms, cache hit p95 ${val("CLM-PERF-CACHE-HIT-P95")} ms) | Measure real Windows 8-engine timings & slim venv footprint via \`scripts/verify-host.ps1\` | [CLAIM:CLM-PERF-WORKER-WARM-P50] [CLAIM:CLM-PERF-CACHE-HIT-P95] [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] |
-| WS 2: Accuracy & Detection | Full-stack Pickle VM (protocols 0-5, memoization, nested base64), PyTorch \`weights_only\` allowlist, expiring confirmed-FP registry, differential disagreement ledger | Completed & verified in cloud (Pickle VM warm p50 ${val("CLM-PERF-PICKLE-WARM-P50")} ms; Vitest ${val("CLM-VITEST-PASSED")}/${val("CLM-VITEST-TOTAL")}) | Differential check against real \`modelaudit-picklescan\` & local real small models | [CLAIM:CLM-PERF-PICKLE-WARM-P50] [CLAIM:CLM-VITEST-PASSED] [CLAIM:CLM-LOCAL-REAL-MODELS] |
-| WS 3: Scale, Postgres & Range Scans | Multi-format zero-disk range scanner (SafeTensors, ZIP64/PyTorch, GGUF, ONNX, configs, legacy pickle), PostgreSQL 15 queue & up/down migrations, decoupled worker process, load & failure drills | Completed & verified in cloud (PG15 8-worker ${val("CLM-LOAD-PG15-8W-TPS")} jobs/s, 0 duplicates, 4/4 drills) | Local \`range_scan.test.ts\` against \`data/real-models/tiny-random-bert/model.safetensors\` | [CLAIM:CLM-LOAD-PG15-8W-TPS] [CLAIM:CLM-LOAD-PG15-DUPLICATES] [CLAIM:CLM-LOAD-ALL-PASSED] [CLAIM:CLM-LOCAL-REAL-MODELS] |
-| WS 4: Red Teaming | \`RedTeamCountingGateway\` (Ed25519 signed scope, allowlist, 3xx redirect block, hard budgets, kill switch, hash-chained audit), Garak/Promptfoo adapters, instruction-following preflight, Cohen kappa framework | Completed & verified in cloud (\`Vitest\` ${val("CLM-VITEST-PASSED")}/${val("CLM-VITEST-TOTAL")} including all failure & model-swap drills) | Two-annotator human judge calibration on real instruction-following endpoints | [CLAIM:CLM-VITEST-PASSED] [CLAIM:CLM-LOCAL-REDTEAM-HUMAN-KAPPA] |
-| WS 5: AI SBOM & OSV | Persistent SQLite/PostgreSQL OSV cache, multi-ecosystem range evaluation, deterministic CycloneDX 1.6 ML-BOM signing & offline \`bin/warden-verify.mjs\` verifier | Completed & verified in cloud (${val("CLM-OSV-EXACT-MATCHES")}/${val("CLM-OSV-TOTAL-PAIRS")} live OSV exact matches, ${val("CLM-OSV-WARM-CACHE-HITS")}/${val("CLM-OSV-TOTAL-PAIRS")} warm cache hits) | Validate \`cdxgen\` & \`owasp-aibom\` binaries against host lockfiles | [CLAIM:CLM-OSV-EXACT-MATCHES] [CLAIM:CLM-OSV-WARM-CACHE-HITS] [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] |
-| WS 6 & 7: Security, API & UI | SSRF guard, CRLF/secret scrubbing, strict headers, RBAC/IDOR, path/symlink escape refusal, diagnostics/FP/cache/queue UI wiring, zero fabricated copy | Completed & verified in cloud (${val("CLM-UI-ENDPOINTS-VERIFIED")} endpoints, ${val("CLM-UI-FIELDS-VERIFIED")} fields, ${val("CLM-CONTRACTS-ROUTES")} routes) | Playwright E2E, axe WCAG 2.1 AA, Lighthouse budgets | [CLAIM:CLM-UI-ENDPOINTS-VERIFIED] [CLAIM:CLM-UI-FIELDS-VERIFIED] [CLAIM:CLM-CONTRACTS-ROUTES] [CLAIM:CLM-LOCAL-BROWSER-E2E] |
-| WS 8 & 9: Claims & Host Kit | Machine-verified \`claims/claims.json\`, \`npm run claims-check\`, \`npm run generate-docs\`, \`scripts/verify-host.ps1\` and \`scripts/verify-host.sh\` | Completed & verified in cloud | Run host verification kit on Windows | [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] |
+| Phase 1: Repository Audit & Hygiene | \`AUDIT_NOW.md\`, canonical \`bin/verify-bundle.mjs\`, single \`bun.lock\`, green default \`npm test\`, doc-command checker, secrets hygiene, unified launchers, \`QUEUE_OVERHEAD\` vs \`MIXED_WORKLOAD\` split | Completed & verified (${val("CLM-VITEST-PASSED")}/${val("CLM-VITEST-TOTAL")} tests, ${val("CLM-VITEST-FAILED")} failures, ${val("CLM-VITEST-SKIPPED-HOST")} host-only skipped) | Run \`npm run test:host\` against local real small models | [CLAIM:CLM-VITEST-PASSED] [CLAIM:CLM-VITEST-FAILED] [CLAIM:CLM-VITEST-SKIPPED-HOST] [CLAIM:CLM-LOCAL-REAL-MODELS] |
+| Phase 2: Model Scanning Correctness & Speed | Persistent Python workers (\`modelaudit-picklescan\`), full Hub multi-format scan (weights + \`.py\` + configs/tokenizers/MCP), SafeTensors OOB/SSTI/overlap hardening, TinyGPT2 FP registry, 6-class synthetic accuracy benchmark | Completed & verified (${val("CLM-ACCURACY-SYNTH-TP")} TP / ${val("CLM-ACCURACY-SYNTH-FP")} FP on generated synthetic fixtures; Pickle VM p50 ${val("CLM-PERF-PICKLE-WARM-P50")} ms) | Worker-vs-CLI conformance & real-world FP rate on host models | [CLAIM:CLM-ACCURACY-SYNTH-TP] [CLAIM:CLM-ACCURACY-SYNTH-FP] [CLAIM:CLM-PERF-PICKLE-WARM-P50] [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] |
+| Phase 3: Findings Graph System of Record | \`GRAPH_AUDIT.md\`, content-addressed IDs, idempotent re-ingest, lossless \`reconstructScanReport\`, strict schema validation, cross-shard correlation, ALTG v2 codec + full-node Merkle hashing, delete/compaction, PostgreSQL 15 persistence, 1M-node scale benchmark | Completed & verified (${val("CLM-GRAPH-SCALE-NODES")} nodes, p95 ${val("CLM-GRAPH-SCALE-QUERY-P95")} ms, ${val("CLM-GRAPH-CODEC-RATIO")}x ALTG v2 Zstd ratio) | Verify end-to-end graph ingestion with real host scanners | [CLAIM:CLM-GRAPH-SCALE-NODES] [CLAIM:CLM-GRAPH-SCALE-QUERY-P95] [CLAIM:CLM-GRAPH-CODEC-RATIO] |
+| Phase 4: Minimal Modern UI Redesign | Collapsible/pinnable 60px icon rail + mobile drawer, zero native \`<select>\` (custom WCAG 2.1 AA ARIA Dropdowns), themed thin scrollbars, clustered/paginated Findings Graph + Accessible Table View, contrast & bundle gates | Completed & verified (min contrast ${val("CLM-UI-CONTRAST-MIN")}:1, JS gzip ${val("CLM-UI-JS-GZIP-BYTES")} B, ${val("CLM-UI-ENDPOINTS-VERIFIED")} endpoints / ${val("CLM-UI-FIELDS-VERIFIED")} fields / ${val("CLM-CONTRACTS-ROUTES")} routes) | Host Playwright E2E, live axe WCAG 2.1 AA, Lighthouse CI | [CLAIM:CLM-UI-CONTRAST-MIN] [CLAIM:CLM-UI-JS-GZIP-BYTES] [CLAIM:CLM-UI-ENDPOINTS-VERIFIED] [CLAIM:CLM-LOCAL-BROWSER-E2E] |
+| Phase 5: Code Quality, Mutation & Security | Circular import gate, strict \`any\` audit, SPDX license inventory, programmatic mutation testing (\`verdict.ts\` & \`codec.ts\`), comprehensive security audit suite, modernized CI | Completed & verified (${val("CLM-QUALITY-CIRCULAR")} circular imports, ${val("CLM-QUALITY-LICENSES")} permissive deps, ${val("CLM-MUTATION-SCORE")}% mutation score) | Re-verify full CI gate on host | [CLAIM:CLM-QUALITY-CIRCULAR] [CLAIM:CLM-QUALITY-LICENSES] [CLAIM:CLM-MUTATION-SCORE] |
+| Phase 6: Supply Chain, Scale & Host Kit | Live OSV persistent cache, \`QUEUE_OVERHEAD\` + \`MIXED_WORKLOAD\` PG15 ramps, 4 failure drills, machine-verified \`claims/claims.json\`, fail-fast \`verify-host.ps1\` / \`verify-host.sh\` | Completed & verified (${val("CLM-OSV-EXACT-MATCHES")}/${val("CLM-OSV-TOTAL-PAIRS")} OSV matches, PG15 mixed ${val("CLM-LOAD-MIXED-PG15-4W-TPS")} jobs/s, 4/4 drills) | Execute \`pwsh -File scripts/verify-host.ps1\` on Windows | [CLAIM:CLM-OSV-EXACT-MATCHES] [CLAIM:CLM-LOAD-MIXED-PG15-4W-TPS] [CLAIM:CLM-LOAD-ALL-PASSED] [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] |
 `;
 
   // 4. ARCHITECTURE.md
@@ -164,39 +164,45 @@ ${headerNotice}
 
 1. **Static Model Inspection & Differential Engine**:
    - Primary local pickle analyzer: \`modelaudit-picklescan\` executed in-process inside persistent Python workers (\`tools/python_tool_worker.py\`, managed by \`server/workers/tool-worker-pool.ts\`) over a framed JSON stdio protocol with health pings, memory ceilings, job-count recycling, and process-tree kill on timeout [CLAIM:CLM-PERF-WORKER-WARM-P50].
-   - Native TypeScript Pickle VM (\`server/pickle-engine.ts\`): full stack-machine evaluator for protocols 0-5 (\`GLOBAL\`, \`STACK_GLOBAL\`, \`REDUCE\`, \`NEWOBJ_EX\`, \`INST\`, memoization, bounded nested base64 recursion) paired with exact-match PyTorch \`weights_only\` safe globals (\`tools/pytorch-safe-globals.json\`) and an expiring confirmed false-positive registry (\`config/fp-registry.json\`) [CLAIM:CLM-PERF-PICKLE-WARM-P50].
-   - Zero-disk Multi-Format Tiered Range Scanner (\`server/tiered-range-scanner.ts\`): inspects remote SafeTensors headers, PyTorch ZIP64/hostile ZIP structures, GGUF metadata/\`chat_template\`, ONNX \`external_data\`, tokenizer/config SSTI, and legacy pickle streams via HTTP Range requests without downloading full model weights.
+   - Native TypeScript Pickle VM (\`server/pickle-engine.ts\`): full stack-machine evaluator for protocols 0-5 paired with exact-match PyTorch \`weights_only\` safe globals (\`tools/pytorch-safe-globals.json\`) and an expiring confirmed false-positive registry (\`config/fp-registry.json\`) [CLAIM:CLM-PERF-PICKLE-WARM-P50].
+   - Multi-Format Hub & Zero-Disk Range Scanner (\`server/tiered-range-scanner.ts\`, \`server/taxonomy.ts\`, \`server/scanner.ts\`, \`server/verdict.ts\`): inspects weights (SafeTensors OOB/overlapping offsets/\`__metadata__\` SSTI, PyTorch ZIP64/symlinks/Zip-Slip, GGUF, ONNX), custom Hub Python files (\`.py\`), configs/tokenizers/chat templates, and MCP/agent manifests.
 
-2. **Execution DAG, Batch Isolation & Shared Cache**:
+2. **Findings Graph System of Record (\`server/lattice/\`)**:
+   - Deterministic content-addressed IDs, idempotent re-ingestion, strict edge-schema enforcement, lossless \`reconstructScanReport\`, cross-shard correlation with false-merge protection, delete & snapshot compaction, paginated/neighborhood \`/api/lattice/query\`, and PostgreSQL 15 persistence (\`server/lattice/postgres-store.ts\`) [CLAIM:CLM-GRAPH-SCALE-NODES] [CLAIM:CLM-GRAPH-SCALE-QUERY-P95].
+   - ALTG v2 binary framing (\`server/lattice/codec.ts\`) preserves \`edge.meta\`, validates Zstd dictionary SHA-256 prefix & decompressed length, and computes full-node/full-edge canonical Merkle trees (${val("CLM-GRAPH-CODEC-RATIO")}x ratio on 10k-node slice) [CLAIM:CLM-GRAPH-CODEC-RATIO].
+
+3. **Execution DAG, Batch Isolation & Shared Cache**:
    - \`server/workers/scan-dag.ts\` orchestrates content-hash lookup -> composite cache short-circuit -> parallel static stages -> off-critical-path SBOM enrichment [CLAIM:CLM-PERF-CACHE-HIT-P95].
-   - \`server/cache/object-cache.ts\` keys results by \`(content_sha256, tool_name, tool_version, normalized_args, rules_version)\` so any tool or rule update automatically invalidates stale hits.
    - \`server/workers/batch-runner.ts\` prevents directory hangs via \`(dev, ino)\` hard-link deduplication, symlink refusal, and per-item timeout isolation.
 
-3. **Enterprise Durable Queue & Decoupled Worker Process**:
-   - Unified \`EnterpriseJobQueue\` contract implemented for both SQLite (\`server/storage/sqlite-queue-adapter.ts\`) and PostgreSQL 15 (\`server/storage/postgres-queue.ts\`, schema in \`migrations/postgres.sql\` and \`migrations/postgres_down.sql\`) with priority lanes (\`urgent\`, \`normal\`, \`bulk\`), idempotency keys, per-tenant concurrency & bytes-in-flight fairness, lease heartbeats, expired-lease reclamation, and poison-job quarantine to DLQ [CLAIM:CLM-LOAD-ALL-PASSED].
-   - Standalone worker process entry point: \`server/worker-main.ts\` (\`npm run worker\`) backed by \`server/worker-service.ts\`.
+4. **Enterprise Durable Queue & Decoupled Worker Process**:
+   - Unified \`EnterpriseJobQueue\` contract implemented for SQLite (\`server/storage/sqlite-queue-adapter.ts\`) and PostgreSQL 15 (\`server/storage/postgres-queue.ts\`, schema in \`migrations/postgres.sql\` and \`migrations/postgres_down.sql\`) with priority lanes, idempotency keys, per-tenant fairness, lease heartbeats, expired-lease reclamation, and DLQ quarantine [CLAIM:CLM-LOAD-ALL-PASSED].
+   - Standalone worker entry point: \`server/worker-main.ts\` (\`npm run worker\`).
 
-4. **Scoped Red-Teaming Gateway & Judge Discipline**:
+5. **Scoped Red-Teaming Gateway & Judge Discipline**:
    - \`server/redteam-gateway.ts\` enforces Ed25519-signed scope verification, explicit host allowlists, 3xx redirect refusal, hard request/token/USD/time caps, live kill switch, and hash-chained audit logs.
-   - \`server/redteam-judge.ts\` runs instruction-following preflight checks, prohibits claiming "safe" on zero-bypass runs (using \`"no evidence of success"\`), and keeps judge calibration explicitly \`NOT_ESTABLISHED\` until two-annotator real-model human labels exist [CLAIM:CLM-LOCAL-REDTEAM-HUMAN-KAPPA].
+   - \`server/redteam-judge.ts\` (zero circular dependency with \`server/redteam-engine.ts\`) runs instruction-following preflight checks and keeps human judge calibration explicitly \`NOT_ESTABLISHED\` until two-annotator real-model labels exist [CLAIM:CLM-QUALITY-CIRCULAR] [CLAIM:CLM-LOCAL-REDTEAM-HUMAN-KAPPA].
 
-5. **Supply Chain (AI SBOM / AIBOM) & Persistent OSV Client**:
-   - \`server/osv-client.ts\` queries \`api.osv.dev/v1/querybatch\` with persistent SQLite/PostgreSQL caching, multi-ecosystem version range comparison (npm, PyPI, Go, crates.io), and explicit freshness states [CLAIM:CLM-OSV-EXACT-MATCHES].
-   - Deterministic Ed25519-signed CycloneDX 1.6 ML-BOMs (\`server/aibom-analyzer.ts\`) and offline verification CLI (\`bin/warden-verify.mjs\`).
+6. **Supply Chain (AI SBOM / AIBOM) & Offline Verifier**:
+   - \`server/osv-client.ts\` queries \`api.osv.dev/v1/querybatch\` with persistent SQLite/PostgreSQL caching and multi-ecosystem version range matching [CLAIM:CLM-OSV-EXACT-MATCHES].
+   - Deterministic Ed25519-signed CycloneDX 1.6 ML-BOMs (\`server/aibom-analyzer.ts\`) checked offline by \`bin/verify-bundle.mjs\` [CLAIM:CLM-VITEST-PASSED].
 
-6. **Web Console & API Contract Parity**:
-   - Express API (\`server/app.ts\`) exposes \`/ready\`, \`/api/diagnostics\`, \`/api/overview\`, \`/api/redteam\`, \`/api/doctor\`, and RBAC-enforced mutation routes verified across ${val("CLM-CONTRACTS-ROUTES")} client routes and ${val("CLM-UI-FIELDS-VERIFIED")} live UI fields [CLAIM:CLM-CONTRACTS-ROUTES] [CLAIM:CLM-UI-FIELDS-VERIFIED].
+7. **Minimal Modern Web Console & API Parity**:
+   - Express API (\`server/app.ts\`) and redesigned React console (\`src/App.tsx\`, \`src/components/Dropdowns.tsx\`, \`src/pages/LatticePage.tsx\`) enforce zero native \`<select>\` elements, >= ${val("CLM-UI-CONTRAST-MIN")}:1 WCAG 2.1 AA contrast across 22 token pairs, ${val("CLM-UI-JS-GZIP-BYTES")} B gzipped JS bundle, and verified parity across ${val("CLM-CONTRACTS-ROUTES")} client routes and ${val("CLM-UI-FIELDS-VERIFIED")} live fields [CLAIM:CLM-UI-CONTRAST-MIN] [CLAIM:CLM-UI-JS-GZIP-BYTES] [CLAIM:CLM-CONTRACTS-ROUTES] [CLAIM:CLM-UI-FIELDS-VERIFIED].
 `;
 
   // 5. SCALE_VALIDATION_PLAN.md
   const scaleDoc = `# Scale, Concurrency & Failure-Drill Validation
 
 ${headerNotice}
-## Cloud Load Ramp Results (\`CLOUD_RUN\`, \`SYNTHETIC_AND_FIXTURE\`)
+## Benchmark Definitions (Honest Workload Separation)
 
-Executed via \`npm run load-test\` (\`evidence/cloud-runs/load-test.json\`) across 1, 2, 4, and 8 concurrent workers processing ${load.jobs_per_step} mixed jobs per step on both SQLite and live PostgreSQL 15 [CLAIM:CLM-LOAD-ALL-PASSED].
+- **\`QUEUE_OVERHEAD\`** (\`SYNTHETIC\`): ${load.benchmark_definitions.QUEUE_OVERHEAD}
+- **\`MIXED_WORKLOAD\`** (\`SYNTHETIC_AND_FIXTURE\`): ${load.benchmark_definitions.MIXED_WORKLOAD}
 
-### SQLite Ramp
+Executed via \`npm run load-test\` (\`evidence/cloud-runs/load-test.json\`) across SQLite and live PostgreSQL 15 [CLAIM:CLM-LOAD-ALL-PASSED].
+
+### 1. \`QUEUE_OVERHEAD\` — SQLite Ramp (200 synthetic 42-byte jobs/step)
 
 | Workers | Completed / Total | Duplicates | Wall Time (ms) | Throughput (jobs/s) | Queue Wait p95 (ms) | Peak RSS (MB) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -207,9 +213,9 @@ ${load.sqlite_ramp
   )
   .join("\n")}
 
-Peak SQLite 8-worker throughput observed: **${val("CLM-LOAD-SQLITE-8W-TPS")} jobs/s** with zero duplicate executions [CLAIM:CLM-LOAD-SQLITE-8W-TPS] [CLAIM:CLM-LOAD-ALL-PASSED].
+Peak SQLite 8-worker \`QUEUE_OVERHEAD\` throughput: **${val("CLM-LOAD-SQLITE-8W-TPS")} jobs/s** (0 duplicates) [CLAIM:CLM-LOAD-SQLITE-8W-TPS].
 
-### PostgreSQL 15 Ramp
+### 2. \`QUEUE_OVERHEAD\` — PostgreSQL 15 Ramp (200 synthetic 42-byte jobs/step)
 
 | Workers | Completed / Total | Duplicates | Wall Time (ms) | Throughput (jobs/s) | Queue Wait p95 (ms) | Peak RSS (MB) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -220,7 +226,26 @@ ${load.postgres15_ramp
   )
   .join("\n")}
 
-PostgreSQL 15 scaled from **${val("CLM-LOAD-PG15-1W-TPS")} jobs/s** (1 worker) to **${val("CLM-LOAD-PG15-8W-TPS")} jobs/s** (8 workers) with **${val("CLM-LOAD-PG15-DUPLICATES")} duplicate executions** [CLAIM:CLM-LOAD-PG15-1W-TPS] [CLAIM:CLM-LOAD-PG15-8W-TPS] [CLAIM:CLM-LOAD-PG15-DUPLICATES].
+PostgreSQL 15 \`QUEUE_OVERHEAD\` scaled from **${val("CLM-LOAD-PG15-1W-TPS")} jobs/s** (1w) to **${val("CLM-LOAD-PG15-8W-TPS")} jobs/s** (8w) with **${val("CLM-LOAD-PG15-DUPLICATES")} duplicates** [CLAIM:CLM-LOAD-PG15-1W-TPS] [CLAIM:CLM-LOAD-PG15-8W-TPS] [CLAIM:CLM-LOAD-PG15-DUPLICATES].
+
+### 3. \`MIXED_WORKLOAD\` — PostgreSQL 15 Realistic Ramp (48 mixed jobs/step)
+
+| Workers | Completed / Total | Failed | Duplicates | Wall Time (ms) | Throughput (jobs/s) | Run p95 (ms) | Peak RSS (MB) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+${load.mixed_workload_postgres15_ramp
+  .map(
+    (r) =>
+      `| ${r.workers} | ${r.completed} / ${r.total_jobs} | ${r.failed} | ${r.duplicate_executions} | ${r.wall_ms} | ${r.throughput_jobs_per_sec} | ${r.run_p95_ms} | ${r.rss_mb} |`,
+  )
+  .join("\n")}
+
+PostgreSQL 15 4-worker \`MIXED_WORKLOAD\` completed **${val("CLM-LOAD-MIXED-PG15-COMPLETED")} / 48 jobs** at **${val("CLM-LOAD-MIXED-PG15-4W-TPS")} jobs/s** with zero failures and zero duplicates [CLAIM:CLM-LOAD-MIXED-PG15-4W-TPS] [CLAIM:CLM-LOAD-MIXED-PG15-COMPLETED].
+
+### 4. Findings Graph Scale Benchmark (\`CLOUD_RUN\`, \`SYNTHETIC\`)
+
+- **Nodes / Edges**: ${graphScale.scale_graph.total_nodes} nodes, ${graphScale.scale_graph.total_edges} edges built in ${graphScale.scale_graph.build_ms} ms (peak RSS ${graphScale.scale_graph.peak_rss_mb} MB) [CLAIM:CLM-GRAPH-SCALE-NODES].
+- **Neighborhood Query Latency**: p50 = ${graphScale.scale_graph.query_p50_ms} ms, p95 = ${graphScale.scale_graph.query_p95_ms} ms, p99 = ${graphScale.scale_graph.query_p99_ms} ms [CLAIM:CLM-GRAPH-SCALE-QUERY-P95].
+- **ALTG v2 Codec (10k slice)**: ${graphScale.codec_10k_slice.compression_ratio}x Zstd-dictionary ratio (\`roundtrip_exact=${graphScale.codec_10k_slice.roundtrip_exact}\`) [CLAIM:CLM-GRAPH-CODEC-RATIO].
 
 ## Failure Drills (\`CLOUD_RUN\`)
 
@@ -233,42 +258,54 @@ PostgreSQL 15 scaled from **${val("CLM-LOAD-PG15-1W-TPS")} jobs/s** (1 worker) t
 
 ## Host Scale Validation (\`UNVERIFIED_LOCAL\`)
 
-To validate diskless range scanning against local real model weights and host tool concurrency on Windows, run \`pwsh -File scripts/verify-host.ps1\` [CLAIM:CLM-LOCAL-REAL-MODELS] [CLAIM:CLM-LOCAL-WINDOWS-ENGINES].
+To validate diskless range scanning against local real model weights, real-world false-positive rates, and host tool concurrency on Windows, run \`pwsh -File scripts/verify-host.ps1\` [CLAIM:CLM-LOCAL-REAL-MODELS] [CLAIM:CLM-LOCAL-WINDOWS-ENGINES].
 `;
 
   // 6. README.md
   const readmeDoc = `# AI Security Assurance Platform
 
 ${headerNotice}
-Static model artifact inspection, multi-format zero-disk range scanning, AI SBOM/AIBOM generation with live OSV advisory matching, scoped LLM red teaming, policy evaluation, findings graph, and Ed25519-signed evidence bundles.
+Static model artifact inspection, multi-format zero-disk range scanning, AI SBOM/AIBOM generation with live OSV advisory matching, scoped LLM red teaming, policy evaluation, lossless Findings Graph, and Ed25519-signed evidence bundles.
 
 ## Quick Start
 
 \`\`\`bash
-npm install
+bun install --frozen-lockfile
 npm run dev          # Start API server + React console on port 3000
 npm run worker       # Run standalone decoupled queue worker (SQLite or PostgreSQL)
 npm run build        # Production frontend bundle
 \`\`\`
 
+Windows / POSIX native launchers: \`pwsh -File run-native.ps1\` or \`bash run-native.sh\`.
+
 ## Verification & Evidence Commands
 
 | Command | Purpose | Status / Scope |
 | --- | --- | --- |
-| \`npm test\` | Run full Vitest suite | \`CLOUD_RUN\`: ${val("CLM-VITEST-PASSED")}/${val("CLM-VITEST-TOTAL")} passed (${val("CLM-VITEST-FAILED-LOCAL-ONLY")} local real-model test pending host) [CLAIM:CLM-VITEST-PASSED] [CLAIM:CLM-VITEST-FAILED-LOCAL-ONLY] |
+| \`npm test\` | Default unit, integration, graph & security suite | \`CLOUD_RUN\`: ${val("CLM-VITEST-PASSED")}/${val("CLM-VITEST-TOTAL")} passed, ${val("CLM-VITEST-FAILED")} failed, ${val("CLM-VITEST-SKIPPED-HOST")} host-only skipped [CLAIM:CLM-VITEST-PASSED] [CLAIM:CLM-VITEST-FAILED] [CLAIM:CLM-VITEST-SKIPPED-HOST] |
+| \`npm run test:host\` | Host-only real small model tests | \`UNVERIFIED_LOCAL\` [CLAIM:CLM-LOCAL-REAL-MODELS] |
+| \`npm run check:quality\` | Circular imports, strict \`any\` hygiene & SPDX license inventory | \`CLOUD_RUN\`: ${val("CLM-QUALITY-CIRCULAR")} cycles, ${val("CLM-QUALITY-LICENSES")} permissive deps [CLAIM:CLM-QUALITY-CIRCULAR] [CLAIM:CLM-QUALITY-LICENSES] |
+| \`npm run test:mutation\` | Programmatic source mutation gate (\`verdict.ts\`, \`codec.ts\`) | \`CLOUD_RUN\`: ${val("CLM-MUTATION-SCORE")}% kill score [CLAIM:CLM-MUTATION-SCORE] |
+| \`npm run bench:graph\` | 1M-node Findings Graph scale & ALTG v2 codec benchmark | \`CLOUD_RUN\`: ${val("CLM-GRAPH-SCALE-NODES")} nodes, p95 ${val("CLM-GRAPH-SCALE-QUERY-P95")} ms, ${val("CLM-GRAPH-CODEC-RATIO")}x Zstd [CLAIM:CLM-GRAPH-SCALE-NODES] [CLAIM:CLM-GRAPH-CODEC-RATIO] |
+| \`npx tsx scripts/accuracy-benchmark.mjs\` | 6-class synthetic detection benchmark (40/class, Wilson 95% CI) | \`CLOUD_RUN\` (\`GENERATED_SYNTHETIC_FIXTURES\`): ${val("CLM-ACCURACY-SYNTH-TP")} TP / ${val("CLM-ACCURACY-SYNTH-FP")} FP [CLAIM:CLM-ACCURACY-SYNTH-TP] [CLAIM:CLM-ACCURACY-SYNTH-FP] |
 | \`npm run perf-baseline-cloud\` | N=${val("CLM-PERF-ITERATIONS")} per-stage cold/warm latency profiler | \`CLOUD_RUN\`: cache hit p95 ${val("CLM-PERF-CACHE-HIT-P95")} ms [CLAIM:CLM-PERF-CACHE-HIT-P95] |
-| \`npm run load-test\` | 1/2/4/8 worker ramp on SQLite + PostgreSQL 15 + 4 failure drills | \`CLOUD_RUN\`: all passed (${val("CLM-LOAD-PG15-8W-TPS")} jobs/s on PG15) [CLAIM:CLM-LOAD-ALL-PASSED] [CLAIM:CLM-LOAD-PG15-8W-TPS] |
+| \`npm run load-test\` | \`QUEUE_OVERHEAD\` + \`MIXED_WORKLOAD\` ramps + 4 failure drills | \`CLOUD_RUN\`: PG15 mixed ${val("CLM-LOAD-MIXED-PG15-4W-TPS")} jobs/s (${val("CLM-LOAD-MIXED-PG15-COMPLETED")}/48) [CLAIM:CLM-LOAD-MIXED-PG15-4W-TPS] [CLAIM:CLM-LOAD-ALL-PASSED] |
 | \`npm run osv-controls\` | Live OSV control parity across Go, PyPI, crates.io, npm | \`CLOUD_RUN\`: ${val("CLM-OSV-EXACT-MATCHES")}/${val("CLM-OSV-TOTAL-PAIRS")} exact matches [CLAIM:CLM-OSV-EXACT-MATCHES] |
-| \`npm run ui-wiring-check\` | Live HTTP endpoint wiring & copy guard | \`CLOUD_RUN\`: ${val("CLM-UI-ENDPOINTS-VERIFIED")} endpoints, ${val("CLM-UI-FIELDS-VERIFIED")} fields verified [CLAIM:CLM-UI-ENDPOINTS-VERIFIED] [CLAIM:CLM-UI-FIELDS-VERIFIED] |
+| \`npm run ui-wiring-check\` | Full-surface live HTTP wiring & OpenAPI parity audit | \`CLOUD_RUN\`: ${val("CLM-UI-ENDPOINTS-VERIFIED")} endpoints, ${val("CLM-UI-FIELDS-VERIFIED")} fields, ${val("CLM-CONTRACTS-ROUTES")} routes [CLAIM:CLM-UI-ENDPOINTS-VERIFIED] [CLAIM:CLM-UI-FIELDS-VERIFIED] [CLAIM:CLM-CONTRACTS-ROUTES] |
+| \`node scripts/check-ui-quality.mjs\` | WCAG 2.1 AA contrast, zero native \`<select>\` & bundle budget gate | \`CLOUD_RUN\`: min contrast ${val("CLM-UI-CONTRAST-MIN")}:1, JS gzip ${val("CLM-UI-JS-GZIP-BYTES")} B [CLAIM:CLM-UI-CONTRAST-MIN] [CLAIM:CLM-UI-JS-GZIP-BYTES] |
 | \`npm run claims-check\` | Verify every doc claim against \`claims/claims.json\` & raw evidence | Fails build on missing/drifted evidence |
-| \`node bin/warden-verify.mjs <bundle.json>\` | Zero-dependency offline Ed25519 evidence bundle verification | Exits 0 valid, 1 tampered |
-| \`pwsh -File scripts/verify-host.ps1\` | Host verification kit for 8 native Windows engines, local real models & browser audits | \`UNVERIFIED_LOCAL\` [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] [CLAIM:CLM-LOCAL-REAL-MODELS] [CLAIM:CLM-LOCAL-BROWSER-E2E] |
+| \`npm run check:doc-commands\` | Verify every documented script & file reference resolves | Fails build on broken commands |
+| \`npm run check:lockfile\` | Enforce single lockfile (\`bun.lock\`) | Fails build if conflicting lockfiles exist |
+| \`npm run check:secrets\` | Scan repository for hardcoded secrets & key material | Fails build on credential leaks |
+| \`node bin/verify-bundle.mjs <bundle.json>\` | Zero-dependency offline Ed25519 evidence bundle verification | Exits 0 valid, 1 tampered (1-release alias: \`bin/warden-verify.mjs\`) |
+| \`pwsh -File scripts/verify-host.ps1\` | Fail-fast host verification kit for native engines, real models & browser audits | \`UNVERIFIED_LOCAL\` [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] [CLAIM:CLM-LOCAL-REAL-MODELS] [CLAIM:CLM-LOCAL-BROWSER-E2E] |
 
 ## Security & Safety Guarantees
 
 - **No Model Execution**: Model artifacts are inspected purely statically or via bounded HTTP range reads; model weights and pickles are never loaded or executed.
 - **Scoped Red Teaming**: All outbound red-team requests require an Ed25519-signed scope, explicit host allowlist, redirect refusal, hard request/token/USD/time budgets, and a live kill switch.
 - **Honest Tool Reporting**: Missing external scanners always surface \`TOOL_UNAVAILABLE\` with the underlying OS or import error—never fabricated results.
+- **Zero-Trust API & Graph Isolation**: Strict SSRF guards, argv-only subprocess execution (zero \`shell: true\`), log/XSS/prompt-injection sanitization, secret redaction, RBAC, and tenant-scoped Findings Graph isolation.
 `;
 
   const outputs = [

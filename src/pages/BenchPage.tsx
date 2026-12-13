@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Play, Loader2 } from "lucide-react";
 import { HorizontalBarChart } from "../components/Charts";
+import { Select } from "../components/Dropdowns";
 import { api, ApiError, formatBytes, formatShortTime, type BenchRun } from "../api/client";
 
 export function BenchPage({
@@ -58,17 +59,18 @@ export function BenchPage({
           </p>
         </div>
         <div className="flex items-center gap-2.5">
-          <select
-            value={iterations}
-            onChange={(e) => setIterations(Number(e.target.value))}
-            aria-label="Benchmark iterations"
-            className="px-3 py-2 text-xs rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
-          >
-            <option value={3}>3 iterations</option>
-            <option value={5}>5 iterations</option>
-            <option value={10}>10 iterations</option>
-            <option value={15}>15 iterations</option>
-          </select>
+          <Select
+            value={String(iterations)}
+            onChange={(v) => setIterations(Number(v))}
+            ariaLabel="Benchmark iterations"
+            className="w-36"
+            options={[
+              { value: "3", label: "3 iterations" },
+              { value: "5", label: "5 iterations" },
+              { value: "10", label: "10 iterations" },
+              { value: "15", label: "15 iterations" },
+            ]}
+          />
           <button
             type="button"
             onClick={() => void handleRun()}
@@ -175,7 +177,7 @@ export function BenchPage({
                     sublabel: `p50 ${activeRun.stage_static_scan_latency.value?.p50_ms.toFixed(3)}ms`,
                   },
                   {
-                    label: "Stage C–F · SBOM & Policy",
+                    label: "Stage C–F · AISBOM & Policy",
                     value: activeRun.stage_sbom_policy_latency.value?.p95_ms || 0,
                     sublabel: `p50 ${activeRun.stage_sbom_policy_latency.value?.p50_ms.toFixed(3)}ms`,
                   },

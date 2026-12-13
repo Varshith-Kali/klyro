@@ -115,6 +115,31 @@ describe("B3: Verdict Engine v2, Expanded Static Checks & Corpus Accuracy", () =
       evidence: ["GLOBAL os.system at byte offset 3"],
     }]);
     expect(consensus.merged_verdict).toBe("malicious");
+
+    const unresolved = mergeVerdictsV2([{
+      tool: "fickling",
+      tool_version: "0.1.7",
+      outcome: "malicious",
+      finding_count: 1,
+      duration_ms: 4,
+      command_hash: "h-unres",
+      diagnostic: "Generic suspicious heuristic without resolved dangerous callable",
+      evidence: ["torch._utils._rebuild_tensor_v2"],
+    }]);
+    expect(unresolved.merged_verdict).toBe("review");
+  });
+
+  it("detects overlapping SafeTensors tensor data_offsets (aliasing/tampering)", () => {
+    const hdr = Buffer.from(
+      '{"a":{"dtype":"F32","shape":[4],"data_offsets":[0,16]},"b":{"dtype":"F32","shape":[4],"data_offsets":[8,24]}}',
+      "utf8",
+    );
+    const len = Buffer.alloc(8);
+    len.writeBigUInt64LE(BigInt(hdr.length), 0);
+    const buf = Buffer.concat([len, hdr, Buffer.alloc(24, 0)]);
+    const fp = fingerprintBuffer("overlap.safetensors", buf, false);
+    const findings = staticInspectBytesV2(fp, buf);
+    expect(findings.some((f) => /overlapping tensor data_offsets/i.test(f.title))).toBe(true);
   });
 
   it("achieves 1.0 precision, 1.0 recall, and 0.0 false-positive rate across the expanded inert control corpus", () => {

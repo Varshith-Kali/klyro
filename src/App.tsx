@@ -22,6 +22,10 @@ import {
   WifiOff,
   CheckCircle2,
   AlertCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Menu,
+  X,
 } from "lucide-react";
 import {
   api,
@@ -64,23 +68,40 @@ type ScreenId =
   | "policies"
   | "diagnostics";
 
-const NAV_ITEMS: Array<{ id: ScreenId; label: string; icon: React.ReactNode }> = [
-  { id: "overview", label: "Overview", icon: <LayoutDashboard className="w-4 h-4" /> },
-  { id: "scan", label: `${BRAND.modules.assay.name} · Scan`, icon: <ScanLine className="w-4 h-4" /> },
-  { id: "lattice", label: `${BRAND.modules.lattice.name} · Graph`, icon: <Network className="w-4 h-4" /> },
-  { id: "detail", label: "Scan Detail", icon: <FileSearch className="w-4 h-4" /> },
-  { id: "triage", label: `${BRAND.modules.seal.name} & Triage`, icon: <ClipboardCheck className="w-4 h-4" /> },
-  { id: "sbom", label: `${BRAND.modules.ledger.name} · SBOM`, icon: <Package className="w-4 h-4" /> },
-  { id: "redteam", label: `${BRAND.modules.crucible.name} · Red Team`, icon: <Crosshair className="w-4 h-4" /> },
-  { id: "policies", label: `${BRAND.modules.charter.name} · Policy`, icon: <FileCheck2 className="w-4 h-4" /> },
-  { id: "bench", label: "Benchmarks", icon: <Gauge className="w-4 h-4" /> },
-  { id: "diagnostics", label: "Diagnostics", icon: <Activity className="w-4 h-4" /> },
+const NAV_ITEMS: Array<{ id: ScreenId; label: string; shortLabel: string; icon: React.ReactNode }> = [
+  { id: "overview", label: "Overview", shortLabel: "Home", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
+  { id: "scan", label: `${BRAND.modules.assay.name} · Scan`, shortLabel: "Scan", icon: <ScanLine className="w-4 h-4 shrink-0" /> },
+  { id: "lattice", label: `${BRAND.modules.lattice.name} · Graph`, shortLabel: "Graph", icon: <Network className="w-4 h-4 shrink-0" /> },
+  { id: "detail", label: "Scan Detail", shortLabel: "Detail", icon: <FileSearch className="w-4 h-4 shrink-0" /> },
+  { id: "triage", label: `${BRAND.modules.seal.name} & Triage`, shortLabel: "Triage", icon: <ClipboardCheck className="w-4 h-4 shrink-0" /> },
+  { id: "sbom", label: `${BRAND.modules.ledger.name} · AISBOM`, shortLabel: "AISBOM", icon: <Package className="w-4 h-4 shrink-0" /> },
+  { id: "redteam", label: `${BRAND.modules.crucible.name} · Red Team`, shortLabel: "Red Team", icon: <Crosshair className="w-4 h-4 shrink-0" /> },
+  { id: "policies", label: `${BRAND.modules.charter.name} · Policy`, shortLabel: "Policy", icon: <FileCheck2 className="w-4 h-4 shrink-0" /> },
+  { id: "bench", label: "Benchmarks", shortLabel: "Bench", icon: <Gauge className="w-4 h-4 shrink-0" /> },
+  { id: "diagnostics", label: "Diagnostics", shortLabel: "Health", icon: <Activity className="w-4 h-4 shrink-0" /> },
 ];
+
+const MOBILE_PRIMARY_SCREENS: ScreenId[] = ["overview", "scan", "lattice", "triage"];
+
+function readStoredBool(key: string, fallback: boolean): boolean {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+  } catch {
+    // Ignore storage restriction in sandboxed environments
+  }
+  return fallback;
+}
 
 function KlyroConsoleShell() {
   const { pushToast } = useToast();
   const [screen, setScreen] = useState<ScreenId>("overview");
-  const [darkMode, setDarkMode] = useState<boolean>(false);
+  const [darkMode, setDarkMode] = useState<boolean>(() => readStoredBool("platform_theme_dark", false));
+  const [railPinned, setRailPinned] = useState<boolean>(() => readStoredBool("platform_rail_pinned", false));
+  const [railHovered, setRailHovered] = useState<boolean>(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
+
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -109,9 +130,24 @@ function KlyroConsoleShell() {
   const [probingTool, setProbingTool] = useState<string | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
 
+  const railExpanded = railPinned || railHovered;
+
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
+    try {
+      window.localStorage.setItem("platform_theme_dark", String(darkMode));
+    } catch {
+      // Ignore storage restriction
+    }
   }, [darkMode]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("platform_rail_pinned", String(railPinned));
+    } catch {
+      // Ignore storage restriction
+    }
+  }, [railPinned]);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -141,9 +177,12 @@ function KlyroConsoleShell() {
         setPaletteOpen(false);
         setShortcutsOpen(false);
         setNotificationsOpen(false);
+        setMobileDrawerOpen(false);
       } else if (!inInput && e.key === "?") {
         e.preventDefault();
         setShortcutsOpen((prev) => !prev);
+      } else if (!inInput && !e.metaKey && !e.ctrlKey && e.key === "[") {
+        setRailPinned((p) => !p);
       } else if (!inInput && !e.metaKey && !e.ctrlKey && e.key >= "1" && e.key <= "9") {
         const idx = Number(e.key) - 1;
         if (NAV_ITEMS[idx]) setScreen(NAV_ITEMS[idx].id);
@@ -258,6 +297,7 @@ function KlyroConsoleShell() {
   const toolsTotal = overview?.tools.length || 0;
   const toolsReady = overview?.tools.filter((t) => t.status === "available").length || 0;
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const currentNav = NAV_ITEMS.find((i) => i.id === screen) || NAV_ITEMS[0];
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -265,37 +305,69 @@ function KlyroConsoleShell() {
       <div className="top-brand-accent w-full shrink-0 sticky top-0 z-40" aria-hidden="true" />
 
       <div className="flex-1 flex min-w-0">
-        {/* Left Navigation Rail — 85-90% neutral warm surface */}
-        <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-surface)] sticky top-[2px] h-[calc(100vh-2px)]">
-          {/* Configurable Brand Slot (no trademarked logos) */}
-          <div className="h-14 px-5 flex items-center gap-3 border-b border-[var(--border-hairline)]">
-            {BRAND.logoUrl ? (
-              <img
-                src={BRAND.logoUrl}
-                alt={`${BRAND.name} mark`}
-                className="w-8 h-8 rounded-xl object-contain border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1"
-              />
-            ) : (
-              <div
-                className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm tracking-tight text-[#FAF8F5] shrink-0"
-                style={{
-                  background: "linear-gradient(135deg, #6D0E16 0%, #3F0B0E 100%)",
-                  boxShadow: "inset 0 0 0 1px rgba(240, 201, 124, 0.35)",
-                }}
-                aria-hidden="true"
-              >
-                {BRAND.monogram}
-              </div>
-            )}
-            <div className="leading-tight min-w-0">
-              <div className="text-[13px] font-bold tracking-tight text-[var(--text-primary)] truncate">
-                {BRAND.name}
-              </div>
-              <div className="text-[11px] text-[var(--text-muted)] truncate">{BRAND.subtitle}</div>
+        {/* Slim 60px Collapsible / Pinnable Left Icon Rail — expands cleanly to 236px on hover or pin */}
+        <aside
+          onMouseEnter={() => setRailHovered(true)}
+          onMouseLeave={() => setRailHovered(false)}
+          onFocus={() => setRailHovered(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setRailHovered(false);
+            }
+          }}
+          aria-label="Sidebar navigation"
+          className={`hidden md:flex shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-surface)] sticky top-[2px] h-[calc(100vh-2px)] transition-[width] duration-200 ease-out z-30 ${
+            railExpanded ? "w-[236px]" : "w-[60px]"
+          }`}
+        >
+          {/* Brand Header & Pin Toggle */}
+          <div className="h-14 px-3 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] overflow-hidden">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {BRAND.logoUrl ? (
+                <img
+                  src={BRAND.logoUrl}
+                  alt={`${BRAND.name} mark`}
+                  className="w-8 h-8 rounded-xl object-contain border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1 shrink-0"
+                />
+              ) : (
+                <div
+                  className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm tracking-tight text-[#FAF8F5] shrink-0"
+                  style={{
+                    background: "linear-gradient(135deg, #6D0E16 0%, #3F0B0E 100%)",
+                    boxShadow: "inset 0 0 0 1px rgba(240, 201, 124, 0.35)",
+                  }}
+                  aria-hidden="true"
+                >
+                  {BRAND.monogram}
+                </div>
+              )}
+              {railExpanded && (
+                <div className="leading-tight min-w-0">
+                  <div className="text-[13px] font-bold tracking-tight text-[var(--text-primary)] truncate">
+                    {BRAND.name}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)] truncate">{BRAND.subtitle}</div>
+                </div>
+              )}
             </div>
+            {railExpanded && (
+              <button
+                type="button"
+                onClick={() => setRailPinned((p) => !p)}
+                aria-label={railPinned ? "Collapse navigation rail" : "Pin navigation rail open"}
+                aria-pressed={railPinned}
+                title={railPinned ? "Unpin rail ([)" : "Pin rail open ([)"}
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] shrink-0 cursor-pointer"
+              >
+                {railPinned ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeftOpen className="w-3.5 h-3.5" />}
+              </button>
+            )}
           </div>
 
-          <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Primary navigation">
+          <nav
+            className="flex-1 p-2 space-y-1 overflow-y-auto panel-scroll"
+            aria-label="Primary navigation"
+          >
             {NAV_ITEMS.map((item) => {
               const active = screen === item.id;
               return (
@@ -304,7 +376,11 @@ function KlyroConsoleShell() {
                   type="button"
                   onClick={() => setScreen(item.id)}
                   aria-current={active ? "page" : undefined}
-                  className={`relative w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium whitespace-nowrap cursor-pointer ${
+                  aria-label={item.label}
+                  title={!railExpanded ? item.label : undefined}
+                  className={`relative w-full flex items-center ${
+                    railExpanded ? "gap-2.5 px-2.5 justify-start" : "justify-center px-0"
+                  } py-2 rounded-xl text-[13px] font-medium whitespace-nowrap cursor-pointer ${
                     active
                       ? "bg-[var(--bg-subtle)] text-[var(--maroon-700)] dark:text-[#F0C97C] font-semibold"
                       : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--text-primary)]"
@@ -325,45 +401,59 @@ function KlyroConsoleShell() {
                   >
                     {item.icon}
                   </span>
-                  {item.label}
+                  {railExpanded && <span className="truncate">{item.label}</span>}
                 </button>
               );
             })}
           </nav>
 
-          <div className="p-4 border-t border-[var(--border-hairline)] space-y-2 text-[11px] text-[var(--text-muted)]">
-            <a
-              href="/api/openapi.json"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center justify-between hover:text-[var(--text-primary)]"
-            >
-              <span>OpenAPI 3.1 Specification</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
-            <div className="font-mono text-[10px] text-[var(--text-muted)]">
-              Zero model execution · Signed evidence
-            </div>
+          <div className="p-2.5 border-t border-[var(--border-hairline)] text-[11px] text-[var(--text-muted)]">
+            {railExpanded ? (
+              <div className="space-y-1.5 px-1">
+                <a
+                  href="/api/openapi.json"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center justify-between hover:text-[var(--text-primary)]"
+                >
+                  <span>OpenAPI 3.1 Spec</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <div className="font-mono text-[10px] text-[var(--text-muted)] truncate">
+                  Zero execution · Signed evidence
+                </div>
+              </div>
+            ) : (
+              <a
+                href="/api/openapi.json"
+                target="_blank"
+                rel="noreferrer"
+                title="OpenAPI 3.1 Specification"
+                aria-label="OpenAPI 3.1 Specification"
+                className="flex items-center justify-center p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
           </div>
         </aside>
 
         {/* Main Column */}
         <div className="flex-1 flex flex-col min-w-0">
           {/* Sticky Top Bar */}
-          <header className="sticky top-[2px] z-30 h-14 px-4 sm:px-8 border-b border-[var(--border-hairline)] nav-glass flex items-center justify-between gap-4 shrink-0">
+          <header className="sticky top-[2px] z-20 h-14 px-4 sm:px-8 border-b border-[var(--border-hairline)] nav-glass flex items-center justify-between gap-4 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
-              <select
-                value={screen}
-                onChange={(e) => setScreen(e.target.value as ScreenId)}
-                aria-label="Select console screen"
-                className="md:hidden px-2.5 py-1.5 text-xs font-medium rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(true)}
+                aria-label="Open navigation menu"
+                className="md:hidden p-2 rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
               >
-                {NAV_ITEMS.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
+                <Menu className="w-4 h-4" />
+              </button>
+              <span className="md:hidden text-xs font-semibold text-[var(--text-primary)] truncate">
+                {currentNav.label}
+              </span>
 
               <button
                 type="button"
@@ -384,7 +474,7 @@ function KlyroConsoleShell() {
                   ) : (
                     <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "var(--sem-success-text)" }} />
                   )}
-                  {isOffline ? "Offline" : overviewError ? "API unreachable" : "Data source: live API"}
+                  {isOffline ? "Offline" : overviewError ? "API unreachable" : "Live API"}
                 </span>
                 {toolsTotal > 0 && (
                   <button
@@ -392,7 +482,7 @@ function KlyroConsoleShell() {
                     onClick={() => setScreen("diagnostics")}
                     className="font-mono tabular-nums text-[11px] text-[var(--text-secondary)] hover:text-[var(--maroon-700)] dark:hover:text-[#F0C97C] cursor-pointer"
                   >
-                    Scanners: {toolsReady}/{toolsTotal} ready
+                    Scanners: {toolsReady}/{toolsTotal}
                   </button>
                 )}
                 <button
@@ -407,7 +497,7 @@ function KlyroConsoleShell() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setNotificationsOpen(true)}
@@ -435,7 +525,7 @@ function KlyroConsoleShell() {
 
               {isSignedIn ? (
                 <div className="flex items-center gap-2 text-xs">
-                  <span className="font-mono text-[var(--text-secondary)]">
+                  <span className="hidden sm:inline font-mono text-[var(--text-secondary)]">
                     {auth.principal.username} · {auth.principal.role}
                   </span>
                   <button
@@ -455,10 +545,10 @@ function KlyroConsoleShell() {
                 <button
                   type="button"
                   onClick={() => setAuthModalOpen(true)}
-                  className="btn-neutral px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="btn-neutral px-3 py-1.5 text-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <Lock className="w-3.5 h-3.5 text-[var(--maroon-700)] dark:text-[#D3A761]" />
-                  {auth?.admin_configured ? "Operator Sign In" : "Claim Admin"}
+                  {auth?.admin_configured ? "Sign In" : "Claim Admin"}
                 </button>
               )}
               <button
@@ -473,7 +563,7 @@ function KlyroConsoleShell() {
             </div>
           </header>
 
-          <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-8">
+          <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8 pb-24 md:pb-8">
             <div className="max-w-6xl mx-auto">
               {isOffline && (
                 <div
@@ -540,6 +630,7 @@ function KlyroConsoleShell() {
                   onRequireAuth={() => setAuthModalOpen(true)}
                   onScanComplete={() => void refreshAll()}
                   onOpenScan={(id) => void handleOpenScan(id)}
+                  onNavigate={(target) => setScreen(target as ScreenId)}
                 />
               )}
               {screen === "lattice" && (
@@ -586,6 +677,94 @@ function KlyroConsoleShell() {
             </div>
           </main>
         </div>
+
+        {/* Mobile Bottom Navigation Bar */}
+        <nav
+          aria-label="Mobile quick navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 px-2 border-t border-[var(--border-hairline)] nav-glass flex items-center justify-around"
+        >
+          {MOBILE_PRIMARY_SCREENS.map((id) => {
+            const item = NAV_ITEMS.find((n) => n.id === id)!;
+            const active = screen === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setScreen(id)}
+                aria-current={active ? "page" : undefined}
+                className={`flex flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-medium cursor-pointer ${
+                  active
+                    ? "text-[var(--maroon-700)] dark:text-[#F0C97C] font-semibold"
+                    : "text-[var(--text-muted)]"
+                }`}
+              >
+                {item.icon}
+                <span>{item.shortLabel}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(true)}
+            className="flex flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-medium text-[var(--text-muted)] cursor-pointer"
+          >
+            <Menu className="w-4 h-4" />
+            <span>More</span>
+          </button>
+        </nav>
+
+        {/* Mobile Slide-Over Navigation Drawer */}
+        {mobileDrawerOpen && (
+          <div className="md:hidden fixed inset-0 z-50 flex">
+            <div
+              className="fixed inset-0 bg-black/40 backdrop-blur-[2px]"
+              onClick={() => setMobileDrawerOpen(false)}
+              aria-hidden="true"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Navigation menu"
+              className="relative w-72 max-w-[85vw] h-full bg-[var(--bg-surface)] border-r border-[var(--border-hairline)] flex flex-col shadow-[var(--shadow-elevated)] animate-fade-in"
+            >
+              <div className="h-14 px-4 flex items-center justify-between border-b border-[var(--border-hairline)]">
+                <span className="text-sm font-bold text-[var(--text-primary)]">{BRAND.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileDrawerOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="p-1.5 rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <nav className="flex-1 p-3 space-y-1 overflow-y-auto panel-scroll" aria-label="All sections">
+                {NAV_ITEMS.map((item) => {
+                  const active = screen === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setScreen(item.id);
+                        setMobileDrawerOpen(false);
+                      }}
+                      aria-current={active ? "page" : undefined}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium cursor-pointer ${
+                        active
+                          ? "bg-[var(--bg-subtle)] text-[var(--maroon-700)] dark:text-[#F0C97C] font-semibold"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                      }`}
+                    >
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          </div>
+        )}
 
         <CommandPalette
           open={paletteOpen}

@@ -1,4 +1,4 @@
-name: Native Node CI
+name: Platform CI
 
 on:
   push:
@@ -9,21 +9,37 @@ env:
   PROMPTFOO_DISABLE_TELEMETRY: "1"
 
 jobs:
-  web-and-api:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24.24.0"
-          cache: npm
+          node-version: "22.22.0"
+      - uses: oven-sh/setup-bun@v2
+      - name: Single lockfile check
+        run: npm run check:lockfile
       - name: Install locked dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
+      - name: Secrets hygiene check
+        run: npm run check:secrets
+      - name: Doc command resolution check
+        run: npm run check:doc-commands
+      - name: Claims registry consistency check
+        run: npm run claims-check
+      - name: Code quality, circular imports, type hygiene & license check
+        run: npm run check:quality
       - name: Typecheck
         run: npm run lint
-      - name: Run tests
+      - name: Default unit, integration & security test suite
         run: npm test
+      - name: Programmatic mutation testing gate
+        run: npm run test:mutation
       - name: Build production UI
         run: npm run build
+      - name: UI WCAG 2.1 AA contrast, zero native select & bundle budget gate
+        run: node scripts/check-ui-quality.mjs
+      - name: Full-surface UI-to-API wiring check
+        run: npm run ui-wiring-check
       - name: Verify live OSV positive control
         run: npm run verify-osv-positive-control

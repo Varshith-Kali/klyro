@@ -9,6 +9,7 @@ coverage/
 target/
 
 # Local scanner virtual environments & offline bundles
+.venv/
 .venvs/
 offline/
 .uv-cache/
@@ -66,14 +67,12 @@ CHANGELOG.md
 metadata.json
 action.yml
 docs/
-bin/
 
 # Legacy non-native launch and unrelated container/Rust workflows.
 Dockerfile*
 docker-compose*.yml
 run.sh
 run.ps1
-run-native.sh
 scripts/setup-wsl.sh
 scripts/bootstrap.sh
 scripts/doctor.sh

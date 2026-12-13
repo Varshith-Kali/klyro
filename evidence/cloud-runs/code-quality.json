@@ -1,0 +1,131 @@
+{
+  "run_location": "CLOUD_RUN",
+  "data_label": "REAL_TOOL",
+  "checked_at": "2026-12-13T08:32:03.181Z",
+  "files_analyzed": 66,
+  "circular_imports_count": 0,
+  "circular_imports": [],
+  "strict_any_files_audited": 7,
+  "any_violations_count": 0,
+  "any_violations": [],
+  "license_audit": {
+    "total_runtime_deps": 16,
+    "disallowed_count": 0,
+    "disallowed": [],
+    "inventory": [
+      {
+        "name": "@tailwindcss/vite",
+        "version": "4.3.5",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "@types/js-yaml",
+        "version": "4.0.9",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "@types/multer",
+        "version": "2.3.0",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "@types/pg",
+        "version": "8.23.1",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "@vitejs/plugin-react",
+        "version": "6.3.1",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "dotenv",
+        "version": "17.4.2",
+        "license": "BSD-2-Clause",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "express",
+        "version": "4.22.3",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "js-yaml",
+        "version": "5.6.0",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "lucide-react",
+        "version": "0.546.0",
+        "license": "ISC",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "motion",
+        "version": "12.43.0",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "multer",
+        "version": "2.5.0",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "pg",
+        "version": "8.23.1",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "react",
+        "version": "19.3.1",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "react-dom",
+        "version": "19.3.1",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "vite",
+        "version": "8.4.2",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      },
+      {
+        "name": "vitest",
+        "version": "5.1.2",
+        "license": "MIT",
+        "permissive": true,
+        "copyleft": false
+      }
+    ]
+  },
+  "passed": true
+}

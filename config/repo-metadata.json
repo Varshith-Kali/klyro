@@ -1,0 +1,19 @@
+{
+  "description": "Static AI model security scanner, zero-disk multi-format range inspector, CycloneDX AI-BOM/OSV engine, scoped LLM red-teaming gateway, cryptographically sealed findings graph, and web console.",
+  "topics": [
+    "ai-security",
+    "model-scanning",
+    "pickle-security",
+    "safetensors",
+    "aibom",
+    "cyclonedx",
+    "osv",
+    "llm-red-teaming",
+    "findings-graph",
+    "merkle-tree",
+    "ed25519",
+    "supply-chain-security"
+  ],
+  "license": "Apache-2.0",
+  "security_policy": "Model artifacts are never loaded or executed. Outbound red-team requests require Ed25519-signed allowlisted scopes."
+}

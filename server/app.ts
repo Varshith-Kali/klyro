@@ -42,6 +42,11 @@ import {
 } from "./integrations.ts";
 import { DurableJobQueue } from "./jobs.ts";
 import { downloadHfFile, HfResolverError, resolveHfRepository } from "./hf-resolver.ts";
+import {
+  HubOrchestratorError,
+  runUnifiedHubAssessment,
+  SUPPORTED_OPEN_SOURCE_HUBS,
+} from "./hub-orchestrator.ts";
 import { LatticeEngine } from "./lattice/store.ts";
 import { ObservabilityHub } from "./observability.ts";
 import {
@@ -1215,6 +1220,9 @@ export function createWardenApp(opts: WardenAppOptions) {
         const weightFiles = resolved.selection_plan.selected.filter(
           (file) => file.priority === "critical_weight" && !/\.index\.json$/i.test(file.path),
         );
+        const nonWeightFiles = resolved.selection_plan.selected.filter(
+          (file) => file.priority === "custom_code" || file.priority === "config_manifest",
+        );
         const formatOrder = [".safetensors", ".bin", ".pt", ".pth", ".pkl", ".pickle", ".onnx", ".gguf", ".h5", ".keras", ".msgpack"];
         weightFiles.sort((a, b) => {
           const rank = (name: string) => formatOrder.findIndex((ext) => name.toLowerCase().endsWith(ext));
@@ -1222,13 +1230,14 @@ export function createWardenApp(opts: WardenAppOptions) {
           const right = rank(b.path);
           return (left < 0 ? formatOrder.length : left) - (right < 0 ? formatOrder.length : right) || a.path.localeCompare(b.path);
         });
-        if (weightFiles.length === 0) {
-          res.status(422).json({ error: "Hugging Face repository contains no security-relevant model weight files to scan." });
+        if (weightFiles.length === 0 && nonWeightFiles.length === 0) {
+          res.status(422).json({ error: "Hugging Face repository contains no security-relevant model, config, or code files to scan." });
           return;
         }
 
         const scannedFiles: Array<{
           path: string;
+          priority: string;
           scan_id: string;
           sha256: string;
           size_bytes: number;
@@ -1288,6 +1297,7 @@ export function createWardenApp(opts: WardenAppOptions) {
               firstScan ||= result;
               scannedFiles.push({
                 path: file.path,
+                priority: file.priority,
                 scan_id: result.scan_id,
                 sha256: tiered.integrity.computed || result.artifact.sha256,
                 size_bytes: tiered.total_bytes || file.size,
@@ -1323,6 +1333,7 @@ export function createWardenApp(opts: WardenAppOptions) {
             firstScan ||= result;
             scannedFiles.push({
               path: file.path,
+              priority: file.priority,
               scan_id: result.scan_id,
               sha256: downloaded.sha256,
               size_bytes: downloaded.size_bytes,
@@ -1338,22 +1349,77 @@ export function createWardenApp(opts: WardenAppOptions) {
           }
         }
 
+        // Also scan selected custom_code (.py) and config_manifest (config.json, tokenizer_config.json, chat_template.jinja, MCP/agent manifests)
+        const maxConfigBytes = 2 * 1024 * 1024;
+        const scannedNonWeightFiles: typeof scannedFiles = [];
+        const skippedNonWeightFiles: Array<{ path: string; reason: string }> = [];
+        for (const file of nonWeightFiles.slice(0, 64)) {
+          if (file.size !== null && file.size > maxConfigBytes) {
+            skippedNonWeightFiles.push({ path: file.path, reason: `exceeds_config_cap (${file.size}B > ${maxConfigBytes}B)` });
+            continue;
+          }
+          try {
+            const downloaded = await downloadHfFile(resolved.parsed, resolved.resolved_sha, file.path, {
+              cacheDir,
+              token: process.env.HF_TOKEN,
+              timeoutMs: 10000,
+              maxBytes: maxConfigBytes,
+              rejectUnresolvedLfsPointer: true,
+            });
+            const result = await executePipelineOnBuffer(
+              p.tenant_id,
+              `${repo.replace("/", "_")}/${file.path}`,
+              downloaded.bytes,
+              policyName,
+              `hf://${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}`,
+              projectId,
+              p.username,
+            );
+            firstScan ||= result;
+            scannedNonWeightFiles.push({
+              path: file.path,
+              priority: file.priority,
+              scan_id: result.scan_id,
+              sha256: downloaded.sha256,
+              size_bytes: downloaded.size_bytes,
+              checksum_status: downloaded.checksum_status,
+              coverage_class: "FULL",
+              bytes_inspected: downloaded.size_bytes,
+              bytes_skipped: 0,
+            });
+          } catch (err) {
+            if (err instanceof DiskGuardError) throw err;
+            const reason = err instanceof Error ? scrubSecrets(err.message) : "config/code download failed";
+            skippedNonWeightFiles.push({ path: file.path, reason });
+          }
+        }
+
         if (!firstScan) {
           appendAudit(p.tenant_id, p.username, p.role, "SCAN_HF_REPO", repo, 413);
-          res.status(413).json({ error: "No model weight files could be downloaded within the configured per-file limit.", skipped_files: skippedFiles });
+          res.status(413).json({
+            error: "No security-relevant repository files could be scanned within the configured per-file limits.",
+            skipped_files: [...skippedFiles, ...skippedNonWeightFiles],
+          });
           return;
         }
 
         const repositoryScan = {
           repo_id: resolved.parsed.repo_id,
           resolved_revision: resolved.resolved_sha,
-          scope: "selected_model_weight_files_only",
+          scope: "weights_custom_code_and_configs",
           expected_weight_files: weightFiles.length,
           scanned_weight_files: scannedFiles,
           skipped_weight_files: skippedFiles,
-          truncated: weightFiles.length > 128,
+          expected_non_weight_files: nonWeightFiles.length,
+          scanned_non_weight_files: scannedNonWeightFiles,
+          skipped_non_weight_files: skippedNonWeightFiles,
+          truncated: weightFiles.length > 128 || nonWeightFiles.length > 64,
           weight_coverage_complete: skippedFiles.length === 0 && weightFiles.length <= 128,
-          selected_non_weight_files_not_scanned: resolved.selection_plan.selected.filter((file) => file.priority !== "critical_weight").map((file) => file.path),
+          config_and_code_coverage_complete: skippedNonWeightFiles.length === 0 && nonWeightFiles.length <= 64,
+          selected_non_weight_files_not_scanned: [
+            ...skippedNonWeightFiles.map((f) => f.path),
+            ...nonWeightFiles.slice(64).map((f) => f.path),
+          ],
           rejected_file_count: resolved.selection_plan.rejected.length,
           metadata_warnings: resolved.selection_plan.metadata_warnings,
         };
@@ -1374,6 +1440,61 @@ export function createWardenApp(opts: WardenAppOptions) {
     }
 
     res.status(400).json({ error: "Unsupported source_type" });
+  });
+
+  // Streamlined End-to-End Open-Source Hub Assessment (Model Scan + CycloneDX 1.6 AISBOM + AI Red Teaming)
+  app.get("/api/hub/supported-hubs", (_req, res) => {
+    res.json({
+      hubs: SUPPORTED_OPEN_SOURCE_HUBS,
+      redteam_allowlist: redteamAllowlist,
+    });
+  });
+
+  app.post("/api/hub/assess", requireAccess("analyst", "write:scans"), async (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const hubUrl = String(req.body?.hub_url || "").trim();
+    if (!hubUrl) {
+      res.status(400).json({ error: "Field 'hub_url' is required (e.g., https://huggingface.co/org/model, hf://org/model, or open-source hub URL)." });
+      return;
+    }
+    const extraHubHosts = Array.isArray(req.body?.extra_allowed_hub_hosts)
+      ? (req.body.extra_allowed_hub_hosts as unknown[]).filter((h): h is string => typeof h === "string" && redteamAllowlist.includes(h.trim().toLowerCase()))
+      : [];
+    try {
+      const result = await runUnifiedHubAssessment(
+        {
+          db,
+          keyring,
+          lattice,
+          redteamAllowlist,
+          executePipelineOnBuffer,
+          appendAudit,
+        },
+        { tenant_id: p.tenant_id, username: p.username, role: p.role },
+        {
+          hub_url: hubUrl,
+          policy_name: req.body?.policy_name ? String(req.body.policy_name) : undefined,
+          project_id: req.body?.project_id ? String(req.body.project_id) : undefined,
+          redteam_endpoint_url: req.body?.redteam_endpoint_url ? String(req.body.redteam_endpoint_url) : undefined,
+          redteam_adapter: req.body?.redteam_adapter as EndpointAdapterKind | undefined,
+          redteam_model: req.body?.redteam_model ? String(req.body.redteam_model) : undefined,
+          redteam_max_requests: req.body?.redteam_max_requests ? Number(req.body.redteam_max_requests) : undefined,
+          redteam_max_usd: req.body?.redteam_max_usd ? Number(req.body.redteam_max_usd) : undefined,
+          extra_allowed_hub_hosts: extraHubHosts,
+        },
+      );
+      res.status(201).json(result);
+    } catch (err) {
+      if (err instanceof HubOrchestratorError) {
+        res.status(err.httpStatus).json({ error: err.message, error_code: err.code });
+        return;
+      }
+      if (err instanceof DiskGuardError) {
+        res.status(507).json({ error: err.message, error_code: err.code });
+        return;
+      }
+      res.status(502).json({ error: err instanceof Error ? scrubSecrets(err.message) : "Hub model assessment failed." });
+    }
   });
 
   app.get("/api/scans/taxonomy", (_req, res) => {
@@ -2251,9 +2372,54 @@ export function createWardenApp(opts: WardenAppOptions) {
     res.json(result);
   });
 
+  app.get("/api/lattice/query", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const parseList = (raw: unknown): string[] | undefined =>
+      typeof raw === "string" && raw.trim()
+        ? raw
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : undefined;
+    const result = lattice.queryGraph(p.tenant_id, {
+      scan_id: typeof req.query.scan_id === "string" && req.query.scan_id.trim() ? req.query.scan_id.trim() : undefined,
+      node_types: parseList(req.query.node_types) as NonNullable<Parameters<typeof lattice.queryGraph>[1]>["node_types"],
+      edge_types: parseList(req.query.edge_types) as NonNullable<Parameters<typeof lattice.queryGraph>[1]>["edge_types"],
+      severities: parseList(req.query.severities) as NonNullable<Parameters<typeof lattice.queryGraph>[1]>["severities"],
+      search: typeof req.query.search === "string" ? req.query.search : undefined,
+      center_node_id: typeof req.query.center === "string" && req.query.center.trim() ? req.query.center.trim() : undefined,
+      depth: req.query.depth ? Number(req.query.depth) : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : undefined,
+      cursor: req.query.cursor ? Number(req.query.cursor) : undefined,
+    });
+    res.json(result);
+  });
+
+  app.get("/api/lattice/reconstruct/:scanId", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const reconstructed = lattice.reconstructScanReport(p.tenant_id, String(req.params.scanId));
+    if (!reconstructed) {
+      res.status(404).json({ error: "Scan not found in tenant Findings Graph." });
+      return;
+    }
+    res.json(reconstructed);
+  });
+
+  app.delete("/api/lattice/scans/:scanId", requireAccess("analyst", "write:scans"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const result = lattice.deleteScan(p.tenant_id, String(req.params.scanId));
+    if (!result.deleted) {
+      res.status(404).json({ error: "Scan not found in tenant Findings Graph." });
+      return;
+    }
+    appendAudit(p.tenant_id, p.username, p.role, "LATTICE_DELETE_SCAN", String(req.params.scanId), 200);
+    res.json(result);
+  });
+
   app.post("/api/lattice/verify/:snapshotId", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
     const targetNodeId = typeof req.body?.node_id === "string" ? req.body.node_id.trim() : undefined;
-    const result = lattice.verifySnapshot(String(req.params.snapshotId), targetNodeId);
+    const result = lattice.verifySnapshot(String(req.params.snapshotId), targetNodeId, p.tenant_id);
     if (!result.frame_ok && result.error === "Snapshot not found") {
       res.status(404).json(result);
       return;
@@ -2652,6 +2818,8 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/tools/probe": { post: { summary: "On-demand probe of one or all scanner binaries" } },
         "/api/fixtures": { get: { summary: "List built-in inert verification fixtures" } },
         "/api/scans": { get: { summary: "List tenant scans (canonical alias: /api/assay)" }, post: { summary: "Execute Assay static scan pipeline" } },
+        "/api/hub/supported-hubs": { get: { summary: "List supported open-source model hubs (Hugging Face, ModelScope, GitHub, Ollama) and active red-team allowlist" } },
+        "/api/hub/assess": { post: { summary: "Unified open-source hub URL assessment: pull artifacts, run model scan, generate CycloneDX 1.6 AISBOM, and orchestrate AI red teaming" } },
         "/api/scans/upload": { post: { summary: "Upload artifact (up to 25 MiB) for Assay static inspection" } },
         "/api/scans/compare": { get: { summary: "Compare two scans for new, persisting, and resolved finding regressions" } },
         "/api/scans/taxonomy": { get: { summary: "Explicit Tier-1/2/3 input taxonomy and detector coverage matrix (legacy alias)" } },
@@ -2668,6 +2836,9 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/aibom/project": { post: { summary: "Generate and validate a project CycloneDX 1.6 AI BOM inside the configured scan directory" } },
         "/api/bundles/verify": { post: { summary: "Verify Seal Ed25519 signature across active and retired keyring" } },
         "/api/lattice/overview": { get: { summary: "Lattice compressed findings graph nodes, edges, coverage gaps, and real compression metrics" } },
+        "/api/lattice/query": { get: { summary: "Paginated, bounded neighborhood and filtered query over the Findings Graph" } },
+        "/api/lattice/reconstruct/{scanId}": { get: { summary: "Losslessly reconstruct full scan report directly from the Findings Graph" } },
+        "/api/lattice/scans/{scanId}": { delete: { summary: "Delete a scan from the Findings Graph and re-chain Merkle snapshots" } },
         "/api/lattice/blast-radius": { get: { summary: "Sub-100ms component blast-radius traversal across artifacts and findings" } },
         "/api/lattice/diff": { get: { summary: "Lattice scan-to-scan delta (added/resolved/persisting findings + coverage delta)" } },
         "/api/lattice/unconfirmed": { get: { summary: "Findings flagged by only a single tool or with cross-tool disagreement" } },

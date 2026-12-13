@@ -12,27 +12,31 @@ import type {
 } from "./types.ts";
 
 const FRAME_MAGIC = Buffer.from("ALTG", "ascii");
-const FRAME_VERSION = 1;
+export const LATTICE_FRAME_VERSION = 2;
+const MIN_SUPPORTED_VERSION = 1;
 const CHUNK_SIZE_BYTES = 64 * 1024;
+const MAX_DECOMPRESSED_FRAME_BYTES = 128 * 1024 * 1024;
 
 /**
- * Deterministic findings-trained Zstandard dictionary built from AURELION's
+ * Deterministic findings-trained Zstandard dictionary built from the platform's
  * security ontology (rule IDs, CWE/OWASP/MITRE ATLAS tags, node/edge types,
  * common finding phrases, and JSON structural keys).
  */
 export const LATTICE_ZSTD_DICTIONARY: Buffer = Buffer.from(
   [
     '{"id":"','","type":"Finding","label":"','","tenant_id":"default","scan_id":"',
-    '"severity":"critical","rule_id":"AUR-PKL-001","tool":"aurelion-native-static"',
-    '"severity":"high","rule_id":"AUR-ST-001","category":"artifact_integrity"',
-    '"severity":"medium","rule_id":"AUR-ZIP-004","category":"archive_security"',
+    '"severity":"critical","rule_id":"PKL-001","tool":"native-static"',
+    '"severity":"high","rule_id":"ST-001","category":"artifact_integrity"',
+    '"severity":"medium","rule_id":"ZIP-004","category":"archive_security"',
     '"severity":"low","category":"deserialization","category":"prompt_injection"',
     '"category":"rag_poisoning","category":"supply_chain","category":"secrets_pii"',
     '"type":"Artifact","type":"Component","type":"Evidence","type":"ToolRun"',
     '"type":"PolicyDecision","type":"Control","type":"Remediation","type":"Scope"',
+    '"type":"Coverage","type":"Seal","type":"Attempt","type":"Response"',
     '"type":"contains","type":"derived_from","type":"depends_on","type":"yields"',
     '"type":"evidenced_by","type":"duplicates","type":"supersedes","type":"mitigated_by"',
-    '"type":"violates","type":"covered_by","agreement_score":1,"confidence":0.98',
+    '"type":"violates","type":"covered_by","type":"attests","type":"attempts","type":"responds_with"',
+    '"type":"has_coverage","type":"occurrence_of","agreement_score":1,"confidence":0.98',
     'CWE-502: Deserialization of Untrusted Data|CWE-22: Path Traversal|CWE-409: Decompression Bomb',
     'CWE-59: Improper Link Resolution|CWE-434: Unrestricted Upload|CWE-770: Allocation Without Limits',
     'CWE-798: Hardcoded Credentials|CWE-359: Exposure of Private Personal Information',
@@ -40,7 +44,7 @@ export const LATTICE_ZSTD_DICTIONARY: Buffer = Buffer.from(
     'LLM07: Insecure Plugin Design|LLM10: Unbounded Consumption',
     'AML.T0010: ML Supply Chain Compromise|AML.T0029: Denial of ML Service|AML.T0051: LLM Prompt Injection',
     'AML.T0054: LLM Jailbreak|safetensors|pickle|pytorch|gguf|onnx|cyclonedx|pkg:pypi/|pkg:npm/',
-    'modelscan|fickling|modelaudit|cdxgen|owasp-aibom|garak|promptfoo|aurelion-assay|aurelion-crucible',
+    'modelscan|fickling|modelaudit|cdxgen|owasp-aibom|garak|promptfoo|redteam-v2|HEADER_ONLY|FULL|STRUCTURAL',
     'evidence_path|remediation|provenance_tools|merkle_root|TIER_1|TIER_2|TIER_3|UNKNOWN|UNSUPPORTED',
   ].join("\n"),
   "utf8",
@@ -50,6 +54,20 @@ export const LATTICE_DICT_SHA256 = crypto
   .createHash("sha256")
   .update(LATTICE_ZSTD_DICTIONARY)
   .digest("hex");
+
+/** Deterministic canonical JSON serializer with recursively sorted object keys. */
+export function canonicalJsonStringify(value: unknown): string {
+  if (value === null || value === undefined) return "null";
+  if (typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJsonStringify(item)).join(",")}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj)
+    .filter((k) => obj[k] !== undefined)
+    .sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJsonStringify(obj[k])}`).join(",")}}`;
+}
 
 /** Use Node's native Zstandard support when present, otherwise the real zstd CLI. */
 function zstdTransform(
@@ -70,7 +88,7 @@ function zstdTransform(
   try {
     const args = operation === "compress" ? ["-q", "-c"] : ["-q", "-d", "-c"];
     if (dictionary) {
-      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "klyro-zstd-"));
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "platform-zstd-"));
       const dictPath = path.join(tempDir, "lattice.dict");
       fs.writeFileSync(dictPath, dictionary, { mode: 0o600, flag: "wx" });
       args.push("-D", dictPath);
@@ -211,7 +229,6 @@ export interface ColumnarLatticePayload {
   v: number;
   delta_base: string | null;
   symbols: string[];
-  // Columnar Findings (parallel arrays for high compression locality)
   findings: {
     ids: string[];
     labels: number[];
@@ -228,9 +245,7 @@ export interface ColumnarLatticePayload {
     created: number[];
     metas: string[];
   };
-  // Other nodes (interned keys)
   other_nodes: Array<[string, number, number, number, number, string | null, number[], string, number]>;
-  // Columnar Edges
   edges: {
     ids: string[];
     types: number[];
@@ -239,6 +254,7 @@ export interface ColumnarLatticePayload {
     tenants: number[];
     scans: number[];
     weights: number[];
+    metas?: string[];
   };
   removed_node_ids: string[];
 }
@@ -289,7 +305,7 @@ export function encodeLatticeColumnar(
     findings.prov.push((f.provenance_tools || []).map((t) => interner.intern(t)));
     findings.created.push(interner.intern(f.created_at));
     findings.metas.push(
-      JSON.stringify({
+      canonicalJsonStringify({
         ...(f.meta || {}),
         ...(f.content_sha256 ? { __csha: f.content_sha256 } : {}),
       }),
@@ -304,7 +320,7 @@ export function encodeLatticeColumnar(
     interner.intern(n.scan_id),
     n.content_sha256 || null,
     (n.tags || []).map((t) => interner.intern(t)),
-    JSON.stringify({
+    canonicalJsonStringify({
       ...(n.meta || {}),
       ...(n.artifact_kind ? { __ak: n.artifact_kind } : {}),
       ...(n.tool ? { __tool: n.tool } : {}),
@@ -322,6 +338,7 @@ export function encodeLatticeColumnar(
     tenants: [],
     scans: [],
     weights: [],
+    metas: [],
   };
   for (const e of edges) {
     colEdges.ids.push(e.id);
@@ -331,12 +348,13 @@ export function encodeLatticeColumnar(
     colEdges.tenants.push(interner.intern(e.tenant_id));
     colEdges.scans.push(interner.intern(e.scan_id));
     colEdges.weights.push(e.weight ?? 1);
+    colEdges.metas!.push(e.meta && Object.keys(e.meta).length > 0 ? canonicalJsonStringify(e.meta) : "");
   }
 
   return {
     interner,
     payload: {
-      v: FRAME_VERSION,
+      v: LATTICE_FRAME_VERSION,
       delta_base: opts.deltaBaseMerkle ?? null,
       symbols: interner.entries(),
       findings,
@@ -353,7 +371,15 @@ export function decodeLatticeColumnar(payload: ColumnarLatticePayload): {
   deltaBase: string | null;
   removedNodeIds: string[];
 } {
-  const sym = (i: number) => payload.symbols[i] ?? "";
+  if (!payload || !Array.isArray(payload.symbols) || !payload.findings || !payload.edges) {
+    throw new Error("Corrupted columnar lattice payload: missing required top-level tables");
+  }
+  const sym = (i: number) => {
+    if (typeof i !== "number" || i < 0 || i >= payload.symbols.length) {
+      throw new Error(`Corrupted columnar lattice payload: symbol index ${String(i)} out of range`);
+    }
+    return payload.symbols[i];
+  };
   const nodes: LatticeNode[] = [];
 
   for (let i = 0; i < payload.findings.ids.length; i++) {
@@ -409,6 +435,8 @@ export function decodeLatticeColumnar(payload: ColumnarLatticePayload): {
 
   const edges: LatticeEdge[] = [];
   for (let i = 0; i < payload.edges.ids.length; i++) {
+    const rawMeta = payload.edges.metas?.[i];
+    const parsedEdgeMeta = rawMeta ? (JSON.parse(rawMeta) as Record<string, unknown>) : undefined;
     edges.push({
       id: payload.edges.ids[i],
       type: sym(payload.edges.types[i]) as LatticeEdge["type"],
@@ -417,6 +445,7 @@ export function decodeLatticeColumnar(payload: ColumnarLatticePayload): {
       tenant_id: sym(payload.edges.tenants[i]),
       scan_id: sym(payload.edges.scans[i]),
       weight: payload.edges.weights[i],
+      ...(parsedEdgeMeta ? { meta: parsedEdgeMeta } : {}),
     });
   }
 
@@ -430,9 +459,9 @@ export function decodeLatticeColumnar(payload: ColumnarLatticePayload): {
 
 /**
  * Compresses Lattice nodes & edges into an ALTG binary frame using:
- *   1. String interning + columnar transposition
+ *   1. String interning + columnar transposition (lossless including edge.meta)
  *   2. Optional scan-to-scan delta encoding
- *   3. Native Node.js 22 Zstandard with findings-trained dictionary
+ *   3. Native Node.js Zstandard with findings-trained dictionary
  * Returns exact measured byte sizes and ratios.
  */
 export function compressLatticeFrame(
@@ -455,8 +484,8 @@ export function compressLatticeFrame(
   // Build framed binary: MAGIC(4) | VER(2) | FLAGS(2) | DICT_SHA_PREFIX(8) | RAW_LEN(4) | PAYLOAD
   const header = Buffer.alloc(20);
   FRAME_MAGIC.copy(header, 0);
-  header.writeUInt16LE(FRAME_VERSION, 4);
-  header.writeUInt16LE(opts.deltaBaseMerkle ? 0x03 : 0x01, 6); // bit0=zstd_dict, bit1=delta
+  header.writeUInt16LE(LATTICE_FRAME_VERSION, 4);
+  header.writeUInt16LE(opts.deltaBaseMerkle ? 0x03 : 0x01, 6);
   Buffer.from(LATTICE_DICT_SHA256.slice(0, 16), "hex").copy(header, 8);
   header.writeUInt32LE(columnarBuf.length, 16);
 
@@ -491,11 +520,11 @@ export function decompressLatticeFrame(frame: Buffer): {
   deltaBase: string | null;
   removedNodeIds: string[];
 } {
-  if (frame.length < 20 || !frame.subarray(0, 4).equals(FRAME_MAGIC)) {
-    throw new Error("Invalid Lattice frame magic (expected ALTG)");
+  if (!Buffer.isBuffer(frame) || frame.length < 21 || !frame.subarray(0, 4).equals(FRAME_MAGIC)) {
+    throw new Error("Invalid Lattice frame magic or truncated header (expected ALTG)");
   }
   const version = frame.readUInt16LE(4);
-  if (version !== FRAME_VERSION) {
+  if (version < MIN_SUPPORTED_VERSION || version > LATTICE_FRAME_VERSION) {
     throw new Error(`Unsupported Lattice frame version ${version}`);
   }
   const expectedDictPrefix = LATTICE_DICT_SHA256.slice(0, 16);
@@ -503,31 +532,61 @@ export function decompressLatticeFrame(frame: Buffer): {
   if (actualDictPrefix !== expectedDictPrefix) {
     throw new Error(`Lattice Zstd dictionary mismatch (${actualDictPrefix} != ${expectedDictPrefix})`);
   }
+  const expectedRawLen = frame.readUInt32LE(16);
+  if (expectedRawLen === 0 || expectedRawLen > MAX_DECOMPRESSED_FRAME_BYTES) {
+    throw new Error(`Invalid Lattice frame declared raw length ${expectedRawLen}`);
+  }
   const compressed = frame.subarray(20);
   const decompressed = zstdTransform("decompress", compressed, LATTICE_ZSTD_DICTIONARY);
+  if (decompressed.length !== expectedRawLen) {
+    throw new Error(
+      `Corrupted Lattice frame: decompressed length ${decompressed.length} != header length ${expectedRawLen}`,
+    );
+  }
   const payload = JSON.parse(decompressed.toString("utf8")) as ColumnarLatticePayload;
   return decodeLatticeColumnar(payload);
 }
 
 /**
- * Canonical SHA-256 leaf digest for any Lattice node or edge.
+ * Full-content canonical SHA-256 leaf digest for any Lattice node.
+ * Covers ALL fields including meta, tags, provenance_tools, agreement_score,
+ * disagreement, confidence, and artifact_kind so any single-byte mutation
+ * invalidates the Merkle root.
  */
 export function canonicalNodeHash(node: LatticeNode): string {
-  const canonical = JSON.stringify({
+  const canonical = canonicalJsonStringify({
     id: node.id,
     type: node.type,
     label: node.label,
+    tenant_id: node.tenant_id,
     scan_id: node.scan_id,
+    artifact_kind: node.artifact_kind ?? null,
+    content_sha256: node.content_sha256 ?? null,
     severity: node.severity ?? null,
     rule_id: node.rule_id ?? null,
     tool: node.tool ?? null,
-    content_sha256: node.content_sha256 ?? null,
+    confidence: node.confidence ?? null,
+    agreement_score: node.agreement_score ?? null,
+    provenance_tools: node.provenance_tools ? [...node.provenance_tools].sort() : null,
+    disagreement: node.disagreement ?? null,
+    tags: node.tags ? [...node.tags].sort() : [],
+    meta: node.meta || {},
   });
   return sha256Hex(`node:${canonical}`);
 }
 
 export function canonicalEdgeHash(edge: LatticeEdge): string {
-  return sha256Hex(`edge:${edge.id}|${edge.type}|${edge.source}|${edge.target}`);
+  const canonical = canonicalJsonStringify({
+    id: edge.id,
+    type: edge.type,
+    source: edge.source,
+    target: edge.target,
+    tenant_id: edge.tenant_id,
+    scan_id: edge.scan_id,
+    weight: edge.weight ?? 1,
+    meta: edge.meta ?? null,
+  });
+  return sha256Hex(`edge:${canonical}`);
 }
 
 /**

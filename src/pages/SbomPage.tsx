@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Download, GitCompare, Package, ShieldAlert, Database } from "lucide-react";
 import { api, formatShortTime, type ProjectMlBomRecord, type ScanDetail, type ScanSummary } from "../api/client";
+import { Select } from "../components/Dropdowns";
 
 export function SbomPage({ scans }: { scans: ScanSummary[] }) {
   const [selectedId, setSelectedId] = useState<string>(scans[0]?.id || "");
@@ -38,7 +39,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
       .catch((err: unknown) => {
         if (!active) return;
         setDetail(null);
-        setError(err instanceof Error ? err.message : "Unable to load this scan's AI SBOM.");
+        setError(err instanceof Error ? err.message : "Unable to load this scan's AISBOM.");
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -58,7 +59,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
       setDiff(res.diff);
     } catch {
       setDiff(null);
-      setError("Could not compare these scan SBOMs. Confirm both scans are still available in this workspace.");
+      setError("Could not compare these scan AISBOMs. Confirm both scans are still available in this workspace.");
     }
   };
 
@@ -71,14 +72,14 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
       if (!result.validation.valid) {
         setProjectBom(null);
         setProjectOsvFreshness(null);
-        setProjectError(`Generated CycloneDX did not validate: ${result.validation.errors.join("; ")}`);
+        setProjectError(`Generated CycloneDX AISBOM did not validate: ${result.validation.errors.join("; ")}`);
       } else {
         setProjectBom(result.bom);
         setProjectOsvFreshness(result.osv_freshness || null);
       }
     } catch (err) {
       setProjectBom(null);
-      setProjectError(err instanceof Error ? err.message : "Unable to generate a project AI SBOM.");
+      setProjectError(err instanceof Error ? err.message : "Unable to generate a project AISBOM.");
     } finally {
       setProjectLoading(false);
     }
@@ -105,25 +106,27 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            AI SBOM Explorer
+            AISBOM Explorer
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Inspect the scanned model artifact's CycloneDX 1.6 BOM, SHA-256 pin, license assertion, advisory coverage, and build-to-build diffs.
+            Inspect the scanned model artifact's CycloneDX 1.6 AISBOM, SHA-256 pin, license assertion, advisory coverage, and build-to-build diffs.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          {scans.length > 0 ? <select
-            value={selectedId}
-            onChange={(e) => setSelectedId(e.target.value)}
-            aria-label="Select AI SBOM"
-            className="px-3 py-2 text-xs rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
-          >
-            {scans.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.file_name} ({formatShortTime(s.created_at)})
-              </option>
-            ))}
-          </select> : <span className="text-xs text-[var(--text-muted)]">No model scan BOMs recorded yet.</span>}
+          {scans.length > 0 ? (
+            <Select
+              value={selectedId}
+              onChange={setSelectedId}
+              ariaLabel="Select AISBOM"
+              className="min-w-[220px]"
+              options={scans.map((s) => ({
+                value: s.id,
+                label: `${s.file_name} (${formatShortTime(s.created_at)})`,
+              }))}
+            />
+          ) : (
+            <span className="text-xs text-[var(--text-muted)]">No model scan AISBOMs recorded yet.</span>
+          )}
           {selectedId && (
             <div className="flex flex-wrap gap-2">
               <a
@@ -131,7 +134,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
                 className="px-3.5 py-2 text-xs font-medium rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
-                Export CycloneDX 1.6
+                Export CycloneDX 1.6 AISBOM
               </a>
               <a
                 href={`/api/scans/${encodeURIComponent(selectedId)}/bundle?format=attestation`}
@@ -152,7 +155,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
       )}
       <section className="surface-card p-5 space-y-4">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Generate a Project AI SBOM</h2>
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Generate a Project AISBOM</h2>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
             Analyze real manifests, model weights, notebooks, model cards, and container definitions inside the server's configured scan directory.
           </p>
@@ -167,7 +170,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
             required
           />
           <button type="submit" disabled={projectLoading} className="px-4 py-2 text-xs font-medium rounded-xl bg-[var(--accent)] text-white disabled:opacity-50">
-            {projectLoading ? "Generating…" : "Generate Project BOM"}
+            {projectLoading ? "Generating…" : "Generate Project AISBOM"}
           </button>
         </form>
         <p className="text-[11px] text-[var(--text-muted)]">
@@ -181,7 +184,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
                 <strong>{projectBom.metadata.component.name}</strong> · {projectBom.components.length} components · {projectBom.dependencies.length} dependency edges · {projectBom.vulnerabilities.length} offline advisory matches
               </div>
               <button type="button" onClick={downloadProjectBom} className="px-3 py-1.5 text-xs rounded-lg border border-[var(--border-hairline)] inline-flex items-center gap-1.5">
-                <Download className="w-3.5 h-3.5" /> Download Project BOM
+                <Download className="w-3.5 h-3.5" /> Download Project AISBOM
               </button>
             </div>
             <div className="text-[11px] text-[var(--text-muted)] font-mono">
@@ -211,19 +214,19 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
       </section>
       {loading && (
         <div role="status" className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">
-          Loading the selected scan's AI SBOM…
+          Loading the selected scan's AISBOM…
         </div>
       )}
       {!loading && !detail && !error && selectedId && (
         <div className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">
-          No SBOM data is available for this scan.
+          No AISBOM data is available for this scan.
         </div>
       )}
 
       {detail && !loading && (
         <>
           <div className="surface-card p-4 text-xs text-[var(--text-secondary)]">
-            The standalone CycloneDX download contains the model BOM. The signed evidence download includes the same BOM, the exact signed payload, and Ed25519 proof for independent verification.
+            The standalone CycloneDX download contains the model AISBOM. The signed evidence download includes the same AISBOM, the exact signed payload, and Ed25519 proof for independent verification.
           </div>
           {/* OSV Cache Freshness & Vulnerability Summary */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -307,35 +310,36 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
             </div>
           </div>
 
-          {/* Build-to-build SBOM Diff */}
+          {/* Build-to-build AISBOM Diff */}
           <div className="surface-card p-6 space-y-4">
             <div className="flex items-center gap-2">
               <GitCompare className="w-4 h-4 text-[var(--accent)]" />
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">Build-to-Build SBOM Diff</h2>
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">Build-to-Build AISBOM Diff</h2>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <select
+              <Select
                 value={compareId}
-                onChange={(e) => setCompareId(e.target.value)}
-                aria-label="Compare against another scan"
-                className="px-3 py-2 text-xs rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
-              >
-                <option value="">Select target scan to compare…</option>
-                {scans
-                  .filter((s) => s.id !== selectedId)
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.file_name} ({formatShortTime(s.created_at)})
-                    </option>
-                  ))}
-              </select>
+                onChange={setCompareId}
+                ariaLabel="Compare against another scan"
+                placeholder="Select target scan to compare…"
+                className="min-w-[220px]"
+                options={[
+                  { value: "", label: "Select target scan to compare…" },
+                  ...scans
+                    .filter((s) => s.id !== selectedId)
+                    .map((s) => ({
+                      value: s.id,
+                      label: `${s.file_name} (${formatShortTime(s.created_at)})`,
+                    })),
+                ]}
+              />
               <button
                 type="button"
                 onClick={() => void handleDiff()}
                 disabled={!compareId}
                 className="px-4 py-2 text-xs font-medium rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-40"
               >
-                Compare SBOMs
+                Compare AISBOMs
               </button>
             </div>
             {diff && (

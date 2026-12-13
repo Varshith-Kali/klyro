@@ -191,6 +191,106 @@ export interface ScanDetail {
   };
 }
 
+export interface SupportedHubInfo {
+  provider: "huggingface" | "modelscope" | "github" | "ollama" | "direct_hub_url";
+  label: string;
+  hosts: string[];
+  example_urls: string[];
+  notes: string;
+}
+
+export interface HubAssessmentResult {
+  assessment_id: string;
+  completed_at: string;
+  hub_provider: SupportedHubInfo["provider"];
+  source_url: string;
+  display_name: string;
+  resolved_revision: string;
+  stages: Array<{
+    stage: "pull" | "model_scan" | "aisbom" | "redteam";
+    label: string;
+    status: "completed" | "partial" | "awaiting_endpoint" | "blocked" | "failed";
+    duration_ms: number;
+    detail: string;
+  }>;
+  scan: ScanDetail;
+  model_scan_summary: {
+    primary_scan_id: string;
+    overall_verdict: string;
+    overall_policy_verdict: string;
+    total_files_scanned: number;
+    total_files_skipped: number;
+    total_findings: number;
+    severity_counts: { critical: number; high: number; medium: number; low: number; info: number };
+    scanned_files: Array<{
+      path: string;
+      priority: string;
+      scan_id: string;
+      sha256: string;
+      size_bytes: number;
+      verdict: string;
+      policy_verdict: string;
+      findings_count: number;
+      coverage_class: string;
+    }>;
+    skipped_files: Array<{ path: string; reason: string }>;
+    lattice_snapshot_id: string;
+  };
+  aisbom: {
+    spec_version: string;
+    serial_number: string;
+    format: "CycloneDX 1.6 AISBOM";
+    components_count: number;
+    dependencies_extracted: number;
+    vulnerabilities_count: number;
+    osv_status: string;
+    license: string | null;
+    base_model: string | null;
+    architectures: string[];
+    signature_key_id: string;
+    signature_ed25519_hex: string;
+    bom: CycloneDxAiSbom;
+  };
+  redteam: {
+    live_redteam_status: "COMPLETED" | "AWAITING_INFERENCE_ENDPOINT" | "PREFLIGHT_BLOCKED" | "HOST_NOT_ALLOWLISTED" | "ERROR";
+    status_reason: string;
+    static_surface: {
+      files_inspected: string[];
+      detected_capabilities: string[];
+      recommended_plan_type: "single_step" | "multi_step" | "tool_using";
+      recommended_probes: string[];
+      risks: Array<{
+        id: string;
+        severity: Severity;
+        category: string;
+        file: string;
+        title: string;
+        evidence: string;
+        recommended_probe: string;
+      }>;
+      model_metadata: {
+        architectures: string[];
+        model_type: string | null;
+        transformers_version: string | null;
+        license: string | null;
+        base_model: string | null;
+        pipeline_tag: string | null;
+        has_chat_template: boolean;
+        has_tool_calling: boolean;
+        has_auto_map: boolean;
+      };
+    };
+    live_scope_id: string | null;
+    live_run: RedTeamV2RunRecord | null;
+    recommended_launch_config: {
+      model: string;
+      plan_type: "single_step" | "multi_step" | "tool_using";
+      allowed_probes: string[];
+      supported_adapters: EndpointAdapterKind[];
+    };
+  };
+}
+
 export interface OverviewPostureBreakdown {
   base_score: number;
   scans_analyzed: number;
@@ -508,6 +608,22 @@ export const api = {
     form.append("policy_name", policyName);
     return request<ScanDetail>("/api/scans/upload", { method: "POST", body: form });
   },
+  supportedHubs: () =>
+    request<{ hubs: SupportedHubInfo[]; redteam_allowlist: string[] }>("/api/hub/supported-hubs"),
+  hubAssess: (body: {
+    hub_url: string;
+    policy_name?: string;
+    project_id?: string;
+    redteam_endpoint_url?: string;
+    redteam_adapter?: EndpointAdapterKind;
+    redteam_model?: string;
+    redteam_max_requests?: number;
+    redteam_max_usd?: number;
+  }) =>
+    request<HubAssessmentResult>("/api/hub/assess", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   verifyBundle: (chain_sha256: string, signature_ed25519_hex: string) =>
     request<{ valid: boolean; verified_at: string; verifying_key_hex: string }>(
       "/api/bundles/verify",
@@ -703,6 +819,37 @@ export const api = {
     request<LatticeOverviewResponse>(
       `/api/lattice/overview${scanId ? `?scan_id=${encodeURIComponent(scanId)}` : ""}`,
     ),
+  latticeQuery: (params: {
+    scan_id?: string;
+    node_types?: string[];
+    severities?: string[];
+    search?: string;
+    center?: string;
+    depth?: number;
+    limit?: number;
+    cursor?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params.scan_id) qs.set("scan_id", params.scan_id);
+    if (params.node_types?.length) qs.set("node_types", params.node_types.join(","));
+    if (params.severities?.length) qs.set("severities", params.severities.join(","));
+    if (params.search) qs.set("search", params.search);
+    if (params.center) qs.set("center", params.center);
+    if (params.depth) qs.set("depth", String(params.depth));
+    if (params.limit) qs.set("limit", String(params.limit));
+    if (params.cursor) qs.set("cursor", String(params.cursor));
+    return request<{
+      nodes: LatticeNodeRecord[];
+      edges: LatticeEdgeRecord[];
+      total_matching_nodes: number;
+      total_matching_edges: number;
+      next_cursor: number | null;
+      truncated: boolean;
+      query_latency_ms: number;
+    }>(`/api/lattice/query?${qs.toString()}`);
+  },
+  latticeReconstruct: (scanId: string) =>
+    request<Record<string, unknown>>(`/api/lattice/reconstruct/${encodeURIComponent(scanId)}`),
   latticeBlastRadius: (q: string) =>
     request<LatticeBlastRadiusResponse>(`/api/lattice/blast-radius?q=${encodeURIComponent(q)}`),
   latticeDiff: (base: string, target: string) =>
@@ -926,7 +1073,11 @@ export interface LatticeNodeRecord {
     | "PolicyDecision"
     | "Control"
     | "Remediation"
-    | "Scope";
+    | "Scope"
+    | "Coverage"
+    | "Seal"
+    | "Attempt"
+    | "Response";
   label: string;
   tenant_id: string;
   scan_id: string;

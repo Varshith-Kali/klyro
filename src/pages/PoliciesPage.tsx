@@ -8,6 +8,7 @@ import {
   type PolicyVerdict,
   type ScanSummary,
 } from "../api/client";
+import { Select } from "../components/Dropdowns";
 import {
   EmptyStateIllustration,
   GoldRangeSlider,
@@ -240,8 +241,8 @@ export function PoliciesPage({
             }
           />
           <ToggleSwitch
-            label="Require Signed CycloneDX 1.6 SBOM"
-            description="Mandate Ed25519-attested AI SBOM bundle for every release"
+            label="Require Signed CycloneDX 1.6 AISBOM"
+            description="Mandate Ed25519-attested AISBOM bundle for every release"
             checked={requireSignedSbom}
             onChange={(next) =>
               setYamlText((y) => upsertYamlKey(y, "require_signed_sbom", String(next)))
@@ -319,23 +320,18 @@ export function PoliciesPage({
                 aria-label="Project ID for policy override"
                 className="w-36 px-3 py-1.5 text-xs font-mono rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
               />
-              <select
+              <Select
                 value={dryRunScanId}
-                onChange={(e) => setDryRunScanId(e.target.value)}
+                onChange={setDryRunScanId}
                 disabled={scans.length === 0}
-                aria-label="Select scan for policy dry-run"
-                className="px-3 py-1.5 text-xs rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
-              >
-                {scans.length === 0 ? (
-                  <option value="">No scans available</option>
-                ) : (
-                  scans.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.file_name} ({s.findings_count} findings · {s.policy_verdict})
-                    </option>
-                  ))
-                )}
-              </select>
+                ariaLabel="Select scan for policy dry-run"
+                placeholder="No scans available"
+                className="min-w-[220px]"
+                options={scans.map((s) => ({
+                  value: s.id,
+                  label: `${s.file_name} (${s.findings_count} findings · ${s.policy_verdict})`,
+                }))}
+              />
               <button
                 type="button"
                 onClick={() => void handleDryRun()}
@@ -403,21 +399,19 @@ export function PoliciesPage({
         ) : (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-3">
-              <select
+              <Select
                 value={selectedScanId}
-                onChange={(e) => {
-                  setSelectedScanId(e.target.value);
+                onChange={(v) => {
+                  setSelectedScanId(v);
                   setVerifyResult(null);
                 }}
-                aria-label="Select scan evidence bundle"
-                className="px-3 py-2 text-xs rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
-              >
-                {scans.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.file_name} · {s.id} ({s.policy_verdict})
-                  </option>
-                ))}
-              </select>
+                ariaLabel="Select scan evidence bundle"
+                className="min-w-[240px]"
+                options={scans.map((s) => ({
+                  value: s.id,
+                  label: `${s.file_name} · ${s.id} (${s.policy_verdict})`,
+                }))}
+              />
 
               <button
                 type="button"

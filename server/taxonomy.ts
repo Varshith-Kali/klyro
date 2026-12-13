@@ -852,18 +852,20 @@ export function inspectByTaxonomy(fileName: string, bytes: Buffer): TaxonomyInsp
       }
     }
 
-    if (entry.id === "jupyter_notebook") {
-      if (/(!curl\s+[^"\n]+\|\s*sh|os\.system\(|subprocess\.(Popen|run)|base64\.b64decode\([^)]+\)\s*\))/i.test(text)) {
+    if (entry.id === "jupyter_notebook" || entry.id === "source_code") {
+      if (/(!curl\s+[^"\n]+\|\s*sh|os\.system\(|subprocess\.(Popen|run|check_output)|base64\.b64decode\([^)]+\)\s*\)|\bexec\s*\()/i.test(text)) {
         findings.push(
           makeFinding(
             hash,
             "high",
             "code_execution",
-            "Jupyter Notebook cell contains shell-pipe or dynamic OS command execution",
-            "AUR-NB-001",
-            "notebook_exec",
-            ["detected shell download-and-exec or subprocess invocation inside .ipynb cell"],
-            "Review notebook cells before opening in trusted runtimes and remove dynamic shell execution.",
+            entry.id === "jupyter_notebook"
+              ? "Jupyter Notebook cell contains shell-pipe or dynamic OS command execution"
+              : "Custom model source file contains dynamic OS command or code execution",
+            entry.id === "jupyter_notebook" ? "AUR-NB-001" : "AUR-SRC-001",
+            entry.id === "jupyter_notebook" ? "notebook_exec" : "custom_code_exec",
+            ["detected shell download-and-exec, os.system, subprocess, or exec() invocation"],
+            "Audit custom model code carefully and prohibit trust_remote_code unless pinned and reviewed.",
             "LLM05: Supply Chain Vulnerabilities",
             "AML.T0010: ML Supply Chain Compromise",
             "CWE-78: OS Command Injection",

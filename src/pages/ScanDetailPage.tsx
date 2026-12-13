@@ -9,6 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { EvidenceDrawer } from "../components/EvidenceDrawer";
+import { Select } from "../components/Dropdowns";
 import {
   formatBytes,
   formatShortTime,
@@ -208,18 +209,16 @@ export function ScanDetailPage({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {allScans.length > 1 && (
-            <select
+            <Select
               value={scan.scan_id}
-              onChange={(e) => onSelectScan(e.target.value)}
-              aria-label="Switch scan"
-              className="px-3 py-1.5 text-xs rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
-            >
-              {allScans.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.file_name} ({s.verdict})
-                </option>
-              ))}
-            </select>
+              onChange={onSelectScan}
+              ariaLabel="Switch scan"
+              className="min-w-[180px]"
+              options={allScans.map((s) => ({
+                value: s.id,
+                label: `${s.file_name} (${s.verdict})`,
+              }))}
+            />
           )}
           <a
             href={`/api/scans/${encodeURIComponent(scan.scan_id)}/bundle?format=sarif`}
@@ -375,31 +374,33 @@ export function ScanDetailPage({
                   className="pl-8 pr-3 py-1.5 text-xs rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
                 />
               </div>
-              <select
+              <Select
                 value={severityFilter}
-                onChange={(e) => {
-                  setSeverityFilter(e.target.value as "all" | Severity);
+                onChange={(v) => {
+                  setSeverityFilter(v as "all" | Severity);
                   setActiveViewId("custom");
                 }}
-                aria-label="Filter by severity"
-                className="px-2.5 py-1.5 text-xs rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
-              >
-                <option value="all">All Severities</option>
-                <option value="critical">Critical</option>
-                <option value="high">High</option>
-                <option value="medium">Medium</option>
-                <option value="low">Low</option>
-                <option value="info">Info</option>
-              </select>
-              <select
+                ariaLabel="Filter by severity"
+                className="w-36"
+                options={[
+                  { value: "all", label: "All Severities" },
+                  { value: "critical", label: "Critical" },
+                  { value: "high", label: "High" },
+                  { value: "medium", label: "Medium" },
+                  { value: "low", label: "Low" },
+                  { value: "info", label: "Info" },
+                ]}
+              />
+              <Select
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as "severity" | "tool")}
-                aria-label="Sort findings"
-                className="px-2.5 py-1.5 text-xs rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
-              >
-                <option value="severity">Sort: Severity</option>
-                <option value="tool">Sort: Scanner</option>
-              </select>
+                onChange={(v) => setSortBy(v as "severity" | "tool")}
+                ariaLabel="Sort findings"
+                className="w-36"
+                options={[
+                  { value: "severity", label: "Sort: Severity" },
+                  { value: "tool", label: "Sort: Scanner" },
+                ]}
+              />
             </div>
           </div>
 

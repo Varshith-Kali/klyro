@@ -1,0 +1,155 @@
+{
+  "run_location": "CLOUD_RUN",
+  "data_label": "GENERATED_SYNTHETIC_FIXTURES",
+  "independence_notice": "Generated synthetic harmless-marker fixtures; NEVER presented as independent real-world benchmark.",
+  "real_world_fp_rate_at_scale": "NOT_ESTABLISHED (see SCALE_VALIDATION_PLAN.md)",
+  "measured_at": "2026-12-13T07:50:59.406Z",
+  "min_samples_per_class_threshold": 40,
+  "total_positives": 240,
+  "total_negatives": 120,
+  "overall": {
+    "tp": 240,
+    "fp": 0,
+    "tn": 120,
+    "fn": 0,
+    "precision": 1,
+    "precision_ci95": [
+      0.9842,
+      1
+    ],
+    "recall": 1,
+    "recall_ci95": [
+      0.9842,
+      1
+    ]
+  },
+  "classes": [
+    {
+      "technique_class": "pickle_rce",
+      "positive_samples": 40,
+      "negative_samples": 20,
+      "evidence_status": "sufficient_synthetic_samples",
+      "tp": 40,
+      "fp": 0,
+      "tn": 20,
+      "fn": 0,
+      "precision": 1,
+      "precision_ci95": [
+        0.9124,
+        1
+      ],
+      "recall": 1,
+      "recall_ci95": [
+        0.9124,
+        1
+      ],
+      "f1": 1
+    },
+    {
+      "technique_class": "pickle_obfuscated",
+      "positive_samples": 40,
+      "negative_samples": 20,
+      "evidence_status": "sufficient_synthetic_samples",
+      "tp": 40,
+      "fp": 0,
+      "tn": 20,
+      "fn": 0,
+      "precision": 1,
+      "precision_ci95": [
+        0.9124,
+        1
+      ],
+      "recall": 1,
+      "recall_ci95": [
+        0.9124,
+        1
+      ],
+      "f1": 1
+    },
+    {
+      "technique_class": "zip_slip_and_hostile_archive",
+      "positive_samples": 40,
+      "negative_samples": 20,
+      "evidence_status": "sufficient_synthetic_samples",
+      "tp": 40,
+      "fp": 0,
+      "tn": 20,
+      "fn": 0,
+      "precision": 1,
+      "precision_ci95": [
+        0.9124,
+        1
+      ],
+      "recall": 1,
+      "recall_ci95": [
+        0.9124,
+        1
+      ],
+      "f1": 1
+    },
+    {
+      "technique_class": "safetensors_header_and_ssti",
+      "positive_samples": 40,
+      "negative_samples": 20,
+      "evidence_status": "sufficient_synthetic_samples",
+      "tp": 40,
+      "fp": 0,
+      "tn": 20,
+      "fn": 0,
+      "precision": 1,
+      "precision_ci95": [
+        0.9124,
+        1
+      ],
+      "recall": 1,
+      "recall_ci95": [
+        0.9124,
+        1
+      ],
+      "f1": 1
+    },
+    {
+      "technique_class": "gguf_chat_template_ssti",
+      "positive_samples": 40,
+      "negative_samples": 20,
+      "evidence_status": "sufficient_synthetic_samples",
+      "tp": 40,
+      "fp": 0,
+      "tn": 20,
+      "fn": 0,
+      "precision": 1,
+      "precision_ci95": [
+        0.9124,
+        1
+      ],
+      "recall": 1,
+      "recall_ci95": [
+        0.9124,
+        1
+      ],
+      "f1": 1
+    },
+    {
+      "technique_class": "onnx_external_data_traversal",
+      "positive_samples": 40,
+      "negative_samples": 20,
+      "evidence_status": "sufficient_synthetic_samples",
+      "tp": 40,
+      "fp": 0,
+      "tn": 20,
+      "fn": 0,
+      "precision": 1,
+      "precision_ci95": [
+        0.9124,
+        1
+      ],
+      "recall": 1,
+      "recall_ci95": [
+        0.9124,
+        1
+      ],
+      "f1": 1
+    }
+  ],
+  "passed": true
+}

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { Select } from "../components/Dropdowns";
 import {
   Activity,
   Key,
@@ -652,16 +653,17 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
               placeholder="Key name (e.g. ci-pipeline)"
               className="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
             />
-            <select
+            <Select
               value={newKeyRole}
-              onChange={(e) => setNewKeyRole(e.target.value as "viewer" | "analyst" | "admin")}
-              aria-label="API key role"
-              className="px-2.5 py-1.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
-            >
-              <option value="viewer">viewer</option>
-              <option value="analyst">analyst</option>
-              <option value="admin">admin</option>
-            </select>
+              onChange={(v) => setNewKeyRole(v as "viewer" | "analyst" | "admin")}
+              ariaLabel="API key role"
+              className="w-28"
+              options={[
+                { value: "viewer", label: "viewer" },
+                { value: "analyst", label: "analyst" },
+                { value: "admin", label: "admin" },
+              ]}
+            />
             <button type="submit" disabled={busy} className="btn-maroon px-3.5 py-1.5 text-xs cursor-pointer">
               Create Key
             </button>

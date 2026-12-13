@@ -62,19 +62,24 @@ describe("bounded remote SafeTensors header scan", () => {
     await expect(inspectRemoteSafeTensorsHeader(server.url, loopback)).rejects.toMatchObject({ code });
   });
 
-  it("matches the full-file verdict for the existing real SafeTensors model", async () => {
-    const file = "data/real-models/tiny-random-bert/model.safetensors";
-    const bytes = fs.readFileSync(file);
-    const headerLength = Number(bytes.readBigUInt64LE(0));
-    const modelHeader = JSON.parse(bytes.subarray(8, 8 + headerLength).toString("utf8")) as Record<string, unknown>;
-    const server = await startVirtualRegistry({ totalBytes: bytes.length, header: modelHeader });
-    servers.push(server);
-    const range = await inspectRemoteSafeTensorsHeader(server.url, loopback);
-    const full = inspectByTaxonomy("model.safetensors", bytes);
-    expect(range.verdict).toBe(full.verdict);
-    expect(range.coverage_class).toBe("HEADER_ONLY");
-    expect(range.bytes_inspected).toBeLessThan(bytes.length);
-  });
+  const localRealModelFile = "data/real-models/tiny-random-bert/model.safetensors";
+  const hasLocalRealModel = fs.existsSync(localRealModelFile);
+
+  it.skipIf(!hasLocalRealModel)(
+    "matches the full-file verdict for the local real SafeTensors model [HOST_ONLY: skipped when data/real-models/ is absent; run npm run test:host]",
+    async () => {
+      const bytes = fs.readFileSync(localRealModelFile);
+      const headerLength = Number(bytes.readBigUInt64LE(0));
+      const modelHeader = JSON.parse(bytes.subarray(8, 8 + headerLength).toString("utf8")) as Record<string, unknown>;
+      const server = await startVirtualRegistry({ totalBytes: bytes.length, header: modelHeader });
+      servers.push(server);
+      const range = await inspectRemoteSafeTensorsHeader(server.url, loopback);
+      const full = inspectByTaxonomy("model.safetensors", bytes);
+      expect(range.verdict).toBe(full.verdict);
+      expect(range.coverage_class).toBe("HEADER_ONLY");
+      expect(range.bytes_inspected).toBeLessThan(bytes.length);
+    },
+  );
 
   it("fails closed for disallowed hosts and unsafe URL forms", async () => {
     await expect(inspectRemoteSafeTensorsHeader("http://example.com/model.safetensors", loopback)).rejects.toBeInstanceOf(RangeReadError);

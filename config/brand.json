@@ -12,7 +12,7 @@
     },
     "ledger": {
       "name": "Ledger",
-      "subtitle": "CycloneDX 1.6 AI SBOM & Supply-Chain Inventory",
+      "subtitle": "CycloneDX 1.6 AISBOM & Supply-Chain Inventory",
       "apiPrefix": "/api/ledger"
     },
     "crucible": {

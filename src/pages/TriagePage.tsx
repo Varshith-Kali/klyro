@@ -9,6 +9,7 @@ import {
   type TriageItemRecord,
   type TriageStatus,
 } from "../api/client";
+import { Select } from "../components/Dropdowns";
 
 const STATUS_OPTIONS: TriageStatus[] = ["new", "confirmed", "accepted-risk", "fixed", "false-positive"];
 
@@ -183,19 +184,16 @@ export function TriagePage({
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <Filter className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-          <select
+          <Select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter by triage status"
-            className="px-2.5 py-1.5 text-xs rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
-          >
-            <option value="all">All statuses</option>
-            {STATUS_OPTIONS.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
+            onChange={setStatusFilter}
+            ariaLabel="Filter by triage status"
+            className="w-40"
+            options={[
+              { value: "all", label: "All statuses" },
+              ...STATUS_OPTIONS.map((st) => ({ value: st, label: st })),
+            ]}
+          />
         </div>
       </div>
 
@@ -249,18 +247,13 @@ export function TriagePage({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <select
+                    <Select
                       value={item.status}
-                      onChange={(e) => void handleStatusChange(item.fingerprint, e.target.value as TriageStatus)}
-                      aria-label={`Status for ${item.title}`}
-                      className="px-2.5 py-1.5 text-xs font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
-                    >
-                      {STATUS_OPTIONS.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => void handleStatusChange(item.fingerprint, v as TriageStatus)}
+                      ariaLabel={`Status for ${item.title}`}
+                      className="w-36"
+                      options={STATUS_OPTIONS.map((st) => ({ value: st, label: st }))}
+                    />
                     <button
                       type="button"
                       onClick={() => setSuppressTarget(item.fingerprint)}
@@ -389,39 +382,31 @@ export function TriagePage({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <select
+          <Select
             value={baseScanId}
-            onChange={(e) => setBaseScanId(e.target.value)}
-            aria-label="Baseline scan"
-            className="px-3 py-2 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
-          >
-            {scans.length === 0 ? (
-              <option value="">No scans available</option>
-            ) : (
-              scans.map((s) => (
-                <option key={s.id} value={s.id}>
-                  Base: {s.file_name} ({s.id})
-                </option>
-              ))
-            )}
-          </select>
+            onChange={setBaseScanId}
+            ariaLabel="Baseline scan"
+            placeholder="No scans available"
+            disabled={scans.length === 0}
+            className="min-w-[210px]"
+            options={scans.map((s) => ({
+              value: s.id,
+              label: `Base: ${s.file_name} (${s.id})`,
+            }))}
+          />
           <span className="text-[var(--text-muted)]">&rarr;</span>
-          <select
+          <Select
             value={targetScanId}
-            onChange={(e) => setTargetScanId(e.target.value)}
-            aria-label="Target scan"
-            className="px-3 py-2 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
-          >
-            {scans.length === 0 ? (
-              <option value="">No scans available</option>
-            ) : (
-              scans.map((s) => (
-                <option key={s.id} value={s.id}>
-                  Target: {s.file_name} ({s.id})
-                </option>
-              ))
-            )}
-          </select>
+            onChange={setTargetScanId}
+            ariaLabel="Target scan"
+            placeholder="No scans available"
+            disabled={scans.length === 0}
+            className="min-w-[210px]"
+            options={scans.map((s) => ({
+              value: s.id,
+              label: `Target: ${s.file_name} (${s.id})`,
+            }))}
+          />
           <button
             type="button"
             disabled={!baseScanId || !targetScanId || comparing}

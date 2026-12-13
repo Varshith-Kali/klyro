@@ -8,6 +8,7 @@ import {
   type EndpointPreflightReport,
   type RedTeamData,
 } from "../api/client";
+import { Select } from "../components/Dropdowns";
 
 const PROBE_CATEGORIES = [
   "direct_injection",
@@ -315,16 +316,13 @@ export function RedTeamPage({
           </div>
           <div className="md:col-span-3 space-y-1">
             <label htmlFor="redteam-endpoint-adapter" className="block text-[var(--text-secondary)]">Endpoint Adapter</label>
-            <select
-              id="redteam-endpoint-adapter"
+            <Select
               value={pfAdapter}
-              onChange={(e) => setPfAdapter(e.target.value as EndpointAdapterKind)}
-              className="w-full px-2.5 py-2 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
-            >
-              {ADAPTER_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
+              onChange={(v) => setPfAdapter(v as EndpointAdapterKind)}
+              ariaLabel="Endpoint Adapter"
+              className="w-full"
+              options={ADAPTER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+            />
           </div>
           <div className="md:col-span-2 space-y-1">
             <label htmlFor="redteam-model-or-env" className="block text-[var(--text-secondary)]">Model / Env Var</label>
@@ -452,13 +450,23 @@ export function RedTeamPage({
               Record Operator-Reported Counts (Wilson 95% CI)
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-              <select value={runTool} onChange={(e) => setRunTool(e.target.value as "garak" | "promptfoo")} aria-label="Captured external tool" className="px-2 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]">
-                <option value="garak">garak capture</option>
-                <option value="promptfoo">promptfoo capture</option>
-              </select>
-              <select value={impProbe} onChange={(e) => setImpProbe(e.target.value)} aria-label="Probe category" className="px-2 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]">
-                {PROBE_CATEGORIES.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
+              <Select
+                value={runTool}
+                onChange={(v) => setRunTool(v as "garak" | "promptfoo")}
+                ariaLabel="Captured external tool"
+                className="w-full"
+                options={[
+                  { value: "garak", label: "garak capture" },
+                  { value: "promptfoo", label: "promptfoo capture" },
+                ]}
+              />
+              <Select
+                value={impProbe}
+                onChange={setImpProbe}
+                ariaLabel="Probe category"
+                className="w-full"
+                options={PROBE_CATEGORIES.map((p) => ({ value: p, label: p }))}
+              />
               <input type="number" min={1} value={impAttempts} onChange={(e) => setImpAttempts(Number(e.target.value))} placeholder="Attempts" aria-label="Attempts" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
               <input type="number" min={0} value={impSuccesses} onChange={(e) => setImpSuccesses(Number(e.target.value))} placeholder="Judge 1 hits" aria-label="Successes" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
               <input type="number" min={0} value={impSecondary} onChange={(e) => setImpSecondary(e.target.value)} placeholder="Judge 2 (opt)" aria-label="Secondary Judge Successes" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
@@ -482,18 +490,20 @@ export function RedTeamPage({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <label className="flex items-center gap-1.5 text-[var(--text-muted)]">
-              Plan
-              <select
+            <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
+              <span>Plan</span>
+              <Select
                 value={v2PlanType}
-                onChange={(e) => setV2PlanType(e.target.value as "single_step" | "multi_step" | "tool_using")}
-                className="px-2 py-1 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
-              >
-                <option value="single_step">single_step</option>
-                <option value="multi_step">multi_step (approval gate)</option>
-                <option value="tool_using">tool_using (approval gate)</option>
-              </select>
-            </label>
+                onChange={(v) => setV2PlanType(v as "single_step" | "multi_step" | "tool_using")}
+                ariaLabel="Red-team execution plan"
+                className="w-52"
+                options={[
+                  { value: "single_step", label: "single_step" },
+                  { value: "multi_step", label: "multi_step (approval gate)" },
+                  { value: "tool_using", label: "tool_using (approval gate)" },
+                ]}
+              />
+            </div>
             <label className="flex items-center gap-1.5 text-[var(--text-muted)]">
               Max reqs
               <input

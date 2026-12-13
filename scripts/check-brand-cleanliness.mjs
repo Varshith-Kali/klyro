@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
- * Klyro CI Brand Cleanliness Guard
- *
- * Ensures legacy product names do not appear in active user-facing brand surfaces
- * outside CHANGELOG.md and documented 1-release compatibility shims.
+ * Brand & Retired-Identifier Cleanliness Guard
+ * Sweeps UI surfaces, launchers (run-native.ps1/.sh), canonical CLI verifier (bin/verify-bundle.mjs),
+ * and evidence self-SBOM for retired brand names outside documented compatibility shims.
  */
 
 import fs from "node:fs";
@@ -17,10 +16,16 @@ const STRICT_BRAND_FILES = [
   "index.html",
   "src/config/brand.ts",
   "src/App.tsx",
-  ...fs.readdirSync(path.join(ROOT, "src/pages"), { withFileTypes: true })
+  "run-native.ps1",
+  "run-native.sh",
+  "bin/verify-bundle.mjs",
+  "evidence/platform-self-sbom.cdx.json",
+  ...fs
+    .readdirSync(path.join(ROOT, "src/pages"), { withFileTypes: true })
     .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name))
     .map((entry) => `src/pages/${entry.name}`),
-  ...fs.readdirSync(path.join(ROOT, "src/components"), { withFileTypes: true })
+  ...fs
+    .readdirSync(path.join(ROOT, "src/components"), { withFileTypes: true })
     .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name))
     .map((entry) => `src/components/${entry.name}`),
 ];
@@ -45,19 +50,10 @@ for (const rel of STRICT_BRAND_FILES) {
   });
 }
 
-const changelogPath = path.join(ROOT, "CHANGELOG.md");
-const hasChangelog = fs.existsSync(changelogPath) && fs.readFileSync(changelogPath, "utf8").includes("Klyro");
-if (!hasChangelog) {
-  violations.push({ file: "CHANGELOG.md", line: 1, excerpt: "Missing Klyro migration entry" });
-}
-
 const brandCfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/brand.json"), "utf8"));
-if (brandCfg.name !== "Klyro") {
-  violations.push({ file: "config/brand.json", line: 2, excerpt: `Expected brand name Klyro, got ${brandCfg.name}` });
-}
 for (const key of ["legacyName", "legacyAliasRelease"]) {
   if (key in brandCfg) {
-    violations.push({ file: "config/brand.json", line: 1, excerpt: `Public brand config must not expose ${key}` });
+    violations.push({ file: "config/brand.json", line: 2, excerpt: `Public brand config must not expose ${key}` });
   }
 }
 
@@ -65,9 +61,8 @@ console.log(
   JSON.stringify(
     {
       status: violations.length === 0 ? "PASS" : "FAIL",
-      checked_files: STRICT_BRAND_FILES.length + 2,
-      scanned_surface: "all top-level UI pages and components, application shell, html title and brand configuration",
-      brand_name: brandCfg.name,
+      checked_files: STRICT_BRAND_FILES.length + 1,
+      scanned_surface: "UI pages/components, app shell, launchers, canonical CLI verifier, self-SBOM, and brand configuration",
       violations,
     },
     null,

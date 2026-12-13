@@ -1,0 +1,321 @@
+{
+  "run_location": "CLOUD_RUN",
+  "data_label": "REAL_TOOL",
+  "checked_at": "2026-12-13T08:32:02.569Z",
+  "contrast_pairs_checked": 22,
+  "contrast_min_ratio": 5.62,
+  "contrast_passed": true,
+  "native_select_checks": [
+    {
+      "file": "src/App.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/components/AuthModal.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/components/Charts.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/components/CommandPalette.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/components/Dropdowns.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/components/EvidenceDrawer.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/components/NotificationsDrawer.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/components/ShortcutsModal.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/components/ui.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/main.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/pages/BenchPage.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/pages/DiagnosticsPage.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/pages/LatticePage.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/pages/OverviewPage.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/pages/PoliciesPage.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/pages/RedTeamPage.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/pages/SbomPage.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/pages/ScanDetailPage.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/pages/ScanPage.tsx",
+      "native_select_count": 0,
+      "passed": true
+    },
+    {
+      "file": "src/pages/TriagePage.tsx",
+      "native_select_count": 0,
+      "passed": true
+    }
+  ],
+  "bundle": {
+    "checked": true,
+    "js_raw_bytes": 1029373,
+    "js_gzip_bytes": 186989,
+    "css_raw_bytes": 61893,
+    "css_gzip_bytes": 10208,
+    "js_gzip_budget_bytes": 204800,
+    "css_gzip_budget_bytes": 30720,
+    "budget_ok": true
+  },
+  "passed": true,
+  "contrast_results": [
+    {
+      "theme": "light",
+      "name": "text-primary on bg-canvas",
+      "fg": "#1C1715",
+      "bg": "#FAF8F5",
+      "min": 4.5,
+      "ratio": 16.75,
+      "passed": true
+    },
+    {
+      "theme": "light",
+      "name": "text-primary on bg-surface",
+      "fg": "#1C1715",
+      "bg": "#FFFFFF",
+      "min": 4.5,
+      "ratio": 17.76,
+      "passed": true
+    },
+    {
+      "theme": "light",
+      "name": "text-secondary on bg-surface",
+      "fg": "#433B36",
+      "bg": "#FFFFFF",
+      "min": 4.5,
+      "ratio": 10.95,
+      "passed": true
+    },
+    {
+      "theme": "light",
+      "name": "text-muted on bg-surface",
+      "fg": "#6B625C",
+      "bg": "#FFFFFF",
+      "min": 4.5,
+      "ratio": 5.95,
+      "passed": true
+    },
+    {
+      "theme": "light",
+      "name": "text-muted on bg-canvas",
+      "fg": "#6B625C",
+      "bg": "#FAF8F5",
+      "min": 4.5,
+      "ratio": 5.62,
+      "passed": true
+    },
+    {
+      "theme": "light",
+      "name": "white on maroon-700 CTA",
+      "fg": "#FFFFFF",
+      "bg": "#6D0E16",
+      "min": 4.5,
+      "ratio": 12.18,
+      "passed": true
+    },
+    {
+      "theme": "light",
+      "name": "maroon-700 on bg-surface",
+      "fg": "#6D0E16",
+      "bg": "#FFFFFF",
+      "min": 4.5,
+      "ratio": 12.18,
+      "passed": true
+    },
+    {
+      "theme": "light",
+      "name": "gold-text-aa on bg-surface",
+      "fg": "#7C571B",
+      "bg": "#FFFFFF",
+      "min": 4.5,
+      "ratio": 6.49,
+      "passed": true
+    },
+    {
+      "theme": "light",
+      "name": "sem-success-text on bg-surface",
+      "fg": "#25664A",
+      "bg": "#FFFFFF",
+      "min": 4.5,
+      "ratio": 6.82,
+      "passed": true
+    },
+    {
+      "theme": "light",
+      "name": "sem-warning-text on bg-surface",
+      "fg": "#8A5B0A",
+      "bg": "#FFFFFF",
+      "min": 4.5,
+      "ratio": 5.86,
+      "passed": true
+    },
+    {
+      "theme": "light",
+      "name": "sem-danger-text on bg-surface",
+      "fg": "#B3261E",
+      "bg": "#FFFFFF",
+      "min": 4.5,
+      "ratio": 6.54,
+      "passed": true
+    },
+    {
+      "theme": "light",
+      "name": "sem-info-text on bg-surface",
+      "fg": "#2C5999",
+      "bg": "#FFFFFF",
+      "min": 4.5,
+      "ratio": 7.01,
+      "passed": true
+    },
+    {
+      "theme": "dark",
+      "name": "text-primary on bg-canvas",
+      "fg": "#F3EEE9",
+      "bg": "#121011",
+      "min": 4.5,
+      "ratio": 16.44,
+      "passed": true
+    },
+    {
+      "theme": "dark",
+      "name": "text-primary on bg-surface",
+      "fg": "#F3EEE9",
+      "bg": "#1B1718",
+      "min": 4.5,
+      "ratio": 15.41,
+      "passed": true
+    },
+    {
+      "theme": "dark",
+      "name": "text-secondary on bg-surface",
+      "fg": "#D4CBC3",
+      "bg": "#1B1718",
+      "min": 4.5,
+      "ratio": 11.1,
+      "passed": true
+    },
+    {
+      "theme": "dark",
+      "name": "text-muted on bg-surface",
+      "fg": "#B3A9A2",
+      "bg": "#1B1718",
+      "min": 4.5,
+      "ratio": 7.71,
+      "passed": true
+    },
+    {
+      "theme": "dark",
+      "name": "white on maroon-700 CTA",
+      "fg": "#FFFFFF",
+      "bg": "#6D0E16",
+      "min": 4.5,
+      "ratio": 12.18,
+      "passed": true
+    },
+    {
+      "theme": "dark",
+      "name": "gold-text-aa on bg-surface",
+      "fg": "#F0C97C",
+      "bg": "#1B1718",
+      "min": 4.5,
+      "ratio": 11.29,
+      "passed": true
+    },
+    {
+      "theme": "dark",
+      "name": "sem-success-text on bg-surface",
+      "fg": "#5EC496",
+      "bg": "#1B1718",
+      "min": 4.5,
+      "ratio": 8.3,
+      "passed": true
+    },
+    {
+      "theme": "dark",
+      "name": "sem-warning-text on bg-surface",
+      "fg": "#F0C97C",
+      "bg": "#1B1718",
+      "min": 4.5,
+      "ratio": 11.29,
+      "passed": true
+    },
+    {
+      "theme": "dark",
+      "name": "sem-danger-text on bg-surface",
+      "fg": "#F2807A",
+      "bg": "#1B1718",
+      "min": 4.5,
+      "ratio": 6.89,
+      "passed": true
+    },
+    {
+      "theme": "dark",
+      "name": "sem-info-text on bg-surface",
+      "fg": "#7CB0F5",
+      "bg": "#1B1718",
+      "min": 4.5,
+      "ratio": 7.94,
+      "passed": true
+    }
+  ]
+}

@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 /**
- * Workstream 3.5 Cloud Load Test & Failure-Drill Harness (CLOUD_RUN / SYNTHETIC + FIXTURE)
+ * Cloud Load Test, Mixed-Workload Scan Benchmark & Failure-Drill Harness (CLOUD_RUN / SYNTHETIC + FIXTURE)
  *
- * Ramps 1, 2, 4, and 8 concurrent workers across 200 mixed jobs (native pickle +
- * SafeTensors + virtual range) on BOTH SQLite and real PostgreSQL 15, measuring
- * throughput, p50/p95/p99 queue wait & run latency, and peak RSS.
+ * Strictly separates TWO distinct benchmarks (never conflates queue overhead with scan throughput):
+ *   1. `QUEUE_OVERHEAD`: 1/2/4/8 workers x 200 tiny (42-byte) synthetic pickle jobs on SQLite and PostgreSQL 15.
+ *      Measures pure queue dispatch/lease/completion overhead.
+ *   2. `MIXED_WORKLOAD`: 1/2/4 workers x 48 real-work jobs combining full native SafeTensors/ZIP fingerprinting +
+ *      static scanning, HTTP Range virtual-registry scans (140 GB virtual SafeTensors), and CycloneDX 1.6 ML-BOM generation.
  *
  * Also executes 4 real failure drills:
- *   1. Worker crash & expired lease reclamation (zero job loss / zero double-complete)
- *   2. Transient DB error / reconnect recovery inside EnterpriseWorkerService
+ *   1. Worker crash & expired lease reclamation (PostgreSQL 15)
+ *   2. Transient DB error recovery inside EnterpriseWorkerService
  *   3. Virtual registry 429 burst recovery with exponential backoff
- *   4. Disk-guard low-free-space refusal (fail-closed)
+ *   4. Disk-guard low-free-space fail-closed refusal
  *
  * Writes raw JSON evidence to `evidence/cloud-runs/load-test.json`.
  */
@@ -20,9 +22,11 @@ import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { Pool } from "pg";
+import { generateProjectMlBom } from "../server/aibom-analyzer.ts";
 import { initDatabase } from "../server/db.ts";
 import { reserveScratchBytes } from "../server/disk-guard.ts";
 import { analyzePickleBytesStatic } from "../server/pickle-engine.ts";
+import { fingerprintBuffer, staticInspectBytes } from "../server/scanner.ts";
 import { PostgresJobQueue, runPostgresMigrations } from "../server/storage/postgres-queue.ts";
 import { SqliteEnterpriseQueue } from "../server/storage/sqlite-queue-adapter.ts";
 import { scanRemoteArtifactTiered } from "../server/tiered-range-scanner.ts";
@@ -43,7 +47,20 @@ function pct(arr, p) {
 const SAMPLE_BENIGN = Buffer.from("ctorch._utils\n_rebuild_tensor_v2\n(S'ok'\ntR.", "ascii");
 const SAMPLE_MAL = Buffer.from("cos\nsystem\n(S'LOAD_TEST_MARKER'\ntR.", "ascii");
 
-async function runRampForBackend(backendName, makeQueue, totalJobs, workerCounts) {
+function makeSafeTensorsFixture(payloadBytes = 256 * 1024) {
+  const hdr = Buffer.from(
+    JSON.stringify({
+      __metadata__: { format: "pt" },
+      "layer.0.weight": { dtype: "F16", shape: [payloadBytes / 2], data_offsets: [0, payloadBytes] },
+    }),
+    "utf8",
+  );
+  const pref = Buffer.alloc(8);
+  pref.writeBigUInt64LE(BigInt(hdr.length));
+  return Buffer.concat([pref, hdr, Buffer.alloc(payloadBytes, 0x11)]);
+}
+
+async function runRampForBackend(backendName, benchmarkType, makeQueue, totalJobs, workerCounts, handlerFactory) {
   const results = [];
   for (const workers of workerCounts) {
     const { queue, cleanup } = await makeQueue(workers);
@@ -60,9 +77,9 @@ async function runRampForBackend(backendName, makeQueue, totalJobs, workerCounts
         const enqAt = performance.now();
         const { job } = await queue.enqueue({
           tenant_id: tenant,
-          kind: "mixed_scan",
+          kind: benchmarkType,
           lane,
-          estimated_bytes: lane === "bulk" ? 64_000 : 8_000,
+          estimated_bytes: lane === "bulk" ? 256_000 : 8_000,
           payload: { idx: i, malicious: i % 5 === 0 },
         });
         enqueueTimes.set(job.job_id, enqAt);
@@ -70,23 +87,24 @@ async function runRampForBackend(backendName, makeQueue, totalJobs, workerCounts
 
       const svc = new EnterpriseWorkerService(queue, {
         workerCount: workers,
-        leaseMs: 10_000,
+        leaseMs: 15_000,
         pollIntervalMs: 5,
       });
-      svc.registerHandler("mixed_scan", async (job) => {
+      const executeWork = handlerFactory();
+      svc.registerHandler(benchmarkType, async (job) => {
         const started = performance.now();
         const enqAt = enqueueTimes.get(job.job_id);
         if (enqAt !== undefined) waitSamples.push(started - enqAt);
         if (processedSet.has(job.job_id)) duplicates++;
         processedSet.add(job.job_id);
-        const pkl = analyzePickleBytesStatic(job.payload.malicious ? SAMPLE_MAL : SAMPLE_BENIGN);
+        const res = await executeWork(job);
         runSamples.push(performance.now() - started);
-        return { ladder: pkl.severity_ladder };
+        return res;
       });
 
       const tStart = performance.now();
       svc.start();
-      const deadline = Date.now() + 30_000;
+      const deadline = Date.now() + 45_000;
       while (Date.now() < deadline) {
         const m = svc.getMetrics();
         if (m.jobs_completed >= totalJobs) break;
@@ -98,6 +116,7 @@ async function runRampForBackend(backendName, makeQueue, totalJobs, workerCounts
       const m = svc.getMetrics();
       results.push({
         backend: backendName,
+        benchmark_type: benchmarkType,
         workers,
         total_jobs: totalJobs,
         completed: m.jobs_completed,
@@ -122,7 +141,6 @@ async function runRampForBackend(backendName, makeQueue, totalJobs, workerCounts
 async function runFailureDrills(tmpDir) {
   const drills = {};
 
-  // Drill 1: Worker crash & expired lease reclamation on Postgres 15
   const adminPool = new Pool({ connectionString: PG_URL });
   const drillDb = `drill_pg_${Date.now()}`;
   await adminPool.query(`CREATE DATABASE ${drillDb}`);
@@ -142,7 +160,6 @@ async function runFailureDrills(tmpDir) {
       recovered_attempts: reClaimed?.attempts ?? 0,
     };
 
-    // Drill 2: Transient DB claim failure recovery inside EnterpriseWorkerService
     let failOnce = true;
     const origClaim = q.claimNext.bind(q);
     q.claimNext = async (wid, opts) => {
@@ -172,7 +189,6 @@ async function runFailureDrills(tmpDir) {
     await adminPool.end();
   }
 
-  // Drill 3: Registry 429 burst recovery
   const hdr = Buffer.from(JSON.stringify({ w: { dtype: "F16", shape: [4], data_offsets: [0, 8] } }), "utf8");
   const pref = Buffer.alloc(8);
   pref.writeBigUInt64LE(BigInt(hdr.length));
@@ -199,7 +215,6 @@ async function runFailureDrills(tmpDir) {
     await reg.close();
   }
 
-  // Drill 4: Disk-guard low-free-space fail-closed refusal
   let refused = false;
   let refusalMsg = "";
   const prevMinFree = process.env.KLYRO_MIN_FREE_DISK_BYTES;
@@ -224,12 +239,37 @@ async function runFailureDrills(tmpDir) {
 
 async function main() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "load-test-"));
+  const st256k = makeSafeTensorsFixture(256 * 1024);
+  const sbomDir = path.join(tmpDir, "sbom-fixture");
+  fs.mkdirSync(sbomDir, { recursive: true });
+  fs.copyFileSync(path.join(ROOT, "package.json"), path.join(sbomDir, "package.json"));
+
+  const virtualHdr = Buffer.from(
+    JSON.stringify({ w: { dtype: "F16", shape: [4], data_offsets: [0, 8] } }),
+    "utf8",
+  );
+  const virtualPref = Buffer.alloc(8);
+  virtualPref.writeBigUInt64LE(BigInt(virtualHdr.length));
+  const mixedReg = await startMultiFormatVirtualRegistry({
+    "virtual-140gb.safetensors": {
+      totalBytes: 140_000_000_000,
+      regions: [{ offset: 0, data: Buffer.concat([virtualPref, virtualHdr]) }],
+    },
+  });
+
   try {
     const workerSteps = [1, 2, 4, 8];
     const jobsPerStep = 200;
 
+    // 1. QUEUE_OVERHEAD benchmark (clearly labeled — measures queue dispatch/lease/completion overhead)
+    const queueOverheadHandler = () => async (job) => {
+      const pkl = analyzePickleBytesStatic(job.payload.malicious ? SAMPLE_MAL : SAMPLE_BENIGN);
+      return { ladder: pkl.severity_ladder };
+    };
+
     const sqliteRamp = await runRampForBackend(
       "sqlite",
+      "QUEUE_OVERHEAD",
       async (w) => {
         const dbPath = path.join(tmpDir, `load-w${w}.db`);
         const db = initDatabase(dbPath);
@@ -238,11 +278,13 @@ async function main() {
       },
       jobsPerStep,
       workerSteps,
+      queueOverheadHandler,
     );
 
     const adminPool = new Pool({ connectionString: PG_URL });
     const pgRamp = await runRampForBackend(
       "postgres15",
+      "QUEUE_OVERHEAD",
       async (w) => {
         const dbName = `load_pg_w${w}_${Date.now()}`;
         await adminPool.query(`CREATE DATABASE ${dbName}`);
@@ -259,24 +301,81 @@ async function main() {
       },
       jobsPerStep,
       workerSteps,
+      queueOverheadHandler,
     );
+
+    // 2. MIXED_WORKLOAD benchmark (256 KiB SafeTensors native scan + 140 GB virtual-registry range scan + CycloneDX ML-BOM)
+    const mixedJobsPerStep = 48;
+    const mixedSteps = [1, 2, 4];
+    const mixedHandler = () => async (job) => {
+      const mod = Number(job.payload.idx) % 3;
+      if (mod === 0) {
+        const fp = fingerprintBuffer(`model-${job.payload.idx}.safetensors`, st256k);
+        const findings = staticInspectBytes(fp, st256k);
+        return { kind: "native_256k_safetensors", sha256: fp.sha256, findings: findings.length };
+      }
+      if (mod === 1) {
+        const ranged = await scanRemoteArtifactTiered({
+          url: mixedReg.urlFor("virtual-140gb.safetensors"),
+          fileName: "virtual-140gb.safetensors",
+          totalBytes: 140_000_000_000,
+          options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
+        });
+        return { kind: "virtual_140gb_range_scan", coverage: ranged.coverage_class, inspected: ranged.bytes_inspected };
+      }
+      const bom = generateProjectMlBom(sbomDir);
+      return { kind: "cyclonedx_ml_bom", components: bom.components.length };
+    };
+
+    const mixedPgRamp = await runRampForBackend(
+      "postgres15",
+      "MIXED_WORKLOAD",
+      async (w) => {
+        const dbName = `mixed_pg_w${w}_${Date.now()}`;
+        await adminPool.query(`CREATE DATABASE ${dbName}`);
+        const pool = new Pool({ connectionString: PG_URL.replace(/\/[^/]+$/, `/${dbName}`), max: 20 });
+        await runPostgresMigrations(pool, "up");
+        const queue = new PostgresJobQueue(pool, { maxConcurrentPerTenant: 8 });
+        return {
+          queue,
+          cleanup: async () => {
+            await pool.end();
+            await adminPool.query(`DROP DATABASE IF EXISTS ${dbName}`);
+          },
+        };
+      },
+      mixedJobsPerStep,
+      mixedSteps,
+      mixedHandler,
+    );
+
     await adminPool.end();
 
     const failureDrills = await runFailureDrills(tmpDir);
     const allPassed =
       sqliteRamp.every((r) => r.completed === jobsPerStep && r.duplicate_executions === 0) &&
       pgRamp.every((r) => r.completed === jobsPerStep && r.duplicate_executions === 0) &&
+      mixedPgRamp.every((r) => r.completed === mixedJobsPerStep && r.duplicate_executions === 0) &&
       Object.values(failureDrills).every((d) => d.passed);
 
     const report = {
       execution_env: "CLOUD_RUN",
       data_label: "SYNTHETIC_AND_FIXTURE",
       measured_at: new Date().toISOString(),
+      benchmark_definitions: {
+        QUEUE_OVERHEAD:
+          "200 jobs per step executing in-memory 42-byte synthetic pickle VM analysis; measures pure queue dispatch/lease/completion overhead, NOT real model scan throughput.",
+        MIXED_WORKLOAD:
+          "48 jobs per step evenly split across (a) full SHA-256 + static inspection of 256 KiB SafeTensors fixtures, (b) HTTP Range header scan of a 140 GB virtual SafeTensors registry artifact, and (c) native CycloneDX 1.6 ML-BOM generation.",
+      },
       jobs_per_step: jobsPerStep,
       worker_steps: workerSteps,
+      mixed_jobs_per_step: mixedJobsPerStep,
+      mixed_worker_steps: mixedSteps,
       all_passed: allPassed,
       sqlite_ramp: sqliteRamp,
       postgres15_ramp: pgRamp,
+      mixed_workload_postgres15_ramp: mixedPgRamp,
       failure_drills: failureDrills,
     };
 
@@ -285,6 +384,7 @@ async function main() {
     console.log(JSON.stringify(report, null, 2));
     if (!allPassed) process.exit(1);
   } finally {
+    await mixedReg.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }

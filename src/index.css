@@ -55,6 +55,10 @@
   /* Single crisp elevation depth */
   --shadow-card: 0 1px 2px rgba(28, 23, 21, 0.04), 0 6px 20px rgba(28, 23, 21, 0.03);
   --shadow-elevated: 0 10px 30px rgba(28, 23, 21, 0.09);
+
+  /* Thin scrollbar palette (light) */
+  --scroll-thumb: rgba(28, 23, 21, 0.16);
+  --scroll-thumb-hover: rgba(109, 14, 22, 0.36);
 }
 
 .dark {
@@ -92,6 +96,10 @@
 
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32), 0 8px 24px rgba(0, 0, 0, 0.24);
   --shadow-elevated: 0 14px 40px rgba(0, 0, 0, 0.5);
+
+  /* Thin scrollbar palette (dark) */
+  --scroll-thumb: rgba(243, 238, 233, 0.18);
+  --scroll-thumb-hover: rgba(211, 167, 97, 0.45);
 }
 
 @layer base {
@@ -133,7 +141,13 @@
   textarea:focus-visible,
   [role="tab"]:focus-visible,
   [role="radio"]:focus-visible,
-  [role="switch"]:focus-visible {
+  [role="switch"]:focus-visible,
+  [role="combobox"]:focus-visible,
+  [role="listbox"]:focus-visible,
+  [role="option"]:focus-visible,
+  [role="menu"]:focus-visible,
+  [role="menuitem"]:focus-visible,
+  [tabindex="0"]:focus-visible {
     outline: 2px solid var(--maroon-700);
     outline-offset: 2px;
   }
@@ -145,10 +159,44 @@
   .dark textarea:focus-visible,
   .dark [role="tab"]:focus-visible,
   .dark [role="radio"]:focus-visible,
-  .dark [role="switch"]:focus-visible {
+  .dark [role="switch"]:focus-visible,
+  .dark [role="combobox"]:focus-visible,
+  .dark [role="listbox"]:focus-visible,
+  .dark [role="option"]:focus-visible,
+  .dark [role="menu"]:focus-visible,
+  .dark [role="menuitem"]:focus-visible,
+  .dark [tabindex="0"]:focus-visible {
     outline: 2px solid var(--gold-300);
     outline-offset: 2px;
   }
+
+  /* Thin, unobtrusive themed scrollbars across modern browsers */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--scroll-thumb);
+    border-radius: 999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scroll-thumb-hover);
+  }
+}
+
+.panel-scroll {
+  overscroll-behavior: contain;
 }
 
 .tabular-nums {

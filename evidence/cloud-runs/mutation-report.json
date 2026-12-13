@@ -1,0 +1,77 @@
+{
+  "run_location": "CLOUD_RUN",
+  "data_label": "REAL_TOOL",
+  "checked_at": "2026-12-13T08:30:18.755Z",
+  "total_mutants": 8,
+  "killed": 8,
+  "survived": 0,
+  "mutation_score_pct": 100,
+  "threshold_pct": 85,
+  "passed": true,
+  "mutants": [
+    {
+      "id": "MUT-VERDICT-01",
+      "file": "server/verdict.ts",
+      "description": "Zero executed scanners silently returns clean instead of unknown",
+      "test_file": "src/tests/verdict_triage_policy.test.ts",
+      "status": "KILLED",
+      "duration_ms": 1310
+    },
+    {
+      "id": "MUT-VERDICT-02",
+      "file": "server/verdict.ts",
+      "description": "Scanner disagreement bypasses review gate and auto-marks malicious",
+      "test_file": "src/tests/verdict_triage_policy.test.ts",
+      "status": "KILLED",
+      "duration_ms": 1309
+    },
+    {
+      "id": "MUT-VERDICT-03",
+      "file": "server/verdict.ts",
+      "description": "Unresolved malicious tool flag promoted to malicious without dangerous-call evidence",
+      "test_file": "src/tests/verdict_triage_policy.test.ts",
+      "status": "KILLED",
+      "duration_ms": 1267
+    },
+    {
+      "id": "MUT-VERDICT-04",
+      "file": "server/verdict.ts",
+      "description": "SafeTensors overlapping tensor data_offsets aliasing check disabled",
+      "test_file": "src/tests/verdict_triage_policy.test.ts",
+      "status": "KILLED",
+      "duration_ms": 1336
+    },
+    {
+      "id": "MUT-CODEC-01",
+      "file": "server/lattice/codec.ts",
+      "description": "Skip Zstd dictionary SHA-256 prefix verification during frame decompression",
+      "test_file": "src/tests/graph_audit.test.ts",
+      "status": "KILLED",
+      "duration_ms": 2190
+    },
+    {
+      "id": "MUT-CODEC-02",
+      "file": "server/lattice/codec.ts",
+      "description": "Skip decompressed length integrity check against frame header",
+      "test_file": "src/tests/graph_audit.test.ts",
+      "status": "KILLED",
+      "duration_ms": 2084
+    },
+    {
+      "id": "MUT-CODEC-03",
+      "file": "server/lattice/codec.ts",
+      "description": "Omit node.meta from canonicalNodeHash (silent metadata tamper hole)",
+      "test_file": "src/tests/graph_audit.test.ts",
+      "status": "KILLED",
+      "duration_ms": 2090
+    },
+    {
+      "id": "MUT-CODEC-04",
+      "file": "server/lattice/codec.ts",
+      "description": "Ignore sibling left/right ordering in verifyNodeMerkleProof",
+      "test_file": "src/tests/graph_audit.test.ts",
+      "status": "KILLED",
+      "duration_ms": 2161
+    }
+  ]
+}

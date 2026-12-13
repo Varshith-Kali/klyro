@@ -1,17 +1,29 @@
 {
   "run_location": "CLOUD_RUN",
   "data_label": "REAL_TOOL",
-  "checked_at": "2026-12-13T07:24:25.479Z",
-  "endpoints_checked": 5,
-  "total_fields_verified": 41,
+  "checked_at": "2026-12-13T08:32:28.019Z",
+  "client_routes_audited": 55,
+  "openapi_paths_declared": 84,
+  "orphan_client_routes": [],
+  "endpoints_checked": 17,
+  "total_fields_verified": 74,
   "copy_violations": [],
   "passed": true,
   "results": [
     {
-      "endpoint": "/api/diagnostics",
+      "endpoint": "/ready",
       "http_status": 200,
-      "checked_fields": 18,
+      "checked_fields": 4,
       "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/auth/status",
+      "http_status": 200,
+      "checked_fields": 3,
+      "missing_fields": [],
+      "type_mismatches": [],
       "ok": true
     },
     {
@@ -19,6 +31,15 @@
       "http_status": 200,
       "checked_fields": 8,
       "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/scans",
+      "http_status": 200,
+      "checked_fields": 1,
+      "missing_fields": [],
+      "type_mismatches": [],
       "ok": true
     },
     {
@@ -26,6 +47,87 @@
       "http_status": 200,
       "checked_fields": 5,
       "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/bench",
+      "http_status": 200,
+      "checked_fields": 1,
+      "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/policies",
+      "http_status": 200,
+      "checked_fields": 1,
+      "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/onboarding",
+      "http_status": 200,
+      "checked_fields": 3,
+      "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/notifications",
+      "http_status": 200,
+      "checked_fields": 1,
+      "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/lattice/overview",
+      "http_status": 200,
+      "checked_fields": 10,
+      "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/lattice/unconfirmed",
+      "http_status": 200,
+      "checked_fields": 3,
+      "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/assay/taxonomy",
+      "http_status": 200,
+      "checked_fields": 3,
+      "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/assay/accuracy",
+      "http_status": 200,
+      "checked_fields": 4,
+      "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/triage",
+      "http_status": 200,
+      "checked_fields": 1,
+      "missing_fields": [],
+      "type_mismatches": [],
+      "ok": true
+    },
+    {
+      "endpoint": "/api/diagnostics",
+      "http_status": 200,
+      "checked_fields": 18,
+      "missing_fields": [],
+      "type_mismatches": [],
       "ok": true
     },
     {
@@ -33,13 +135,15 @@
       "http_status": 200,
       "checked_fields": 6,
       "missing_fields": [],
+      "type_mismatches": [],
       "ok": true
     },
     {
-      "endpoint": "/ready",
+      "endpoint": "/api/openapi.json",
       "http_status": 200,
-      "checked_fields": 4,
+      "checked_fields": 2,
       "missing_fields": [],
+      "type_mismatches": [],
       "ok": true
     }
   ]

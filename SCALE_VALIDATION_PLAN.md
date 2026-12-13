@@ -2,31 +2,50 @@
 
 > Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `npm run generate-docs`. Do not hand-edit numbers; run `npm run claims-check` to verify integrity.
 
-## Cloud Load Ramp Results (`CLOUD_RUN`, `SYNTHETIC_AND_FIXTURE`)
+## Benchmark Definitions (Honest Workload Separation)
 
-Executed via `npm run load-test` (`evidence/cloud-runs/load-test.json`) across 1, 2, 4, and 8 concurrent workers processing 200 mixed jobs per step on both SQLite and live PostgreSQL 15 [CLAIM:CLM-LOAD-ALL-PASSED].
+- **`QUEUE_OVERHEAD`** (`SYNTHETIC`): 200 jobs per step executing in-memory 42-byte synthetic pickle VM analysis; measures pure queue dispatch/lease/completion overhead, NOT real model scan throughput.
+- **`MIXED_WORKLOAD`** (`SYNTHETIC_AND_FIXTURE`): 48 jobs per step evenly split across (a) full SHA-256 + static inspection of 256 KiB SafeTensors fixtures, (b) HTTP Range header scan of a 140 GB virtual SafeTensors registry artifact, and (c) native CycloneDX 1.6 ML-BOM generation.
 
-### SQLite Ramp
+Executed via `npm run load-test` (`evidence/cloud-runs/load-test.json`) across SQLite and live PostgreSQL 15 [CLAIM:CLM-LOAD-ALL-PASSED].
 
-| Workers | Completed / Total | Duplicates | Wall Time (ms) | Throughput (jobs/s) | Queue Wait p95 (ms) | Peak RSS (MB) |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | 200 / 200 | 0 | 222.24 | 899.93 | 224.786 | 192.1 |
-| 2 | 200 / 200 | 0 | 200.76 | 996.19 | 195.705 | 194.7 |
-| 4 | 200 / 200 | 0 | 215.98 | 926.02 | 228.806 | 196.3 |
-| 8 | 200 / 200 | 0 | 196.18 | 1019.46 | 200.905 | 197.3 | <!-- [CLAIM:CLM-LOAD-SQLITE-8W-TPS] -->
-
-Peak SQLite 8-worker throughput observed: **1019.46 jobs/s** with zero duplicate executions [CLAIM:CLM-LOAD-SQLITE-8W-TPS] [CLAIM:CLM-LOAD-ALL-PASSED].
-
-### PostgreSQL 15 Ramp
+### 1. `QUEUE_OVERHEAD` — SQLite Ramp (200 synthetic 42-byte jobs/step)
 
 | Workers | Completed / Total | Duplicates | Wall Time (ms) | Throughput (jobs/s) | Queue Wait p95 (ms) | Peak RSS (MB) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 200 / 200 | 0 | 1019.39 | 196.2 | 990.535 | 202.4 |
-| 2 | 200 / 200 | 0 | 473.97 | 421.97 | 492.457 | 220.7 |
-| 4 | 200 / 200 | 0 | 345.09 | 579.57 | 376.874 | 222.9 |
-| 8 | 200 / 200 | 0 | 236 | 847.47 | 295.35 | 224.9 |
+| 1 | 200 / 200 | 0 | 278.7 | 717.63 | 281.111 | 192.5 |
+| 2 | 200 / 200 | 0 | 212.15 | 942.71 | 203.647 | 195.9 |
+| 4 | 200 / 200 | 0 | 211.45 | 945.86 | 211.489 | 197.3 |
+| 8 | 200 / 200 | 0 | 169.98 | 1176.59 | 189.407 | 197.6 | <!-- [CLAIM:CLM-LOAD-SQLITE-8W-TPS] -->
 
-PostgreSQL 15 scaled from **196.2 jobs/s** (1 worker) to **847.47 jobs/s** (8 workers) with **0 duplicate executions** [CLAIM:CLM-LOAD-PG15-1W-TPS] [CLAIM:CLM-LOAD-PG15-8W-TPS] [CLAIM:CLM-LOAD-PG15-DUPLICATES].
+Peak SQLite 8-worker `QUEUE_OVERHEAD` throughput: **1176.59 jobs/s** (0 duplicates) [CLAIM:CLM-LOAD-SQLITE-8W-TPS].
+
+### 2. `QUEUE_OVERHEAD` — PostgreSQL 15 Ramp (200 synthetic 42-byte jobs/step)
+
+| Workers | Completed / Total | Duplicates | Wall Time (ms) | Throughput (jobs/s) | Queue Wait p95 (ms) | Peak RSS (MB) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 200 / 200 | 0 | 1092.55 | 183.06 | 1064.475 | 200.9 |
+| 2 | 200 / 200 | 0 | 891.85 | 224.25 | 860.38 | 218.9 |
+| 4 | 200 / 200 | 0 | 703.57 | 284.26 | 867.186 | 221.9 |
+| 8 | 200 / 200 | 0 | 619.41 | 322.89 | 635.644 | 224.4 |
+
+PostgreSQL 15 `QUEUE_OVERHEAD` scaled from **183.06 jobs/s** (1w) to **322.89 jobs/s** (8w) with **0 duplicates** [CLAIM:CLM-LOAD-PG15-1W-TPS] [CLAIM:CLM-LOAD-PG15-8W-TPS] [CLAIM:CLM-LOAD-PG15-DUPLICATES].
+
+### 3. `MIXED_WORKLOAD` — PostgreSQL 15 Realistic Ramp (48 mixed jobs/step)
+
+| Workers | Completed / Total | Failed | Duplicates | Wall Time (ms) | Throughput (jobs/s) | Run p95 (ms) | Peak RSS (MB) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 48 / 48 | 0 | 0 | 596.56 | 80.46 | 22.573 | 224.9 |
+| 2 | 48 / 48 | 0 | 0 | 406.93 | 117.96 | 10.185 | 219.8 |
+| 4 | 48 / 48 | 0 | 0 | 389.45 | 123.25 | 39.423 | 219.3 |
+
+PostgreSQL 15 4-worker `MIXED_WORKLOAD` completed **48 / 48 jobs** at **123.25 jobs/s** with zero failures and zero duplicates [CLAIM:CLM-LOAD-MIXED-PG15-4W-TPS] [CLAIM:CLM-LOAD-MIXED-PG15-COMPLETED].
+
+### 4. Findings Graph Scale Benchmark (`CLOUD_RUN`, `SYNTHETIC`)
+
+- **Nodes / Edges**: 1000000 nodes, 995000 edges built in 154.25 ms (peak RSS 258 MB) [CLAIM:CLM-GRAPH-SCALE-NODES].
+- **Neighborhood Query Latency**: p50 = 0.004 ms, p95 = 0.005 ms, p99 = 0.011 ms [CLAIM:CLM-GRAPH-SCALE-QUERY-P95].
+- **ALTG v2 Codec (10k slice)**: 184.54x Zstd-dictionary ratio (`roundtrip_exact=true`) [CLAIM:CLM-GRAPH-CODEC-RATIO].
 
 ## Failure Drills (`CLOUD_RUN`)
 
@@ -39,4 +58,4 @@ PostgreSQL 15 scaled from **196.2 jobs/s** (1 worker) to **847.47 jobs/s** (8 wo
 
 ## Host Scale Validation (`UNVERIFIED_LOCAL`)
 
-To validate diskless range scanning against local real model weights and host tool concurrency on Windows, run `pwsh -File scripts/verify-host.ps1` [CLAIM:CLM-LOCAL-REAL-MODELS] [CLAIM:CLM-LOCAL-WINDOWS-ENGINES].
+To validate diskless range scanning against local real model weights, real-world false-positive rates, and host tool concurrency on Windows, run `pwsh -File scripts/verify-host.ps1` [CLAIM:CLM-LOCAL-REAL-MODELS] [CLAIM:CLM-LOCAL-WINDOWS-ENGINES].

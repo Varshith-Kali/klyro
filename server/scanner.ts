@@ -27,6 +27,7 @@ export type ToolScanOutcome =
   | "unknown"
   | "tool_unavailable"
   | "not_applicable"
+  | "timed_out"
   | "error";
 export type PolicyVerdict = "PASS" | "WARN" | "FAIL";
 
@@ -590,7 +591,62 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
       });
     } else {
       try {
-        JSON.parse(bytes.subarray(8, 8 + headerLen).toString("utf8"));
+        const parsedHeader = JSON.parse(bytes.subarray(8, 8 + headerLen).toString("utf8")) as Record<string, unknown>;
+        const dataSectionLen = bytes.length - 8 - headerLen;
+        let oobTensor: string | null = null;
+        for (const [k, v] of Object.entries(parsedHeader)) {
+          if (k === "__metadata__") {
+            const metaStr = JSON.stringify(v);
+            if (/(?:__class__|__mro__|__subclasses__|__globals__|__builtins__|cycler\.__init__|os\.popen)/i.test(metaStr)) {
+              findings.push({
+                id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+                severity: "high",
+                category: "prompt_injection",
+                title: "SafeTensors __metadata__ contains Jinja2 SSTI gadget",
+                tool: "warden-native-static",
+                tool_version: WARDEN_VERSION,
+                artifact_hash: fp.sha256,
+                evidence: [`__metadata__ matched unsafe template gadget (${metaStr.slice(0, 140)})`],
+                remediation: "Strip unsafe Jinja2 expressions from SafeTensors __metadata__ before rendering templates.",
+                owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+                mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
+                cwe: "CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine",
+              });
+            }
+            continue;
+          }
+          if (v && typeof v === "object" && Array.isArray((v as { data_offsets?: unknown }).data_offsets)) {
+            const offsets = (v as { data_offsets: unknown[] }).data_offsets;
+            const start = Number(offsets[0]);
+            const end = Number(offsets[1]);
+            if (
+              !Number.isFinite(start) ||
+              !Number.isFinite(end) ||
+              start < 0 ||
+              end < start ||
+              end > dataSectionLen
+            ) {
+              oobTensor = `${k}: data_offsets=[${start},${end}] exceeds data section ${dataSectionLen}B`;
+              break;
+            }
+          }
+        }
+        if (oobTensor) {
+          findings.push({
+            id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+            severity: "high",
+            category: "artifact_integrity",
+            title: "SafeTensors tensor data_offsets out of bounds",
+            tool: "warden-native-static",
+            tool_version: WARDEN_VERSION,
+            artifact_hash: fp.sha256,
+            evidence: [oobTensor],
+            remediation: "Reject malformed SafeTensors artifact with out-of-bounds tensor offsets.",
+            owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+            mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
+            cwe: "CWE-125: Out-of-bounds Read",
+          });
+        }
       } catch {
         findings.push({
           id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,

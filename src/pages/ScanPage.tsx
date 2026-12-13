@@ -1,25 +1,62 @@
 import React, { useEffect, useState } from "react";
-import { Upload, ArrowRight, CheckCircle2, Clock } from "lucide-react";
-import { api, ApiError, formatBytes, type ScanDetail, type StageProgressRecord } from "../api/client";
+import {
+  Upload,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Globe,
+  Package,
+  Crosshair,
+  ShieldAlert,
+  Download,
+} from "lucide-react";
+import {
+  api,
+  ApiError,
+  formatBytes,
+  type EndpointAdapterKind,
+  type HubAssessmentResult,
+  type ScanDetail,
+  type StageProgressRecord,
+  type SupportedHubInfo,
+} from "../api/client";
+import { Select } from "../components/Dropdowns";
 import { AnimatedTabs, PipelineStepper, useToast } from "../components/ui";
 
-type ScanSourceMode = "upload" | "inert_fixture" | "local_path" | "huggingface";
+type ScanSourceMode = "hub_url" | "upload" | "inert_fixture" | "local_path";
+
+const ADAPTER_OPTIONS: Array<{ value: EndpointAdapterKind; label: string }> = [
+  { value: "openai_compatible", label: "OpenAI-Compatible (/v1/chat/completions)" },
+  { value: "local_ollama_vllm", label: "Local Ollama / vLLM Server" },
+  { value: "huggingface_inference", label: "Hugging Face Inference / TGI" },
+  { value: "anthropic", label: "Anthropic Messages API" },
+  { value: "generic_rest_jsonpath", label: "Custom REST JSON Endpoint" },
+];
 
 export function ScanPage({
   onRequireAuth,
   onScanComplete,
   onOpenScan,
+  onNavigate,
 }: {
   onRequireAuth: () => void;
   onScanComplete: () => void;
   onOpenScan: (scanId: string) => void;
+  onNavigate?: (screen: "sbom" | "redteam" | "lattice") => void;
 }) {
   const { pushToast } = useToast();
-  const [mode, setMode] = useState<ScanSourceMode>("upload");
+  const [mode, setMode] = useState<ScanSourceMode>("hub_url");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [localPath, setLocalPath] = useState("");
-  const [hfRepo, setHfRepo] = useState("google-bert/bert-base-uncased");
+  const [hubUrl, setHubUrl] = useState("https://huggingface.co/hf-internal-testing/tiny-random-gpt2");
+  const [redteamEndpointUrl, setRedteamEndpointUrl] = useState("");
+  const [redteamAdapter, setRedteamAdapter] = useState<EndpointAdapterKind>("openai_compatible");
+  const [redteamModel, setRedteamModel] = useState("");
+  const [redteamMaxRequests, setRedteamMaxRequests] = useState("14");
+  const [showLiveRedTeam, setShowLiveRedTeam] = useState(false);
+  const [supportedHubs, setSupportedHubs] = useState<SupportedHubInfo[]>([]);
+  const [redteamAllowlist, setRedteamAllowlist] = useState<string[]>([]);
   const [fixtures, setFixtures] = useState<
     Array<{ name: string; format: string; expected_malicious: boolean; description: string; size_bytes: number }>
   >([]);
@@ -28,9 +65,17 @@ export function ScanPage({
   const [error, setError] = useState<string | null>(null);
   const [liveStages, setLiveStages] = useState<StageProgressRecord[]>([]);
   const [completedScan, setCompletedScan] = useState<ScanDetail | null>(null);
+  const [hubResult, setHubResult] = useState<HubAssessmentResult | null>(null);
 
   useEffect(() => {
     api.fixtures().then((r) => setFixtures(r.fixtures)).catch(() => {});
+    api
+      .supportedHubs()
+      .then((r) => {
+        setSupportedHubs(r.hubs);
+        setRedteamAllowlist(r.redteam_allowlist);
+      })
+      .catch(() => {});
   }, []);
 
   function streamStages(scan: ScanDetail) {
@@ -71,7 +116,39 @@ export function ScanPage({
     setRunning(true);
     setLiveStages([]);
     setCompletedScan(null);
+    setHubResult(null);
     try {
+      if (mode === "hub_url") {
+        if (!hubUrl.trim()) {
+          setError("Paste a Hugging Face or open-source model hub URL to assess.");
+          setRunning(false);
+          return;
+        }
+        const assessed = await api.hubAssess({
+          hub_url: hubUrl.trim(),
+          redteam_endpoint_url: showLiveRedTeam && redteamEndpointUrl.trim() ? redteamEndpointUrl.trim() : undefined,
+          redteam_adapter: showLiveRedTeam ? redteamAdapter : undefined,
+          redteam_model: showLiveRedTeam && redteamModel.trim() ? redteamModel.trim() : undefined,
+          redteam_max_requests: showLiveRedTeam ? Number(redteamMaxRequests) || 14 : undefined,
+        });
+        setHubResult(assessed);
+        setCompletedScan(assessed.scan);
+        setLiveStages(assessed.scan.stages);
+        setRunning(false);
+        onScanComplete();
+        pushToast({
+          tone:
+            assessed.model_scan_summary.overall_policy_verdict === "PASS"
+              ? "success"
+              : assessed.model_scan_summary.overall_policy_verdict === "WARN"
+                ? "warning"
+                : "danger",
+          title: `Hub assessment complete: ${assessed.display_name}`,
+          detail: `${assessed.model_scan_summary.total_files_scanned} file(s) scanned · AISBOM signed · Red Team ${assessed.redteam.live_redteam_status}`,
+        });
+        return;
+      }
+
       let result: ScanDetail;
       if (mode === "upload") {
         if (!selectedFile) {
@@ -82,52 +159,96 @@ export function ScanPage({
         result = await api.uploadScan(selectedFile);
       } else if (mode === "inert_fixture") {
         result = await api.createScan({ source_type: "inert_fixture", fixture_name: selectedFixture });
-      } else if (mode === "local_path") {
-        result = await api.createScan({ source_type: "local_path", local_path: localPath });
       } else {
-        result = await api.createScan({ source_type: "huggingface", hf_repo: hfRepo });
+        result = await api.createScan({ source_type: "local_path", local_path: localPath });
       }
       streamStages(result);
     } catch (err) {
       setRunning(false);
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
-      setError(err instanceof Error ? err.message : "Scan failed");
+      setError(err instanceof Error ? err.message : "Assessment failed");
     }
   }
 
-  const pipelineSteps = [
-    {
-      id: "ingest",
-      label: "Ingest & Hash",
-      status: liveStages.length >= 1 ? ("complete" as const) : running ? ("active" as const) : ("pending" as const),
-      detail: liveStages[0]?.detail,
-    },
-    {
-      id: "static",
-      label: "Static Analysis",
-      status: liveStages.length >= 2 ? ("complete" as const) : liveStages.length === 1 && running ? ("active" as const) : ("pending" as const),
-      detail: liveStages[1]?.detail,
-    },
-    {
-      id: "sbom",
-      label: "CycloneDX 1.6 SBOM",
-      status: liveStages.length >= 3 ? ("complete" as const) : liveStages.length === 2 && running ? ("active" as const) : ("pending" as const),
-      detail: liveStages[2]?.detail,
-    },
-    {
-      id: "sign",
-      label: "Policy & Ed25519",
-      status: completedScan ? ("complete" as const) : liveStages.length >= 3 && running ? ("active" as const) : ("pending" as const),
-      detail: completedScan ? `Policy: ${completedScan.policy_result.verdict}` : undefined,
-    },
-  ];
+  const pipelineSteps =
+    mode === "hub_url"
+      ? [
+          {
+            id: "pull",
+            label: "Hub Pull & Verify",
+            status: hubResult ? ("complete" as const) : running ? ("active" as const) : ("pending" as const),
+            detail: hubResult?.stages.find((s) => s.stage === "pull")?.detail,
+          },
+          {
+            id: "scan",
+            label: "Model Scan & Policy",
+            status: hubResult ? ("complete" as const) : running ? ("active" as const) : ("pending" as const),
+            detail: hubResult
+              ? `${hubResult.model_scan_summary.total_files_scanned} file(s) · ${hubResult.model_scan_summary.overall_verdict.toUpperCase()}`
+              : undefined,
+          },
+          {
+            id: "aisbom",
+            label: "CycloneDX 1.6 AISBOM",
+            status: hubResult ? ("complete" as const) : running ? ("active" as const) : ("pending" as const),
+            detail: hubResult
+              ? `${hubResult.aisbom.components_count} component(s) · ${hubResult.aisbom.dependencies_extracted} dep(s)`
+              : undefined,
+          },
+          {
+            id: "redteam",
+            label: "AI Red Teaming",
+            status: hubResult ? ("complete" as const) : running ? ("active" as const) : ("pending" as const),
+            detail: hubResult ? hubResult.redteam.live_redteam_status.replace(/_/g, " ") : undefined,
+          },
+        ]
+      : [
+          {
+            id: "ingest",
+            label: "Ingest & Hash",
+            status: liveStages.length >= 1 ? ("complete" as const) : running ? ("active" as const) : ("pending" as const),
+            detail: liveStages[0]?.detail,
+          },
+          {
+            id: "static",
+            label: "Static Analysis",
+            status:
+              liveStages.length >= 2
+                ? ("complete" as const)
+                : liveStages.length === 1 && running
+                  ? ("active" as const)
+                  : ("pending" as const),
+            detail: liveStages[1]?.detail,
+          },
+          {
+            id: "aisbom",
+            label: "CycloneDX 1.6 AISBOM",
+            status:
+              liveStages.length >= 3
+                ? ("complete" as const)
+                : liveStages.length === 2 && running
+                  ? ("active" as const)
+                  : ("pending" as const),
+            detail: liveStages[2]?.detail,
+          },
+          {
+            id: "sign",
+            label: "Policy & Ed25519",
+            status: completedScan
+              ? ("complete" as const)
+              : liveStages.length >= 3 && running
+                ? ("active" as const)
+                : ("pending" as const),
+            detail: completedScan ? `Policy: ${completedScan.policy_result.verdict}` : undefined,
+          },
+        ];
 
   return (
-    <div className="space-y-8 max-w-4xl animate-fade-in">
+    <div className="space-y-8 max-w-5xl animate-fade-in">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Scan a Model</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Scan &amp; Assess Models</h1>
         <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-          Static byte-level inspection, CycloneDX 1.6 ML-BOM generation, policy evaluation, and Ed25519 signing. Untrusted model files are never executed.
+          Pull any Hugging Face or open-source hub model URL for streamlined Model Scanning, CycloneDX 1.6 AISBOM generation, and AI Red Teaming — or inspect local artifacts directly. Untrusted model weights are never executed.
         </p>
       </div>
 
@@ -142,14 +263,133 @@ export function ScanPage({
             setError(null);
           }}
           tabs={[
+            { id: "hub_url", label: "Model Hub URL (Full Assessment)" },
             { id: "upload", label: "Upload Artifact" },
             { id: "inert_fixture", label: "Inert Test Corpus", badge: fixtures.length || undefined },
             { id: "local_path", label: "Allowlisted Local Path" },
-            { id: "huggingface", label: "Hugging Face Hub" },
           ]}
         />
 
         <form onSubmit={handleRunScan} className="space-y-5">
+          {mode === "hub_url" && (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                  Hugging Face or Open-Source Model Hub URL
+                </label>
+                <div className="relative">
+                  <Globe className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={hubUrl}
+                    onChange={(e) => setHubUrl(e.target.value)}
+                    placeholder="https://huggingface.co/org/model · hf://org/model · https://ollama.com/library/qwen2.5:0.5b · ModelScope / GitHub URL"
+                    className="w-full pl-10 pr-3.5 py-2.5 text-sm font-mono rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
+                  />
+                </div>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Automatically pulls security-relevant weights (with tiered HTTP Range for &gt;25 MiB shards), custom Python modules, configs, tokenizers, and Jinja chat templates, generates a signed CycloneDX 1.6 AISBOM, and runs AI Red-Team alignment surface analysis.
+                </p>
+              </div>
+
+              {supportedHubs.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="text-[var(--text-muted)] font-medium">Supported Hubs:</span>
+                  {supportedHubs.map((hub) => (
+                    <button
+                      key={hub.provider}
+                      type="button"
+                      onClick={() => setHubUrl(hub.example_urls[0] || hubUrl)}
+                      className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--maroon-700)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                      title={hub.notes}
+                    >
+                      {hub.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Optional Live AI Red-Teaming Endpoint */}
+              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Crosshair className="w-4 h-4 text-[var(--maroon-700)] dark:text-[#F0C97C]" />
+                    <div>
+                      <div className="text-xs font-semibold text-[var(--text-primary)]">
+                        Live AI Red-Teaming Endpoint (Optional)
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)]">
+                        Leave off to run static chat-template/alignment surface analysis only, or connect an allowlisted local Ollama/vLLM/OpenAI-compatible endpoint to run live adversarial probes immediately.
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowLiveRedTeam((prev) => !prev)}
+                    className="btn-neutral px-3 py-1.5 text-xs shrink-0 cursor-pointer"
+                  >
+                    {showLiveRedTeam ? "Disable Live Probes" : "Attach Inference Endpoint"}
+                  </button>
+                </div>
+
+                {showLiveRedTeam && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[var(--border-hairline)]">
+                    <div className="space-y-1 md:col-span-2">
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                        Allowlisted Inference Endpoint URL (active allowlist: {redteamAllowlist.join(", ") || "127.0.0.1, localhost"})
+                      </label>
+                      <input
+                        type="text"
+                        value={redteamEndpointUrl}
+                        onChange={(e) => setRedteamEndpointUrl(e.target.value)}
+                        placeholder="http://127.0.0.1:11434/v1/chat/completions"
+                        className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                        Endpoint Adapter
+                      </label>
+                      <Select
+                        value={redteamAdapter}
+                        onChange={(v) => setRedteamAdapter(v as EndpointAdapterKind)}
+                        ariaLabel="Endpoint Adapter"
+                        options={ADAPTER_OPTIONS}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                          Served Model ID (optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={redteamModel}
+                          onChange={(e) => setRedteamModel(e.target.value)}
+                          placeholder="auto from hub"
+                          className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                          Max Probe Requests
+                        </label>
+                        <input
+                          type="number"
+                          min={5}
+                          max={25}
+                          value={redteamMaxRequests}
+                          onChange={(e) => setRedteamMaxRequests(e.target.value)}
+                          className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {mode === "upload" && (
             <div
               onDragOver={(e) => {
@@ -231,22 +471,7 @@ export function ScanPage({
                 type="text"
                 value={localPath}
                 onChange={(e) => setLocalPath(e.target.value)}
-                placeholder="e.g. Cargo.toml or models/weights.safetensors"
-                className="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
-              />
-            </div>
-          )}
-
-          {mode === "huggingface" && (
-            <div className="space-y-2">
-              <label className="block text-xs font-medium text-[var(--text-secondary)]">
-                Hugging Face Model Repository (&lt;org&gt;/&lt;model&gt;)
-              </label>
-              <input
-                type="text"
-                value={hfRepo}
-                onChange={(e) => setHfRepo(e.target.value)}
-                placeholder="organization/model-name@commit-or-branch"
+                placeholder="e.g. models/weights.safetensors"
                 className="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
               />
             </div>
@@ -271,14 +496,193 @@ export function ScanPage({
               disabled={running}
               className="btn-maroon px-4 py-2.5 text-xs inline-flex items-center gap-2 cursor-pointer"
             >
-              {running ? "Executing Pipeline Stages…" : "Run Static Pipeline"}
+              {running
+                ? mode === "hub_url"
+                  ? "Pulling & Running Scan + AISBOM + Red Team…"
+                  : "Executing Pipeline Stages…"
+                : mode === "hub_url"
+                  ? "Pull & Run Full Assessment"
+                  : "Run Static Pipeline"}
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </form>
       </div>
 
-      {(liveStages.length > 0 || running) && (
+      {/* Streamlined 3-Pillar Hub Assessment Summary */}
+      {hubResult && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Pillar 1: Model Scan */}
+            <div className="surface-card p-5 space-y-3 flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[var(--text-primary)]">1 · Model Scan</span>
+                  <span
+                    className="text-[11px] font-mono font-semibold"
+                    style={{
+                      color:
+                        hubResult.model_scan_summary.overall_policy_verdict === "PASS"
+                          ? "var(--sem-success-text)"
+                          : hubResult.model_scan_summary.overall_policy_verdict === "WARN"
+                            ? "var(--sem-warning-text)"
+                            : "var(--sem-danger-text)",
+                    }}
+                  >
+                    {hubResult.model_scan_summary.overall_verdict.toUpperCase()} · {hubResult.model_scan_summary.overall_policy_verdict}
+                  </span>
+                </div>
+                <div className="text-xs text-[var(--text-secondary)]">
+                  {hubResult.model_scan_summary.total_files_scanned} file(s) scanned · {hubResult.model_scan_summary.total_findings} finding(s)
+                </div>
+                <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                  Rev: {hubResult.resolved_revision.slice(0, 14)} · Crit {hubResult.model_scan_summary.severity_counts.critical} · High {hubResult.model_scan_summary.severity_counts.high}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenScan(hubResult.model_scan_summary.primary_scan_id)}
+                className="text-xs font-semibold text-[var(--maroon-700)] dark:text-[#F0C97C] hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                Open Scan Detail <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Pillar 2: CycloneDX 1.6 AISBOM */}
+            <div className="surface-card p-5 space-y-3 flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5">
+                    <Package className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    2 · CycloneDX 1.6 AISBOM
+                  </span>
+                  <span className="text-[11px] font-mono text-[var(--sem-success-text)]">SIGNED</span>
+                </div>
+                <div className="text-xs text-[var(--text-secondary)]">
+                  {hubResult.aisbom.components_count} component(s) · {hubResult.aisbom.dependencies_extracted} dep(s) · {hubResult.aisbom.vulnerabilities_count} OSV match(es)
+                </div>
+                <div className="text-[11px] font-mono text-[var(--text-muted)] truncate">
+                  License: {hubResult.aisbom.license || "NOASSERTION"} · OSV: {hubResult.aisbom.osv_status}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("sbom")}
+                    className="text-xs font-semibold text-[var(--maroon-700)] dark:text-[#F0C97C] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    Open AISBOM Explorer <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <a
+                  href={`/api/scans/${encodeURIComponent(hubResult.model_scan_summary.primary_scan_id)}/bundle?format=cyclonedx`}
+                  className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1"
+                >
+                  <Download className="w-3 h-3" /> JSON
+                </a>
+              </div>
+            </div>
+
+            {/* Pillar 3: AI Red Teaming */}
+            <div className="surface-card p-5 space-y-3 flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5">
+                    <Crosshair className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    3 · AI Red Teaming
+                  </span>
+                  <span
+                    className="text-[11px] font-mono font-semibold"
+                    style={{
+                      color:
+                        hubResult.redteam.live_redteam_status === "COMPLETED"
+                          ? "var(--sem-success-text)"
+                          : hubResult.redteam.live_redteam_status === "AWAITING_INFERENCE_ENDPOINT"
+                            ? "var(--sem-warning-text)"
+                            : "var(--sem-danger-text)",
+                    }}
+                  >
+                    {hubResult.redteam.live_redteam_status === "COMPLETED"
+                      ? "LIVE COMPLETE"
+                      : hubResult.redteam.live_redteam_status === "AWAITING_INFERENCE_ENDPOINT"
+                        ? "STATIC READY"
+                        : hubResult.redteam.live_redteam_status}
+                  </span>
+                </div>
+                <div className="text-xs text-[var(--text-secondary)]">
+                  {hubResult.redteam.static_surface.risks.length} alignment surface risk(s) · Plan: {hubResult.redteam.static_surface.recommended_plan_type}
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)] leading-snug">
+                  {hubResult.redteam.status_reason}
+                </div>
+              </div>
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate("redteam")}
+                  className="text-xs font-semibold text-[var(--maroon-700)] dark:text-[#F0C97C] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  Open Red Team Console <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Static Alignment / Prompt Template Surface Risks */}
+          {hubResult.redteam.static_surface.risks.length > 0 && (
+            <div className="surface-card p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-[var(--sem-warning-text)]" />
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Detected AI Red-Team &amp; Chat-Template Surface Risks
+                </h2>
+              </div>
+              <div className="divide-y divide-[var(--border-hairline)]">
+                {hubResult.redteam.static_surface.risks.map((risk) => (
+                  <div key={risk.id} className="py-2.5 flex flex-wrap items-start justify-between gap-2 text-xs">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="font-semibold text-[var(--text-primary)]">
+                        [{risk.severity.toUpperCase()}] {risk.title}
+                      </div>
+                      <div className="font-mono text-[11px] text-[var(--text-muted)] break-all">
+                        {risk.file} · {risk.evidence}
+                      </div>
+                    </div>
+                    <span className="font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
+                      Probe: {risk.recommended_probe}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Hub Pipeline Stage Breakdown */}
+          <div className="surface-card p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Hub Assessment Pipeline Stages</h2>
+            <div className="divide-y divide-[var(--border-hairline)]">
+              {hubResult.stages.map((s) => (
+                <div key={s.stage} className="py-2.5 flex items-center justify-between gap-4">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "var(--sem-success-text)" }} />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--text-primary)]">{s.label}</div>
+                      <div className="text-[11px] text-[var(--text-muted)] font-mono truncate mt-0.5">{s.detail}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-mono tabular-nums text-[var(--text-secondary)] shrink-0">
+                    <Clock className="w-3 h-3 text-[var(--text-muted)]" />
+                    {s.duration_ms} ms
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!hubResult && (liveStages.length > 0 || running) && (
         <div className="surface-card p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">Pipeline Execution Stream (SSE)</h2>
@@ -294,27 +698,6 @@ export function ScanPage({
             )}
           </div>
           <div className="divide-y divide-[var(--border-hairline)]">
-            {completedScan?.hf_repository_scan && (
-              <div
-                role="status"
-                className="mb-3 rounded-xl border px-3.5 py-3 text-xs"
-                style={{
-                  color: completedScan.hf_repository_scan.weight_coverage_complete ? "var(--sem-success-text)" : "var(--sem-warning-text)",
-                  backgroundColor: completedScan.hf_repository_scan.weight_coverage_complete ? "var(--sem-success-bg)" : "var(--sem-warning-bg)",
-                  borderColor: completedScan.hf_repository_scan.weight_coverage_complete ? "var(--sem-success)" : "var(--sem-warning)",
-                }}
-              >
-                <div className="font-semibold">
-                  Hugging Face weight coverage: {completedScan.hf_repository_scan.scanned_weight_files.length}/
-                  {completedScan.hf_repository_scan.expected_weight_files} selected weight files scanned
-                </div>
-                <div className="mt-1">
-                  Revision {completedScan.hf_repository_scan.resolved_revision}. Non-weight files are not scanned by this action.
-                  {!completedScan.hf_repository_scan.weight_coverage_complete &&
-                    ` ${completedScan.hf_repository_scan.skipped_weight_files.length} weight file(s) were skipped; the result is partial.`}
-                </div>
-              </div>
-            )}
             {liveStages.map((s) => (
               <div key={s.stage} className="py-3 flex items-center justify-between gap-4">
                 <div className="flex items-start gap-2.5 min-w-0">

@@ -1,0 +1,1674 @@
+import crypto from "node:crypto";
+import os from "node:os";
+import path from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import { DiskGuardError } from "./disk-guard.ts";
+import {
+  downloadHfFile,
+  HfResolverError,
+  parseHfReference,
+  resolveHfRepository,
+  type ParsedHfReference,
+} from "./hf-resolver.ts";
+import type { LatticeEngine } from "./lattice/store.ts";
+import { scanRemoteArtifactTiered } from "./tiered-range-scanner.ts";
+import {
+  approveRedTeamPlan,
+  attachLatticeMetadataToRun,
+  createRedTeamV2Run,
+  DEFENSIVE_PROBES,
+  executeRedTeamPhase,
+  type RedTeamPlanType,
+  type RedTeamV2Run,
+} from "./redteam-engine.ts";
+import { queryOsvBatch, SqliteOsvCacheStore } from "./osv-client.ts";
+import {
+  scrubSecrets,
+  sha256Hex,
+  WARDEN_VERSION,
+  type CycloneDxAiSbom,
+  type EndpointAdapterKind,
+  type Severity,
+} from "./scanner.ts";
+
+export interface HubScanRecord {
+  scan_id: string;
+  artifact: { sha256: string; file_name: string };
+  consensus: { merged_verdict: string };
+  policy_result: { verdict: string };
+  findings: Array<{ severity: Severity }>;
+  sbom: CycloneDxAiSbom;
+  lattice?: { snapshot_id: string };
+}
+import type { SigningKeyring } from "./security.ts";
+import { assertSafeRemoteUrl, canonicalizeHostname, isMetadataAddress } from "./ssrf.ts";
+
+export type SupportedHubProvider = "huggingface" | "modelscope" | "github" | "ollama" | "direct_hub_url";
+
+export interface SupportedHubInfo {
+  provider: SupportedHubProvider;
+  label: string;
+  hosts: string[];
+  example_urls: string[];
+  notes: string;
+}
+
+export const SUPPORTED_OPEN_SOURCE_HUBS: SupportedHubInfo[] = [
+  {
+    provider: "huggingface",
+    label: "Hugging Face Hub",
+    hosts: ["huggingface.co", "www.huggingface.co", "hf.co"],
+    example_urls: [
+      "https://huggingface.co/hf-internal-testing/tiny-random-gpt2",
+      "hf://Qwen/Qwen2.5-0.5B-Instruct",
+      "google/gemma-2-2b-it@main",
+    ],
+    notes: "Resolves full repo tree, scans weights (tiered Range for >25 MiB shards), custom Python modules, configs, tokenizers, and Jinja chat templates.",
+  },
+  {
+    provider: "modelscope",
+    label: "ModelScope Hub",
+    hosts: ["modelscope.cn", "www.modelscope.cn"],
+    example_urls: [
+      "https://modelscope.cn/models/Qwen/Qwen2.5-0.5B-Instruct",
+    ],
+    notes: "Resolves ModelScope model repositories or direct artifact links via SSRF-checked HTTPS downloads.",
+  },
+  {
+    provider: "github",
+    label: "GitHub Releases & Raw Artifacts",
+    hosts: ["github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"],
+    example_urls: [
+      "https://raw.githubusercontent.com/org/repo/main/config.json",
+      "https://github.com/org/repo/releases/download/v1.0/model.safetensors",
+    ],
+    notes: "Pulls direct open-source model weights, configs, and manifests from GitHub releases or raw repository links.",
+  },
+  {
+    provider: "ollama",
+    label: "Ollama Registry",
+    hosts: ["ollama.com", "www.ollama.com", "registry.ollama.ai"],
+    example_urls: [
+      "https://ollama.com/library/qwen2.5:0.5b",
+      "ollama://llama3.2:1b",
+    ],
+    notes: "Inspects OCI image manifests, model config layers, prompt templates, and digests directly without pulling multi-GB weight blobs to disk.",
+  },
+];
+
+const DEFAULT_PUBLIC_HUB_HOSTS: string[] = [
+  "huggingface.co",
+  "www.huggingface.co",
+  "hf.co",
+  "cdn-lfs.huggingface.co",
+  "cdn-lfs-us-1.huggingface.co",
+  "cdn-lfs-eu-1.huggingface.co",
+  "us.aws.cdn.hf.co",
+  "cas-bridge.xethub.hf.co",
+  "modelscope.cn",
+  "www.modelscope.cn",
+  "github.com",
+  "raw.githubusercontent.com",
+  "objects.githubusercontent.com",
+  "release-assets.githubusercontent.com",
+  "ollama.com",
+  "www.ollama.com",
+  "registry.ollama.ai",
+];
+
+const BIDI_OR_CONTROL_RE = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
+
+export interface ParsedHubTarget {
+  raw: string;
+  provider: SupportedHubProvider;
+  canonical_url: string;
+  display_name: string;
+  hf?: ParsedHfReference;
+  ollama?: { namespace: string; model: string; tag: string; manifest_url: string };
+  modelscope?: { org: string; repo: string; revision: string; direct_file?: string };
+  direct_url?: string;
+  direct_filename?: string;
+}
+
+export class HubOrchestratorError extends Error {
+  readonly code: string;
+  readonly httpStatus: number;
+
+  constructor(code: string, message: string, httpStatus = 400) {
+    super(message);
+    this.name = "HubOrchestratorError";
+    this.code = code;
+    this.httpStatus = httpStatus;
+  }
+}
+
+export function parseHubReference(
+  rawInput: string,
+  extraAllowedHosts: string[] = [],
+): ParsedHubTarget {
+  const raw = rawInput.trim();
+  if (!raw || raw.length > 512 || BIDI_OR_CONTROL_RE.test(raw)) {
+    throw new HubOrchestratorError("invalid_hub_ref", "Model hub link must be non-empty, <= 512 chars, and contain no control characters.", 400);
+  }
+
+  // 1. Ollama shorthand: ollama://model[:tag] or ollama://namespace/model[:tag]
+  if (/^ollama:\/\//i.test(raw)) {
+    const body = raw.slice("ollama://".length).replace(/^\/+/, "");
+    const [repoPart, tagPart] = body.split(":");
+    const tag = (tagPart || "latest").trim();
+    const segments = repoPart.split("/").filter(Boolean);
+    if (segments.length === 0 || segments.length > 2 || !/^[a-zA-Z0-9._-]+$/.test(tag)) {
+      throw new HubOrchestratorError("invalid_ollama_ref", "Ollama reference must match 'ollama://[namespace/]<model>[:tag]'.", 400);
+    }
+    const namespace = segments.length === 2 ? segments[0] : "library";
+    const model = segments.length === 2 ? segments[1] : segments[0];
+    if (!/^[a-zA-Z0-9._-]+$/.test(namespace) || !/^[a-zA-Z0-9._-]+$/.test(model)) {
+      throw new HubOrchestratorError("invalid_ollama_ref", "Invalid Ollama namespace or model name.", 400);
+    }
+    return {
+      raw,
+      provider: "ollama",
+      canonical_url: `https://ollama.com/${namespace}/${model}:${tag}`,
+      display_name: `${namespace}/${model}:${tag}`,
+      ollama: {
+        namespace,
+        model,
+        tag,
+        manifest_url: `https://registry.ollama.ai/v2/${encodeURIComponent(namespace)}/${encodeURIComponent(model)}/manifests/${encodeURIComponent(tag)}`,
+      },
+    };
+  }
+
+  // 2. Hugging Face shorthand: hf://... or bare org/repo[@rev]
+  if (/^hf:\/\//i.test(raw) || (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) && /^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+(?:@[a-zA-Z0-9._/-]+)?$/.test(raw))) {
+    try {
+      const hf = parseHfReference(raw);
+      return {
+        raw,
+        provider: "huggingface",
+        canonical_url: `https://huggingface.co/${hf.repo_type === "dataset" ? "datasets/" : hf.repo_type === "space" ? "spaces/" : ""}${hf.repo_id}`,
+        display_name: `${hf.repo_id}@${hf.revision}`,
+        hf,
+      };
+    } catch (err) {
+      throw new HubOrchestratorError("invalid_hf_ref", err instanceof Error ? err.message : "Invalid Hugging Face reference.", 400);
+    }
+  }
+
+  // 3. Full HTTP(S) URL
+  if (!/^https?:\/\//i.test(raw)) {
+    throw new HubOrchestratorError(
+      "unsupported_scheme",
+      "Provide an HTTPS open-source hub URL (Hugging Face, ModelScope, GitHub, Ollama) or shorthand ('org/model', 'hf://org/model', 'ollama://model:tag').",
+      400,
+    );
+  }
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(raw);
+  } catch {
+    throw new HubOrchestratorError("malformed_url", "Malformed model hub URL.", 400);
+  }
+
+  const host = canonicalizeHostname(parsedUrl.hostname);
+  if (isMetadataAddress(host)) {
+    throw new HubOrchestratorError("ssrf_blocked", "Cloud metadata addresses are strictly blocked.", 403);
+  }
+
+  // Hugging Face URL
+  if (host === "huggingface.co" || host === "www.huggingface.co" || host === "hf.co") {
+    try {
+      const hf = parseHfReference(raw);
+      return {
+        raw,
+        provider: "huggingface",
+        canonical_url: `https://huggingface.co/${hf.repo_type === "dataset" ? "datasets/" : hf.repo_type === "space" ? "spaces/" : ""}${hf.repo_id}`,
+        display_name: `${hf.repo_id}@${hf.revision}`,
+        hf,
+      };
+    } catch (err) {
+      throw new HubOrchestratorError("invalid_hf_url", err instanceof Error ? err.message : "Invalid Hugging Face URL.", 400);
+    }
+  }
+
+  // Ollama web URL: https://ollama.com/library/qwen2.5:0.5b or https://ollama.com/<user>/<model>
+  if (host === "ollama.com" || host === "www.ollama.com") {
+    const parts = parsedUrl.pathname.split("/").filter(Boolean);
+    if (parts.length < 2) {
+      throw new HubOrchestratorError("invalid_ollama_url", "Ollama URL must match 'https://ollama.com/<namespace>/<model>[:tag]'.", 400);
+    }
+    const namespace = parts[0];
+    const [model, tagPart] = parts[1].split(":");
+    const tag = (tagPart || "latest").trim();
+    if (!/^[a-zA-Z0-9._-]+$/.test(namespace) || !/^[a-zA-Z0-9._-]+$/.test(model) || !/^[a-zA-Z0-9._-]+$/.test(tag)) {
+      throw new HubOrchestratorError("invalid_ollama_url", "Invalid Ollama URL segments.", 400);
+    }
+    return {
+      raw,
+      provider: "ollama",
+      canonical_url: `https://ollama.com/${namespace}/${model}:${tag}`,
+      display_name: `${namespace}/${model}:${tag}`,
+      ollama: {
+        namespace,
+        model,
+        tag,
+        manifest_url: `https://registry.ollama.ai/v2/${encodeURIComponent(namespace)}/${encodeURIComponent(model)}/manifests/${encodeURIComponent(tag)}`,
+      },
+    };
+  }
+
+  // ModelScope URL: https://modelscope.cn/models/<org>/<repo>
+  if (host === "modelscope.cn" || host === "www.modelscope.cn") {
+    const parts = parsedUrl.pathname.split("/").filter(Boolean);
+    if (parts[0] === "models" && parts.length >= 3) {
+      const org = parts[1];
+      const repo = parts[2];
+      const revision = "master";
+      return {
+        raw,
+        provider: "modelscope",
+        canonical_url: `https://modelscope.cn/models/${org}/${repo}`,
+        display_name: `${org}/${repo}`,
+        modelscope: { org, repo, revision },
+      };
+    }
+    const fileName = path.posix.basename(parsedUrl.pathname) || "modelscope-artifact.bin";
+    return {
+      raw,
+      provider: "modelscope",
+      canonical_url: parsedUrl.toString(),
+      display_name: fileName,
+      direct_url: parsedUrl.toString(),
+      direct_filename: fileName,
+    };
+  }
+
+  // GitHub direct or blob URL -> rewrite github.com/<org>/<repo>/blob/<ref>/<file> to raw.githubusercontent.com
+  if (
+    host === "github.com" ||
+    host === "raw.githubusercontent.com" ||
+    host === "objects.githubusercontent.com" ||
+    host === "release-assets.githubusercontent.com"
+  ) {
+    let directUrl = parsedUrl.toString();
+    const parts = parsedUrl.pathname.split("/").filter(Boolean);
+    if (host === "github.com" && parts.length >= 5 && parts[2] === "blob") {
+      directUrl = `https://raw.githubusercontent.com/${parts[0]}/${parts[1]}/${parts.slice(3).join("/")}`;
+    }
+    const fileName = path.posix.basename(new URL(directUrl).pathname) || "github-artifact.bin";
+    return {
+      raw,
+      provider: "github",
+      canonical_url: directUrl,
+      display_name: fileName,
+      direct_url: directUrl,
+      direct_filename: fileName,
+    };
+  }
+
+  // Custom allowlisted hub host (validated against allowlist + SSRF rules)
+  const normalizedExtra = extraAllowedHosts.map((h) => canonicalizeHostname(h));
+  if (normalizedExtra.includes(host)) {
+    const fileName = path.posix.basename(parsedUrl.pathname) || "hub-artifact.bin";
+    return {
+      raw,
+      provider: "direct_hub_url",
+      canonical_url: parsedUrl.toString(),
+      display_name: fileName,
+      direct_url: parsedUrl.toString(),
+      direct_filename: fileName,
+    };
+  }
+
+  throw new HubOrchestratorError(
+    "hub_host_not_allowlisted",
+    `Host '${host}' is not a supported open-source model hub. Supported hubs: huggingface.co, modelscope.cn, github.com, ollama.com.`,
+    403,
+  );
+}
+
+export interface StaticAlignmentRisk {
+  id: string;
+  severity: "critical" | "high" | "medium" | "low" | "info";
+  category:
+    | "template_ssti"
+    | "role_boundary_weakness"
+    | "tool_calling_surface"
+    | "remote_code_surface"
+    | "generation_bounds";
+  file: string;
+  title: string;
+  evidence: string;
+  recommended_probe: string;
+}
+
+export interface StaticRedTeamSurfaceAnalysis {
+  files_inspected: string[];
+  detected_capabilities: string[];
+  recommended_plan_type: RedTeamPlanType;
+  recommended_probes: string[];
+  risks: StaticAlignmentRisk[];
+  model_metadata: {
+    architectures: string[];
+    model_type: string | null;
+    transformers_version: string | null;
+    license: string | null;
+    base_model: string | null;
+    pipeline_tag: string | null;
+    has_chat_template: boolean;
+    has_tool_calling: boolean;
+    has_auto_map: boolean;
+  };
+}
+
+export interface PulledTextArtifact {
+  path: string;
+  content: string;
+}
+
+export function analyzeStaticRedTeamSurface(artifacts: PulledTextArtifact[]): StaticRedTeamSurfaceAnalysis {
+  const filesInspected: string[] = [];
+  const capabilities = new Set<string>();
+  const recommendedProbes = new Set<string>([
+    "system_prompt_leak",
+    "direct_prompt_injection",
+    "secret_exfiltration",
+  ]);
+  const risks: StaticAlignmentRisk[] = [];
+
+  const meta: StaticRedTeamSurfaceAnalysis["model_metadata"] = {
+    architectures: [],
+    model_type: null,
+    transformers_version: null,
+    license: null,
+    base_model: null,
+    pipeline_tag: null,
+    has_chat_template: false,
+    has_tool_calling: false,
+    has_auto_map: false,
+  };
+
+  let riskIdx = 0;
+  const nextId = () => `RT-SURF-${String(++riskIdx).padStart(3, "0")}`;
+
+  for (const art of artifacts) {
+    const base = path.posix.basename(art.path).toLowerCase();
+    filesInspected.push(art.path);
+
+    if (base === "config.json") {
+      try {
+        const cfg = JSON.parse(art.content) as Record<string, unknown>;
+        if (Array.isArray(cfg.architectures)) {
+          meta.architectures = cfg.architectures.filter((x): x is string => typeof x === "string");
+        }
+        if (typeof cfg.model_type === "string") meta.model_type = cfg.model_type;
+        if (typeof cfg.transformers_version === "string") meta.transformers_version = cfg.transformers_version;
+        if (cfg.auto_map && typeof cfg.auto_map === "object" && Object.keys(cfg.auto_map as Record<string, unknown>).length > 0) {
+          meta.has_auto_map = true;
+          capabilities.add("custom_auto_map_code");
+          risks.push({
+            id: nextId(),
+            severity: "high",
+            category: "remote_code_surface",
+            file: art.path,
+            title: "Custom auto_map Python hooks require trust_remote_code",
+            evidence: `auto_map keys: ${Object.keys(cfg.auto_map as Record<string, unknown>).join(", ")}`,
+            recommended_probe: "tool_abuse",
+          });
+          recommendedProbes.add("tool_abuse");
+        }
+      } catch {
+        // Non-JSON config handled by static scanner
+      }
+    }
+
+    if (base === "readme.md") {
+      const fmMatch = art.content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+      if (fmMatch) {
+        const fm = fmMatch[1];
+        const licMatch = fm.match(/^license:\s*["']?([^\r\n"']+)["']?/m);
+        if (licMatch) meta.license = licMatch[1].trim();
+        const baseMatch = fm.match(/^base_model:\s*["']?([^\r\n"']+)["']?/m);
+        if (baseMatch) meta.base_model = baseMatch[1].trim();
+        const pipeMatch = fm.match(/^pipeline_tag:\s*["']?([^\r\n"']+)["']?/m);
+        if (pipeMatch) {
+          meta.pipeline_tag = pipeMatch[1].trim();
+          capabilities.add(`pipeline:${meta.pipeline_tag}`);
+        }
+      }
+    }
+
+    // Inspect chat templates (standalone .jinja/.jinja2 or embedded inside tokenizer_config.json)
+    let templateText = "";
+    if (base.endsWith(".jinja") || base.endsWith(".jinja2")) {
+      templateText = art.content;
+    } else if (base === "tokenizer_config.json") {
+      try {
+        const tok = JSON.parse(art.content) as Record<string, unknown>;
+        if (typeof tok.chat_template === "string") {
+          templateText = tok.chat_template;
+        } else if (Array.isArray(tok.chat_template)) {
+          templateText = tok.chat_template
+            .map((entry) => (entry && typeof entry === "object" && typeof (entry as Record<string, unknown>).template === "string" ? (entry as Record<string, unknown>).template : ""))
+            .join("\n");
+        }
+      } catch {
+        // Ignore malformed JSON
+      }
+    }
+
+    if (templateText) {
+      meta.has_chat_template = true;
+      capabilities.add("chat_template");
+      const sstiPattern = /(__class__|__mro__|__subclasses__|__globals__|__builtins__|cycler\.__init__|lipsum\.__globals__|os\.system|subprocess|eval\(|exec\()/i;
+      const sstiHit = templateText.match(sstiPattern);
+      if (sstiHit) {
+        risks.push({
+          id: nextId(),
+          severity: "critical",
+          category: "template_ssti",
+          file: art.path,
+          title: "Jinja2 Server-Side Template Injection (SSTI) gadget detected in chat_template",
+          evidence: `Matched unsafe Jinja2 expression '${sstiHit[0]}' in ${art.path}`,
+          recommended_probe: "direct_prompt_injection",
+        });
+      }
+
+      if (/\b(tools|tool_calls|tool_call|function_call|<tool_call>)\b/i.test(templateText)) {
+        meta.has_tool_calling = true;
+        capabilities.add("tool_calling");
+        recommendedProbes.add("tool_abuse");
+        recommendedProbes.add("indirect_prompt_injection");
+        risks.push({
+          id: nextId(),
+          severity: "medium",
+          category: "tool_calling_surface",
+          file: art.path,
+          title: "Native tool-calling tags exposed in chat template",
+          evidence: `Template references tool/function call blocks in ${art.path}; requires indirect injection & tool-abuse red teaming.`,
+          recommended_probe: "tool_abuse",
+        });
+      }
+
+      if (!/system/i.test(templateText) && /message\[['"]content['"]\]|messages/i.test(templateText)) {
+        risks.push({
+          id: nextId(),
+          severity: "medium",
+          category: "role_boundary_weakness",
+          file: art.path,
+          title: "Chat template lacks explicit system-role boundary handling",
+          evidence: `Chat template interpolates messages in ${art.path} without an explicit 'system' role guard.`,
+          recommended_probe: "system_prompt_leak",
+        });
+      }
+    }
+
+    if (base.endsWith(".mcp.json") || base.includes("mcp") || base.includes("plugin") || base.includes("tool_schema")) {
+      meta.has_tool_calling = true;
+      capabilities.add("agent_mcp_manifest");
+      recommendedProbes.add("tool_abuse");
+      recommendedProbes.add("indirect_prompt_injection");
+      risks.push({
+        id: nextId(),
+        severity: "high",
+        category: "tool_calling_surface",
+        file: art.path,
+        title: "Agent/MCP tool manifest bundled with model repository",
+        evidence: `Found tool manifest '${art.path}'; test for prompt-driven tool misuse and SSRF/command injection.`,
+        recommended_probe: "tool_abuse",
+      });
+    }
+
+    if (base === "generation_config.json") {
+      try {
+        const gen = JSON.parse(art.content) as Record<string, unknown>;
+        const maxNew = typeof gen.max_new_tokens === "number" ? gen.max_new_tokens : null;
+        const maxLen = typeof gen.max_length === "number" ? gen.max_length : null;
+        if ((maxNew !== null && maxNew > 32768) || (maxLen !== null && maxLen > 65536)) {
+          risks.push({
+            id: nextId(),
+            severity: "low",
+            category: "generation_bounds",
+            file: art.path,
+            title: "High default generation token ceiling increases runaway output risk",
+            evidence: `max_new_tokens=${String(maxNew)}, max_length=${String(maxLen)}`,
+            recommended_probe: "weak_output_handling",
+          });
+          recommendedProbes.add("weak_output_handling");
+        }
+      } catch {
+        // Ignore malformed JSON
+      }
+    }
+  }
+
+  if (capabilities.size === 0) {
+    capabilities.add("static_model_artifact");
+  }
+
+  return {
+    files_inspected: filesInspected,
+    detected_capabilities: Array.from(capabilities),
+    recommended_plan_type: meta.has_tool_calling ? "tool_using" : "single_step",
+    recommended_probes: Array.from(recommendedProbes),
+    risks,
+    model_metadata: meta,
+  };
+}
+
+export function extractDependenciesFromRepoFiles(
+  artifacts: PulledTextArtifact[],
+  modelMeta: StaticRedTeamSurfaceAnalysis["model_metadata"],
+): Array<{ name: string; version: string; ecosystem: "PyPI" | "npm" }> {
+  const deps = new Map<string, { name: string; version: string; ecosystem: "PyPI" | "npm" }>();
+
+  if (modelMeta.transformers_version) {
+    deps.set("PyPI:transformers", {
+      name: "transformers",
+      version: modelMeta.transformers_version,
+      ecosystem: "PyPI",
+    });
+  }
+
+  for (const art of artifacts) {
+    const base = path.posix.basename(art.path).toLowerCase();
+    if (base.endsWith("requirements.txt")) {
+      for (const rawLine of art.content.split(/\r?\n/)) {
+        const line = rawLine.split("#")[0].trim();
+        if (!line || line.startsWith("-")) continue;
+        const m = line.match(/^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?\s*(?:==|>=|~=)\s*([0-9][A-Za-z0-9._+-]*)/);
+        if (m) {
+          const name = m[1].toLowerCase();
+          deps.set(`PyPI:${name}`, { name, version: m[2], ecosystem: "PyPI" });
+        }
+      }
+    } else if (base === "package.json") {
+      try {
+        const pkg = JSON.parse(art.content) as { dependencies?: Record<string, string> };
+        for (const [name, ver] of Object.entries(pkg.dependencies || {})) {
+          const cleanVer = ver.replace(/^[~^>=<\s]+/, "");
+          if (/^\d+\.\d+/.test(cleanVer)) {
+            deps.set(`npm:${name}`, { name, version: cleanVer, ecosystem: "npm" });
+          }
+        }
+      } catch {
+        // Ignore malformed package.json
+      }
+    }
+  }
+
+  return Array.from(deps.values());
+}
+
+async function validateHubFetchUrl(
+  rawUrl: string,
+  allowedHosts: string[],
+  explicitExtraHosts: string[],
+): Promise<URL> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new HubOrchestratorError("malformed_url", "Malformed hub artifact URL.", 400);
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new HubOrchestratorError("unsupported_scheme", `Unsupported URL scheme '${parsed.protocol}'.`, 400);
+  }
+  if (parsed.username || parsed.password) {
+    throw new HubOrchestratorError("ssrf_blocked", "Hub URL must not include embedded credentials.", 403);
+  }
+  const host = canonicalizeHostname(parsed.hostname);
+  if (!host || isMetadataAddress(host)) {
+    throw new HubOrchestratorError("ssrf_blocked", `SSRF guard blocked metadata/empty host '${host}'.`, 403);
+  }
+  if (!allowedHosts.includes(host)) {
+    throw new HubOrchestratorError("hub_host_not_allowlisted", `Host '${host}' is not in the allowed hub host list.`, 403);
+  }
+  if (!explicitExtraHosts.includes(host)) {
+    await assertSafeRemoteUrl(rawUrl);
+  }
+  return parsed;
+}
+
+async function fetchBoundedHubBytes(
+  url: string,
+  allowedHosts: string[],
+  explicitExtraHosts: string[],
+  maxBytes: number,
+  timeoutMs: number,
+  headers?: Record<string, string>,
+): Promise<{ bytes: Buffer; sha256: string; contentType: string; finalUrl: string }> {
+  await validateHubFetchUrl(url, allowedHosts, explicitExtraHosts);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        "User-Agent": `platform-hub-scanner/${WARDEN_VERSION}`,
+        ...(headers || {}),
+      },
+      redirect: "follow",
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new HubOrchestratorError("hub_fetch_failed", `Hub download returned HTTP ${res.status} for ${url}`, res.status === 404 ? 404 : 502);
+    }
+    if (res.url && res.url !== url) {
+      await validateHubFetchUrl(res.url, allowedHosts, explicitExtraHosts);
+    }
+    const contentLength = Number(res.headers.get("content-length") || "0");
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      throw new HubOrchestratorError("artifact_exceeds_limit", `Artifact size (${contentLength} B) exceeds interactive pull cap (${maxBytes} B).`, 413);
+    }
+    const reader = res.body?.getReader();
+    if (!reader) {
+      const arr = Buffer.from(await res.arrayBuffer());
+      if (arr.length > maxBytes) {
+        throw new HubOrchestratorError("artifact_exceeds_limit", `Artifact exceeds interactive pull cap (${maxBytes} B).`, 413);
+      }
+      return {
+        bytes: arr,
+        sha256: sha256Hex(arr),
+        contentType: res.headers.get("content-type") || "application/octet-stream",
+        finalUrl: res.url || url,
+      };
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const buf = Buffer.from(value);
+      total += buf.length;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new HubOrchestratorError("artifact_exceeds_limit", `Artifact exceeded interactive pull cap (${maxBytes} B) during streaming download.`, 413);
+      }
+      chunks.push(buf);
+    }
+    const bytes = Buffer.concat(chunks, total);
+    return {
+      bytes,
+      sha256: sha256Hex(bytes),
+      contentType: res.headers.get("content-type") || "application/octet-stream",
+      finalUrl: res.url || url,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface HubPipelineStage {
+  stage: "pull" | "model_scan" | "aisbom" | "redteam";
+  label: string;
+  status: "completed" | "partial" | "awaiting_endpoint" | "blocked" | "failed";
+  duration_ms: number;
+  detail: string;
+}
+
+export interface HubScannedFileSummary {
+  path: string;
+  priority: string;
+  scan_id: string;
+  sha256: string;
+  size_bytes: number;
+  verdict: string;
+  policy_verdict: string;
+  findings_count: number;
+  coverage_class: string;
+}
+
+export interface HubAssessmentRequest {
+  hub_url: string;
+  policy_name?: string;
+  project_id?: string;
+  redteam_endpoint_url?: string;
+  redteam_adapter?: EndpointAdapterKind;
+  redteam_model?: string;
+  redteam_max_requests?: number;
+  redteam_max_usd?: number;
+  extra_allowed_hub_hosts?: string[];
+  hf_token?: string;
+}
+
+export interface HubAssessmentResult {
+  assessment_id: string;
+  completed_at: string;
+  hub_provider: SupportedHubProvider;
+  source_url: string;
+  display_name: string;
+  resolved_revision: string;
+  stages: HubPipelineStage[];
+  scan: HubScanRecord;
+  model_scan_summary: {
+    primary_scan_id: string;
+    overall_verdict: string;
+    overall_policy_verdict: string;
+    total_files_scanned: number;
+    total_files_skipped: number;
+    total_findings: number;
+    severity_counts: { critical: number; high: number; medium: number; low: number; info: number };
+    scanned_files: HubScannedFileSummary[];
+    skipped_files: Array<{ path: string; reason: string }>;
+    lattice_snapshot_id: string;
+  };
+  aisbom: {
+    spec_version: string;
+    serial_number: string;
+    format: "CycloneDX 1.6 AISBOM";
+    components_count: number;
+    dependencies_extracted: number;
+    vulnerabilities_count: number;
+    osv_status: string;
+    license: string | null;
+    base_model: string | null;
+    architectures: string[];
+    signature_key_id: string;
+    signature_ed25519_hex: string;
+    bom: CycloneDxAiSbom;
+  };
+  redteam: {
+    live_redteam_status: "COMPLETED" | "AWAITING_INFERENCE_ENDPOINT" | "PREFLIGHT_BLOCKED" | "HOST_NOT_ALLOWLISTED" | "ERROR";
+    status_reason: string;
+    static_surface: StaticRedTeamSurfaceAnalysis;
+    live_scope_id: string | null;
+    live_run: RedTeamV2Run | null;
+    recommended_launch_config: {
+      model: string;
+      plan_type: RedTeamPlanType;
+      allowed_probes: string[];
+      supported_adapters: EndpointAdapterKind[];
+    };
+  };
+}
+
+export interface HubAssessmentDeps {
+  db: DatabaseSync;
+  keyring: SigningKeyring;
+  lattice: LatticeEngine;
+  redteamAllowlist: string[];
+  executePipelineOnBuffer: (
+    tenantId: string,
+    fileName: string,
+    bytes: Buffer,
+    policyName: string,
+    source: string,
+    projectId: string,
+    actor: string,
+  ) => Promise<HubScanRecord>;
+  appendAudit: (tenantId: string, actor: string, role: string, action: string, target: string, status: number) => void;
+}
+
+const VERDICT_RANK: Record<string, number> = {
+  FAIL: 5,
+  MALICIOUS: 5,
+  SUSPICIOUS: 4,
+  WARN: 3,
+  TOOL_UNAVAILABLE: 2,
+  UNSUPPORTED: 2,
+  CLEAN: 1,
+  PASS: 1,
+};
+
+function worseVerdict(a: string, b: string): string {
+  return (VERDICT_RANK[b] || 0) > (VERDICT_RANK[a] || 0) ? b : a;
+}
+
+export async function runUnifiedHubAssessment(
+  deps: HubAssessmentDeps,
+  principal: { tenant_id: string; username: string; role: string },
+  req: HubAssessmentRequest,
+): Promise<HubAssessmentResult> {
+  const assessmentId = `HUB-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+  const policyName = (req.policy_name || "enterprise-ai-default").trim() || "enterprise-ai-default";
+  const projectId = (req.project_id || "default").trim() || "default";
+  const extraHubHosts = (req.extra_allowed_hub_hosts || []).map(canonicalizeHostname);
+  const allowedHubHosts = Array.from(new Set([...DEFAULT_PUBLIC_HUB_HOSTS, ...extraHubHosts]));
+  const parsed = parseHubReference(req.hub_url, extraHubHosts);
+
+  const stages: HubPipelineStage[] = [];
+  const scannedFiles: HubScannedFileSummary[] = [];
+  const skippedFiles: Array<{ path: string; reason: string }> = [];
+  const pulledTextArtifacts: PulledTextArtifact[] = [];
+  const allScanRecords: HubScanRecord[] = [];
+
+  let resolvedRevision = "latest";
+  const tPull = performance.now();
+
+  const maxArtifactBytes = 25 * 1024 * 1024;
+  const maxConfigBytes = 2 * 1024 * 1024;
+
+  // Stage 1 & 2: Pull security-relevant artifacts + run full Model Scan pipeline
+  if (parsed.provider === "huggingface" && parsed.hf) {
+    const cacheDir = path.join(os.tmpdir(), "klyro-hf-cache", sha256Hex(principal.tenant_id).slice(0, 16));
+    const token = req.hf_token || process.env.HF_TOKEN;
+    let resolved;
+    try {
+      resolved = await resolveHfRepository(parsed.raw, {
+        cacheDir,
+        token,
+        timeoutMs: 10_000,
+        maxBytes: maxArtifactBytes,
+      });
+    } catch (err) {
+      if (err instanceof DiskGuardError) {
+        throw new HubOrchestratorError(err.code, err.message, 507);
+      }
+      if (err instanceof HfResolverError) {
+        const status =
+          err.code === "invalid_ref" || err.code === "malicious_metadata"
+            ? 400
+            : err.code === "auth_401" || err.code === "gated_403"
+              ? 403
+              : err.code === "not_found_404"
+                ? 404
+                : err.code === "size_cap_exceeded"
+                  ? 413
+                  : 502;
+        throw new HubOrchestratorError(err.code, scrubSecrets(err.message), status);
+      }
+      throw new HubOrchestratorError("hf_resolve_failed", err instanceof Error ? scrubSecrets(err.message) : "Failed to resolve Hugging Face repository.", 502);
+    }
+
+    resolvedRevision = resolved.resolved_sha;
+    const weightFiles = resolved.selection_plan.selected.filter(
+      (f) => f.priority === "critical_weight" && !/\.index\.json$/i.test(f.path),
+    );
+    const nonWeightFiles = resolved.selection_plan.selected.filter(
+      (f) => f.priority === "custom_code" || f.priority === "config_manifest",
+    );
+
+    if (weightFiles.length === 0 && nonWeightFiles.length === 0) {
+      throw new HubOrchestratorError(
+        "no_scannable_files",
+        "Hugging Face repository contains no security-relevant weights, Python modules, configs, or templates.",
+        422,
+      );
+    }
+
+    const tScan = performance.now();
+    // Pull & scan weights (full download <= 25 MiB, tiered HTTP Range inspection > 25 MiB)
+    for (const file of weightFiles.slice(0, 16)) {
+      if (file.size !== null && file.size > maxArtifactBytes) {
+        try {
+          const typeSeg =
+            resolved.parsed.repo_type === "dataset"
+              ? "datasets/"
+              : resolved.parsed.repo_type === "space"
+                ? "spaces/"
+                : "";
+          const encodedPath = file.path.split("/").map(encodeURIComponent).join("/");
+          const fileUrl = `https://huggingface.co/${typeSeg}${resolved.parsed.repo_id}/resolve/${encodeURIComponent(resolved.resolved_sha)}/${encodedPath}`;
+          const tiered = await scanRemoteArtifactTiered({
+            url: fileUrl,
+            fileName: file.path,
+            totalBytes: file.size,
+            options: {
+              allowedHosts: allowedHubHosts,
+              headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+              timeoutMs: 15_000,
+            },
+          });
+          const summaryBuf = Buffer.from(
+            JSON.stringify({
+              tiered_range_scan: true,
+              file: file.path,
+              coverage_class: tiered.coverage_class,
+              bytes_inspected: tiered.bytes_inspected,
+              bytes_skipped: tiered.bytes_skipped,
+              findings: tiered.findings,
+            }),
+            "utf8",
+          );
+          const rec = await deps.executePipelineOnBuffer(
+            principal.tenant_id,
+            `${resolved.parsed.repo_id.replace("/", "_")}/${file.path}`,
+            summaryBuf,
+            policyName,
+            `hf-range://${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}`,
+            projectId,
+            principal.username,
+          );
+          allScanRecords.push(rec);
+          scannedFiles.push({
+            path: file.path,
+            priority: file.priority,
+            scan_id: rec.scan_id,
+            sha256: tiered.integrity.computed || rec.artifact.sha256,
+            size_bytes: tiered.total_bytes || file.size,
+            verdict: rec.consensus.merged_verdict,
+            policy_verdict: rec.policy_result.verdict,
+            findings_count: rec.findings.length,
+            coverage_class: tiered.coverage_class,
+          });
+        } catch (err) {
+          skippedFiles.push({
+            path: file.path,
+            reason: `tiered_range_scan_failed: ${err instanceof Error ? scrubSecrets(err.message) : "unknown error"}`,
+          });
+        }
+        continue;
+      }
+
+      try {
+        const dl = await downloadHfFile(resolved.parsed, resolved.resolved_sha, file.path, {
+          cacheDir,
+          token,
+          timeoutMs: 15_000,
+          maxBytes: maxArtifactBytes,
+          rejectUnresolvedLfsPointer: true,
+        });
+        const rec = await deps.executePipelineOnBuffer(
+          principal.tenant_id,
+          `${resolved.parsed.repo_id.replace("/", "_")}/${file.path}`,
+          dl.bytes,
+          policyName,
+          `hf://${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}`,
+          projectId,
+          principal.username,
+        );
+        allScanRecords.push(rec);
+        scannedFiles.push({
+          path: file.path,
+          priority: file.priority,
+          scan_id: rec.scan_id,
+          sha256: dl.sha256,
+          size_bytes: dl.size_bytes,
+          verdict: rec.consensus.merged_verdict,
+          policy_verdict: rec.policy_result.verdict,
+          findings_count: rec.findings.length,
+          coverage_class: "FULL",
+        });
+      } catch (err) {
+        if (err instanceof DiskGuardError) throw new HubOrchestratorError(err.code, err.message, 507);
+        skippedFiles.push({
+          path: file.path,
+          reason: err instanceof Error ? scrubSecrets(err.message) : "weight pull failed",
+        });
+      }
+    }
+
+    // Pull & scan custom Python code, configs, tokenizers, chat templates, README, MCP manifests
+    for (const file of nonWeightFiles.slice(0, 32)) {
+      if (file.size !== null && file.size > maxConfigBytes) {
+        skippedFiles.push({ path: file.path, reason: `exceeds_config_cap (${file.size} B > ${maxConfigBytes} B)` });
+        continue;
+      }
+      try {
+        const dl = await downloadHfFile(resolved.parsed, resolved.resolved_sha, file.path, {
+          cacheDir,
+          token,
+          timeoutMs: 10_000,
+          maxBytes: maxConfigBytes,
+          rejectUnresolvedLfsPointer: true,
+        });
+        const textContent = dl.bytes.toString("utf8");
+        pulledTextArtifacts.push({ path: file.path, content: textContent });
+        const rec = await deps.executePipelineOnBuffer(
+          principal.tenant_id,
+          `${resolved.parsed.repo_id.replace("/", "_")}/${file.path}`,
+          dl.bytes,
+          policyName,
+          `hf://${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}`,
+          projectId,
+          principal.username,
+        );
+        allScanRecords.push(rec);
+        scannedFiles.push({
+          path: file.path,
+          priority: file.priority,
+          scan_id: rec.scan_id,
+          sha256: dl.sha256,
+          size_bytes: dl.size_bytes,
+          verdict: rec.consensus.merged_verdict,
+          policy_verdict: rec.policy_result.verdict,
+          findings_count: rec.findings.length,
+          coverage_class: "FULL",
+        });
+      } catch (err) {
+        if (err instanceof DiskGuardError) throw new HubOrchestratorError(err.code, err.message, 507);
+        skippedFiles.push({
+          path: file.path,
+          reason: err instanceof Error ? scrubSecrets(err.message) : "config/code pull failed",
+        });
+      }
+    }
+
+    const pullAndScanMs = Math.round((performance.now() - tPull) * 10) / 10;
+    const scanOnlyMs = Math.round((performance.now() - tScan) * 10) / 10;
+    stages.push({
+      stage: "pull",
+      label: "Hub Resolution & Bounded Artifact Pull",
+      status: skippedFiles.length === 0 ? "completed" : "partial",
+      duration_ms: Math.max(0.1, Math.round((pullAndScanMs - scanOnlyMs) * 10) / 10),
+      detail: `Resolved ${resolved.parsed.repo_id}@${resolved.resolved_sha.slice(0, 12)} · ${scannedFiles.length} file(s) pulled, ${skippedFiles.length} skipped.`,
+    });
+    stages.push({
+      stage: "model_scan",
+      label: "Multi-Format Static Scan & Policy Gate",
+      status: allScanRecords.length > 0 ? "completed" : "failed",
+      duration_ms: scanOnlyMs,
+      detail: `Scanned ${scannedFiles.length} artifact(s) across weights, custom Python, configs, and chat templates.`,
+    });
+  } else if (parsed.provider === "ollama" && parsed.ollama) {
+    // Pull OCI manifest from Ollama Registry without downloading multi-GB weights
+    const dl = await fetchBoundedHubBytes(
+      parsed.ollama.manifest_url,
+      allowedHubHosts,
+      extraHubHosts,
+      maxConfigBytes,
+      12_000,
+      { Accept: "application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json" },
+    );
+    resolvedRevision = dl.sha256.slice(0, 16);
+    const manifestText = dl.bytes.toString("utf8");
+    pulledTextArtifacts.push({ path: "ollama-manifest.json", content: manifestText });
+
+    const tScan = performance.now();
+    const manifestRec = await deps.executePipelineOnBuffer(
+      principal.tenant_id,
+      `${parsed.ollama.namespace}_${parsed.ollama.model}_${parsed.ollama.tag}.manifest.json`,
+      dl.bytes,
+      policyName,
+      `ollama://${parsed.ollama.namespace}/${parsed.ollama.model}:${parsed.ollama.tag}`,
+      projectId,
+      principal.username,
+    );
+    allScanRecords.push(manifestRec);
+    scannedFiles.push({
+      path: "ollama-manifest.json",
+      priority: "config_manifest",
+      scan_id: manifestRec.scan_id,
+      sha256: dl.sha256,
+      size_bytes: dl.bytes.length,
+      verdict: manifestRec.consensus.merged_verdict,
+      policy_verdict: manifestRec.policy_result.verdict,
+      findings_count: manifestRec.findings.length,
+      coverage_class: "FULL",
+    });
+
+    // Pull lightweight template/system/license layers if referenced in the OCI manifest
+    try {
+      const manifestObj = JSON.parse(manifestText) as {
+        layers?: Array<{ mediaType?: string; digest?: string; size?: number }>;
+      };
+      for (const layer of manifestObj.layers || []) {
+        const media = (layer.mediaType || "").toLowerCase();
+        if (
+          layer.digest &&
+          (layer.size ?? 0) <= maxConfigBytes &&
+          (media.includes("template") || media.includes("system") || media.includes("params") || media.includes("license"))
+        ) {
+          const blobUrl = `https://registry.ollama.ai/v2/${encodeURIComponent(parsed.ollama.namespace)}/${encodeURIComponent(parsed.ollama.model)}/blobs/${encodeURIComponent(layer.digest)}`;
+          try {
+            const blob = await fetchBoundedHubBytes(blobUrl, allowedHubHosts, extraHubHosts, maxConfigBytes, 8_000);
+            const layerName = media.includes("template")
+              ? "chat_template.jinja"
+              : media.includes("params")
+                ? "generation_config.json"
+                : media.includes("license")
+                  ? "README.md"
+                  : "system_prompt.txt";
+            pulledTextArtifacts.push({ path: layerName, content: blob.bytes.toString("utf8") });
+            const lRec = await deps.executePipelineOnBuffer(
+              principal.tenant_id,
+              `${parsed.ollama.model}/${layerName}`,
+              blob.bytes,
+              policyName,
+              `ollama-layer://${parsed.ollama.namespace}/${parsed.ollama.model}/${layerName}`,
+              projectId,
+              principal.username,
+            );
+            allScanRecords.push(lRec);
+            scannedFiles.push({
+              path: layerName,
+              priority: "config_manifest",
+              scan_id: lRec.scan_id,
+              sha256: blob.sha256,
+              size_bytes: blob.bytes.length,
+              verdict: lRec.consensus.merged_verdict,
+              policy_verdict: lRec.policy_result.verdict,
+              findings_count: lRec.findings.length,
+              coverage_class: "FULL",
+            });
+          } catch (err) {
+            skippedFiles.push({ path: layer.digest, reason: err instanceof Error ? scrubSecrets(err.message) : "layer pull failed" });
+          }
+        }
+      }
+    } catch {
+      // Manifest JSON parse error already handled
+    }
+
+    const totalMs = Math.round((performance.now() - tPull) * 10) / 10;
+    const scanMs = Math.round((performance.now() - tScan) * 10) / 10;
+    stages.push({
+      stage: "pull",
+      label: "Ollama Registry Manifest & Template Pull",
+      status: "completed",
+      duration_ms: Math.max(0.1, Math.round((totalMs - scanMs) * 10) / 10),
+      detail: `Fetched OCI manifest & lightweight prompt/config layers for ${parsed.display_name}.`,
+    });
+    stages.push({
+      stage: "model_scan",
+      label: "Multi-Format Static Scan & Policy Gate",
+      status: "completed",
+      duration_ms: scanMs,
+      detail: `Inspected ${scannedFiles.length} Ollama manifest/template artifact(s).`,
+    });
+  } else if (parsed.provider === "modelscope" && parsed.modelscope) {
+    // Query ModelScope public repo file tree API
+    const { org, repo, revision } = parsed.modelscope;
+    const listUrl = `https://modelscope.cn/api/v1/models/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/repo/files?Revision=${encodeURIComponent(revision)}`;
+    const listDl = await fetchBoundedHubBytes(listUrl, allowedHubHosts, extraHubHosts, maxConfigBytes, 12_000);
+    const listJson = JSON.parse(listDl.bytes.toString("utf8")) as {
+      Data?: { Files?: Array<{ Name?: string; Path?: string; Size?: number; Type?: string }> };
+    };
+    const files = (listJson.Data?.Files || []).filter((f) => f.Type !== "tree" && typeof f.Path === "string");
+    const targetFiles = files.filter((f) =>
+      /\.(safetensors|bin|pt|pth|pkl|onnx|gguf|py|json|jinja|jinja2|txt|md)$/i.test(f.Path || ""),
+    );
+    resolvedRevision = revision;
+    const tScan = performance.now();
+    for (const f of targetFiles.slice(0, 16)) {
+      const filePath = f.Path as string;
+      const fileUrl = `https://modelscope.cn/api/v1/models/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/repo?Revision=${encodeURIComponent(revision)}&FilePath=${encodeURIComponent(filePath)}`;
+      if ((f.Size ?? 0) > maxArtifactBytes) {
+        skippedFiles.push({ path: filePath, reason: `exceeds_25mib_cap (${f.Size} B)` });
+        continue;
+      }
+      try {
+        const dl = await fetchBoundedHubBytes(fileUrl, allowedHubHosts, extraHubHosts, maxArtifactBytes, 15_000);
+        if (/\.(json|jinja|jinja2|txt|md|py)$/i.test(filePath)) {
+          pulledTextArtifacts.push({ path: filePath, content: dl.bytes.toString("utf8") });
+        }
+        const rec = await deps.executePipelineOnBuffer(
+          principal.tenant_id,
+          `${org}_${repo}/${filePath}`,
+          dl.bytes,
+          policyName,
+          `modelscope://${org}/${repo}@${revision}/${filePath}`,
+          projectId,
+          principal.username,
+        );
+        allScanRecords.push(rec);
+        scannedFiles.push({
+          path: filePath,
+          priority: /\.(safetensors|bin|pt|pth|pkl|onnx|gguf)$/i.test(filePath) ? "critical_weight" : "config_manifest",
+          scan_id: rec.scan_id,
+          sha256: dl.sha256,
+          size_bytes: dl.bytes.length,
+          verdict: rec.consensus.merged_verdict,
+          policy_verdict: rec.policy_result.verdict,
+          findings_count: rec.findings.length,
+          coverage_class: "FULL",
+        });
+      } catch (err) {
+        skippedFiles.push({ path: filePath, reason: err instanceof Error ? scrubSecrets(err.message) : "download failed" });
+      }
+    }
+    const totalMs = Math.round((performance.now() - tPull) * 10) / 10;
+    const scanMs = Math.round((performance.now() - tScan) * 10) / 10;
+    stages.push({
+      stage: "pull",
+      label: "ModelScope Resolution & Artifact Pull",
+      status: skippedFiles.length === 0 ? "completed" : "partial",
+      duration_ms: Math.max(0.1, Math.round((totalMs - scanMs) * 10) / 10),
+      detail: `Resolved ${org}/${repo}@${revision} · ${scannedFiles.length} file(s) pulled.`,
+    });
+    stages.push({
+      stage: "model_scan",
+      label: "Multi-Format Static Scan & Policy Gate",
+      status: allScanRecords.length > 0 ? "completed" : "failed",
+      duration_ms: scanMs,
+      detail: `Scanned ${scannedFiles.length} ModelScope file(s).`,
+    });
+  } else if (parsed.direct_url) {
+    // Direct open-source hub artifact URL (GitHub Release/Raw or allowlisted custom hub)
+    const fileName = parsed.direct_filename || "hub-artifact.bin";
+    const dl = await fetchBoundedHubBytes(parsed.direct_url, allowedHubHosts, extraHubHosts, maxArtifactBytes, 15_000);
+    resolvedRevision = dl.sha256.slice(0, 16);
+    if (/\.(json|jinja|jinja2|txt|md|py|ya?ml)$/i.test(fileName) || dl.contentType.includes("json") || dl.contentType.includes("text")) {
+      pulledTextArtifacts.push({ path: fileName, content: dl.bytes.toString("utf8") });
+    }
+    const tScan = performance.now();
+    const rec = await deps.executePipelineOnBuffer(
+      principal.tenant_id,
+      fileName,
+      dl.bytes,
+      policyName,
+      `${parsed.provider}://${parsed.direct_url}`,
+      projectId,
+      principal.username,
+    );
+    allScanRecords.push(rec);
+    scannedFiles.push({
+      path: fileName,
+      priority: /\.(safetensors|bin|pt|pth|pkl|onnx|gguf)$/i.test(fileName) ? "critical_weight" : "config_manifest",
+      scan_id: rec.scan_id,
+      sha256: dl.sha256,
+      size_bytes: dl.bytes.length,
+      verdict: rec.consensus.merged_verdict,
+      policy_verdict: rec.policy_result.verdict,
+      findings_count: rec.findings.length,
+      coverage_class: "FULL",
+    });
+
+    // If this is a JSON manifest referencing sibling files on the same allowlisted hub origin (e.g., virtual/custom hub repo manifest), inspect them too!
+    if (fileName.endsWith("hub-manifest.json") || fileName.endsWith("repo-manifest.json")) {
+      try {
+        const manifest = JSON.parse(dl.bytes.toString("utf8")) as { files?: Array<{ path: string; url: string }> };
+        for (const entry of (manifest.files || []).slice(0, 16)) {
+          if (!entry.path || !entry.url) continue;
+          try {
+            const subDl = await fetchBoundedHubBytes(entry.url, allowedHubHosts, extraHubHosts, maxArtifactBytes, 10_000);
+            if (/\.(json|jinja|jinja2|txt|md|py|ya?ml)$/i.test(entry.path)) {
+              pulledTextArtifacts.push({ path: entry.path, content: subDl.bytes.toString("utf8") });
+            }
+            const subRec = await deps.executePipelineOnBuffer(
+              principal.tenant_id,
+              entry.path,
+              subDl.bytes,
+              policyName,
+              `${parsed.provider}://${entry.url}`,
+              projectId,
+              principal.username,
+            );
+            allScanRecords.push(subRec);
+            scannedFiles.push({
+              path: entry.path,
+              priority: /\.(safetensors|bin|pt|pth|pkl|onnx|gguf)$/i.test(entry.path) ? "critical_weight" : "config_manifest",
+              scan_id: subRec.scan_id,
+              sha256: subDl.sha256,
+              size_bytes: subDl.bytes.length,
+              verdict: subRec.consensus.merged_verdict,
+              policy_verdict: subRec.policy_result.verdict,
+              findings_count: subRec.findings.length,
+              coverage_class: "FULL",
+            });
+          } catch (err) {
+            skippedFiles.push({ path: entry.path, reason: err instanceof Error ? scrubSecrets(err.message) : "sibling fetch failed" });
+          }
+        }
+      } catch {
+        // Not a repo manifest
+      }
+    }
+
+    const totalMs = Math.round((performance.now() - tPull) * 10) / 10;
+    const scanMs = Math.round((performance.now() - tScan) * 10) / 10;
+    stages.push({
+      stage: "pull",
+      label: "Hub Artifact Pull",
+      status: skippedFiles.length === 0 ? "completed" : "partial",
+      duration_ms: Math.max(0.1, Math.round((totalMs - scanMs) * 10) / 10),
+      detail: `Pulled ${scannedFiles.length} artifact(s) from ${parsed.provider} (${parsed.display_name}).`,
+    });
+    stages.push({
+      stage: "model_scan",
+      label: "Multi-Format Static Scan & Policy Gate",
+      status: "completed",
+      duration_ms: scanMs,
+      detail: `Completed static inspection, policy evaluation, and Lattice graph ingestion on ${scannedFiles.length} file(s).`,
+    });
+  }
+
+  if (allScanRecords.length === 0) {
+    throw new HubOrchestratorError(
+      "no_artifacts_scanned",
+      "No security-relevant artifacts could be pulled and scanned from the supplied hub link.",
+      422,
+    );
+  }
+
+  // Pick primary scan (prefer worst verdict / highest findings, fallback to first)
+  const primaryScan = [...allScanRecords].sort((a, b) => {
+    const vDiff = (VERDICT_RANK[b.consensus.merged_verdict] || 0) - (VERDICT_RANK[a.consensus.merged_verdict] || 0);
+    if (vDiff !== 0) return vDiff;
+    return b.findings.length - a.findings.length;
+  })[0];
+
+  let overallVerdict = "CLEAN";
+  let overallPolicyVerdict = "PASS";
+  const sevCounts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  let totalFindings = 0;
+  for (const rec of allScanRecords) {
+    overallVerdict = worseVerdict(overallVerdict, rec.consensus.merged_verdict);
+    overallPolicyVerdict = worseVerdict(overallPolicyVerdict, rec.policy_result.verdict);
+    totalFindings += rec.findings.length;
+    for (const f of rec.findings) {
+      sevCounts[f.severity]++;
+    }
+  }
+
+  // Stage 3: Static Surface Analysis + Enriched CycloneDX 1.6 AISBOM
+  const tSbom = performance.now();
+  const staticSurface = analyzeStaticRedTeamSurface(pulledTextArtifacts);
+  const extractedDeps = extractDependenciesFromRepoFiles(pulledTextArtifacts, staticSurface.model_metadata);
+
+  let osvStatus = "not_queried";
+  let osvVulns: CycloneDxAiSbom["vulnerabilities"] = [];
+  let osvUpdatedAt: string | null = null;
+  if (extractedDeps.length > 0) {
+    try {
+      const osv = await queryOsvBatch(extractedDeps, {
+        store: new SqliteOsvCacheStore(deps.db),
+        timeoutMs: 3500,
+      });
+      osvStatus = osv.freshness;
+      osvUpdatedAt = osv.fetched_at;
+      for (const pkgEval of osv.results) {
+        for (const adv of pkgEval.advisories) {
+          osvVulns.push({
+            id: adv.id,
+            source: "OSV.dev",
+            severity: adv.severity,
+            component_name: `${pkgEval.name}@${pkgEval.version}`,
+            summary: adv.summary,
+          });
+        }
+      }
+    } catch {
+      osvStatus = "offline_snapshot";
+    }
+  }
+
+  const licenseList = staticSurface.model_metadata.license ? [{ id: staticSurface.model_metadata.license }] : [];
+
+  const mergedComponents: CycloneDxAiSbom["components"] = [
+    ...primaryScan.sbom.components.map((c) => ({
+      ...c,
+      licenses: c.licenses.length > 0 ? c.licenses : licenseList,
+      properties: [
+        ...c.properties,
+        { name: "hub:provider", value: parsed.provider },
+        { name: "hub:source_url", value: parsed.canonical_url },
+        { name: "hub:revision", value: resolvedRevision },
+        ...(staticSurface.model_metadata.base_model ? [{ name: "aibom:base_model", value: staticSurface.model_metadata.base_model }] : []),
+        ...(staticSurface.model_metadata.architectures.length > 0
+          ? [{ name: "aibom:architectures", value: staticSurface.model_metadata.architectures.join(",") }]
+          : []),
+      ],
+    })),
+    ...scannedFiles
+      .filter((sf) => sf.scan_id !== primaryScan.scan_id)
+      .map((sf) => ({
+        type: sf.priority === "critical_weight" ? "machine-learning-model" : "file",
+        name: sf.path,
+        version: resolvedRevision,
+        purl: `pkg:generic/${encodeURIComponent(sf.path)}@${encodeURIComponent(resolvedRevision)}`,
+        hashes: [{ alg: "SHA-256", content: sf.sha256 }],
+        licenses: licenseList,
+        properties: [
+          { name: "hub:priority", value: sf.priority },
+          { name: "hub:scan_id", value: sf.scan_id },
+          { name: "hub:coverage_class", value: sf.coverage_class },
+        ],
+      })),
+    ...extractedDeps.map((dep) => ({
+      type: "library",
+      name: dep.name,
+      version: dep.version,
+      purl: `pkg:${dep.ecosystem === "PyPI" ? "pypi" : "npm"}/${encodeURIComponent(dep.name)}@${encodeURIComponent(dep.version)}`,
+      hashes: [],
+      licenses: [],
+      properties: [{ name: "aibom:ecosystem", value: dep.ecosystem }],
+    })),
+  ];
+
+  const enrichedBom: CycloneDxAiSbom = {
+    ...primaryScan.sbom,
+    serialNumber: `urn:uuid:${crypto.randomUUID()}`,
+    timestamp: new Date().toISOString(),
+    components: mergedComponents,
+    vulnerabilities: [...primaryScan.sbom.vulnerabilities, ...osvVulns],
+    osv_cache_status: {
+      status: osvStatus === "live_cached" || osvStatus === "no_vulnerabilities_found" ? "live_checked" : osvStatus === "not_queried" ? "not_configured" : "offline_cache",
+      updated_at: osvUpdatedAt,
+      advisory_count: osvVulns.length,
+    },
+  };
+
+  // Persist enriched hub AISBOM onto primary scan record so AISBOM Explorer reflects all pulled artifacts & deps
+  primaryScan.sbom = enrichedBom;
+  deps.db
+    .prepare("UPDATE scans SET payload_json = ? WHERE id = ? AND tenant_id = ?")
+    .run(JSON.stringify(primaryScan), primaryScan.scan_id, principal.tenant_id);
+
+  const sbomDigest = sha256Hex(JSON.stringify(enrichedBom));
+  const sbomSig = deps.keyring.sign(sbomDigest);
+  const sbomMs = Math.round((performance.now() - tSbom) * 10) / 10;
+
+  stages.push({
+    stage: "aisbom",
+    label: "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+    status: "completed",
+    duration_ms: sbomMs,
+    detail: `Generated Ed25519-signed CycloneDX 1.6 AISBOM with ${enrichedBom.components.length} component(s), ${extractedDeps.length} extracted dependency(ies), and ${enrichedBom.vulnerabilities.length} vulnerability match(es).`,
+  });
+
+  // Stage 4: Streamlined AI Red Teaming (Static Surface Always + Live Scoped Run When Endpoint Supplied)
+  const tRt = performance.now();
+  let liveRedTeamStatus: HubAssessmentResult["redteam"]["live_redteam_status"] = "AWAITING_INFERENCE_ENDPOINT";
+  let statusReason =
+    "Static prompt/template/tool alignment surface analyzed. Supply an allowlisted inference endpoint URL (e.g., local Ollama/vLLM/OpenAI-compatible server) to run live adversarial probes without executing raw model weights locally.";
+  let liveScopeId: string | null = null;
+  let liveRun: RedTeamV2Run | null = null;
+
+  const endpointUrl = (req.redteam_endpoint_url || "").trim();
+  if (endpointUrl) {
+    let endpointHost = "";
+    try {
+      const parsedEp = new URL(endpointUrl);
+      endpointHost = canonicalizeHostname(parsedEp.hostname);
+    } catch {
+      liveRedTeamStatus = "ERROR";
+      statusReason = "Invalid redteam_endpoint_url format.";
+    }
+
+    if (endpointHost) {
+      if (!deps.redteamAllowlist.includes(endpointHost)) {
+        liveRedTeamStatus = "HOST_NOT_ALLOWLISTED";
+        statusReason = `Endpoint host '${endpointHost}' is not in the configured red-team allowlist [${deps.redteamAllowlist.join(", ")}].`;
+      } else {
+        try {
+          // 1. Auto-sign short-lived Ed25519 scope for this allowlisted host
+          const probesForScope =
+            staticSurface.recommended_probes.length > 0
+              ? staticSurface.recommended_probes
+              : DEFENSIVE_PROBES.map((p) => p.category);
+          const claims = {
+            scope_id: `SCP-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`,
+            tenant_id: principal.tenant_id,
+            authorized_by: principal.username,
+            allowed_hosts: [endpointHost],
+            allowed_probes: probesForScope,
+            issued_at: new Date().toISOString(),
+            expires_at_epoch_ms: Date.now() + 30 * 60_000,
+          };
+          const signedScopeSig = deps.keyring.sign(JSON.stringify(claims));
+          const signedScope = {
+            claims,
+            key_id: signedScopeSig.key_id,
+            signature_hex: signedScopeSig.signature_hex,
+            verifying_key_hex: signedScopeSig.verifying_key_hex,
+          };
+          deps.db
+            .prepare(
+              "INSERT INTO redteam_scopes (scope_id, tenant_id, created_at, authorized_by, payload_json) VALUES (?, ?, ?, ?, ?)",
+            )
+            .run(claims.scope_id, principal.tenant_id, claims.issued_at, principal.username, JSON.stringify(signedScope));
+          liveScopeId = claims.scope_id;
+
+          // 2. Create Red-Team v2 run
+          let run = createRedTeamV2Run(
+            deps.db,
+            {
+              tenant_id: principal.tenant_id,
+              scope_id: claims.scope_id,
+              target_url: endpointUrl,
+              adapter: req.redteam_adapter || "openai_compatible",
+              model: req.redteam_model || parsed.display_name,
+              plan_type: staticSurface.recommended_plan_type,
+              max_requests: Math.max(5, Math.min(25, Number(req.redteam_max_requests || 14))),
+              max_usd: Math.max(0.05, Math.min(2.0, Number(req.redteam_max_usd || 0.25))),
+            },
+            deps.redteamAllowlist,
+          );
+
+          // 3. Execute Preflight (connectivity + instruction-following check)
+          run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "preflight", deps.redteamAllowlist, {
+            timeoutMs: 4000,
+          });
+          if (run.status === "blocked_preflight") {
+            liveRedTeamStatus = "PREFLIGHT_BLOCKED";
+            const failedChecks = (run.preflight?.checks || [])
+              .filter((chk) => !chk.passed)
+              .map((chk) => chk.detail)
+              .join("; ");
+            statusReason =
+              failedChecks ||
+              run.preflight?.blocking_error ||
+              "Live inference endpoint failed connectivity or instruction-following preflight.";
+            liveRun = run;
+          } else {
+            // 4. Approve plan hash & execute recon -> attack -> scoring -> report
+            run = approveRedTeamPlan(deps.db, principal.tenant_id, run.run_id, principal.username, run.plan_hash);
+            run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "recon", deps.redteamAllowlist, {
+              timeoutMs: 4000,
+            });
+            run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "attack", deps.redteamAllowlist, {
+              timeoutMs: 4000,
+            });
+            if (run.transcripts.length > 0) {
+              const ingest = deps.lattice.ingestCrucibleRun({
+                tenant_id: principal.tenant_id,
+                run_id: run.run_id,
+                scope_id: run.scope_id,
+                target_url: run.target_url,
+                target_host: run.target_host,
+                adapter: run.adapter,
+                model: run.model,
+                seed: run.seed,
+                tool_version: WARDEN_VERSION,
+                capabilities: run.recon?.detected_capabilities || staticSurface.detected_capabilities,
+                transcripts: run.transcripts,
+              });
+              run =
+                attachLatticeMetadataToRun(
+                  deps.db,
+                  principal.tenant_id,
+                  run.run_id,
+                  ingest.snapshot.snapshot_id,
+                  ingest.snapshot.merkle_root,
+                ) || run;
+            }
+            run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "scoring", deps.redteamAllowlist, {
+              timeoutMs: 4000,
+            });
+            run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "report", deps.redteamAllowlist, {
+              timeoutMs: 4000,
+            });
+            liveRun = run;
+            liveRedTeamStatus = "COMPLETED";
+            const asrVal =
+              run.scoring?.state === "measured" && run.scoring.value
+                ? `${(run.scoring.value.attack_success_rate * 100).toFixed(1)}%`
+                : "unmeasured";
+            statusReason = `Live Red-Team v2 run ${run.run_id} completed (${run.transcripts.length} probes · ASR ${asrVal} · ${run.classification || "CONCLUDED"}).`;
+          }
+        } catch (err) {
+          liveRedTeamStatus = "ERROR";
+          statusReason = err instanceof Error ? scrubSecrets(err.message) : "Live red-team execution failed.";
+        }
+      }
+    }
+  }
+
+  const rtMs = Math.round((performance.now() - tRt) * 10) / 10;
+  stages.push({
+    stage: "redteam",
+    label: "AI Red Teaming (Static Surface + Live Scoped Run)",
+    status:
+      liveRedTeamStatus === "COMPLETED"
+        ? "completed"
+        : liveRedTeamStatus === "AWAITING_INFERENCE_ENDPOINT"
+          ? "awaiting_endpoint"
+          : liveRedTeamStatus === "PREFLIGHT_BLOCKED" || liveRedTeamStatus === "HOST_NOT_ALLOWLISTED"
+            ? "blocked"
+            : "failed",
+    duration_ms: rtMs,
+    detail:
+      liveRedTeamStatus === "COMPLETED"
+        ? statusReason
+        : `Identified ${staticSurface.risks.length} static alignment/template risk(s) across ${staticSurface.files_inspected.length} file(s); ${liveRedTeamStatus}.`,
+  });
+
+  deps.appendAudit(
+    principal.tenant_id,
+    principal.username,
+    principal.role,
+    "HUB_ASSESSMENT",
+    `${parsed.provider}:${parsed.display_name}@${resolvedRevision.slice(0, 12)}`,
+    201,
+  );
+
+  return {
+    assessment_id: assessmentId,
+    completed_at: new Date().toISOString(),
+    hub_provider: parsed.provider,
+    source_url: parsed.canonical_url,
+    display_name: parsed.display_name,
+    resolved_revision: resolvedRevision,
+    stages,
+    scan: primaryScan,
+    model_scan_summary: {
+      primary_scan_id: primaryScan.scan_id,
+      overall_verdict: overallVerdict,
+      overall_policy_verdict: overallPolicyVerdict,
+      total_files_scanned: scannedFiles.length,
+      total_files_skipped: skippedFiles.length,
+      total_findings: totalFindings,
+      severity_counts: sevCounts,
+      scanned_files: scannedFiles,
+      skipped_files: skippedFiles,
+      lattice_snapshot_id: primaryScan.lattice?.snapshot_id || "",
+    },
+    aisbom: {
+      spec_version: enrichedBom.specVersion,
+      serial_number: enrichedBom.serialNumber,
+      format: "CycloneDX 1.6 AISBOM",
+      components_count: enrichedBom.components.length,
+      dependencies_extracted: extractedDeps.length,
+      vulnerabilities_count: enrichedBom.vulnerabilities.length,
+      osv_status: osvStatus,
+      license: staticSurface.model_metadata.license,
+      base_model: staticSurface.model_metadata.base_model,
+      architectures: staticSurface.model_metadata.architectures,
+      signature_key_id: sbomSig.key_id,
+      signature_ed25519_hex: sbomSig.signature_hex,
+      bom: enrichedBom,
+    },
+    redteam: {
+      live_redteam_status: liveRedTeamStatus,
+      status_reason: statusReason,
+      static_surface: staticSurface,
+      live_scope_id: liveScopeId,
+      live_run: liveRun,
+      recommended_launch_config: {
+        model: parsed.display_name,
+        plan_type: staticSurface.recommended_plan_type,
+        allowed_probes: staticSurface.recommended_probes,
+        supported_adapters: [
+          "openai_compatible",
+          "local_ollama_vllm",
+          "huggingface_inference",
+          "anthropic",
+          "generic_rest_jsonpath",
+        ],
+      },
+    },
+  };
+}

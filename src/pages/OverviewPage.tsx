@@ -563,7 +563,7 @@ export function OverviewPage({
           {!data || data.latest_scans.length === 0 ? (
             <EmptyStateIllustration
               title="No model artifacts have been scanned yet"
-              description="Upload a model file or scan an inert control fixture to produce real findings, a CycloneDX 1.6 AI SBOM, and an Ed25519-signed evidence bundle."
+              description="Upload a model file, paste a Hugging Face or open-source hub URL, or scan an inert control fixture to produce real findings, a CycloneDX 1.6 AISBOM, and an Ed25519-signed evidence bundle."
               action={
                 <button
                   type="button"
