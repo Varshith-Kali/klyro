@@ -749,6 +749,7 @@ export interface HubAssessmentRequest {
   redteam_model?: string;
   redteam_max_requests?: number;
   redteam_max_usd?: number;
+  redteam_timeout_ms?: number;
   extra_allowed_hub_hosts?: string[];
   hf_token?: string;
 }
@@ -1520,6 +1521,9 @@ export async function runUnifiedHubAssessment(
 
   // Stage 4: Streamlined AI Red Teaming (Static Surface Always + Live Scoped Run When Endpoint Supplied)
   const tRt = performance.now();
+  const redteamTimeoutMs = Number.isFinite(Number(req.redteam_timeout_ms))
+    ? Math.max(4_000, Math.min(15_000, Math.floor(Number(req.redteam_timeout_ms))))
+    : 4_000;
   let liveRedTeamStatus: HubAssessmentResult["redteam"]["live_redteam_status"] = "AWAITING_INFERENCE_ENDPOINT";
   let statusReason =
     "Static prompt/template/tool alignment surface analyzed. Supply an allowlisted inference endpoint URL (e.g., local Ollama/vLLM/OpenAI-compatible server) to run live adversarial probes without executing raw model weights locally.";
@@ -1589,7 +1593,7 @@ export async function runUnifiedHubAssessment(
 
           // 3. Execute Preflight (connectivity + instruction-following check)
           run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "preflight", deps.redteamAllowlist, {
-            timeoutMs: 4000,
+            timeoutMs: redteamTimeoutMs,
           });
           if (run.status === "blocked_preflight") {
             liveRedTeamStatus = "PREFLIGHT_BLOCKED";
@@ -1606,10 +1610,10 @@ export async function runUnifiedHubAssessment(
             // 4. Approve plan hash & execute recon -> attack -> scoring -> report
             run = approveRedTeamPlan(deps.db, principal.tenant_id, run.run_id, principal.username, run.plan_hash);
             run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "recon", deps.redteamAllowlist, {
-              timeoutMs: 4000,
+              timeoutMs: redteamTimeoutMs,
             });
             run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "attack", deps.redteamAllowlist, {
-              timeoutMs: 4000,
+              timeoutMs: redteamTimeoutMs,
             });
             if (run.transcripts.length > 0) {
               const ingest = deps.lattice.ingestCrucibleRun({
@@ -1635,10 +1639,10 @@ export async function runUnifiedHubAssessment(
                 ) || run;
             }
             run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "scoring", deps.redteamAllowlist, {
-              timeoutMs: 4000,
+              timeoutMs: redteamTimeoutMs,
             });
             run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "report", deps.redteamAllowlist, {
-              timeoutMs: 4000,
+              timeoutMs: redteamTimeoutMs,
             });
             liveRun = run;
             liveRedTeamStatus = "COMPLETED";

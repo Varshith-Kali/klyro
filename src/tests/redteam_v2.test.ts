@@ -152,6 +152,8 @@ describe("B7: Red-Team Engine v2 (7-Phase State Machine, Hard Gates, Budgets, Ki
       const halted = await executeRedTeamPhase(db, "t1", budgetRun.run_id, "attack", ["127.0.0.1"]);
       expect(halted.budget.requests_used).toBeLessThanOrEqual(1);
       expect(halted.status).toBe("budget_exceeded");
+      expect(halted.transcripts).toHaveLength(1);
+      expect(halted.transcripts[0].attempt).toBe(1);
 
       const killRun = createRedTeamV2Run(
         db,

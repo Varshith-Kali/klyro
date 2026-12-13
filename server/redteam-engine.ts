@@ -501,8 +501,9 @@ export async function executeRedTeamPhase(
         run.budget.usd_used >= run.budget.max_usd
       ) {
         run.status = "budget_exceeded";
-        saveRun(db, run);
-        return run;
+        // Preserve any attempts already collected in this phase before leaving the
+        // loop. Returning here used to discard the whole batch at an exact cap.
+        break;
       }
 
       const probe = DEFENSIVE_PROBES[i];
