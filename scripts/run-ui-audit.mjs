@@ -7,6 +7,12 @@ import { chromium } from "../.tools/ui-qa/node_modules/playwright/index.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const runDir = path.resolve(root, process.env.EVIDENCE_RUN_DIR || "evidence/runs/current/ui");
 if (!runDir.startsWith(`${root}${path.sep}`)) throw new Error("UI evidence directory must stay inside the workspace.");
+const instanceUrl = process.env.TEST_INSTANCE_URL;
+if (!instanceUrl) throw new Error("TEST_INSTANCE_URL is required; run this audit through npm run test:instance -- --ui-audit.");
+const parsedInstanceUrl = new URL(instanceUrl);
+if (parsedInstanceUrl.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(parsedInstanceUrl.hostname)) {
+  throw new Error("UI audit only accepts a loopback URL from the isolated test-instance harness.");
+}
 fs.mkdirSync(runDir, { recursive: true });
 const axePath = path.join(root, ".tools/ui-qa/node_modules/axe-core/axe.min.js");
 const targets = [
@@ -16,7 +22,7 @@ const targets = [
 const report = {
   evidence_class: "REAL_TOOL",
   tested_system_class: "REAL_APP",
-  url: "http://127.0.0.1:3000/",
+  url: `${instanceUrl.replace(/\/$/, "")}/`,
   browser: "Playwright Chromium headless",
   targets,
   screens: [],
@@ -39,7 +45,15 @@ try {
     const response = await page.goto(report.url, { waitUntil: "domcontentloaded", timeout: 120000 });
     if (!response?.ok()) throw new Error(`UI returned HTTP ${response?.status() ?? "no response"}`);
     await page.addScriptTag({ path: axePath });
-    await page.getByRole("heading", { name: "Security Posture Overview" }).waitFor({ state: "visible", timeout: 90000 });
+    await page.locator('[aria-label="Security posture score"]').waitFor({ state: "visible", timeout: 90000 });
+    if (!process.env.TEST_INSTANCE_USERNAME || !process.env.TEST_INSTANCE_PASSWORD) {
+      throw new Error("Fresh test-instance credentials are required to exercise the authenticated UI.");
+    }
+    await page.getByRole("button", { name: "Sign In", exact: true }).click();
+    await page.locator('input[type="text"]').fill(process.env.TEST_INSTANCE_USERNAME);
+    await page.locator('input[type="password"]').fill(process.env.TEST_INSTANCE_PASSWORD);
+    await page.getByRole("button", { name: "Sign In", exact: true }).last().click();
+    await page.getByText(`${process.env.TEST_INSTANCE_USERNAME} · admin`, { exact: true }).waitFor({ state: "visible", timeout: 15000 });
     await settleUiAnimations(page);
     await page.locator("main").waitFor({ state: "visible", timeout: 20000 });
     const nav = page.locator('nav[aria-label="Primary navigation"] button');

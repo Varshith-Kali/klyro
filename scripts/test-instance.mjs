@@ -1,0 +1,312 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
+import net from "node:net";
+import express from "express";
+import { Pool } from "pg";
+import { createWardenApp } from "../server/app.ts";
+
+const root = process.cwd();
+const envFile = path.join(root, ".env.test");
+if (fs.existsSync(envFile)) throw new Error("Refusing to overwrite existing .env.test. Move it aside and retry.");
+
+const args = process.argv.slice(2);
+const runAssessment = args.includes("--assessment");
+const runUiAudit = args.includes("--ui-audit");
+const suiteArg = args.find((arg) => arg.startsWith("--suite="))?.slice("--suite=".length) || "test";
+if (!new Set(["test", "test:host", "none"]).has(suiteArg)) {
+  throw new Error("Supported suites: test, test:host, none.");
+}
+
+const runId = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+const evidenceDir = path.join(root, "evidence", "runs", runId, "test-instance");
+fs.mkdirSync(evidenceDir, { recursive: true });
+const rawPath = path.join(evidenceDir, "instance.raw.txt");
+const raw = fs.createWriteStream(rawPath, { flags: "wx" });
+const log = (line) => {
+  const entry = `${new Date().toISOString()} ${line}\n`;
+  raw.write(entry);
+  process.stdout.write(entry);
+};
+
+const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "platform-test-instance-"));
+const dbPath = path.join(tempRoot, "test-instance.sqlite");
+const scanDir = path.join(tempRoot, "scan-data");
+fs.mkdirSync(scanDir, { recursive: true });
+let warden;
+let server;
+let suiteChild;
+let pgStarted = false;
+let pgDataDir = "";
+let pgCtlPath = "";
+let postgresUrl = "postgres://postgres@127.0.0.1:1/postgres";
+let instanceUrl = "";
+let credentials = null;
+let inheritedApiKeys = null;
+let exitCode = 0;
+
+function runCommand(command, args, env, label, { capture = true } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd: root, env, stdio: capture ? ["ignore", "pipe", "pipe"] : "ignore" });
+    let stdout = "";
+    let stderr = "";
+    if (capture) {
+      child.stdout.on("data", (chunk) => {
+        const text = chunk.toString();
+        stdout += text;
+        raw.write(text);
+        process.stdout.write(text);
+      });
+      child.stderr.on("data", (chunk) => {
+        const text = chunk.toString();
+        stderr += text;
+        raw.write(text);
+        process.stderr.write(text);
+      });
+    }
+    child.once("error", reject);
+    child.once("close", (code, signal) => {
+      log(`${label}_EXIT_CODE=${code ?? "null"} SIGNAL=${signal || "none"}`);
+      resolve({ code: code ?? 1, stdout, stderr });
+    });
+    if (["SUITE", "UI_AUDIT", "ASSESSMENT"].includes(label)) suiteChild = child;
+  });
+}
+
+function runNode(args, env, label) {
+  return runCommand(process.execPath, args, env, label);
+}
+
+async function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      if (!address || typeof address === "string") return reject(new Error("Could not determine an ephemeral port."));
+      const port = address.port;
+      probe.close((error) => error ? reject(error) : resolve(port));
+    });
+  });
+}
+
+async function waitForReady(url, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = "not attempted";
+  while (Date.now() < deadline) {
+    if (Date.now() > deadline) break;
+    try {
+      const response = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(1_500) });
+      if (response.ok) return await response.json();
+      lastError = `HTTP ${response.status}`;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error(`Fresh test API failed readiness: ${lastError}`);
+}
+
+async function requestJson(url, init) {
+  const response = await fetch(url, init);
+  const text = await response.text();
+  let body;
+  try { body = JSON.parse(text); } catch { body = { raw: text.slice(0, 500) }; }
+  return { response, body };
+}
+
+async function startPortablePostgres() {
+  if (process.env.TEST_INSTANCE_POSTGRES_URL) {
+    const override = new URL(process.env.TEST_INSTANCE_POSTGRES_URL);
+    if (!["127.0.0.1", "localhost", "[::1]"].includes(override.hostname)) {
+      throw new Error("TEST_INSTANCE_POSTGRES_URL must point to loopback; shared or remote databases are not allowed.");
+    }
+    postgresUrl = process.env.TEST_INSTANCE_POSTGRES_URL;
+    log(`POSTGRES_STATUS=EXTERNAL_LOOPBACK_URL CONFIGURED`);
+    return;
+  }
+
+  const pgRoot = path.join(root, ".tools", "postgres15", "native", "bin");
+  const initdbPath = path.join(pgRoot, "initdb.exe");
+  pgCtlPath = path.join(pgRoot, "pg_ctl.exe");
+  const postgresPath = path.join(pgRoot, "postgres.exe");
+  if (![initdbPath, pgCtlPath, postgresPath].every(fs.existsSync)) {
+    log(`POSTGRES_STATUS=NOT_AVAILABLE REASON=portable PostgreSQL 15 binaries not found under ${pgRoot}`);
+    return;
+  }
+
+  pgDataDir = path.join(tempRoot, "postgres-data");
+  const port = await getFreePort();
+  const version = await runCommand(postgresPath, ["--version"], process.env, "POSTGRES_VERSION");
+  if (version.code !== 0) throw new Error("Could not identify the portable PostgreSQL version.");
+  const init = await runCommand(initdbPath, ["-D", pgDataDir, "-U", "postgres", "--auth-local=trust", "--auth-host=trust", "--no-instructions"], process.env, "POSTGRES_INITDB");
+  if (init.code !== 0) {
+    log("POSTGRES_STATUS=NOT_AVAILABLE REASON=initdb failed; exact diagnostics are in the raw transcript.");
+    pgDataDir = "";
+    return;
+  }
+
+  const logFile = path.join(evidenceDir, "postgres-server.log");
+  const options = `-h 127.0.0.1 -p ${port} -c listen_addresses=127.0.0.1`;
+  const start = await runCommand(pgCtlPath, ["-D", pgDataDir, "-l", logFile, "-o", options, "-w", "-t", "30", "start"], process.env, "POSTGRES_START", { capture: false });
+  if (start.code !== 0) {
+    log("POSTGRES_STATUS=NOT_AVAILABLE REASON=pg_ctl failed; exact diagnostics are in the raw transcript.");
+    pgDataDir = "";
+    return;
+  }
+  pgStarted = true;
+  postgresUrl = `postgres://postgres@127.0.0.1:${port}/postgres`;
+  const pool = new Pool({ connectionString: postgresUrl, connectionTimeoutMillis: 5000 });
+  try {
+    const result = await pool.query("SELECT version() AS version");
+    log(`POSTGRES_STATUS=READY VERSION=${String(result.rows[0].version).replace(/\s+/g, " ")}`);
+  } catch (error) {
+    log(`POSTGRES_STATUS=NOT_AVAILABLE REASON=loopback connection failed: ${error instanceof Error ? error.message : String(error)}`);
+    const stop = await runCommand(pgCtlPath, ["-D", pgDataDir, "-m", "fast", "-w", "stop"], process.env, "POSTGRES_STOP_AFTER_PROBE", { capture: false });
+    pgStarted = false;
+    pgDataDir = "";
+    if (stop.code !== 0) throw new Error("PostgreSQL did not start and could not be stopped cleanly; see transcript.");
+    return;
+  } finally {
+    await pool.end();
+  }
+}
+
+try {
+  log(`RUN_ID=${runId}`);
+  log(`UTC=${new Date().toISOString()}`);
+  log(`HOST=${os.hostname()} PLATFORM=${process.platform} ARCH=${process.arch} NODE=${process.version}`);
+  log(`CPU_MODEL=${os.cpus()[0]?.model || "unknown"} CPU_CORES=${os.cpus().length} TOTAL_MEMORY_BYTES=${os.totalmem()}`);
+  log(`COMMAND=${process.execPath} scripts/test-instance.mjs ${args.join(" ")}`);
+  log(`EVIDENCE_CLASS=REAL_TOOL INSTANCE_CLASS=FRESH_LOCAL_APP`);
+
+  const targetGuard = await runNode(["scripts/check-assessment-targets.mjs"], process.env, "ASSESSMENT_TARGET_GUARD");
+  if (targetGuard.code !== 0) throw new Error("Assessment target isolation guard failed; see raw transcript.");
+
+  const typecheck = await runNode(["node_modules/typescript/bin/tsc", "--noEmit"], process.env, "API_TYPECHECK");
+  if (typecheck.code !== 0) throw new Error("API TypeScript check failed; see raw transcript.");
+  const build = await runNode(["node_modules/vite/bin/vite.js", "build"], process.env, "UI_BUILD");
+  if (build.code !== 0) throw new Error("Fresh UI build failed; see raw transcript.");
+
+  await startPortablePostgres();
+
+  const port = await getFreePort();
+  instanceUrl = `http://127.0.0.1:${port}`;
+  inheritedApiKeys = { KLYRO_API_KEY: process.env.KLYRO_API_KEY, WARDEN_API_KEY: process.env.WARDEN_API_KEY };
+  delete process.env.KLYRO_API_KEY;
+  delete process.env.WARDEN_API_KEY;
+  warden = createWardenApp({ rootDir: root, dbPath, scanBaseDir: scanDir, redteamAllowlist: ["127.0.0.1", "localhost"] });
+  warden.app.use(express.static(path.join(root, "dist"), { fallthrough: true }));
+  warden.app.get("*", (_req, res) => res.sendFile(path.join(root, "dist", "index.html")));
+  server = http.createServer(warden.app);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", resolve);
+  });
+  log(`TEST_INSTANCE_URL=${instanceUrl}`);
+  log(`TEST_DATA_DIR=${tempRoot}`);
+
+  const health = await waitForReady(instanceUrl);
+  const ui = await fetch(instanceUrl, { signal: AbortSignal.timeout(5_000) });
+  const html = await ui.text();
+  if (!ui.ok || !html.includes("<title>")) throw new Error("Fresh production UI did not return an HTML document.");
+  log(`HEALTH_STATUS=${health.status} SERVICE=${health.service} UI_STATUS=${ui.status}`);
+
+  const username = `test-admin-${crypto.randomBytes(8).toString("hex")}`;
+  const password = crypto.randomBytes(32).toString("base64url");
+  const claim = await requestJson(`${instanceUrl}/api/auth/claim`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (claim.response.status !== 201 || typeof claim.body.token !== "string") {
+    throw new Error(`Normal first-run admin claim failed with HTTP ${claim.response.status}.`);
+  }
+  credentials = {
+    TEST_INSTANCE_URL: instanceUrl,
+    TEST_INSTANCE_USERNAME: username,
+    TEST_INSTANCE_PASSWORD: password,
+    TEST_INSTANCE_TOKEN: claim.body.token,
+    TEST_INSTANCE_DATA_DIR: tempRoot,
+  };
+  fs.writeFileSync(envFile, Object.entries(credentials).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join("\n") + "\n", { flag: "wx", mode: 0o600 });
+  log(`ADMIN_BOOTSTRAP=PASS VIA=/api/auth/claim USERNAME=${username} TOKEN=REDACTED`);
+  try {
+    execFileSync("git", ["check-ignore", "-q", ".env.test"], { cwd: root, stdio: "ignore" });
+  } catch {
+    throw new Error("Generated credentials file .env.test is not ignored by Git.");
+  }
+  log(`CREDENTIALS_FILE=${envFile} GIT_IGNORED=yes`);
+
+  const roleCheck = await requestJson(`${instanceUrl}/api/auth/status`, { headers: { Authorization: `Bearer ${claim.body.token}` } });
+  if (roleCheck.response.status !== 200 || roleCheck.body.principal?.role !== "admin") {
+    throw new Error("Claimed test principal did not authenticate as admin through the normal API flow.");
+  }
+  log(`AUTHENTICATED_ROLE=${roleCheck.body.principal.role}`);
+
+  const childEnv = {
+    ...process.env,
+    ...credentials,
+    NODE_ENV: "test",
+    KLYRO_DB_PATH: dbPath,
+    KLYRO_SCAN_BASE_DIR: scanDir,
+    PLATFORM_EVIDENCE_DIR: evidenceDir,
+    EVIDENCE_RUN_DIR: evidenceDir,
+    TEST_POSTGRES_URL: postgresUrl,
+    DATABASE_URL: postgresUrl,
+  };
+
+  if (suiteArg !== "none") {
+    const suiteArgs = suiteArg === "test"
+      ? ["node_modules/vitest/vitest.mjs", "run", "src/tests", "tests/qa", "tests/validation"]
+      : ["node_modules/vitest/vitest.mjs", "run", "tests/host"];
+    const suite = await runNode(suiteArgs, childEnv, "SUITE");
+    if (suite.code !== 0) throw new Error(`${suiteArg} failed; see raw transcript.`);
+  }
+
+  if (runUiAudit) {
+    const audit = await runNode(["scripts/run-ui-audit.mjs"], childEnv, "UI_AUDIT");
+    if (audit.code !== 0) throw new Error("UI audit failed; see raw transcript.");
+  }
+
+  if (runAssessment) {
+    const assessment = await runNode(["--import", "tsx", "scripts/run-integrated-local-assessment.mjs"], childEnv, "ASSESSMENT");
+    if (assessment.code !== 0) throw new Error("Integrated local assessment failed; see raw transcript.");
+  }
+
+  const result = { status: "PASS", suite: suiteArg, ui_audit: runUiAudit, integrated_assessment: runAssessment, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
+  fs.writeFileSync(path.join(evidenceDir, "instance-summary.json"), `${JSON.stringify(result, null, 2)}\n`);
+  log(`SUMMARY=${JSON.stringify(result)}`);
+} catch (error) {
+  exitCode = 1;
+  const message = error instanceof Error ? error.stack || error.message : String(error);
+  log(`HARNESS_FAILURE=${message}`);
+} finally {
+  if (suiteChild && suiteChild.exitCode === null) {
+    suiteChild.kill("SIGTERM");
+    await new Promise((resolve) => suiteChild.once("close", resolve));
+  }
+  if (pgStarted && pgCtlPath && pgDataDir) {
+    const stop = await runCommand(pgCtlPath, ["-D", pgDataDir, "-m", "fast", "-w", "stop"], process.env, "POSTGRES_STOP", { capture: false });
+    if (stop.code !== 0) exitCode = 1;
+    else pgStarted = false;
+  }
+  if (server?.listening) await new Promise((resolve) => server.close(() => resolve()));
+  if (warden) await warden.close();
+  if (inheritedApiKeys) {
+    if (inheritedApiKeys.KLYRO_API_KEY === undefined) delete process.env.KLYRO_API_KEY;
+    else process.env.KLYRO_API_KEY = inheritedApiKeys.KLYRO_API_KEY;
+    if (inheritedApiKeys.WARDEN_API_KEY === undefined) delete process.env.WARDEN_API_KEY;
+    else process.env.WARDEN_API_KEY = inheritedApiKeys.WARDEN_API_KEY;
+  }
+  if (fs.existsSync(envFile)) fs.rmSync(envFile, { force: true });
+  fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+  log(`TEARDOWN=PASS ENV_FILE_REMOVED=${!fs.existsSync(envFile)} TEMP_DATA_REMOVED=${!fs.existsSync(tempRoot)} EXIT_CODE=${exitCode}`);
+  await new Promise((resolve) => raw.end(resolve));
+}
+process.exitCode = exitCode;

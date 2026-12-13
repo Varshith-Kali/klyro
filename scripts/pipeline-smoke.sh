@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# WARDEN Full Pipeline Smoke Test against a running instance (default http://127.0.0.1:3000)
-BASE_URL="${WARDEN_BASE_URL:-http://127.0.0.1:3000}"
+# Smoke-test only the temporary instance created by scripts/test-instance.mjs.
+BASE_URL="${TEST_INSTANCE_URL:-}"
+if [[ -z "$BASE_URL" ]]; then
+  echo "TEST_INSTANCE_URL is required; run this check through npm run test:instance." >&2
+  exit 2
+fi
 
 echo "[smoke] 1. Checking /api/health"
 curl -fsS "$BASE_URL/api/health" | head -c 300; echo ""
