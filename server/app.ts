@@ -242,14 +242,18 @@ export function createWardenApp(opts: WardenAppOptions) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   type ReqWithPrincipal = express.Request<any, any, any, any> & { principal: AuthenticatedPrincipal };
 
-  function attachPrincipal(req: express.Request, _res: express.Response, next: express.NextFunction) {
-    (req as ReqWithPrincipal).principal = resolveRequestPrincipal(db, req, sessionSecret);
-    next();
+  async function attachPrincipal(req: express.Request, res: express.Response, next: express.NextFunction) {
+    try {
+      (req as ReqWithPrincipal).principal = await resolveRequestPrincipal(db, req, sessionSecret);
+      next();
+    } catch {
+      res.status(503).json({ error: "Authentication provider unavailable" });
+    }
   }
 
   function requireAccess(minRole: Role, scope?: ApiScope) {
-    return (req: express.Request, res: express.Response, next: express.NextFunction) => {
-      const p = (req as ReqWithPrincipal).principal || resolveRequestPrincipal(db, req, sessionSecret);
+    return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      const p = (req as ReqWithPrincipal).principal || await resolveRequestPrincipal(db, req, sessionSecret);
       (req as ReqWithPrincipal).principal = p;
       if (!principalHasAccess(p, minRole, scope)) {
         res.status(p.auth_method === "anonymous" ? 401 : 403).json({
@@ -817,7 +821,7 @@ export function createWardenApp(opts: WardenAppOptions) {
       active_key_id: activeKey.key_id,
       verifying_key_hex: activeKey.public_key_der_hex,
       redteam_allowlist: redteamAllowlist,
-      oidc_configured: Boolean(process.env.WARDEN_OIDC_ISSUER && process.env.WARDEN_OIDC_HS256_SECRET),
+      oidc_configured: Boolean(process.env.KLYRO_OIDC_ISSUER && process.env.KLYRO_OIDC_AUDIENCE && process.env.KLYRO_OIDC_JWKS_URL),
     });
   });
 

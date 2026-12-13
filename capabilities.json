@@ -25,7 +25,7 @@
     {"capability_id":"CAP-TRIAGE","name":"Finding triage and disposition","owner":"Governance","tests":["src/tests/verdict_triage_policy.test.ts"],"benchmark_ids":[],"status":"UNVERIFIED"},
     {"capability_id":"CAP-WEBHOOK","name":"Webhook delivery and failure handling","owner":"Integrations","tests":["src/tests/failure_modes_and_contracts.test.ts"],"benchmark_ids":[],"status":"UNVERIFIED"},
     {"capability_id":"CAP-AUTH-RBAC","name":"Authentication, authorization, and RBAC","owner":"Identity","tests":["src/tests/security_tenant_db.test.ts","src/tests/platform_security_audit.test.ts"],"benchmark_ids":[],"status":"UNVERIFIED"},
-    {"capability_id":"CAP-OIDC-JWKS","name":"OIDC asymmetric JWKS validation","owner":"Identity","tests":["src/tests/platform_security_audit.test.ts"],"benchmark_ids":[],"status":"UNVERIFIED"},
+    {"capability_id":"CAP-OIDC-JWKS","name":"OIDC asymmetric JWKS validation","owner":"Identity","tests":["src/tests/oidc_jwks.test.ts","src/tests/security_tenant_db.test.ts"],"benchmark_ids":[],"status":"VERIFIED_LOCAL"},
     {"capability_id":"CAP-QUEUE-WORKERS","name":"Persistent scanner worker queue","owner":"Runtime","tests":["src/tests/workers_cache_dag.test.ts","src/tests/jobs.test.ts"],"benchmark_ids":["BENCH-QUEUE-REAL-JOB"],"status":"UNVERIFIED"},
     {"capability_id":"CAP-CACHE","name":"Content-addressed scan cache","owner":"Runtime","tests":["src/tests/workers_cache_dag.test.ts"],"benchmark_ids":["BENCH-CACHE-REAL-SCAN"],"status":"UNVERIFIED"},
     {"capability_id":"CAP-DB-POSTGRES","name":"PostgreSQL persistence","owner":"Runtime","tests":["src/tests/postgres_and_sqlite_queue.test.ts"],"benchmark_ids":["BENCH-DB-POSTGRES"],"status":"UNVERIFIED"},

@@ -54,6 +54,8 @@ New-Item -ItemType Directory -Force $env:KLYRO_SCAN_BASE_DIR | Out-Null
 
 The server only accepts project-scan paths beneath `KLYRO_SCAN_BASE_DIR`. Keep API keys, OIDC credentials, and other secrets in your process environment or a local secret manager; never commit them to `.env` files.
 
+For production OIDC, set `KLYRO_OIDC_ISSUER`, `KLYRO_OIDC_AUDIENCE`, and an HTTPS `KLYRO_OIDC_JWKS_URL`. The platform pins RS256, checks the issuer, audience, expiry, not-before time, and subject, and rejects key URLs supplied by a token. The HS256 compatibility path requires both `NODE_ENV=development` and `KLYRO_OIDC_ALLOW_HS256_DEV=1`; it is disabled in production.
+
 PostgreSQL is optional for normal UI use. To run the PostgreSQL-specific tests, start a local PostgreSQL server and set `TEST_POSTGRES_URL` in the test process. The test suite skips those cases when the variable is absent.
 
 ## Verify or troubleshoot

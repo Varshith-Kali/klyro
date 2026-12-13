@@ -445,9 +445,15 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
     const prevKey = process.env.KLYRO_API_KEY;
     const prevOidc = process.env.KLYRO_OIDC_HS256_SECRET;
     const prevIss = process.env.KLYRO_OIDC_ISSUER;
+    const prevAud = process.env.KLYRO_OIDC_AUDIENCE;
+    const prevHsFlag = process.env.KLYRO_OIDC_ALLOW_HS256_DEV;
+    const prevNodeEnv = process.env.NODE_ENV;
     process.env.KLYRO_API_KEY = "test-admin-key-12345";
     process.env.KLYRO_OIDC_HS256_SECRET = "oidc-test-secret-abcdef1234567890";
     process.env.KLYRO_OIDC_ISSUER = "https://idp.test.internal";
+    process.env.KLYRO_OIDC_AUDIENCE = "klyro-test";
+    process.env.KLYRO_OIDC_ALLOW_HS256_DEV = "1";
+    process.env.NODE_ENV = "development";
     const appCtx = createWardenApp({
       rootDir: process.cwd(),
       dbPath: ":memory:",
@@ -531,6 +537,7 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
         const p = Buffer.from(
           JSON.stringify({
             iss: "https://idp.test.internal",
+            aud: "klyro-test",
             sub,
             tenant_id: tenant,
             role,
@@ -584,6 +591,12 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
       else process.env.KLYRO_OIDC_HS256_SECRET = prevOidc;
       if (prevIss === undefined) delete process.env.KLYRO_OIDC_ISSUER;
       else process.env.KLYRO_OIDC_ISSUER = prevIss;
+      if (prevAud === undefined) delete process.env.KLYRO_OIDC_AUDIENCE;
+      else process.env.KLYRO_OIDC_AUDIENCE = prevAud;
+      if (prevHsFlag === undefined) delete process.env.KLYRO_OIDC_ALLOW_HS256_DEV;
+      else process.env.KLYRO_OIDC_ALLOW_HS256_DEV = prevHsFlag;
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
       appCtx.db.close();
     }
   });

@@ -47,4 +47,8 @@ Windows / POSIX native launchers: `pwsh -File run-native.ps1` or `bash run-nativ
 - **Approved model execution**: Red-team model targets must be served by Ollama from a GGUF model through the signed localhost gateway. Scanner inputs and local model directories must never be loaded as targets.
 - **Scoped Red Teaming**: All outbound red-team requests require an Ed25519-signed scope, explicit host allowlist, redirect refusal, hard request/token/USD/time budgets, and a live kill switch.
 - **Honest Tool Reporting**: Missing external scanners always surface `TOOL_UNAVAILABLE` with the underlying OS or import error—never fabricated results.
+
+## Assessment and Benchmark Status
+
+The current independent assessment is [LOCAL_TEST_REPORT_3.md](LOCAL_TEST_REPORT_3.md). Detection benchmark methodology and its `NOT_RUN` status are documented in [BENCH_PROTOCOL.md](BENCH_PROTOCOL.md) and [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md); known coverage limits are listed in [KNOWN_BLIND_SPOTS.md](KNOWN_BLIND_SPOTS.md).
 - **Zero-Trust API & Graph Isolation**: Strict SSRF guards, argv-only subprocess execution (zero `shell: true`), log/XSS/prompt-injection sanitization, secret redaction, RBAC, and tenant-scoped Findings Graph isolation.

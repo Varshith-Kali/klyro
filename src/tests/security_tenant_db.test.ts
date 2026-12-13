@@ -168,7 +168,7 @@ describe("B8 Security Hardening, Multi-Tenant IDOR Isolation, Key Rotation, B9 O
     expect(deleteCross.status).toBe(403);
   });
 
-  it("supports scoped API keys (create, authenticate, enforce scope, revoke) and OIDC HS256 JWT hook", async () => {
+  it("supports scoped API keys and development-only HS256 JWT verification", async () => {
     // Create a read-only scoped key for tenant-keys
     const keyRes = await fetch(`${baseUrl}/api/keys`, {
       method: "POST",
@@ -206,36 +206,53 @@ describe("B8 Security Hardening, Multi-Tenant IDOR Isolation, Key Rotation, B9 O
     });
     expect(revokeRes.status).toBe(200);
 
-    // Verify OIDC HS256 JWT verification hook
-    const prevIss = process.env.WARDEN_OIDC_ISSUER;
-    const prevSec = process.env.WARDEN_OIDC_HS256_SECRET;
-    process.env.WARDEN_OIDC_ISSUER = "https://idp.warden.local";
-    process.env.WARDEN_OIDC_HS256_SECRET = "super-secret-oidc-test-key";
+    const prevIss = process.env.KLYRO_OIDC_ISSUER;
+    const prevAud = process.env.KLYRO_OIDC_AUDIENCE;
+    const prevSec = process.env.KLYRO_OIDC_HS256_SECRET;
+    const prevHsFlag = process.env.KLYRO_OIDC_ALLOW_HS256_DEV;
+    const prevNodeEnv = process.env.NODE_ENV;
+    process.env.KLYRO_OIDC_ISSUER = "https://idp.example.test";
+    process.env.KLYRO_OIDC_AUDIENCE = "klyro-test";
+    process.env.KLYRO_OIDC_HS256_SECRET = "super-secret-oidc-test-key";
+    process.env.KLYRO_OIDC_ALLOW_HS256_DEV = "1";
+    process.env.NODE_ENV = "development";
     try {
-      const hdr = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
-      const pay = Buffer.from(
-        JSON.stringify({
-          iss: "https://idp.warden.local",
+      const makeToken = (header: Record<string, string>, claims: Record<string, unknown>) => {
+        const hdr = Buffer.from(JSON.stringify(header)).toString("base64url");
+        const pay = Buffer.from(JSON.stringify(claims)).toString("base64url");
+        const sig = crypto.createHmac("sha256", "super-secret-oidc-test-key").update(`${hdr}.${pay}`).digest("base64url");
+        return `${hdr}.${pay}.${sig}`;
+      };
+      const claims = {
+          iss: "https://idp.example.test",
+          aud: "klyro-test",
           sub: "oidc-alice",
           tenant_id: "tenant-oidc",
           role: "analyst",
           scopes: ["read:scans", "write:scans"],
           exp: Math.floor(Date.now() / 1000) + 300,
-        }),
-      ).toString("base64url");
-      const sig = crypto
-        .createHmac("sha256", "super-secret-oidc-test-key")
-        .update(`${hdr}.${pay}`)
-        .digest("base64url");
-      const principal = verifyOidcBearerToken(`${hdr}.${pay}.${sig}`);
+        };
+      const principal = await verifyOidcBearerToken(makeToken({ alg: "HS256", typ: "JWT" }, claims));
       expect(principal).not.toBeNull();
       expect(principal?.tenant_id).toBe("tenant-oidc");
       expect(principal?.auth_method).toBe("oidc");
+      expect(await verifyOidcBearerToken(makeToken({ alg: "RS256", typ: "JWT" }, claims))).toBeNull();
+      expect(await verifyOidcBearerToken(makeToken({ alg: "HS256", typ: "JWT" }, { ...claims, exp: 1 }))).toBeNull();
+      expect(await verifyOidcBearerToken(makeToken({ alg: "HS256", typ: "JWT" }, { ...claims, aud: "wrong" }))).toBeNull();
+      expect(await verifyOidcBearerToken(makeToken({ alg: "HS256", typ: "JWT" }, { ...claims, iss: "https://wrong.test" }))).toBeNull();
+      process.env.NODE_ENV = "production";
+      expect(await verifyOidcBearerToken(makeToken({ alg: "HS256", typ: "JWT" }, claims))).toBeNull();
     } finally {
-      if (prevIss === undefined) delete process.env.WARDEN_OIDC_ISSUER;
-      else process.env.WARDEN_OIDC_ISSUER = prevIss;
-      if (prevSec === undefined) delete process.env.WARDEN_OIDC_HS256_SECRET;
-      else process.env.WARDEN_OIDC_HS256_SECRET = prevSec;
+      if (prevIss === undefined) delete process.env.KLYRO_OIDC_ISSUER;
+      else process.env.KLYRO_OIDC_ISSUER = prevIss;
+      if (prevAud === undefined) delete process.env.KLYRO_OIDC_AUDIENCE;
+      else process.env.KLYRO_OIDC_AUDIENCE = prevAud;
+      if (prevSec === undefined) delete process.env.KLYRO_OIDC_HS256_SECRET;
+      else process.env.KLYRO_OIDC_HS256_SECRET = prevSec;
+      if (prevHsFlag === undefined) delete process.env.KLYRO_OIDC_ALLOW_HS256_DEV;
+      else process.env.KLYRO_OIDC_ALLOW_HS256_DEV = prevHsFlag;
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
     }
   });
 

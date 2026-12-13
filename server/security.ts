@@ -213,55 +213,155 @@ export function verifySessionToken(token: string, secret: Buffer): Authenticated
   }
 }
 
-/**
- * OIDC-ready JWT verifier hook (supports HS256 shared-secret verification when WARDEN_OIDC_HS256_SECRET
- * and WARDEN_OIDC_ISSUER are configured, validating iss, aud, exp, sub, tenant_id, role).
- */
-export function verifyOidcBearerToken(token: string): AuthenticatedPrincipal | null {
-  const issuer = (process.env.KLYRO_OIDC_ISSUER || process.env.WARDEN_OIDC_ISSUER)?.trim();
-  const hsSecret = (process.env.KLYRO_OIDC_HS256_SECRET || process.env.WARDEN_OIDC_HS256_SECRET)?.trim();
-  if (!issuer || !hsSecret) return null;
+type OidcClaims = {
+  iss?: string;
+  aud?: string | string[];
+  exp?: number;
+  nbf?: number;
+  sub?: string;
+  tenant_id?: string;
+  role?: Role;
+  scopes?: ApiScope[];
+};
 
+const JWKS_CACHE_TTL_MS = 5 * 60_000;
+const JWKS_FETCH_TIMEOUT_MS = 3_000;
+const jwksCache = new Map<string, { expires_at: number; keys: crypto.JsonWebKey[] }>();
+const jwksForcedRefresh = new Map<string, number>();
+let devHsWarningLogged = false;
+
+function oidcPrincipal(claims: OidcClaims, issuer: string, audience: string): AuthenticatedPrincipal | null {
+  const now = Date.now() / 1000;
+  const audList = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (claims.iss !== issuer || !audList.includes(audience)) return null;
+  if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || now >= claims.exp) return null;
+  if (claims.nbf !== undefined &&
+    (typeof claims.nbf !== "number" || !Number.isFinite(claims.nbf) || now < claims.nbf)) return null;
+  if (typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 256) return null;
+  const role: Role = claims.role === "admin" || claims.role === "analyst" ? claims.role : "viewer";
+  const allowedScopes = new Set<string>(["read:scans", "write:scans", "read:triage", "write:triage", "write:policies", "run:redteam", "admin:keys", "admin:tenant", "*"]);
+  const scopes: ApiScope[] = Array.isArray(claims.scopes)
+    ? claims.scopes.filter((scope: unknown): scope is ApiScope => typeof scope === "string" && allowedScopes.has(scope))
+    : ["read:scans"];
+  return {
+    username: escapeLogControlChars(claims.sub),
+    role,
+    tenant_id: escapeLogControlChars(typeof claims.tenant_id === "string" ? claims.tenant_id : "default"),
+    scopes,
+    auth_method: "oidc",
+  };
+}
+
+async function getJwks(jwksUrl: string, forceRefresh = false): Promise<crypto.JsonWebKey[]> {
+  const cached = jwksCache.get(jwksUrl);
+  const now = Date.now();
+  if (cached && cached.expires_at > now && !forceRefresh) return cached.keys;
+  if (forceRefresh && cached && (jwksForcedRefresh.get(jwksUrl) ?? 0) > now - 30_000) return cached.keys;
+  if (forceRefresh) jwksForcedRefresh.set(jwksUrl, now);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), JWKS_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(jwksUrl, { redirect: "error", signal: controller.signal, headers: { accept: "application/json" } });
+    if (!response.ok) {
+      jwksCache.set(jwksUrl, { expires_at: Date.now() + 15_000, keys: [] });
+      return [];
+    }
+    const contentLength = Number(response.headers.get("content-length") || "0");
+    if (contentLength > 1_048_576 || !response.body) return [];
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 1_048_576) {
+        await reader.cancel();
+        return [];
+      }
+      chunks.push(value);
+    }
+    const body = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");
+    const parsed = JSON.parse(body) as { keys?: unknown };
+    if (!Array.isArray(parsed.keys) || parsed.keys.length > 100) return [];
+    const keys = parsed.keys.filter((key): key is crypto.JsonWebKey => {
+      if (!key || typeof key !== "object") return false;
+      const candidate = key as crypto.JsonWebKey;
+      const keyOps = (candidate as crypto.JsonWebKey & { key_ops?: unknown }).key_ops;
+      return candidate.kty === "RSA" && typeof candidate.kid === "string" && candidate.kid.length <= 128 &&
+        typeof candidate.n === "string" && Buffer.from(candidate.n, "base64url").length >= 256 &&
+        (!candidate.use || candidate.use === "sig") && (!candidate.alg || candidate.alg === "RS256") &&
+        (keyOps === undefined || (Array.isArray(keyOps) && keyOps.includes("verify")));
+    });
+    jwksCache.set(jwksUrl, { expires_at: Date.now() + JWKS_CACHE_TTL_MS, keys });
+    return keys;
+  } catch {
+    jwksCache.set(jwksUrl, { expires_at: Date.now() + 15_000, keys: [] });
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function verifyDevHs256(token: string, issuer: string, audience: string, secret: string): AuthenticatedPrincipal | null {
+  if (process.env.NODE_ENV !== "development" || process.env.KLYRO_OIDC_ALLOW_HS256_DEV !== "1") return null;
+  if (!devHsWarningLogged) {
+    console.warn("WARNING: development-only HS256 OIDC verification is enabled; never use this mode in production.");
+    devHsWarningLogged = true;
+  }
   const parts = token.split(".");
   if (parts.length !== 3) return null;
-  const [hdrB64, payB64, sigB64] = parts;
   try {
-    const hdr = JSON.parse(Buffer.from(hdrB64, "base64url").toString("utf8")) as { alg?: string };
-    if (hdr.alg !== "HS256") return null;
-    const expected = crypto
-      .createHmac("sha256", hsSecret)
-      .update(`${hdrB64}.${payB64}`)
-      .digest("base64url");
-    const a = Buffer.from(sigB64);
-    const b = Buffer.from(expected);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")) as { alg?: string };
+    if (header.alg !== "HS256") return null;
+    const expected = crypto.createHmac("sha256", secret).update(`${parts[0]}.${parts[1]}`).digest();
+    const supplied = Buffer.from(parts[2], "base64url");
+    if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return null;
+    const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as OidcClaims;
+    return oidcPrincipal(claims, issuer, audience);
+  } catch {
+    return null;
+  }
+}
 
-    const claims = JSON.parse(Buffer.from(payB64, "base64url").toString("utf8")) as {
-      iss?: string;
-      aud?: string | string[];
-      exp?: number;
-      sub?: string;
-      tenant_id?: string;
-      role?: Role;
-      scopes?: ApiScope[];
+/** OIDC verifier: production accepts only RS256 with a matching, cached JWKS key. */
+export async function verifyOidcBearerToken(token: string): Promise<AuthenticatedPrincipal | null> {
+  if (token.length > 16_384) return null;
+  const issuer = process.env.KLYRO_OIDC_ISSUER?.trim();
+  const audience = process.env.KLYRO_OIDC_AUDIENCE?.trim();
+  if (!issuer || !audience) return null;
+  const hsSecret = process.env.KLYRO_OIDC_HS256_SECRET?.trim();
+  if (hsSecret && process.env.NODE_ENV === "development" && process.env.KLYRO_OIDC_ALLOW_HS256_DEV === "1") {
+    return verifyDevHs256(token, issuer, audience, hsSecret);
+  }
+  const jwksUrl = process.env.KLYRO_OIDC_JWKS_URL?.trim();
+  if (!jwksUrl) return null;
+  try {
+    const url = new URL(jwksUrl);
+    const testLoopback = process.env.NODE_ENV === "test" && ["127.0.0.1", "::1", "localhost"].includes(url.hostname);
+    if (url.protocol !== "https:" && !testLoopback) return null;
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")) as {
+      alg?: string; kid?: string; crit?: unknown; jku?: unknown; x5u?: unknown;
     };
-    if (claims.iss !== issuer) return null;
-    const expectedAud = process.env.WARDEN_OIDC_AUDIENCE?.trim();
-    if (expectedAud) {
-      const audList = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-      if (!audList.includes(expectedAud)) return null;
+    if (header.alg !== "RS256" || typeof header.kid !== "string" || header.kid.length > 128 ||
+      header.crit !== undefined || header.jku !== undefined || header.x5u !== undefined) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as OidcClaims;
+    const verifyWith = (keys: crypto.JsonWebKey[]) => {
+      const jwk = keys.find((key) => key.kid === header.kid && key.alg !== "HS256");
+      if (!jwk) return { matched_key: false, principal: null };
+      const publicKey = crypto.createPublicKey({ key: jwk, format: "jwk" });
+      const valid = crypto.verify("RSA-SHA256", Buffer.from(`${parts[0]}.${parts[1]}`), publicKey, Buffer.from(parts[2], "base64url"));
+      return { matched_key: true, principal: valid ? oidcPrincipal(payload, issuer, audience) : null };
+    };
+    const keys = await getJwks(url.toString());
+    let result = verifyWith(keys);
+    if (!result.matched_key) {
+      const refreshed = await getJwks(url.toString(), true);
+      result = verifyWith(refreshed);
     }
-    if (!claims.exp || Date.now() / 1000 >= claims.exp) return null;
-    if (!claims.sub) return null;
-
-    const role: Role = claims.role === "admin" || claims.role === "analyst" ? claims.role : "viewer";
-    return {
-      username: escapeLogControlChars(claims.sub),
-      role,
-      tenant_id: escapeLogControlChars(claims.tenant_id || "default"),
-      scopes: Array.isArray(claims.scopes) ? claims.scopes : ["*"],
-      auth_method: "oidc",
-    };
+    return result.principal;
   } catch {
     return null;
   }
@@ -399,11 +499,11 @@ export function revokeApiKey(db: DatabaseSync, tenantId: string, keyId: string):
   return Number(res.changes || 0) > 0;
 }
 
-export function resolveRequestPrincipal(
+export async function resolveRequestPrincipal(
   db: DatabaseSync,
   req: express.Request,
   sessionSecret: Buffer,
-): AuthenticatedPrincipal {
+): Promise<AuthenticatedPrincipal> {
   const authHeader = req.headers.authorization;
   const apiKeyHeader = req.headers["x-api-key"];
   const envKey = (process.env.KLYRO_API_KEY || process.env.WARDEN_API_KEY)?.trim();
@@ -446,7 +546,7 @@ export function resolveRequestPrincipal(
     const session = verifySessionToken(tok, sessionSecret);
     if (session) return session;
 
-    const oidc = verifyOidcBearerToken(tok);
+    const oidc = await verifyOidcBearerToken(tok);
     if (oidc) return oidc;
   }
 
