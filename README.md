@@ -37,12 +37,14 @@ Windows / POSIX native launchers: `pwsh -File run-native.ps1` or `bash run-nativ
 | `bun run check:doc-commands` | Verify every documented script & file reference resolves | Fails build on broken commands |
 | `bun run check:lockfile` | Enforce single lockfile (`bun.lock`) | Fails build if conflicting lockfiles exist |
 | `bun run check:secrets` | Scan repository for hardcoded secrets & key material | Fails build on credential leaks |
+| `python scripts/check-no-model-load.py` | AST scan for model/pickle deserialization and inference APIs in repository Python | Fails on unreviewed model-loader calls |
 | `node bin/verify-bundle.mjs <bundle.json>` | Zero-dependency offline Ed25519 evidence bundle verification | Exits 0 valid, 1 tampered (1-release alias: `bin/warden-verify.mjs`) |
 | `pwsh -File scripts/verify-host.ps1` | Fail-fast host verification kit for native engines, real models & browser audits | `UNVERIFIED_LOCAL` [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] [CLAIM:CLM-LOCAL-REAL-MODELS] [CLAIM:CLM-LOCAL-BROWSER-E2E] |
 
 ## Security & Safety Guarantees
 
-- **Static model scanning**: The scanner pipeline inspects artifacts statically or through bounded HTTP range reads. Do not load or execute scanner input artifacts when assessing the scanner. An earlier local test violated that boundary; see [LOCAL_TEST_REPORT_2.md](LOCAL_TEST_REPORT_2.md).
+- **Static model scanning**: Scanner inputs are inspected statically or through bounded HTTP range reads. The worker now blocks pickle global resolution and model-runtime imports; CI checks Python sources for model loaders. A prior assessment violated this boundary; see [INCIDENT_B10.md](INCIDENT_B10.md) and [LOCAL_TEST_REPORT_2.md](LOCAL_TEST_REPORT_2.md).
+- **Approved model execution**: Red-team model targets must be served by Ollama from a GGUF model through the signed localhost gateway. Scanner inputs and local model directories must never be loaded as targets.
 - **Scoped Red Teaming**: All outbound red-team requests require an Ed25519-signed scope, explicit host allowlist, redirect refusal, hard request/token/USD/time budgets, and a live kill switch.
 - **Honest Tool Reporting**: Missing external scanners always surface `TOOL_UNAVAILABLE` with the underlying OS or import error—never fabricated results.
 - **Zero-Trust API & Graph Isolation**: Strict SSRF guards, argv-only subprocess execution (zero `shell: true`), log/XSS/prompt-injection sanitization, secret redaction, RBAC, and tenant-scoped Findings Graph isolation.

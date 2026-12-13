@@ -27,6 +27,7 @@
     "check:lockfile": "node scripts/check-single-lockfile.mjs",
     "check:doc-commands": "node scripts/check-doc-commands.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
+    "check:no-model-load": "python scripts/check-no-model-load.py",
     "check:quality": "tsx scripts/check-code-quality.mjs",
     "test:mutation": "tsx scripts/mutation-test.mjs",
     "bench:graph": "tsx scripts/bench-graph-scale.mjs",
@@ -34,7 +35,8 @@
     "generate-docs": "node scripts/generate-docs.mjs",
     "check-ui-quality": "node scripts/check-ui-quality.mjs",
     "features:generate": "bun scripts/generate-feature-matrix.mjs",
-    "features:check": "bun scripts/check-feature-matrix.mjs --strict"
+    "features:check": "bun scripts/check-feature-matrix.mjs --strict",
+    "capabilities:check": "node scripts/check-capabilities.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

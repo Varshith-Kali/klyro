@@ -44,6 +44,7 @@ function Invoke-Step {
 Write-Host "Host Verification Kit output directory: $OutDir"
 
 Invoke-Step "01-lockfile-and-secrets" "bun run check:lockfile && bun run check:secrets && bun run check:doc-commands"
+Invoke-Step "01a-scanner-input-no-load-guard" "python scripts/check-no-model-load.py"
 Invoke-Step "02-doctor" "bun run doctor"
 Invoke-Step "03-code-quality-and-typecheck" "bun run check:quality && bun run lint"
 Invoke-Step "04-unit-integration-security" "bun run test"

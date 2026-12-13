@@ -23,6 +23,12 @@ import io
 import json
 import os
 import sys
+from no_model_load_guard import install_no_model_load_guard
+
+# Install before importing any third-party scanner library. The guard rejects
+# pickle global resolution and any import of a model runtime in this process.
+install_no_model_load_guard()
+
 import time
 import traceback
 from typing import Any, Dict, List, Optional, Tuple
@@ -216,8 +222,13 @@ def run_fickling(
     pickled = Pickled.load(io.BytesIO(raw))
     results = check_safety(pickled)
     findings_out: List[Dict[str, Any]] = []
-    severity_label = str(getattr(results, "severity", "LIKELY_SAFE")).upper()
-    detailed = getattr(results, "detailed_results", {}) or {}
+    severity_value = getattr(results, "severity", "LIKELY_SAFE")
+    severity_label = str(getattr(severity_value, "name", severity_value)).upper()
+    # Fickling 0.1.13 exposes detailed_results as a method (not a property).
+    # Prefer the stable serialized report shape and keep parsing static.
+    serialized = results.to_dict() if callable(getattr(results, "to_dict", None)) else {}
+    detailed = serialized.get("detailed_results", {}) if isinstance(serialized, dict) else {}
+    detailed = detailed if isinstance(detailed, dict) else {}
     for rule_name, detail in detailed.items():
         findings_out.append(
             {

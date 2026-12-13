@@ -25,6 +25,7 @@ run_step() {
 }
 
 run_step "01-lockfile-and-secrets" bash -c "bun run check:lockfile && bun run check:secrets && bun run check:doc-commands"
+run_step "01a-scanner-input-no-load-guard" python3 scripts/check-no-model-load.py
 run_step "02-doctor" bun run doctor
 run_step "03-code-quality-and-typecheck" bash -c "bun run check:quality && bun run lint"
 run_step "04-unit-integration-security" bun run test

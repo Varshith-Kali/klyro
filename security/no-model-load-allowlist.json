@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0.0",
+  "allowlist": [
+    {
+      "path": "tests/security/no_model_load_guard_test.py",
+      "rules": ["pickle.loads", "importlib.import_module:torch"],
+      "reason": "Reviewed security regression stimulus: proves the runtime hook blocks pickle.find_class and torch import in an isolated subprocess."
+    }
+  ]
+}
