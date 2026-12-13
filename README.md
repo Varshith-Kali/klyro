@@ -7,9 +7,11 @@ Static model artifact inspection, multi-format zero-disk range scanning, AI SBOM
 
 ## Quick Start
 
+For a native Windows installation, including pinned runtimes, isolated scanner setup, first administrator sign-in, and UI walkthrough, see [INSTALLATION.md](INSTALLATION.md).
+
 ```bash
 bun install --frozen-lockfile
-bun run dev          # Start API server + React console on port 3000
+bun run dev          # Start API server + React console on port 3000 (after tools are installed)
 bun run worker       # Run standalone decoupled queue worker (SQLite or PostgreSQL)
 bun run build        # Production frontend bundle
 ```
@@ -40,7 +42,7 @@ Windows / POSIX native launchers: `pwsh -File run-native.ps1` or `bash run-nativ
 
 ## Security & Safety Guarantees
 
-- **No Model Execution**: Model artifacts are inspected purely statically or via bounded HTTP range reads; model weights and pickles are never loaded or executed.
+- **Static model scanning**: The scanner pipeline inspects artifacts statically or through bounded HTTP range reads. Do not load or execute scanner input artifacts when assessing the scanner. An earlier local test violated that boundary; see [LOCAL_TEST_REPORT_2.md](LOCAL_TEST_REPORT_2.md).
 - **Scoped Red Teaming**: All outbound red-team requests require an Ed25519-signed scope, explicit host allowlist, redirect refusal, hard request/token/USD/time budgets, and a live kill switch.
 - **Honest Tool Reporting**: Missing external scanners always surface `TOOL_UNAVAILABLE` with the underlying OS or import error—never fabricated results.
 - **Zero-Trust API & Graph Isolation**: Strict SSRF guards, argv-only subprocess execution (zero `shell: true`), log/XSS/prompt-injection sanitization, secret redaction, RBAC, and tenant-scoped Findings Graph isolation.
