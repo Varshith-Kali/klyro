@@ -2,7 +2,7 @@
 
 Generated from source inventories by `scripts/generate-feature-matrix.mjs`. This inventory does not itself prove behavior.
 
-Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, UNTESTED=208, NOT_APPLICABLE=0 (total 255).
+Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, UNTESTED=216, NOT_APPLICABLE=0 (total 263).
 
 | Feature ID | Kind | Owner | Linked test references | Benchmarks | Status |
 | --- | --- | --- | ---: | ---: | --- |
@@ -95,6 +95,7 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | api:post-api-triage-fingerprint-comments | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:post-api-triage-suppress | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:post-api-webhooks | api | server/app.ts | 0 | 0 | UNTESTED |
+| background-job:file-content | background-job | server/app.ts | 0 | 0 | UNTESTED |
 | background-job:policy-fail | background-job | server/app.ts | 0 | 0 | UNTESTED |
 | background-job:scan-fixture | background-job | server/app.ts | 0 | 0 | UNTESTED |
 | cli:bench-evidence | cli | package.json | 0 | 0 | UNTESTED |
@@ -120,6 +121,7 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | cli:preview | cli | package.json | 5 | 0 | TESTED_NOT_BENCHMARKED |
 | cli:start | cli | package.json | 20 | 0 | TESTED_NOT_BENCHMARKED |
 | cli:test | cli | package.json | 20 | 0 | TESTED_NOT_BENCHMARKED |
+| cli:test-core | cli | package.json | 0 | 0 | UNTESTED |
 | cli:test-host | cli | package.json | 3 | 0 | TESTED_NOT_BENCHMARKED |
 | cli:test-instance | cli | package.json | 0 | 0 | UNTESTED |
 | cli:test-mutation | cli | package.json | 0 | 0 | UNTESTED |
@@ -146,7 +148,7 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | configuration:klyro-oidc-issuer | configuration | server\security.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:klyro-oidc-jwks-url | configuration | server\security.ts | 1 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:klyro-workers | configuration | server\worker-service.ts | 0 | 0 | UNTESTED |
-| configuration:node-env | configuration | server\security.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
+| configuration:node-env | configuration | scripts\start-production.mjs | 10 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:node-extra-ca-certs | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
 | configuration:ollama-base-url | configuration | scripts\run-integrated-local-assessment.mjs | 0 | 0 | UNTESTED |
 | configuration:ollama-model | configuration | scripts\run-integrated-local-assessment.mjs | 0 | 0 | UNTESTED |
@@ -219,13 +221,16 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | security:signed-evidence-keyring | security | server/security.ts | 0 | 0 | UNTESTED |
 | storage:retention | storage | server/app.ts | 0 | 0 | UNTESTED |
 | storage:sqlite-backup-and-restore | storage | server/db.ts | 0 | 0 | UNTESTED |
+| ui-control:benchpage-benchmark-results-table | ui-control | src\pages\BenchPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:diagnosticspage-copy-api-key | ui-control | src\pages\DiagnosticsPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:diagnosticspage-create-key | ui-control | src\pages\DiagnosticsPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:diagnosticspage-host-preflight-doctor | ui-control | src\pages\DiagnosticsPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:evidencepage-evidence-and-coverage | ui-control | src\pages\EvidencePage.tsx | 0 | 0 | UNTESTED |
+| ui-control:evidencepage-evidence-table | ui-control | src\pages\EvidencePage.tsx | 0 | 0 | UNTESTED |
 | ui-control:evidencepage-onnavigate-scan-classname-underline-start-with-a-model-scan | ui-control | src\pages\EvidencePage.tsx | 0 | 0 | UNTESTED |
 | ui-control:overviewpage-no-model-artifacts-have-been-scanned-yet | ui-control | src\pages\OverviewPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:overviewpage-no-red-team-runs-yet | ui-control | src\pages\OverviewPage.tsx | 0 | 0 | UNTESTED |
+| ui-control:overviewpage-recent-scans-table | ui-control | src\pages\OverviewPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:overviewpage-retry | ui-control | src\pages\OverviewPage.tsx | 20 | 0 | TESTED_NOT_BENCHMARKED |
 | ui-control:overviewpage-security-posture-score | ui-control | src\pages\OverviewPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:policiespage-no-signed-evidence-bundles-yet | ui-control | src\pages\PoliciesPage.tsx | 0 | 0 | UNTESTED |
@@ -242,11 +247,14 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | ui-control:scandetailpage-back-to-overview | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:scandetailpage-go-to-overview | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:scandetailpage-repository-file-coverage | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
+| ui-control:scandetailpage-repository-scan-inventory-table | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:scandetailpage-save | ui-control | src\pages\ScanDetailPage.tsx | 20 | 0 | TESTED_NOT_BENCHMARKED |
 | ui-control:scandetailpage-saved-scan-runs | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
+| ui-control:scandetailpage-scan-findings-table | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:scandetailpage-scan-summary | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:scandetailpage-search-saved-scans | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:scanpage-model-repository-file-coverage | ui-control | src\pages\ScanPage.tsx | 0 | 0 | UNTESTED |
+| ui-control:scanpage-repository-file-inventory-table | ui-control | src\pages\ScanPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:triagepage-add-note | ui-control | src\pages\TriagePage.tsx | 0 | 0 | UNTESTED |
 | ui-control:triagepage-expiry-days | ui-control | src\pages\TriagePage.tsx | 0 | 0 | UNTESTED |
 | ui-control:triagepage-search-findings | ui-control | src\pages\TriagePage.tsx | 0 | 0 | UNTESTED |

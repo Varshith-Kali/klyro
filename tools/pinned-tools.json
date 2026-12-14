@@ -1,7 +1,11 @@
 {
   "manifest_version": "1.0.0",
-  "updated_at": "2026-12-13T00:53:00Z",
-  "architectures": ["linux/amd64", "linux/arm64"],
+  "updated_at": "2026-12-14T17:14:45.018Z",
+  "architectures": [
+    "win32/x64",
+    "linux/amd64",
+    "linux/arm64"
+  ],
   "tools": [
     {
       "name": "uv",
@@ -72,7 +76,9 @@
       "name": "cdxgen",
       "ecosystem": "npm",
       "package": "@cdxgen/cdxgen",
-      "deprecated_package_names": ["@cyclonedx/cdxgen"],
+      "deprecated_package_names": [
+        "@cyclonedx/cdxgen"
+      ],
       "min_version": "13.7.0",
       "venv": "npm-tools",
       "locked_version": "13.9.0",
@@ -84,7 +90,7 @@
       "name": "promptfoo",
       "ecosystem": "npm",
       "package": "promptfoo",
-      "locked_version": "0.127.0",
+      "locked_version": "0.128.0",
       "min_version": "0.100.0",
       "venv": "npm-tools",
       "source_repo": "https://github.com/promptfoo/promptfoo",

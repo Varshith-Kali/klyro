@@ -26,6 +26,8 @@ export class PostgresEvidenceStore {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
+      // Serialize the idempotency check with evidence-chain appends for this tenant.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [tenantId]);
       const existing = await client.query("SELECT report_json, evidence_record_id FROM evidence_scans WHERE tenant_id=$1 AND scan_id=$2", [tenantId, scanId]);
       if (existing.rowCount) {
         const saved = canonicalJson(existing.rows[0].report_json);
@@ -56,9 +58,12 @@ export class PostgresEvidenceStore {
       );
       await client.query(
         `INSERT INTO evidence_artifacts(artifact_id,tenant_id,scan_id,path,size_bytes,sha256,format,disposition,coverage_class,bytes_inspected,skip_reason,artifact_json)
-         VALUES($1,$2,$3,$4,$5,$6,$7,'scanned',$8,$9,NULL,$10::jsonb)`,
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)`,
         [artifactId, tenantId, scanId, artifactPath, Number(artifact.size_bytes || 0), text(artifact.sha256),
-          text(artifact.format, "unknown"), text(coverage?.coverage_class, "FULL"), Number(coverage?.bytes_inspected ?? artifact.size_bytes ?? 0), canonicalJson(artifact)],
+          text(artifact.format, "unknown"), coverage?.coverage_class === "NOT_INSPECTED" ? "not_inspected" : (coverage?.gaps?.length ? "scanned_with_gaps" : "scanned"),
+          text(coverage?.coverage_class, "FULL"), Number(coverage?.bytes_inspected ?? artifact.size_bytes ?? 0),
+          Number(coverage?.bytes_skipped || 0) > 0 ? `${Number(coverage?.bytes_skipped)} bytes were not inspected` : null,
+          canonicalJson({ ...artifact, support_tier: coverage?.support_tier || null, bytes_skipped: coverage?.bytes_skipped || 0 })],
       );
       for (const [i, tool] of (input.consensus?.per_tool || []).entries()) {
         const toolName = text(tool.tool, `tool-${i + 1}`);

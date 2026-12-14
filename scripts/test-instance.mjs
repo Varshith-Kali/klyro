@@ -12,8 +12,8 @@ import { createWardenApp } from "../server/app.ts";
 
 const root = process.cwd();
 const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
-if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 15) || nodeMajor >= 25) {
-  throw new Error(`Node ${process.version} is outside the package's supported range (>=22.15.0 <25).`);
+if (nodeMajor !== 24 || nodeMinor < 15) {
+  throw new Error(`Node ${process.version} is outside the package's supported range (>=24.15.0 <25).`);
 }
 const envFile = path.join(root, ".env.test");
 if (fs.existsSync(envFile)) throw new Error("Refusing to overwrite existing .env.test. Move it aside and retry.");
@@ -213,7 +213,7 @@ try {
   delete process.env.WARDEN_API_KEY;
   warden = createWardenApp({ rootDir: root, dbPath, scanBaseDir: scanDir, redteamAllowlist: ["127.0.0.1", "localhost"] });
   warden.app.use(express.static(path.join(root, "dist"), { fallthrough: true }));
-  warden.app.get("*", (_req, res) => res.sendFile(path.join(root, "dist", "index.html")));
+  warden.app.get("/{*path}", (_req, res) => res.sendFile(path.join(root, "dist", "index.html")));
   server = http.createServer(warden.app);
   await new Promise((resolve, reject) => {
     server.once("error", reject);

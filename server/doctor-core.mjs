@@ -265,16 +265,17 @@ export async function runWardenDoctor(options = {}) {
 
   // 4. Native Toolchains (Node and Python)
   const nodeVer = extractSemver(process.version);
+  const nodeSupported = semverGte(nodeVer, "24.15.0") && !semverGte(nodeVer, "25.0.0");
   push({
     id: "node-runtime",
-    name: "Node.js Runtime (>= 22.15.0)",
+    name: "Node.js Runtime (>=24.15.0 <25)",
     category: "toolchain",
-    status: semverGte(nodeVer, "22.15.0") ? "PASS" : "FAIL",
+    status: nodeSupported ? "PASS" : "FAIL",
     value: process.version,
-    reason: semverGte(nodeVer, "22.15.0")
-      ? `Node ${process.version} meets >= 22.15.0 floor for native zstd support; node:sqlite remains release-candidate stability.`
-      : `Node ${process.version} is below required floor 22.15.0.`,
-    fix_command: semverGte(nodeVer, "22.15.0") ? "" : "Install pinned Node.js LTS 24.24.0 from https://nodejs.org",
+    reason: nodeSupported
+      ? `Node ${process.version} is within the supported Node 24 LTS range.`
+      : `Node ${process.version} is outside the supported >=24.15.0 <25 range.`,
+    fix_command: nodeSupported ? "" : "Install pinned Node.js LTS 24.24.0 from https://nodejs.org",
     failure_mode_id: "FM-INST-05",
   });
 

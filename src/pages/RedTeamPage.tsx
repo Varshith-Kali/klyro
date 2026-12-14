@@ -541,7 +541,7 @@ export function RedTeamPage({
 
         {v2Runs.length === 0 ? (
           <div className="text-xs text-[var(--text-muted)]">
-            Sign a Phase 1 scope above, then click Initialize Crucible Run to step an allowlisted endpoint through all 7 phases into Lattice.
+            Sign a scope above, then click Initialize Crucible Run to assess an authorized endpoint and retain its results in Evidence &amp; Coverage.
           </div>
         ) : (
           <div className="divide-y divide-[var(--border-hairline)] border border-[var(--border-hairline)] rounded-xl overflow-hidden text-xs">

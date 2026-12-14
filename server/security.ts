@@ -578,12 +578,13 @@ export function securityHeadersMiddleware(
   res: express.Response,
   next: express.NextFunction,
 ) {
+  const production = process.env.NODE_ENV === "production";
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: http: ws: wss:;",
+    `default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'${production ? "" : " 'unsafe-inline'"}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'${production ? "" : " https: http: ws: wss:"};`,
   );
   next();
 }

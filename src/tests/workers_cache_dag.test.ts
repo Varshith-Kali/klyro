@@ -371,5 +371,15 @@ describe("Workstream 1 — Persistent Tool Workers, Batch Guard, Cache & DAG (CL
     expect(audit.missing_tuples).toHaveLength(2);
     expect(audit.root_cause_breakdown.nested_or_alias_missing).toBe(1);
     expect(audit.root_cause_breakdown.optional_missing).toBe(1);
+    const scoped = { ecosystem: "npm" as const, name: "@ai-sdk/gateway", version: "3.0.252", source: "package-lock.json", is_nested_or_alias: false, is_optional: false, is_dev: false };
+    expect(auditBomAgainstLockfile([scoped], [
+      { type: "library", group: "@ai-sdk", name: "gateway", version: "3.0.252" },
+    ]).missing_tuples).toEqual([]);
+    expect(auditBomAgainstLockfile([scoped], [
+      { type: "library", name: "gateway", version: "3.0.252", purl: "pkg:npm/%40ai-sdk/gateway@3.0.252" },
+    ]).missing_tuples).toEqual([]);
+    expect(auditBomAgainstLockfile([{ ...scoped, ecosystem: "pypi", name: "typing_extensions", version: "4.15.0" }], [
+      { type: "library", name: "typing-extensions", version: "4.15.0", purl: "pkg:pypi/typing-extensions@4.15.0" },
+    ]).missing_tuples).toEqual([]);
   });
 });

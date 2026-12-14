@@ -4,12 +4,30 @@
 [CmdletBinding()]
 param(
   [string]$VenvRoot = (Join-Path (Split-Path -Parent $PSScriptRoot) ".venvs"),
-  [switch]$CleanRebuild
+  [switch]$CleanRebuild,
+  [switch]$RebuildScanEnvironment,
+  [string]$PythonPath
 )
 
 $ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent $PSScriptRoot
 $LockDir = Join-Path $RootDir "tools\locks"
+$VenvRoot = [IO.Path]::GetFullPath($VenvRoot)
+$workspacePrefix = [IO.Path]::GetFullPath($RootDir).TrimEnd('\') + '\'
+if (-not $VenvRoot.StartsWith($workspacePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+  throw "Tool environments must remain inside the project workspace: $VenvRoot"
+}
+if ((Test-Path -LiteralPath $VenvRoot) -and ((Get-Item -LiteralPath $VenvRoot).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+  throw "Refusing to provision or delete a linked environment directory: $VenvRoot"
+}
+$uvExe = Join-Path $RootDir ".tools\uv-0.13.15\Scripts\uv.exe"
+if (-not (Test-Path -LiteralPath $uvExe)) { throw "Run scripts/setup-windows.ps1 first to install pinned uv." }
+if (-not $PythonPath) {
+  $PythonPath = (& $uvExe python find 3.11).Trim()
+  if ($LASTEXITCODE -ne 0) { throw "Python 3.11 is required; install it using pinned uv python install 3.11." }
+}
+& $PythonPath -c "import sys; assert sys.version_info[:2] == (3, 11), 'Python 3.11 required for the shared ModelScan environment'; print(sys.version)"
+if ($LASTEXITCODE -ne 0) { throw "Unsupported scanner Python: $PythonPath" }
 
 function Get-DirBytes([string]$PathToMeasure) {
   if (-not (Test-Path $PathToMeasure)) { return 0 }
@@ -22,27 +40,46 @@ $beforeBytes = Get-DirBytes $VenvRoot
 Write-Host "[tools] Disk footprint before install: $beforeBytes bytes"
 
 if ($CleanRebuild -and (Test-Path $VenvRoot)) {
+  $canonicalVenvRoot = [IO.Path]::GetFullPath((Join-Path $RootDir ".venvs"))
+  if ($VenvRoot -ne $canonicalVenvRoot) { throw "CleanRebuild only supports the project-owned .venvs directory." }
+  if (Get-ChildItem -LiteralPath $VenvRoot -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1) {
+    throw "Refusing recursive cleanup of an environment containing directory links."
+  }
   Write-Host "[tools] Removing existing $VenvRoot for clean-room reinstall..."
   Remove-Item -LiteralPath $VenvRoot -Recurse -Force
 }
 
 New-Item -ItemType Directory -Path $VenvRoot -Force | Out-Null
 
-$pythonCmd = Get-Command python -ErrorAction SilentlyContinue
-if (-not $pythonCmd) { $pythonCmd = Get-Command python3 -ErrorAction SilentlyContinue }
-if (-not $pythonCmd) { throw "Python 3 is required on PATH." }
+$pythonCmd = Get-Command $PythonPath -ErrorAction Stop
 
 function Install-LockedVenv([string]$Name, [string]$LockFile) {
   $dir = Join-Path $VenvRoot $Name
   $py = Join-Path $dir "Scripts\python.exe"
+  if ($Name -eq "venv-scan" -and $RebuildScanEnvironment -and (Test-Path -LiteralPath $dir)) {
+    $backupDir = $dir + "-backup-" + [DateTime]::UtcNow.ToString("yyyyMMddTHHmmssZ")
+    foreach ($targetPath in @($dir, $backupDir)) {
+      if (-not ([IO.Path]::GetFullPath($targetPath)).StartsWith($workspacePrefix, [StringComparison]::OrdinalIgnoreCase)) { throw "Environment backup would leave the workspace." }
+    }
+    if ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing to move a linked scanner environment." }
+    Move-Item -LiteralPath $dir -Destination $backupDir -ErrorAction Stop
+    Write-Host "[tools] Previous scanner environment preserved at $backupDir"
+  }
   if (-not (Test-Path $py)) {
     & $pythonCmd.Source -m venv $dir
+    if ($LASTEXITCODE -ne 0) { throw "Environment creation failed: $Name" }
   }
-  & $py -m pip install --quiet --upgrade pip
+  if ($Name -eq "venv-scan") {
+    & $py -c "import sys; assert sys.version_info[:2] == (3, 11), 'Existing scanner environment needs rebuilding with Python 3.11'; print(sys.version)"
+  } else {
+    & $py -c "import sys; assert sys.version_info >= (3, 11), 'Python >=3.11 is required'; print(sys.version)"
+  }
+  if ($LASTEXITCODE -ne 0) { throw "Unsupported Python in $Name; back it up and recreate it." }
   $lockPath = Join-Path $LockDir $LockFile
   if ((Test-Path $lockPath) -and (Select-String -Path $lockPath -Pattern "--hash=sha256:" -Quiet)) {
     Write-Host "[tools] Installing $Name with strict --require-hashes from $LockFile"
-    & $py -m pip install --quiet --no-deps --require-hashes -r $lockPath
+    & $uvExe pip install --python $py --no-deps --require-hashes -r $lockPath
+    if ($LASTEXITCODE -ne 0) { throw "Locked package install failed: $Name" }
   } else {
     throw "Hashed lockfile required for clean-room reinstall: $lockPath"
   }
@@ -78,12 +115,11 @@ if ($LASTEXITCODE -ne 0) { throw "Hash-locked OWASP AIBOM environment sync faile
 $npmDir = Join-Path $VenvRoot "npm-tools"
 New-Item -ItemType Directory -Path $npmDir -Force | Out-Null
 $npmPkg = Join-Path $npmDir "package.json"
-if (-not (Test-Path $npmPkg)) {
-  '{"name":"platform-external-tools","private":true,"dependencies":{"@cdxgen/cdxgen":"13.9.0","promptfoo":"0.127.0"}}' | Set-Content -Path $npmPkg -Encoding UTF8
-}
+Copy-Item -LiteralPath (Join-Path $RootDir "tools\npm-tools.package.json") -Destination $npmPkg -Force
 Copy-Item -Path (Join-Path $LockDir "npm-tools.package-lock.json") -Destination (Join-Path $npmDir "package-lock.json") -Force
 $env:PROMPTFOO_DISABLE_TELEMETRY = "1"
 npm --prefix $npmDir ci --ignore-scripts --no-audit --no-fund
+if ($LASTEXITCODE -ne 0) { throw "Locked npm tool installation failed." }
 
 $afterBytes = Get-DirBytes $VenvRoot
 Write-Host "[tools] Disk footprint after install:  $afterBytes bytes (delta: $($afterBytes - $beforeBytes) bytes)"

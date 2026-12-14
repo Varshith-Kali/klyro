@@ -2,6 +2,22 @@
 
 Updated 2026-12-14. This is the current status source; private raw transcripts remain under ignored `evidence/runs/`.
 
+## Maintenance audit and dependency refresh (2026-12-14)
+
+User authorized pushing reviewed development changes to GitHub main. Automated inventory covered all 259 previously tracked files (hashes/sizes recorded privately); this is not an exhaustive manual line review or a guarantee of zero vulnerabilities.
+
+- Updated and exactly pinned application dependencies to registry stable releases: Express 5.3.0, React/React DOM 19.3.1, Vite 8.4.3, Motion 15.0.2, Lucide 1.91.0, dotenv 18.0.10 and compatible tooling. Node runtime is consistently >=24.15 <25, tested with 24.24.0. Frozen Bun install passes.
+- Promptfoo updated to 0.128.0. ModelScan 0.8.8, Fickling 0.1.13, ModelAudit 0.3.0, Garak 0.18.0, cdxgen 13.9.0 and uv 0.13.15 matched registry latest stable versions at audit time. Canonical OWASP AIBOM HEAD matched the existing pinned commit.
+- Root Bun audit and isolated npm-tool audit: zero known advisories after reviewed qs, minimatch, glob and tar overrides. Live OSV querybatch: no matches for 90 scanner and 180 red-team lock entries. This is point-in-time advisory coverage, not a claim of zero unknown vulnerabilities.
+- Fixed Express 5 catch-all routes, PostgreSQL coverage disposition/skip metadata parity, and the concurrent evidence-ingest idempotency race. Tightened production CSP; removed obsolete graph copy/navigation types.
+- Fixed scoped npm and normalized PyPI package identity in BOM completeness checks. Real committed npm tool lock: 695/695 distinct dependency tuples matched the cdxgen output. Direct generation elapsed 1726 ms in one run; this is not a latency distribution or a generic accuracy claim.
+- Refreshed release validation: 168/168 tests passed across 35 files; UI 40/40 states, zero page errors/overflow/axe violations. Final focused checks after fixes: 40/40 passed in 30.07 seconds. Typecheck, wiring, license/import quality, secret, documentation and no-model-loading guards pass.
+- Simplified documentation generation to one checked historical claims reference; it no longer overwrites current setup/architecture with stale report templates. Bootstrap validates cleanup paths and linked directories, preserves scanner backups, and stops on failed native commands.
+
+**Local installation blocker:** current scanner venv remains Python 3.13.5 although ModelScan metadata excludes it. The refreshed hash lock and bootstrap target supported Python 3.11. Repeated official wheel downloads timed out; verified partial downloads remain private and no incomplete environment was promoted. Doctor now reports this compatibility warning alongside 8/8 executable availability. Retry supported migration when downloads succeed with `pwsh -File tools/bootstrap_tools.ps1 -RebuildScanEnvironment`; the existing scanner environment is backed up first. The Python pip-audit utility failed to install due a uv cache lock; the separate live OSV audit completed successfully.
+
+Evidence: `evidence/runs/20261214-maintenance/`; full tests/UI `evidence/runs/20261214T172124Z/test-instance/`; final core `evidence/runs/20261214T173404Z/test-instance/`. Existing unproven capabilities below remain explicit; this development push is not enterprise release certification.
+
 ## Routine validation
 
 Use `bun run test:core` for normal development. It builds the UI, starts an isolated authenticated API with temporary SQLite/PostgreSQL, runs seven category suites, and tears down. Latest run: **40/40 passed**, 32.12 seconds of test execution (setup/build additional), Node 24.24.0 and PostgreSQL 15.20. Transcript: `evidence/runs/20261214T170410Z/test-instance/instance.raw.txt`.
@@ -32,6 +48,6 @@ Run only the affected category after a fix. Use the full suite for release chang
 
 ## Release decision
 
-**INCOMPLETE.** Core representative checks pass; open capability, format conformance, SBOM completeness, real red-team accuracy and competitor measurements prevent a claim of zero gaps or enterprise parity. No new main-branch push is part of this work. Continue focused fixes and bounded verification; avoid restarting bulk testing by default.
+**INCOMPLETE.** Core representative checks pass; open capability, format conformance, SBOM completeness, real red-team accuracy and competitor measurements prevent a claim of zero gaps or enterprise parity. The user authorized a development push to main following the maintenance audit. Continue focused fixes and bounded verification; avoid restarting bulk testing by default.
 
 Latest real-model and external timing transcript: `evidence/runs/20261214T170506Z/test-instance/instance.raw.txt`. TinyGPT2: exact 9-file inventory; 8 selected files inspected, zero selected skips. T5-small: 20-file inventory with explicit partial range coverage. Timings are authenticated loopback round trips on a small stable dataset, not scale or competitor claims. Temporary data and credentials removed on successful teardown.

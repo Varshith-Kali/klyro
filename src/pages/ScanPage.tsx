@@ -42,7 +42,7 @@ export function ScanPage({
   onRequireAuth: () => void;
   onScanComplete: () => void;
   onOpenScan: (scanId: string) => void;
-  onNavigate?: (screen: "sbom" | "redteam" | "lattice") => void;
+  onNavigate?: (screen: "sbom" | "redteam" | "evidence") => void;
 }) {
   const { pushToast } = useToast();
   const [mode, setMode] = useState<ScanSourceMode>("hub_url");

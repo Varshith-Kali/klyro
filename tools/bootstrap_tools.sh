@@ -27,7 +27,7 @@ extract_semver() {
 }
 
 require_python() {
-  command -v python3 >/dev/null 2>&1 || die "python3 is required to provision isolated scanner virtual environments."
+  command -v "${PYTHON_BIN:-python3.11}" >/dev/null 2>&1 || die "Python 3.11 is required to provision isolated scanner virtual environments."
 }
 
 provision_venv() {
@@ -36,7 +36,7 @@ provision_venv() {
   shift
   local dir="$VENV_ROOT/$name"
   log "Provisioning isolated environment: $name"
-  python3 -m venv "$dir"
+  "${PYTHON_BIN:-python3.11}" -m venv "$dir"
   "$dir/bin/pip" install --quiet --upgrade pip
   if [[ -f "$lockfile" && -s "$lockfile" ]] && grep -q -- '--hash=sha256:' "$lockfile"; then
     log "Installing $name with strict --require-hashes from $lockfile"
@@ -83,9 +83,7 @@ if ! command -v npm >/dev/null 2>&1; then
 fi
 NPM_DIR="$VENV_ROOT/npm-tools"
 mkdir -p "$NPM_DIR"
-if [[ ! -f "$NPM_DIR/package.json" ]]; then
-  printf '{"name":"platform-external-tools","private":true,"dependencies":{"@cdxgen/cdxgen":"13.9.0","promptfoo":"0.127.0"}}\n' > "$NPM_DIR/package.json"
-fi
+cp "$ROOT_DIR/tools/npm-tools.package.json" "$NPM_DIR/package.json"
 [[ -s "$LOCK_DIR/npm-tools.package-lock.json" ]] || die "Missing npm integrity lockfile"
 cp "$LOCK_DIR/npm-tools.package-lock.json" "$NPM_DIR/package-lock.json"
 log "Installing exact @cdxgen/cdxgen and promptfoo versions from npm lockfile..."

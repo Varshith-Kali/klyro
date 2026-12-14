@@ -3,12 +3,7 @@
   "generated_by": "scripts/generate-docs.mjs",
   "honesty_policy": "Every CLOUD_RUN claim must resolve directly to an existing JSON file under evidence/cloud-runs/ via json_path. Every UNVERIFIED_LOCAL item must carry status='unverified_local' until verified on the target Windows host.",
   "managed_docs": [
-    "FINAL_REPORT.md",
-    "PERF_BASELINE.md",
-    "WORKSTREAM_STATUS.md",
-    "ARCHITECTURE.md",
-    "SCALE_VALIDATION_PLAN.md",
-    "README.md"
+    "PERF_BASELINE.md"
   ],
   "claims": [
     {

@@ -1,7 +1,7 @@
 # Minimal static scanner requirements (Workstream 1.4)
 # Excludes heavy runtime ML frameworks (torch, tensorflow, jax) that are never
 # executed during static model inspection, cutting venv-scan footprint sharply.
-modelaudit-picklescan>=0.1.0
+modelaudit-picklescan==0.2.0
 modelaudit[h5]==0.3.0
 fickling==0.1.13
 modelscan==0.8.8

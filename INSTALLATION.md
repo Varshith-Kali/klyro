@@ -4,7 +4,7 @@ This guide installs the platform natively on Windows. It keeps Node, Bun, Python
 
 ## Requirements
 
-- Windows 10/11, PowerShell, Git, internet access, and Python 3.11 or newer on `PATH`.
+- Windows 10/11, PowerShell, Git, internet access, and Python 3.11 for the scanner environment (the setup uses pinned uv to locate it).
 - Allow several gigabytes of free disk space for the pinned runtimes and isolated scanner environments. The scripts do not download model weights.
 - Use a trusted, small model artifact for scan testing. The scanning pipeline is static; do not load or execute an artifact to test the scanner.
 
@@ -67,3 +67,5 @@ pwsh -NoProfile -File .\scripts\verify-host.ps1 -SkipPlaywright -SkipLighthouse
 The verifier saves logs under the ignored local `evidence/host-runs/` directory. Build, doctor, docs, security, and quality checks are available individually with `bun run <script-name>`; see [README.md](README.md).
 
 The current local assessment is **NO-GO** while feature coverage and several accuracy, red-team, SBOM, graph, and UI benchmarks remain incomplete. Read [STATUS.md](STATUS.md) before treating a green individual test as release approval.
+
+The shared scanner environment requires Python 3.11. If doctor reports an older environment on another Python version, run `pwsh -File tools/bootstrap_tools.ps1 -RebuildScanEnvironment`. The previous scanner environment is preserved as a timestamped backup. Network/package installation failures stop setup and must be resolved before claiming supported tool operation.

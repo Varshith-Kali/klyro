@@ -666,6 +666,7 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
 
   const app = express();
+  app.disable("x-powered-by");
   app.use(securityHeadersMiddleware);
   app.use(brandAliasMiddleware);
   app.use(express.json({ limit: "2mb" }));
@@ -2457,7 +2458,7 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
 
   // Keep graph routes for one compatibility release; callers get a clear replacement pointer.
-  app.all("/api/lattice/*", (_req, res) => {
+  app.all("/api/lattice/{*path}", (_req, res) => {
     res.status(410).json({ error: "Graph APIs were retired in favor of the relational evidence store.", replacement: "/api/evidence/overview", migration: "DEMOTION_PLAN.md" });
   });
 

@@ -23,8 +23,8 @@ if (Test-Path -LiteralPath $pinnedBunExe) {
 }
 $nodeVersion = (& node --version).Trim()
 Write-Host "Node.js $nodeVersion"
-if (-not ($nodeVersion -match '^v(22|23|24)\.')) {
-  Write-Error "Unsupported Node.js version $nodeVersion. Expected >=22.15.0 <25. Run scripts/setup-windows.ps1."
+if (-not ($nodeVersion -match '^v24\.(\d+)\.') -or [int]$Matches[1] -lt 15) {
+  Write-Error "Unsupported Node.js version $nodeVersion. Expected >=24.15.0 <25. Run scripts/setup-windows.ps1."
   exit 1
 }
 

@@ -1,0 +1,13 @@
+{
+  "name": "platform-external-tools",
+  "private": true,
+  "dependencies": {
+    "@cdxgen/cdxgen": "13.9.0",
+    "promptfoo": "0.128.0"
+  },
+  "overrides": {
+    "glob": "15.0.5",
+    "minimatch": "11.0.13",
+    "tar": "8.1.8"
+  }
+}

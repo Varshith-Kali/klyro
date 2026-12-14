@@ -1,6 +1,6 @@
 # AI Security Assurance Platform
 
-> Generated from `claims/claims.json` and `evidence/cloud-runs/*.json` by `bun run generate-docs`. Do not hand-edit numbers; run `bun run claims-check` to verify integrity.
+> Historical measurement references resolve through `claims/claims.json`; current acceptance is maintained in `STATUS.md`.
 > These are cloud-evidence documents, not current local release acceptance. Current local decision: **NO-GO**; see `STATUS.md`.
 
 Static model artifact inspection, multi-format zero-disk range scanning, AI SBOM/AIBOM generation with live OSV advisory matching, scoped LLM red teaming, policy evaluation, signed relational evidence chain, and Ed25519-signed evidence bundles.

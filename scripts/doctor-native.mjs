@@ -7,7 +7,7 @@ import { runWardenDoctor } from "../server/doctor.ts";
 const rootDir = process.cwd();
 const args = process.argv.slice(2);
 const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
-const supportedNode = (nodeMajor === 22 && nodeMinor >= 15) || nodeMajor === 23 || (nodeMajor === 24);
+const supportedNode = nodeMajor === 24 && nodeMinor >= 15;
 if (!supportedNode) {
   const pinnedNode = process.platform === "win32"
     ? path.join(rootDir, ".tools", "node-v24.24.0", "node-v24.24.0-win-x64", "node.exe")
@@ -32,6 +32,7 @@ for (const check of report.checks) {
   if (check.category === "engine") {
     console.log(`[${check.status}] ${check.name}: ${check.value}${check.reason ? ` — ${check.reason}` : ""}`);
   }
+  if (check.category === "runtime" && check.status !== "PASS") console.log(`[${check.status}] ${check.name}: ${check.value} — ${check.reason} Fix: ${check.fix_command}`);
 }
 const engines = report.checks.filter((check) => check.category === "engine");
 const passed = engines.length === 8 && engines.every((check) => check.status === "PASS");

@@ -181,13 +181,22 @@ export interface BomCompletenessAudit {
 
 export function auditBomAgainstLockfile(
   expected: LockfileTuple[],
-  bomComponents: Array<{ name: string; version?: string; purl?: string; type?: string }>,
+  bomComponents: Array<{ name: string; group?: string; version?: string; purl?: string; type?: string }>,
 ): BomCompletenessAudit {
   const bomKeys = new Set<string>();
   for (const c of bomComponents) {
     if (c.type && c.type !== "library" && c.type !== "framework") continue;
     const eco = c.purl?.startsWith("pkg:pypi/") ? "pypi" : c.purl?.startsWith("pkg:npm/") ? "npm" : "npm";
-    const name = eco === "pypi" ? c.name.toLowerCase() : c.name;
+    let packageName = c.group && eco === "npm" && !c.name.startsWith(`${c.group}/`) ? `${c.group}/${c.name}` : c.name;
+    // CycloneDX splits npm scopes into group/name; the purl retains full identity.
+    if (c.purl?.startsWith(`pkg:${eco}/`)) {
+      const identity = c.purl.slice(`pkg:${eco}/`.length).split(/[?#]/, 1)[0];
+      const versionDelimiter = identity.lastIndexOf("@");
+      if (versionDelimiter > 0) {
+        try { packageName = decodeURIComponent(identity.slice(0, versionDelimiter)); } catch { /* use group/name for malformed encodings */ }
+      }
+    }
+    const name = eco === "pypi" ? packageName.toLowerCase().replace(/[-_.]+/g, "-") : packageName;
     if (c.version) bomKeys.add(`${eco}:${name}@${c.version}`);
   }
 
@@ -195,7 +204,7 @@ export function auditBomAgainstLockfile(
   const expectedKeys = new Set<string>();
   let matched = 0;
   for (const t of expected) {
-    const key = `${t.ecosystem}:${t.ecosystem === "pypi" ? t.name.toLowerCase() : t.name}@${t.version}`;
+    const key = `${t.ecosystem}:${t.ecosystem === "pypi" ? t.name.toLowerCase().replace(/[-_.]+/g, "-") : t.name}@${t.version}`;
     expectedKeys.add(key);
     if (bomKeys.has(key)) matched++;
     else missing.push(t);

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at": "2026-12-14T13:39:47.757Z",
+  "generated_at": "2026-12-14T17:28:02.371Z",
   "source_files": [
     "server/app.ts",
     "src/pages",
@@ -1294,6 +1294,20 @@
       "status": "UNTESTED"
     },
     {
+      "feature_id": "background-job:file-content",
+      "feature_type": "background-job",
+      "name": "file_content",
+      "description": "Background job kind referenced in server/app.ts",
+      "owner_module": "server/app.ts",
+      "tags": [
+        "queue"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "background-job:policy-fail",
       "feature_type": "background-job",
       "name": "policy_fail",
@@ -1518,11 +1532,11 @@
         "src\\tests\\disk_guard.test.ts#cleans only expired children under an OS-temp platform cache root",
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -1532,12 +1546,12 @@
       "feature_id": "cli:dev",
       "feature_type": "cli",
       "name": "dev",
-      "description": "Package command: node --import tsx server.ts",
+      "description": "Package command: bun run build && node --import tsx scripts/start-production.mjs",
       "owner_module": "package.json",
       "tags": [
         "dev"
       ],
-      "command": "node --import tsx server.ts",
+      "command": "bun run build && node --import tsx scripts/start-production.mjs",
       "test_ids": [
         "src\\tests\\jobs.test.ts#enforces exhaustive valid and invalid state transition matrix (no escape from terminal states)",
         "src\\tests\\jobs.test.ts#property-tests 200 randomized transition sequences against DurableJobQueue invariants",
@@ -1722,12 +1736,12 @@
       "feature_id": "cli:start",
       "feature_type": "cli",
       "name": "start",
-      "description": "Package command: node --import tsx server.ts",
+      "description": "Package command: node --import tsx scripts/start-production.mjs",
       "owner_module": "package.json",
       "tags": [
         "start"
       ],
-      "command": "node --import tsx server.ts",
+      "command": "node --import tsx scripts/start-production.mjs",
       "test_ids": [
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
@@ -1780,15 +1794,30 @@
         "src\\tests\\disk_guard.test.ts#cleans only expired children under an OS-temp platform cache root",
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
       "status": "TESTED_NOT_BENCHMARKED"
+    },
+    {
+      "feature_id": "cli:test-core",
+      "feature_type": "cli",
+      "name": "test:core",
+      "description": "Package command: node --import tsx scripts/test-instance.mjs --suite=core",
+      "owner_module": "package.json",
+      "tags": [
+        "test:core"
+      ],
+      "command": "node --import tsx scripts/test-instance.mjs --suite=core",
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
     },
     {
       "feature_id": "cli:test-host",
@@ -2255,8 +2284,8 @@
       "feature_id": "configuration:node-env",
       "feature_type": "configuration",
       "name": "NODE_ENV",
-      "description": "Environment setting referenced in server\\security.ts",
-      "owner_module": "server\\security.ts",
+      "description": "Environment setting referenced in scripts\\start-production.mjs",
+      "owner_module": "scripts\\start-production.mjs",
       "tags": [
         "config"
       ],
@@ -2343,11 +2372,11 @@
         "src\\tests\\disk_guard.test.ts#cleans only expired children under an OS-temp platform cache root",
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2420,11 +2449,11 @@
         "src\\tests\\disk_guard.test.ts#cleans only expired children under an OS-temp platform cache root",
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2863,6 +2892,10 @@
         "modelaudit"
       ],
       "test_ids": [
+        "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
+        "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
+        "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
         "src\\tests\\graph_audit.test.ts#3.1 & 3.3: lossless scan round-trip (ingestScan -> reconstructScanReport) captures all entities, coverage, tool outcomes, SBOM vulns & seal",
@@ -2878,11 +2911,7 @@
         "src\\tests\\pickle_differential.test.ts#loads confirmed FP registry (TinyGPT2 ModelAudit & Fickling findings) with expiration validation",
         "src\\tests\\pickle_differential.test.ts#evaluates 40+ generated positives and 40+ generated benign negatives with Wilson 95% CIs (GENERATED)",
         "src\\tests\\workers_cache_dag.test.ts#encodes and decodes framed length-prefixed JSON IPC and rejects schema violations",
-        "src\\tests\\workers_cache_dag.test.ts#runs real Python persistent worker: health ping, honest tool_unavailable, job recycling, crash recovery, and timeout isolation",
-        "src\\tests\\workers_cache_dag.test.ts#deduplicates 50 hard links, skips symlinks, and isolates per-item timeouts without hanging the batch",
-        "src\\tests\\workers_cache_dag.test.ts#enforces composite cache key invalidation and achieves <50ms warm cache hits",
-        "src\\tests\\workers_cache_dag.test.ts#schedules scan DAG: cache short-circuit, parallel tools, off-critical-path SBOM unless policy requires it",
-        "src\\tests\\workers_cache_dag.test.ts#builds verified cdxgen flags and audits BOM completeness against real lockfile ground truth"
+        "src\\tests\\workers_cache_dag.test.ts#runs real Python persistent worker: health ping, honest tool_unavailable, job recycling, crash recovery, and timeout isolation"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2899,6 +2928,10 @@
         "modelscan"
       ],
       "test_ids": [
+        "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
+        "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
+        "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
         "src\\tests\\graph_audit.test.ts#3.1 & 3.3: lossless scan round-trip (ingestScan -> reconstructScanReport) captures all entities, coverage, tool outcomes, SBOM vulns & seal",
@@ -2914,11 +2947,7 @@
         "src\\tests\\verdict_triage_policy.test.ts#requires resolved dangerous opcode evidence before MALICIOUS",
         "src\\tests\\verdict_triage_policy.test.ts#detects overlapping SafeTensors tensor data_offsets (aliasing/tampering)",
         "src\\tests\\verdict_triage_policy.test.ts#achieves 1.0 precision, 1.0 recall, and 0.0 false-positive rate across the expanded inert control corpus",
-        "src\\tests\\verdict_triage_policy.test.ts#tracks lifecycle states, enforces mandatory suppression reason & future expiry, and records comments",
-        "src\\tests\\verdict_triage_policy.test.ts#computes scan-to-scan regression diffs (new, fixed, persistent)",
-        "src\\tests\\verdict_triage_policy.test.ts#validates YAML v2, applies project overrides, and honors active vs expired exceptions",
-        "src\\tests\\verdict_triage_policy.test.ts#validates generated CycloneDX 1.6 AI SBOM and signs/verifies HMAC-SHA256 webhooks",
-        "src\\tests\\verdict_triage_policy.test.ts#detects scheduled rescan hash drift and raises a tenant notification"
+        "src\\tests\\verdict_triage_policy.test.ts#tracks lifecycle states, enforces mandatory suppression reason & future expiry, and records comments"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2982,7 +3011,7 @@
       "feature_id": "engine-adapter:promptfoo",
       "feature_type": "engine-adapter",
       "name": "promptfoo",
-      "description": "npm tool promptfoo at locked version 0.127.0",
+      "description": "npm tool promptfoo at locked version 0.128.0",
       "owner_module": "tools/pinned-tools.json",
       "tags": [
         "scan",
@@ -3323,6 +3352,7 @@
       "test_ids": [
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
@@ -3339,8 +3369,7 @@
         "src\\tests\\hub_assessment_pipeline.test.ts#follows Hugging Face tree pagination and makes the observed inventory explicit",
         "src\\tests\\hub_assessment_pipeline.test.ts#parses Hugging Face, ModelScope, GitHub, and Ollama references while blocking SSRF/metadata/unallowlisted URLs",
         "src\\tests\\hub_assessment_pipeline.test.ts#analyzes static prompt/template/tool alignment surfaces and extracts repo dependencies",
-        "src\\tests\\hub_assessment_pipeline.test.ts#lists supported open-source hubs via GET /api/hub/supported-hubs",
-        "src\\tests\\hub_assessment_pipeline.test.ts#runs unified Model Scan + CycloneDX 1.6 AISBOM + Static Red-Team surface assessment without an inference endpoint"
+        "src\\tests\\hub_assessment_pipeline.test.ts#lists supported open-source hubs via GET /api/hub/supported-hubs"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -3374,6 +3403,7 @@
       "test_ids": [
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
@@ -3390,8 +3420,7 @@
         "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
         "src\\tests\\redteam_osv_and_security.test.ts#verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs",
         "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers",
-        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
-        "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle"
+        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -3657,6 +3686,20 @@
       "status": "UNTESTED"
     },
     {
+      "feature_id": "ui-control:benchpage-benchmark-results-table",
+      "feature_type": "ui-control",
+      "name": "BenchPage/Benchmark results table",
+      "description": "Accessible or named control on BenchPage: Benchmark results table",
+      "owner_module": "src\\pages\\BenchPage.tsx",
+      "tags": [
+        "BenchPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "ui-control:diagnosticspage-copy-api-key",
       "feature_type": "ui-control",
       "name": "DiagnosticsPage/Copy API key",
@@ -3713,6 +3756,20 @@
       "status": "UNTESTED"
     },
     {
+      "feature_id": "ui-control:evidencepage-evidence-table",
+      "feature_type": "ui-control",
+      "name": "EvidencePage/Evidence table",
+      "description": "Accessible or named control on EvidencePage: Evidence table",
+      "owner_module": "src\\pages\\EvidencePage.tsx",
+      "tags": [
+        "EvidencePage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "ui-control:evidencepage-onnavigate-scan-classname-underline-start-with-a-model-scan",
       "feature_type": "ui-control",
       "name": "EvidencePage/onNavigate(\"scan\")} className=\"underline\">Start with a model scan",
@@ -3745,6 +3802,20 @@
       "feature_type": "ui-control",
       "name": "OverviewPage/No red-team runs yet",
       "description": "Accessible or named control on OverviewPage: No red-team runs yet",
+      "owner_module": "src\\pages\\OverviewPage.tsx",
+      "tags": [
+        "OverviewPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "ui-control:overviewpage-recent-scans-table",
+      "feature_type": "ui-control",
+      "name": "OverviewPage/Recent scans table",
+      "description": "Accessible or named control on OverviewPage: Recent scans table",
       "owner_module": "src\\pages\\OverviewPage.tsx",
       "tags": [
         "OverviewPage"
@@ -4036,6 +4107,20 @@
       "status": "UNTESTED"
     },
     {
+      "feature_id": "ui-control:scandetailpage-repository-scan-inventory-table",
+      "feature_type": "ui-control",
+      "name": "ScanDetailPage/Repository scan inventory table",
+      "description": "Accessible or named control on ScanDetailPage: Repository scan inventory table",
+      "owner_module": "src\\pages\\ScanDetailPage.tsx",
+      "tags": [
+        "ScanDetailPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "ui-control:scandetailpage-save",
       "feature_type": "ui-control",
       "name": "ScanDetailPage/Save",
@@ -4085,6 +4170,20 @@
       "status": "UNTESTED"
     },
     {
+      "feature_id": "ui-control:scandetailpage-scan-findings-table",
+      "feature_type": "ui-control",
+      "name": "ScanDetailPage/Scan findings table",
+      "description": "Accessible or named control on ScanDetailPage: Scan findings table",
+      "owner_module": "src\\pages\\ScanDetailPage.tsx",
+      "tags": [
+        "ScanDetailPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "ui-control:scandetailpage-scan-summary",
       "feature_type": "ui-control",
       "name": "ScanDetailPage/Scan summary",
@@ -4117,6 +4216,20 @@
       "feature_type": "ui-control",
       "name": "ScanPage/Model repository file coverage",
       "description": "Accessible or named control on ScanPage: Model repository file coverage",
+      "owner_module": "src\\pages\\ScanPage.tsx",
+      "tags": [
+        "ScanPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "ui-control:scanpage-repository-file-inventory-table",
+      "feature_type": "ui-control",
+      "name": "ScanPage/Repository file inventory table",
+      "description": "Accessible or named control on ScanPage: Repository file inventory table",
       "owner_module": "src\\pages\\ScanPage.tsx",
       "tags": [
         "ScanPage"

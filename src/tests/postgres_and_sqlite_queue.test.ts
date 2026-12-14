@@ -223,17 +223,27 @@ describe("Workstream 3 — Enterprise Queue Parity on SQLite and Real PostgreSQL
       });
       const base = sample("parity-scan-a", ["shared"]);
       const target = sample("parity-scan-b", ["shared", "new"]);
-      const gap = { coverage_class: "HEADER_ONLY", bytes_inspected: 16, gaps: [{ gap_id: "g1", analyzer: "tf", reason: "unsupported", support_tier: "TIER_2", remediation: "review" }] };
+      const gap = { coverage_class: "HEADER_ONLY", bytes_inspected: 16, bytes_skipped: 48, support_tier: "TIER_2", gaps: [{ gap_id: "g1", analyzer: "tf", reason: "unsupported", support_tier: "TIER_2", remediation: "review" }] };
       sqliteStore.ingestScan(base, gap);
       sqliteStore.ingestScan(target);
       await pgStore.ingestScan(base, gap);
       await pgStore.ingestScan(target);
+      const sqliteArtifact = sqlite.prepare("SELECT disposition,coverage_class,bytes_inspected,skip_reason,artifact_json FROM evidence_artifacts WHERE scan_id=?").get(base.scan_id) as Record<string, unknown>;
+      const pgArtifact = (await testPool.query("SELECT disposition,coverage_class,bytes_inspected,skip_reason,artifact_json FROM evidence_artifacts WHERE scan_id=$1", [base.scan_id])).rows[0];
+      expect(pgArtifact.disposition).toBe(sqliteArtifact.disposition);
+      expect(Number(pgArtifact.bytes_inspected)).toBe(sqliteArtifact.bytes_inspected);
+      expect(pgArtifact.skip_reason).toBe(sqliteArtifact.skip_reason);
+      expect(pgArtifact.artifact_json).toEqual(JSON.parse(String(sqliteArtifact.artifact_json)));
       const normalized = (rows: Array<Record<string, unknown>>) => rows.map((row) => ({ fingerprint: row.fingerprint, severity: row.severity, title: row.title }));
       expect(normalized(await pgStore.listFindings("parity-tenant", "parity-scan-b"))).toEqual(normalized(sqliteStore.listFindings("parity-tenant", "parity-scan-b")));
       expect((await pgStore.listCoverageGaps("parity-tenant")).map((r) => r.gap_id)).toEqual(sqliteStore.listCoverageGaps("parity-tenant").map((r) => r.gap_id));
       expect((await pgStore.diffScans("parity-tenant", "parity-scan-a", "parity-scan-b")).map((r) => r.change)).toEqual(sqliteStore.diffScans("parity-tenant", "parity-scan-a", "parity-scan-b").map((r) => r.change));
       expect((await pgStore.verifyChain("parity-tenant")).valid).toBe(true);
       expect((await testPool.query("SELECT COUNT(*)::int AS n FROM evidence_records WHERE tenant_id='parity-tenant'")).rows[0].n).toBe(2);
+      const concurrent = sample("parity-concurrent", ["shared"]);
+      const concurrentResults = await Promise.all([pgStore.ingestScan(concurrent), pgStore.ingestScan(concurrent)]);
+      expect(concurrentResults[0].record_id).toBe(concurrentResults[1].record_id);
+      expect(await pgStore.verifyChain("parity-tenant")).toEqual({ valid: true, records: 3 });
       sqlite.close();
 
       const down1 = await runPostgresMigrations(testPool, "down");

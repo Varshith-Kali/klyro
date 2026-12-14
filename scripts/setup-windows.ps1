@@ -99,6 +99,12 @@ Invoke-Logged 'Pinned uv 0.13.15 native install' {
 }
 
 Write-Output 'Rust toolchain: NOT_INSTALLED (optional; no measured speedup justifies it)'
+Invoke-Logged 'Supported scanner Python 3.11' {
+  & $uvExe python install 3.11
+  if ($LASTEXITCODE -ne 0) { throw "Unable to install supported scanner Python 3.11." }
+  & $uvExe python find 3.11
+  if ($LASTEXITCODE -ne 0) { throw "Supported scanner Python could not be located." }
+}
 
 Invoke-Logged 'Post-setup probes' {
   where.exe node
