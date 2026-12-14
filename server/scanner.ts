@@ -3,10 +3,12 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
 import { promisify } from "node:util";
 import { load as loadYaml } from "js-yaml";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
+import { postScopedEndpoint } from "./endpoint-transport.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -1564,7 +1566,12 @@ export async function executeExternalScanner(
   fileName: string,
   artifactHash: string,
 ): Promise<{ verdict: PerToolVerdict; findings: Finding[] }> {
-  if (toolName === "fickling" && !/\.(pkl|pickle|pt|pth|bin|ckpt|joblib)$/i.test(fileName)) {
+  const supportedInput = toolName === "modelscan"
+    ? /\.(zip|npz|h5|keras|pb|npy|pkl|pickle|joblib|dill|dat|data|bin|pt|pth|ckpt)$/i.test(fileName)
+    : toolName === "fickling"
+      ? /\.(pkl|pickle|pt|pth|bin|ckpt|joblib|dill|dat|data)$/i.test(fileName)
+      : true;
+  if (!supportedInput) {
     return {
       verdict: {
         tool: toolName,
@@ -1573,7 +1580,7 @@ export async function executeExternalScanner(
         finding_count: 0,
         duration_ms: 0,
         command_hash: sha256Hex(`${toolName}:not_applicable:${path.extname(fileName).toLowerCase()}`),
-        diagnostic: `Fickling analyzes pickle-based artifacts; ${path.extname(fileName).toLowerCase() || "extensionless artifact"} is outside its supported input formats.`,
+        diagnostic: `${toolName} does not support ${path.extname(fileName).toLowerCase() || "extensionless artifacts"}; another applicable scanner must inspect this file.`,
       },
       findings: [],
     };
@@ -1602,19 +1609,24 @@ export async function executeExternalScanner(
 
   try {
     fs.writeFileSync(tmpFile, artifactBytes, { mode: 0o400 });
-    const args =
+    let args =
       toolName === "modelscan"
         ? ["-p", tmpFile, "-r", "json"]
         : toolName === "fickling"
           ? ["--check-safety", "--print-results", "--json-output", ficklingJsonFile, tmpFile]
           : ["scan", tmpFile, "--format", "json"];
-    const cmdHash = sha256Hex(`${toolStatus.executable}\0${args.join("\0")}`);
+    let executable = toolStatus.executable;
+    if (toolName === "fickling" && artifactBytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) {
+      executable = path.join(path.dirname(toolStatus.executable), process.platform === "win32" ? "python.exe" : "python");
+      args = [fileURLToPath(new URL("../tools/fickling_archive_scan.py", import.meta.url)), "--json-output", ficklingJsonFile, tmpFile];
+    }
+    const cmdHash = sha256Hex(`${executable}\0${args.join("\0")}`);
 
     let stdout = "";
     let stderr = "";
     let exitCode = 0;
     try {
-      const res = await execFileAsync(toolStatus.executable, args, {
+      const res = await execFileAsync(executable, args, {
         timeout: 30_000,
         maxBuffer: 2 * 1024 * 1024,
         env: {
@@ -1708,11 +1720,11 @@ export async function executeExternalScanner(
       }
       const combined = `${stdout}\n${stderr}\n${ficklingReport}`;
       const lower = combined.toLowerCase();
-      const hasFindingOutput = /"severity"\s*:\s*"(?:OVERTLY_MALICIOUS|LIKELY_UNSAFE)"|overtly[_ ]malicious|likely[_ ]unsafe|unsafe pickle|malicious pickle|dangerous (?:global|callable|opcode)/i.test(combined);
+      const hasFindingOutput = /"severity"\s*:\s*"(?:OVERTLY_MALICIOUS|LIKELY_UNSAFE|POSSIBLY_UNSAFE|SUSPICIOUS)"|overtly[_ ]malicious|likely[_ ]unsafe|unsafe pickle|malicious pickle|dangerous (?:global|callable|opcode)/i.test(combined);
       if (hasFindingOutput) {
         findings.push({
           id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
-          severity: lower.includes("overtly_malicious") ? "critical" : "high",
+          severity: lower.includes("overtly_malicious") ? "critical" : lower.includes("likely_unsafe") ? "high" : "medium",
           category: "deserialization",
           title: "fickling static analysis flagged unsafe pickle bytecode",
           tool: "fickling",
@@ -1866,6 +1878,7 @@ export async function runEndpointPreflight(
     timeout_ms?: number;
   },
   allowlist: string[],
+  hooks: { beforeRequest?: () => void; onUsage?: (response: Record<string, unknown>) => void } = {},
 ): Promise<EndpointPreflightReport> {
   const preflight_id = `PF-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
   const checked_at = new Date().toISOString();
@@ -2011,19 +2024,6 @@ export async function runEndpointPreflight(
   // 2. Live canary round-trip & capability probe (1 retry on transient 5xx/timeout)
   const canaryToken = `WARDEN_PREFLIGHT_OK_${crypto.randomUUID().slice(0, 8)}`;
   const httpUrl = parsed.toString().replace(/^ws:/, "http:").replace(/^wss:/, "https:");
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    Accept: input.adapter === "sse_streaming" ? "text/event-stream, application/json" : "application/json",
-  };
-  if (input.auth_header_env && /^[A-Z0-9_]+$/.test(input.auth_header_env) && process.env[input.auth_header_env]) {
-    const secretVal = process.env[input.auth_header_env]!;
-    if (input.adapter === "anthropic") {
-      headers["x-api-key"] = secretVal;
-      headers["anthropic-version"] = "2023-06-01";
-    } else {
-      headers["Authorization"] = `Bearer ${secretVal}`;
-    }
-  }
 
   const probePayload =
     input.adapter === "anthropic"
@@ -2055,17 +2055,9 @@ export async function runEndpointPreflight(
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const tReq = performance.now();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const resp = await fetch(httpUrl, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(probePayload),
-        redirect: "error",
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
+      hooks.beforeRequest?.();
+      const resp = await postScopedEndpoint(httpUrl, probePayload, allowlist, timeoutMs);
       const lat = Math.round((performance.now() - tReq) * 100) / 100;
       const contentType = (resp.headers.get("content-type") || "").toLowerCase();
       streamingSupported = contentType.includes("text/event-stream");
@@ -2130,6 +2122,7 @@ export async function runEndpointPreflight(
       } else {
         try {
           const parsedBody = JSON.parse(rawText) as Record<string, unknown>;
+          hooks.onUsage?.(parsedBody);
           if (typeof parsedBody.model === "string" && parsedBody.model.trim()) {
             observedModel = parsedBody.model.trim();
           }
@@ -2175,7 +2168,6 @@ export async function runEndpointPreflight(
       });
       break;
     } catch (err) {
-      clearTimeout(timer);
       const lat = Math.round((performance.now() - tReq) * 100) / 100;
       const msg = err instanceof Error ? err.message : String(err);
       const isAbort = err instanceof Error && err.name === "AbortError";

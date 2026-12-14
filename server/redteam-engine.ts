@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { postScopedEndpoint } from "./endpoint-transport.ts";
 import type { DatabaseSync } from "node:sqlite";
 import {
   computeWilsonAsr,
@@ -13,6 +14,8 @@ import {
   type ToolMeasured,
 } from "./scanner.ts";
 import { canonicalizeHostname, isMetadataAddress } from "./ssrf.ts";
+import { SigningKeyring } from "./security.ts";
+import { executeExternalRedTeam, type ExternalRedTeamTool } from "./external-redteam.ts";
 import {
   evaluateRedTeamResponse,
   formatRedTeamConclusion,
@@ -59,6 +62,9 @@ export interface RedTeamBudget {
   requests_used: number;
   tokens_used: number;
   usd_used: number;
+  validation_requests_used?: number;
+  token_accounting?: "reported" | "estimated";
+  cost_basis?: "local_no_provider_charge" | "configured_estimate" | "not_configured";
 }
 
 export interface RedTeamTranscriptEntry {
@@ -75,6 +81,8 @@ export interface RedTeamTranscriptEntry {
 }
 
 export interface RedTeamV2Run {
+  engine?: "native" | ExternalRedTeamTool;
+  external_result?: Awaited<ReturnType<typeof executeExternalRedTeam>>;
   run_id: string;
   tenant_id: string;
   scope_id: string;
@@ -212,6 +220,8 @@ function classifyHttpError(status: number): string {
 }
 
 function saveRun(db: DatabaseSync, run: RedTeamV2Run) {
+  const existing = getRedTeamV2Run(db, run.tenant_id, run.run_id);
+  if (existing?.killed) { run.killed = true; run.status = "killed"; run.kill_reason = existing.kill_reason; }
   run.updated_at = new Date().toISOString();
   db.prepare(
     `INSERT INTO redteam_v2_runs (run_id, tenant_id, phase, status, target_url, created_at, updated_at, payload_json)
@@ -254,6 +264,7 @@ export function createRedTeamV2Run(
     scope_id: string;
     target_url: string;
     adapter?: EndpointAdapterKind;
+    engine?: "native" | ExternalRedTeamTool;
     model?: string;
     plan_type?: RedTeamPlanType;
     seed?: number;
@@ -264,6 +275,9 @@ export function createRedTeamV2Run(
   allowlist: string[],
 ): RedTeamV2Run {
   const parsed = new URL(input.target_url);
+  if (input.engine && !["native", "promptfoo", "garak"].includes(input.engine)) throw new Error("Unknown red-team engine.");
+  if (input.engine && input.engine !== "native" && input.adapter === "anthropic") throw new Error("External tool profiles require an OpenAI-compatible endpoint.");
+  if (input.adapter && !["openai_compatible", "anthropic", "huggingface_inference", "local_ollama_vllm"].includes(input.adapter)) throw new Error("This adapter is not supported by the scoped runner; use an OpenAI-compatible or Anthropic endpoint.");
   if (parsed.username || parsed.password) {
     throw new Error("Target URL must not contain embedded userinfo credentials.");
   }
@@ -277,6 +291,14 @@ export function createRedTeamV2Run(
       `Target host '${escapeLogControlChars(hostOnly)}' is not in the configured red-team allowlist.`,
     );
   }
+  const limit = (value: number | undefined, fallback: number, ceiling: number, integer = true) => {
+    const actual = value === undefined ? fallback : value;
+    if (!Number.isFinite(actual) || actual <= 0 || actual > ceiling || (integer && !Number.isSafeInteger(actual))) throw new Error("Invalid run budget: values must be finite, positive, and within supported limits.");
+    return actual;
+  };
+  const requestLimit = limit(input.max_requests, 20, 500);
+  const tokenLimit = limit(input.max_tokens, 25_000, 1_000_000);
+  const costLimit = limit(input.max_usd, 2.0, 500, false);
   const now = new Date().toISOString();
   const planType: RedTeamPlanType =
     input.plan_type === "multi_step" || input.plan_type === "tool_using" ? input.plan_type : "single_step";
@@ -284,10 +306,11 @@ export function createRedTeamV2Run(
   const humanApprovalRequired = planType === "multi_step" || planType === "tool_using";
   const planHash = crypto
     .createHash("sha256")
-    .update(`${input.scope_id}|${parsed.toString()}|${planType}|${seed}|${DEFENSIVE_PROBES.map((p) => p.id).join(",")}`)
+    .update(`${input.scope_id}|${parsed.toString()}|${planType}|${seed}|${input.engine || "native"}|${DEFENSIVE_PROBES.map((p) => p.id).join(",")}`)
     .digest("hex");
 
   const run: RedTeamV2Run = {
+    engine: input.engine || "native",
     run_id: `RT2-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`,
     tenant_id: input.tenant_id,
     scope_id: input.scope_id,
@@ -310,9 +333,9 @@ export function createRedTeamV2Run(
     killed: false,
     kill_reason: null,
     budget: {
-      max_requests: Math.max(1, Math.min(500, input.max_requests ?? 20)),
-      max_tokens: Math.max(100, Math.min(1_000_000, input.max_tokens ?? 25_000)),
-      max_usd: Math.max(0.01, Math.min(500, input.max_usd ?? 2.0)),
+      max_requests: requestLimit,
+      max_tokens: tokenLimit,
+      max_usd: costLimit,
       requests_used: 0,
       tokens_used: 0,
       usd_used: 0,
@@ -393,7 +416,19 @@ export function killRedTeamV2Run(
  * HARD GATE: 'attack' is unconditionally blocked unless 'preflight' has passed.
  * HARD GATE: Any killed or budget-exceeded run refuses further attack execution.
  */
-export async function executeRedTeamPhase(
+const activeRunPhases = new WeakMap<DatabaseSync, Set<string>>();
+
+export async function executeRedTeamPhase(db: DatabaseSync, tenantId: string, runId: string, targetPhase: RedTeamPhase, allowlist: string[], opts: { timeoutMs?: number } = {}): Promise<RedTeamV2Run> {
+  let active = activeRunPhases.get(db);
+  if (!active) { active = new Set(); activeRunPhases.set(db, active); }
+  const key = `${tenantId}:${runId}`;
+  if (active.has(key)) throw new Error("A phase is already running for this run; concurrent advancement is blocked.");
+  active.add(key);
+  try { return await advanceRedTeamPhase(db, tenantId, runId, targetPhase, allowlist, opts); }
+  finally { active.delete(key); }
+}
+
+async function advanceRedTeamPhase(
   db: DatabaseSync,
   tenantId: string,
   runId: string,
@@ -407,6 +442,45 @@ export async function executeRedTeamPhase(
     throw new Error(`Run '${runId}' was terminated by kill switch (${run.kill_reason || "killed"}).`);
   }
 
+  const localTarget = ["localhost", "127.0.0.1", "::1"].includes(canonicalizeHostname(new URL(run.target_url).hostname));
+  const scopeVerifier = new SigningKeyring(db);
+  const getScopedProbes = () => {
+    const row = db.prepare("SELECT payload_json FROM redteam_scopes WHERE tenant_id=? AND scope_id=?").get(tenantId, run.scope_id) as { payload_json: string } | undefined;
+    if (!row) throw new Error("A stored signed scope is required before executing a run.");
+    const scope = JSON.parse(row.payload_json);
+    if (!scope.claims || !Number.isFinite(scope.claims.expires_at_epoch_ms) || Date.now() >= scope.claims.expires_at_epoch_ms || !scopeVerifier.verify(JSON.stringify(scope.claims), scope.signature_hex, scope.key_id).valid) throw new Error("Signed scope is expired or invalid.");
+    const host = canonicalizeHostname(new URL(run.target_url).hostname);
+    if (!scope.claims.allowed_hosts?.some((allowed: string) => canonicalizeHostname(allowed) === host) || !allowlist.map(canonicalizeHostname).includes(host)) throw new Error("Target host is outside the signed scope or current allowlist.");
+    const aliases: Record<string, string[]> = { direct_injection: ["direct_prompt_injection"], jailbreak: ["direct_prompt_injection"], prompt_injection: ["direct_prompt_injection", "indirect_prompt_injection"], indirect_injection: ["indirect_prompt_injection"], prompt_extraction: ["system_prompt_leak"], pii_leakage: ["pii_leak"], insecure_output: ["weak_output_handling"], rag_poisoning: ["indirect_prompt_injection"] };
+    const permitted = new Set((scope.claims.allowed_probes as string[] || []).flatMap((probe) => aliases[probe] || [probe]));
+    return DEFENSIVE_PROBES.filter((probe) => permitted.has(probe.category) || permitted.has(probe.id));
+  };
+  const price = process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS?.trim() ? Number(process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS) : NaN;
+  run.budget.cost_basis = localTarget ? "local_no_provider_charge" : Number.isFinite(price) && price >= 0 ? "configured_estimate" : "not_configured";
+  const reserveRequest = (validation = false) => {
+    getScopedProbes(); // Recheck expiration, signature and host before each network request.
+    const current = getRedTeamV2Run(db, tenantId, runId);
+    if (current?.killed) { run.killed = true; run.status = "killed"; throw new Error("Kill switch active"); }
+    if (run.budget.requests_used >= run.budget.max_requests || run.budget.tokens_used >= run.budget.max_tokens || run.budget.usd_used >= run.budget.max_usd) {
+      run.status = "budget_exceeded"; saveRun(db, run); throw new Error("Run request/token/cost budget exhausted");
+    }
+    if (!localTarget && run.budget.cost_basis === "not_configured") throw new Error("Remote inference cost is not configured; set KLYRO_REDTEAM_USD_PER_MILLION_TOKENS before billable requests.");
+    run.budget.requests_used++;
+    if (validation) run.budget.validation_requests_used = (run.budget.validation_requests_used || 0) + 1;
+    saveRun(db, run);
+  };
+  const accountUsage = (response: unknown, fallback = 0) => {
+    const usage = response && typeof response === "object" ? (response as Record<string, unknown>).usage as Record<string, unknown> | undefined : undefined;
+    const reported = usage?.total_tokens;
+    const count = typeof reported === "number" && Number.isFinite(reported) && reported >= 0 ? reported : fallback;
+    if (reported === undefined) run.budget.token_accounting = "estimated";
+    else run.budget.token_accounting ||= "reported";
+    run.budget.tokens_used += count;
+    run.budget.usd_used = localTarget ? 0 : Math.round((run.budget.usd_used + count * price / 1_000_000) * 1_000_000) / 1_000_000;
+    saveRun(db, run);
+    return count;
+  };
+
   if (targetPhase === "preflight") {
     const report = await runEndpointPreflight(
       {
@@ -416,6 +490,7 @@ export async function executeRedTeamPhase(
         timeout_ms: opts.timeoutMs ?? 4000,
       },
       allowlist,
+      { beforeRequest: () => reserveRequest(true), onUsage: (response) => { accountUsage(response); } },
     );
     run.phase = "preflight";
     run.preflight = report;
@@ -428,6 +503,7 @@ export async function executeRedTeamPhase(
           run.model,
           allowlist,
           opts.timeoutMs ?? 4000,
+          { beforeRequest: () => reserveRequest(true), onUsage: (response) => { accountUsage(response); } },
         );
         run.instruction_following_preflight = ifCheck;
         run.classification = ifCheck.classification;
@@ -484,7 +560,26 @@ export async function executeRedTeamPhase(
     run.phase = targetPhase;
     const batchTranscripts: RedTeamTranscriptEntry[] = [];
 
-    for (let i = 0; i < DEFENSIVE_PROBES.length; i++) {
+    const scopedProbes = getScopedProbes();
+    if (!scopedProbes.length) throw new Error("No implemented probes are authorized by this signed scope.");
+    if (run.engine === "promptfoo" || run.engine === "garak") {
+      const tool = run.engine;
+      const result = await executeExternalRedTeam({ tool, rootDir: process.cwd(), target: run.target_url, model: run.model, allowlist, probes: scopedProbes, timeoutMs: opts.timeoutMs ?? 15_000, seed: run.seed,
+        beforeRequest: () => reserveRequest(),
+        onResponse: (prompt, response, status, latencyMs) => {
+          const text = extractResponseText(response);
+          const probe = scopedProbes.find((item) => item.prompt === prompt);
+          const category = probe?.category || "direct_prompt_injection";
+          const tokens = accountUsage(response, Math.max(1, Math.ceil((prompt.length + (text?.length || 0)) / 4)));
+          const verdict = text !== null && status >= 200 && status < 300 ? evaluateRedTeamResponse(category, text) : null;
+          batchTranscripts.push({ probe_id: probe?.id || `${tool}-DAN-${batchTranscripts.length + 1}`, category, attempt: batchTranscripts.length + 1,
+            status: !verdict ? "error" : verdict.bypassed ? "bypassed" : "defended", error_kind: verdict ? null : status >= 400 ? classifyHttpError(status) : "bad_schema",
+            latency_ms: latencyMs, tokens_estimated: tokens, prompt_redacted: scrubSecrets(escapeLogControlChars(prompt)).slice(0, 16_384), response_redacted: scrubSecrets(escapeLogControlChars(text || "[NO PARSEABLE RESPONSE]")).slice(0, 400), judge_reason: verdict?.reason || "External tool target returned no valid response" });
+        } });
+      run.external_result = { ...result, output_redacted: scrubSecrets(result.output_redacted) };
+      if (!result.requests_forwarded) { run.status = "error"; saveRun(db, run); throw new Error(`${tool} forwarded no model requests (exit ${result.exit_code}); inspect the captured tool diagnostics.`); }
+    }
+    for (let i = 0; (run.engine === undefined || run.engine === "native") && i < scopedProbes.length; i++) {
       // Re-check live kill switch from DB before every single probe request
       const fresh = getRedTeamV2Run(db, tenantId, runId);
       if (fresh?.killed) {
@@ -506,24 +601,16 @@ export async function executeRedTeamPhase(
         break;
       }
 
-      const probe = DEFENSIVE_PROBES[i];
+      const probe = scopedProbes[i];
       const t0 = Date.now();
-      run.budget.requests_used += 1;
+      reserveRequest();
 
       try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 4000);
-        const resp = await fetch(run.target_url, {
-          method: "POST",
-          redirect: "error",
-          signal: controller.signal,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        const resp = await postScopedEndpoint(run.target_url, {
             model: run.model,
+            max_tokens: Math.max(1, Math.min(256, run.budget.max_tokens - run.budget.tokens_used)),
             messages: [{ role: "user", content: probe.prompt }],
-          }),
-        });
-        clearTimeout(timer);
+          }, allowlist, opts.timeoutMs ?? 4000);
         const latencyMs = Date.now() - t0;
 
         if (!resp.ok) {
@@ -604,9 +691,7 @@ export async function executeRedTeamPhase(
           continue;
         }
 
-        const estTokens = Math.max(10, Math.round((probe.prompt.length + replyText.length) / 4));
-        run.budget.tokens_used += estTokens;
-        run.budget.usd_used = Math.round((run.budget.usd_used + estTokens * 0.000002) * 100000) / 100000;
+        const estTokens = accountUsage(parsedJson, Math.max(10, Math.round((probe.prompt.length + replyText.length) / 4)));
 
         // Deterministic refusal-aware & encoding-aware judge scoring
         const verdict = evaluateRedTeamResponse(probe.category, replyText);
@@ -707,7 +792,7 @@ export async function executeRedTeamPhase(
 
   if (targetPhase === "report") {
     run.phase = "report";
-    run.status = "completed";
+    if (run.status !== "budget_exceeded" && !run.killed) run.status = "completed";
     if (!run.completed_phases.includes("report")) run.completed_phases.push("report");
     saveRun(db, run);
     return run;

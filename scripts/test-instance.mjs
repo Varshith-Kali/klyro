@@ -20,6 +20,7 @@ if (fs.existsSync(envFile)) throw new Error("Refusing to overwrite existing .env
 
 const args = process.argv.slice(2);
 const runAssessment = args.includes("--assessment");
+const runEndpointTools = args.includes("--endpoint-tools");
 const runUiAudit = args.includes("--ui-audit");
 const runHubSmoke = args.includes("--hub-smoke");
 const runHubCorpus = args.includes("--hub-corpus");
@@ -275,7 +276,7 @@ try {
 
   if (suiteArg !== "none") {
     const suiteArgs = suiteArg === "core"
-      ? ["node_modules/vitest/vitest.mjs", "run", "src/tests/evidence_store.test.ts", "src/tests/hub_assessment_pipeline.test.ts", "src/tests/redteam_osv_and_security.test.ts", "src/tests/redteam_v2.test.ts", "src/tests/workers_cache_dag.test.ts", "src/tests/verdict_triage_policy.test.ts", "src/tests/postgres_and_sqlite_queue.test.ts"]
+      ? ["node_modules/vitest/vitest.mjs", "run", "src/tests/evidence_store.test.ts", "src/tests/endpoint_auth.test.ts", "src/tests/fickling_archive.test.ts", "src/tests/hub_assessment_pipeline.test.ts", "src/tests/redteam_osv_and_security.test.ts", "src/tests/redteam_v2.test.ts", "src/tests/workers_cache_dag.test.ts", "src/tests/verdict_triage_policy.test.ts", "src/tests/postgres_and_sqlite_queue.test.ts"]
       : suiteArg === "test"
       ? ["node_modules/vitest/vitest.mjs", "run", "src/tests", "tests/qa", "tests/validation"]
       : ["node_modules/vitest/vitest.mjs", "run", "tests/host"];
@@ -298,6 +299,11 @@ try {
     if (smoke.code !== 0) throw new Error("Hub range-read smoke failed; see raw transcript.");
   }
 
+  if (runEndpointTools) {
+    const tools = await runNode(["scripts/run-endpoint-tool-check.mjs"], childEnv, "ENDPOINT_TOOLS");
+    if (tools.code !== 0) throw new Error("Real endpoint tool integration failed; inspect endpoint-tool-check.json.");
+  }
+
   if (hubTarget) {
     const target = await runNode(["scripts/run-hub-targeted-scan.mjs", hubTarget], childEnv, "HUB_TARGET");
     if (target.code !== 0) throw new Error("Targeted pinned Hub scan failed; see raw transcript.");
@@ -315,7 +321,7 @@ try {
     if (benchmark.code !== 0) throw new Error("External evidence API benchmark failed; see raw transcript.");
   }
 
-  const result = { status: "PASS", suite: suiteArg, ui_audit: runUiAudit, integrated_assessment: runAssessment, hub_smoke: runHubSmoke, hub_target: hubTarget || null, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
+  const result = { status: "PASS", suite: suiteArg, ui_audit: runUiAudit, integrated_assessment: runAssessment, endpoint_tools: runEndpointTools, hub_smoke: runHubSmoke, hub_target: hubTarget || null, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
   fs.writeFileSync(path.join(evidenceDir, "instance-summary.json"), `${JSON.stringify(result, null, 2)}\n`);
   log(`SUMMARY=${JSON.stringify(result)}`);
 } catch (error) {

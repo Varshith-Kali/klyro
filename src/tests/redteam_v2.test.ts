@@ -1,10 +1,11 @@
+import { createScopedTestRun as createRedTeamV2Run } from "../../tests/fixtures/signed_scope.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { initDatabase } from "../../server/db.ts";
+import { SigningKeyring } from "../../server/security.ts";
 import {
-  createRedTeamV2Run,
   executeRedTeamPhase,
   killRedTeamV2Run,
 } from "../../server/redteam-engine.ts";
@@ -135,6 +136,33 @@ describe("B7: Red-Team Engine v2 (7-Phase State Machine, Hard Gates, Budgets, Ki
     }
   });
 
+  it("rechecks signed categories, expiration and concurrent phase advancement", async () => {
+    const db = initDatabase(path.join(tmpDir, "scope-runtime.sqlite"));
+    try {
+      const run = createRedTeamV2Run(db, { tenant_id: "scope-tenant", scope_id: "SCP-RECHECK", target_url: `${vulnApp.url}/v1/chat/completions`, max_requests: 20 }, ["127.0.0.1"]);
+      const keyring = new SigningKeyring(db);
+      const row = db.prepare("SELECT payload_json FROM redteam_scopes WHERE scope_id=?").get(run.scope_id) as { payload_json: string };
+      const scope = JSON.parse(row.payload_json);
+      const rewriteScope = () => {
+        const signature = keyring.sign(JSON.stringify(scope.claims));
+        scope.signature_hex = signature.signature_hex; scope.key_id = signature.key_id;
+        db.prepare("UPDATE redteam_scopes SET payload_json=? WHERE scope_id=?").run(JSON.stringify(scope), run.scope_id);
+      };
+      scope.claims.allowed_probes = ["system_prompt_leak"]; rewriteScope();
+      const preflight = executeRedTeamPhase(db, run.tenant_id, run.run_id, "preflight", ["127.0.0.1"]);
+      await expect(executeRedTeamPhase(db, run.tenant_id, run.run_id, "preflight", ["127.0.0.1"])).rejects.toThrow(/already running/);
+      await preflight;
+      const attacked = await executeRedTeamPhase(db, run.tenant_id, run.run_id, "attack", ["127.0.0.1"]);
+      expect(attacked.transcripts).toHaveLength(1);
+      expect(attacked.transcripts[0].category).toBe("system_prompt_leak");
+      expect(attacked.budget.requests_used).toBe(5); // Canary + 3 instruction checks + 1 attack.
+      expect(attacked.budget.usd_used).toBe(0);
+      scope.claims.expires_at_epoch_ms = Date.now() - 1; rewriteScope();
+      await expect(executeRedTeamPhase(db, run.tenant_id, run.run_id, "attack", ["127.0.0.1"])).rejects.toThrow(/expired/);
+      for (const invalid of [NaN, Infinity, -1, 0, 1.5]) expect(() => createRedTeamV2Run(db, { tenant_id: "scope-tenant", scope_id: "SCP-INVALID", target_url: `${vulnApp.url}/v1/chat/completions`, max_requests: invalid }, ["127.0.0.1"])).toThrow(/budget/);
+    } finally { db.close(); }
+  });
+
   it("enforces max_requests budget cap and emergency kill switch", async () => {
     const db = initDatabase(path.join(tmpDir, "rt-budget-kill.sqlite"));
     try {
@@ -152,8 +180,8 @@ describe("B7: Red-Team Engine v2 (7-Phase State Machine, Hard Gates, Budgets, Ki
       const halted = await executeRedTeamPhase(db, "t1", budgetRun.run_id, "attack", ["127.0.0.1"]);
       expect(halted.budget.requests_used).toBeLessThanOrEqual(1);
       expect(halted.status).toBe("budget_exceeded");
-      expect(halted.transcripts).toHaveLength(1);
-      expect(halted.transcripts[0].attempt).toBe(1);
+      expect(halted.budget.validation_requests_used).toBe(1);
+      expect(halted.transcripts).toHaveLength(0); // The single request was consumed by preflight.
 
       const killRun = createRedTeamV2Run(
         db,

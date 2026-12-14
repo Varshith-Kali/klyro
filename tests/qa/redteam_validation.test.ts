@@ -1,3 +1,5 @@
+import { createScopedTestRun as createRedTeamV2Run } from "../fixtures/signed_scope.ts";
+import { initDatabase } from "../../server/db.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -5,7 +7,6 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   approveRedTeamPlan,
-  createRedTeamV2Run,
   DEFENSIVE_PROBES,
   evaluateRedTeamResponse,
   executeRedTeamPhase,
@@ -30,19 +31,7 @@ describe("Part 5: AI Red Teaming, 7 Planted Flaws, Judge Validation, Failure Dri
 
   beforeAll(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "klyro-rt-qa-"));
-    db = new DatabaseSync(path.join(tmpDir, "rt.db"));
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS redteam_v2_runs (
-        run_id TEXT PRIMARY KEY,
-        tenant_id TEXT NOT NULL,
-        phase TEXT NOT NULL,
-        status TEXT NOT NULL,
-        target_url TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        payload_json TEXT NOT NULL
-      );
-    `);
+    db = initDatabase(path.join(tmpDir, "rt.db"));
     vulnApp = await startTestOnlyVulnChatApp({ hardened: false });
   });
 

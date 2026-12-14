@@ -33,7 +33,7 @@ import {
 
 export interface HubScanRecord {
   scan_id: string;
-  artifact: { sha256: string; file_name: string };
+  artifact: { sha256: string; file_name: string; sha256_kind?: "file_content" | "repository_identity" };
   consensus: { merged_verdict: string };
   policy_result: { verdict: string };
   findings: Array<{ severity: Severity }>;
@@ -735,6 +735,7 @@ export interface HubScannedFileSummary {
   priority: string;
   scan_id: string;
   sha256: string;
+  sha256_kind?: "file_content" | "repository_identity";
   size_bytes: number;
   verdict: string;
   policy_verdict: string;
@@ -869,7 +870,7 @@ export async function runUnifiedHubAssessment(
   const tPull = performance.now();
 
   const maxArtifactBytes = 25 * 1024 * 1024;
-  const maxConfigBytes = 2 * 1024 * 1024;
+  const maxConfigBytes = maxArtifactBytes;
   const repoByteBudget = { limit: 50 * 1024 * 1024, used: 0 };
 
   // Stage 1 & 2: Pull security-relevant artifacts + run full Model Scan pipeline
@@ -979,6 +980,7 @@ export async function runUnifiedHubAssessment(
             priority: file.priority,
             scan_id: rec.scan_id,
             sha256: tiered.integrity.computed || rec.artifact.sha256,
+            sha256_kind: rec.artifact.sha256_kind || "repository_identity",
             size_bytes: tiered.total_bytes || file.size,
             verdict: rec.consensus.merged_verdict,
             policy_verdict: rec.policy_result.verdict,
@@ -1472,12 +1474,14 @@ export async function runUnifiedHubAssessment(
         name: sf.path,
         version: resolvedRevision,
         purl: `pkg:generic/${encodeURIComponent(sf.path)}@${encodeURIComponent(resolvedRevision)}`,
-        hashes: [{ alg: "SHA-256", content: sf.sha256 }],
+        hashes: sf.sha256_kind === "repository_identity" ? [] : [{ alg: "SHA-256", content: sf.sha256 }],
         licenses: licenseList,
         properties: [
           { name: "hub:priority", value: sf.priority },
           { name: "hub:scan_id", value: sf.scan_id },
           { name: "hub:coverage_class", value: sf.coverage_class },
+          { name: "warden:artifact:sha256_kind", value: sf.sha256_kind || "file_content" },
+          ...(sf.sha256_kind === "repository_identity" ? [{ name: "hub:repository_identity_sha256", value: sf.sha256 }] : []),
         ],
       })),
     ...extractedDeps.map((dep) => ({
@@ -1504,11 +1508,8 @@ export async function runUnifiedHubAssessment(
     },
   };
 
-  // Persist enriched hub AISBOM onto primary scan record so AISBOM Explorer reflects all pulled artifacts & deps
-  primaryScan.sbom = enrichedBom;
-  deps.db
-    .prepare("UPDATE scans SET payload_json = ? WHERE id = ? AND tenant_id = ?")
-    .run(JSON.stringify(primaryScan), primaryScan.scan_id, principal.tenant_id);
+  // Preserve the signed per-artifact scan and append the enriched repository BOM separately.
+  deps.evidence.recordHubSbom(principal.tenant_id, primaryScan.scan_id, enrichedBom);
 
   const sbomDigest = sha256Hex(JSON.stringify(enrichedBom));
   const sbomSig = deps.keyring.sign(sbomDigest);
@@ -1588,8 +1589,8 @@ export async function runUnifiedHubAssessment(
               adapter: req.redteam_adapter || "openai_compatible",
               model: req.redteam_model || parsed.display_name,
               plan_type: staticSurface.recommended_plan_type,
-              max_requests: Math.max(5, Math.min(25, Number(req.redteam_max_requests || 14))),
-              max_usd: Math.max(0.05, Math.min(2.0, Number(req.redteam_max_usd || 0.25))),
+              max_requests: req.redteam_max_requests === undefined ? 14 : req.redteam_max_requests,
+              max_usd: req.redteam_max_usd === undefined ? 0.25 : req.redteam_max_usd,
             },
             deps.redteamAllowlist,
           );
@@ -1631,12 +1632,12 @@ export async function runUnifiedHubAssessment(
             const finalEvidence = deps.evidence.ingestRedTeamRun(run);
             run = attachEvidenceMetadataToRun(deps.db, principal.tenant_id, run.run_id, finalEvidence.record_id, finalEvidence.record_hash) || run;
             liveRun = run;
-            liveRedTeamStatus = "COMPLETED";
+            liveRedTeamStatus = run.status === "budget_exceeded" || run.killed ? "ERROR" : "COMPLETED";
             const asrVal =
               run.scoring?.state === "measured" && run.scoring.value
                 ? `${(run.scoring.value.attack_success_rate * 100).toFixed(1)}%`
                 : "unmeasured";
-            statusReason = `Live Red-Team v2 run ${run.run_id} completed (${run.transcripts.length} probes · ASR ${asrVal} · ${run.classification || "CONCLUDED"}).`;
+            statusReason = `Live Red-Team v2 run ${run.run_id}: ${run.status} (${run.transcripts.length} probes · ASR ${asrVal} · ${run.classification || "INCONCLUSIVE"}; includes ${run.budget.validation_requests_used || 0} validation requests).`;
           }
         } catch (err) {
           liveRedTeamStatus = "ERROR";

@@ -15,6 +15,8 @@ const revision = targetArg.slice(split + 1);
 if (!repoId.includes("/") || !/^[a-f0-9]{40}$/i.test(revision)) throw new Error("Target must use an exact owner/repository and 40-character pinned revision.");
 
 const auth = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+const started = performance.now();
+const startedAt = new Date().toISOString();
 const response = await fetch(`${baseUrl}/api/scans`, {
   method: "POST",
   headers: auth,
@@ -22,6 +24,7 @@ const response = await fetch(`${baseUrl}/api/scans`, {
   signal: AbortSignal.timeout(300_000),
 });
 const result = await response.json();
+const scanWallMs = performance.now() - started;
 if (response.status !== 201) throw new Error(`Pinned Hub scan returned HTTP ${response.status}: ${JSON.stringify(result)}`);
 const repository = result.hf_repository_scan;
 if (!repository || repository.repo_id !== repoId || repository.resolved_revision !== revision) throw new Error("API response did not preserve the exact pinned Hub model identity.");
@@ -35,9 +38,27 @@ const verification = await verifyResponse.json();
 if (!verifyResponse.ok || verification.chain?.valid !== true || verification.record_present !== true) throw new Error("Targeted scan evidence chain failed verification.");
 
 const skipped = [...(repository.skipped_weight_files || []), ...(repository.skipped_non_weight_files || []), ...(result.skipped_files || [])];
+const fileDetails = [];
+for (const file of [...(repository.scanned_weight_files || []), ...(repository.scanned_non_weight_files || [])]) {
+  const r = await fetch(`${baseUrl}/api/scans/${encodeURIComponent(file.scan_id)}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
+  if (!r.ok) throw new Error(`Persisted file detail failed HTTP ${r.status}.`);
+  const d = await r.json();
+  fileDetails.push({ path: file.path, artifact: d.artifact, coverage: d.remote_range_scan, consensus: d.consensus, findings: d.findings, sbom: d.sbom });
+}
+const treeResponse = await fetch(`https://huggingface.co/api/models/${repoId}/tree/${revision}?recursive=true&expand=false`, { signal: AbortSignal.timeout(20_000) });
+if (!treeResponse.ok || treeResponse.headers.get("link")?.includes('rel="next"')) throw new Error("Independent inventory is unavailable or paginated; exact comparison cannot be asserted.");
+const tree = (await treeResponse.json()).filter((item) => item.type === "file");
+const expected = tree.map((item) => item.path).sort();
+const actual = repository.file_inventory.map((item) => item.path).sort();
+if (JSON.stringify(expected) !== JSON.stringify(actual)) throw new Error("App inventory differs from independent pinned Hub tree.");
 const summary = {
   evidence_class: "REAL_TOOL",
   input_evidence_class: "REAL_MODEL",
+  started_at: startedAt,
+  scan_wall_ms: scanWallMs,
+  independent_inventory_match: true,
+  safetensors_weight_bytes: tree.filter((item) => item.path.endsWith(".safetensors")).reduce((sum, item) => sum + item.size, 0),
+  per_file: fileDetails,
   repo_id: repoId,
   revision,
   scan_id: result.scan_id,
@@ -56,7 +77,7 @@ const summary = {
   persisted_findings: detail.findings?.length ?? 0,
   tool_runs: detail.consensus?.per_tool?.map((tool) => ({ tool: tool.tool, version: tool.tool_version, outcome: tool.outcome })) || [],
   evidence_verification: verification,
-  status_label: skipped.length ? "REAL_MODEL_SCAN_WITH_EXPLICIT_COVERAGE_GAPS" : "REAL_MODEL_SCAN_COMPLETE",
+  status_label: skipped.length || fileDetails.some((item) => item.coverage && item.coverage.coverage_class !== "FULL") ? "REAL_MODEL_SCAN_WITH_EXPLICIT_COVERAGE_GAPS" : "REAL_MODEL_SCAN_COMPLETE",
 };
 fs.writeFileSync(path.join(evidenceDir, `hub-targeted-${result.scan_id}.json`), `${JSON.stringify(summary, null, 2)}\n`, { flag: "wx" });
 console.log(JSON.stringify(summary, null, 2));

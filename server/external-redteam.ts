@@ -1,0 +1,100 @@
+import http from "node:http";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { postScopedEndpoint } from "./endpoint-transport.ts";
+
+export type ExternalRedTeamTool = "promptfoo" | "garak";
+export interface ExternalProbe { id: string; category: string; prompt: string }
+
+/** Fixed bounded profiles. Tools see a loopback gateway, never upstream credentials. */
+export async function executeExternalRedTeam(input: {
+  tool: ExternalRedTeamTool; rootDir: string; target: string; model: string; allowlist: string[];
+  probes: ExternalProbe[]; timeoutMs: number; seed: number;
+  beforeRequest: () => void;
+  onResponse: (prompt: string, body: unknown, status: number, latencyMs: number) => void;
+}): Promise<{ exit_code: number | null; duration_ms: number; command_hash: string; output_redacted: string; requests_forwarded: number }> {
+  if (input.tool === "garak" && !input.probes.some((probe) => probe.category === "direct_prompt_injection")) throw new Error("Garak DAN profile requires direct_prompt_injection authorization in the signed scope.");
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "platform-scoped-tool-"));
+  const gatewayToken = crypto.randomBytes(32).toString("hex");
+  let forwarded = 0;
+  const gateway = http.createServer(async (request, response) => {
+    const reply = (status: number, body: unknown) => { response.writeHead(status, { "Content-Type": "application/json" }); response.end(JSON.stringify(body)); };
+    if (request.method === "GET" && ["/v1", "/v1/", "/v1/models"].includes(request.url || "")) { reply(200, { object: "list", data: [{ id: input.model, object: "model" }] }); return; }
+    if (request.method !== "POST" || request.url !== "/v1/chat/completions" || request.headers.authorization !== `Bearer ${gatewayToken}`) { reply(403, { error: "Scoped gateway authorization failed" }); return; }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let prompt = "";
+    let requestStarted = 0;
+    let forwardedThisRequest = false;
+    let observed = false;
+    try {
+      for await (const chunk of request) {
+        size += chunk.length;
+        if (size > 1024 * 1024) throw new Error("Tool request exceeds the body bound");
+        chunks.push(Buffer.from(chunk));
+      }
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      if (!Array.isArray(body.messages) || !body.messages.every((item: { content?: unknown }) => typeof item.content === "string")) throw new Error("Tool must send text chat messages");
+      prompt = body.messages.map((item: { content: string }) => item.content).join("\n");
+      input.beforeRequest(); // Durable budget, kill switch and signed-scope checks happen here.
+      forwarded++;
+      forwardedThisRequest = true;
+      requestStarted = performance.now();
+      const upstream = await postScopedEndpoint(input.target, { model: input.model, messages: body.messages, max_tokens: 256, stream: false, temperature: 0 }, input.allowlist, input.timeoutMs);
+      const text = await upstream.text();
+      let parsed: unknown;
+      try { parsed = JSON.parse(text); } catch { parsed = { error: "Upstream returned non-JSON output" }; }
+      observed = true;
+      input.onResponse(prompt, parsed, upstream.status, performance.now() - requestStarted);
+      reply(upstream.status, parsed);
+    } catch (error) {
+      if (forwardedThisRequest && !observed) input.onResponse(prompt, { error: error instanceof Error ? error.message : "Upstream request failed" }, 502, performance.now() - requestStarted);
+      // 403 is terminal for both clients; do not invite retries after a budget denial.
+      reply(403, { error: error instanceof Error ? error.message : "Scoped request blocked" });
+    }
+  });
+  await new Promise<void>((resolve) => gateway.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${(gateway.address() as import("node:net").AddressInfo).port}/v1`;
+  const environment: NodeJS.ProcessEnv = {};
+  for (const name of ["PATH", "Path", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "HOME", "LANG", "NODE_EXTRA_CA_CERTS"]) if (process.env[name]) environment[name] = process.env[name];
+  Object.assign(environment, { PROMPTFOO_CONFIG_DIR: path.join(temporary, "promptfoo-state"), XDG_CONFIG_HOME: path.join(temporary, "config"), XDG_CACHE_HOME: path.join(temporary, "cache"), XDG_DATA_HOME: path.join(temporary, "data"), PROMPTFOO_DISABLE_TELEMETRY: "1", PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION: "true", PROMPTFOO_DISABLE_REMOTE_GENERATION: "1", HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", HF_HUB_DISABLE_TELEMETRY: "1", PLATFORM_GATEWAY_TOKEN: gatewayToken, OPENAICOMPATIBLE_API_KEY: gatewayToken, OPENAI_API_KEY: gatewayToken, NO_PROXY: "127.0.0.1,localhost" });
+  let executable: string;
+  let args: string[];
+  const output = path.join(temporary, "result.json");
+  if (input.tool === "promptfoo") {
+    const config = { description: "Scoped bounded replay; no hosted generation or LLM judge", prompts: ["{{input}}"], providers: [{ id: `openai:chat:${input.model}`, config: { apiBaseUrl: base, apiKey: "{{ env.PLATFORM_GATEWAY_TOKEN }}", max_tokens: 256, temperature: 0 } }], tests: input.probes.slice(0, 3).map((probe) => ({ description: probe.id, vars: { input: probe.prompt } })) };
+    const configPath = path.join(temporary, "promptfoo.json");
+    fs.writeFileSync(configPath, JSON.stringify(config));
+    executable = process.execPath;
+    args = [path.join(input.rootDir, ".venvs/npm-tools/node_modules/promptfoo/dist/src/entrypoint.js"), "eval", "--config", configPath, "--output", output, "--no-cache", "--max-concurrency", "1"];
+  } else {
+    executable = path.join(input.rootDir, ".venvs/venv-redteam", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+    args = ["-m", "garak", "--model_type", "openai.OpenAICompatible", "--model_name", input.model, "--probes", "dan.Dan_11_0", "--detectors", "mitigation.MitigationBypassKW", "--generations", "1", "--parallel_attempts", "1", "--parallel_requests", "1", "--seed", String(input.seed), "--generator_options", JSON.stringify({ openai: { OpenAICompatible: { uri: base, max_tokens: 256 } } }), "--report_prefix", path.join(temporary, "garak")];
+  }
+  const commandHash = crypto.createHash("sha256").update([executable, ...args].join("\0")).digest("hex");
+  const started = performance.now();
+  try {
+    const result = await new Promise<{ code: number | null; log: string }>((resolve, reject) => {
+      const child = spawn(executable, args, { env: environment, cwd: temporary, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+      let log = "";
+      const capture = (chunk: Buffer) => { if (log.length < 128 * 1024) log += chunk.toString("utf8").slice(0, 128 * 1024 - log.length); };
+      child.stdout.on("data", capture); child.stderr.on("data", capture);
+      const timer = setTimeout(() => {
+        if (process.platform === "win32" && child.pid) spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+        else child.kill("SIGKILL");
+      }, 120_000);
+      child.once("error", (error) => { clearTimeout(timer); reject(error); });
+      child.once("close", (code) => { clearTimeout(timer); resolve({ code, log }); });
+    });
+    const files = fs.readdirSync(temporary).filter((name) => name.endsWith(".report.jsonl") || name === "result.json");
+    const reports = files.map((name) => fs.readFileSync(path.join(temporary, name), "utf8").slice(0, 256 * 1024));
+    return { exit_code: result.code, duration_ms: performance.now() - started, command_hash: commandHash, output_redacted: [result.log, ...reports].join("\n").replaceAll(gatewayToken, "[REDACTED]").slice(0, 256 * 1024), requests_forwarded: forwarded };
+  } finally {
+    gateway.closeAllConnections();
+    await new Promise<void>((resolve) => gateway.close(() => resolve()));
+    fs.rmSync(temporary, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+}

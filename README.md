@@ -54,4 +54,6 @@ POSIX native launcher: `bash run-native.sh`.
 - **Honest Tool Reporting**: Missing external scanners always surface `TOOL_UNAVAILABLE` with the underlying OS or import error—never fabricated results.
 - **Zero-Trust API & Evidence Isolation**: Strict SSRF guards, argv-only subprocess execution (zero `shell: true`), log/XSS/prompt-injection sanitization, secret redaction, RBAC, and tenant-scoped relational evidence isolation.
 
-Routine development check: `bun run test:core` (seven category suites in an isolated authenticated instance). Current results and remaining gaps: [STATUS.md](STATUS.md). Public product research and comparison limits: [COMPETITIVE_MATRIX.md](COMPETITIVE_MATRIX.md).
+Routine development check: `bun run test:core` (focused category suites in an isolated authenticated instance). Current results and remaining gaps: [STATUS.md](STATUS.md). Public product research and comparison limits: [COMPETITIVE_MATRIX.md](COMPETITIVE_MATRIX.md).
+
+Remote assessment workflow: [INSTALLATION.md](INSTALLATION.md#remote-model-assessment). Large-model results and bounded coverage: [STATUS.md](STATUS.md).

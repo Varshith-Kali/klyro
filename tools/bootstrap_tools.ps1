@@ -6,6 +6,8 @@ param(
   [string]$VenvRoot = (Join-Path (Split-Path -Parent $PSScriptRoot) ".venvs"),
   [switch]$CleanRebuild,
   [switch]$RebuildScanEnvironment,
+  [switch]$ScanOnly,
+  [string]$Wheelhouse,
   [string]$PythonPath
 )
 
@@ -78,7 +80,11 @@ function Install-LockedVenv([string]$Name, [string]$LockFile) {
   $lockPath = Join-Path $LockDir $LockFile
   if ((Test-Path $lockPath) -and (Select-String -Path $lockPath -Pattern "--hash=sha256:" -Quiet)) {
     Write-Host "[tools] Installing $Name with strict --require-hashes from $LockFile"
-    & $uvExe pip install --python $py --no-deps --require-hashes -r $lockPath
+    if ($Wheelhouse -and $Name -eq "venv-scan") {
+      & $uvExe pip install --python $py --no-deps --require-hashes --no-index --find-links $Wheelhouse -r $lockPath
+    } else {
+      & $uvExe pip install --python $py --no-deps --require-hashes -r $lockPath
+    }
     if ($LASTEXITCODE -ne 0) { throw "Locked package install failed: $Name" }
   } else {
     throw "Hashed lockfile required for clean-room reinstall: $lockPath"
@@ -86,6 +92,7 @@ function Install-LockedVenv([string]$Name, [string]$LockFile) {
 }
 
 Install-LockedVenv "venv-scan" "venv-scan.lock.txt"
+if ($ScanOnly) { Write-Host "[tools] Scanner environment installation completed."; exit 0 }
 Install-LockedVenv "venv-redteam" "venv-redteam.lock.txt"
 
 $aibomRepo = "https://github.com/GenAI-Security-Project/aibom-generator.git"

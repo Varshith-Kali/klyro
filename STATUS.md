@@ -2,6 +2,37 @@
 
 Updated 2026-12-14. This is the current status source; private raw transcripts remain under ignored `evidence/runs/`.
 
+## Remote assessment and supported scanner setup (2026-12-15)
+
+**Python setup resolved:** the active scanner environment is CPython 3.11.15; 90 official wheels verified against the committed SHA-256 lock. Bounded range requests bypassed stalled whole-wheel CDN responses. Dependency check reports all installed packages compatible. Doctor reports 8/8 actual tools, with no scanner Python compatibility warning. The previous 3.13 environment is preserved as a local backup.
+
+### Measured category checks
+
+| Input / workflow | Actual result | Scope |
+|---|---|---|
+| Granite 3.3 2B, exact revision 707f574c62054322f6b5b04b6d075f0a8f05e0f0 | 5,067,121,552 bytes of weights; 58,694.68 ms wall time; 4,816,760 range bytes; independent 13-file inventory match; 2/2 shards and 10/10 selected nonweight files inspected, no selected skips | REAL_MODEL / REAL_INTERNET; weights HEADER_ONLY, full tensor content digest not verified; excludes unread tensor backdoors |
+| Granite consolidated repository AI SBOM | 13 components, signed enrichment and original artifact signatures verified; integrated run 73,491 ms, including local inference | Separate enriched BOM evidence; one repository metadata exclusion is reported; this is not a completeness or general accuracy benchmark |
+| Existing local Qwen 1.5B endpoint | Native 5-probe historical bounded run: 4 defended, 1 bypassed | Qwen endpoint differs from Granite artifact identity; judge calibration NOT_ESTABLISHED; that run predates corrected validation-request accounting |
+| Promptfoo 0.128.0 through scoped gateway | exit 0; 3 actual forwarded probes, 7 requests including 4 validation; 454 reported tokens; 12,296.62 ms wall | Fixed replay with hosted generation disabled; no provider charge on the local endpoint; signed evidence verified |
+| Garak 0.18.0 through scoped gateway | exit 0; 1 actual forwarded DAN 11 probe, 5 requests including 4 validation; 1,520 reported tokens; 14,614.72 ms wall | Shipped DAN profile and keyword detector; not directly comparable to Promptfoo/native probe selection; signed evidence verified |
+
+These are individual observed runs, not p95 latency distributions or accuracy estimates. No paid-tool superiority or remote Granite inference result is claimed. Hugging Face inference requires credentials/provider access which are not configured here. The provider request path is implemented with host-bound credentials and bounded transport.
+
+### Defects fixed during the assessment
+
+- Python 3.11 scanner recovery with verified wheelhouse, scan-only bootstrap, and preserved backup.
+- Increased config cap to the existing 25 MiB bounded-artifact limit, still inside 50 MiB repository budget; the 3.48 MB Granite tokenizer is now inspected.
+- ModelScan unsupported metadata bypasses subprocess startup; tools do not run on invented representations of partial models.
+- Fickling now statically inspects bounded pickle members inside PyTorch ZIPs with no extraction, model loading or tensor interpretation. Real tool tests on explicitly generated inert controls cover benign, unsafe-marker and unsupported archives. Worker optional-framework ImportError handling is corrected while pickle resolution remains blocked.
+- Repository BOM enrichment no longer mutates the signed source artifact scan, and repository identity hashes are never emitted as full tensor content hashes. Enrichment has its own signed record and tenant isolation checks.
+- Scoped Promptfoo/Garak execution is wired through a credential-free-to-tools loopback gateway; exact durable request reservation, scope validation, kill checks, bounded body/time, no redirect following and DNS-address pinning apply before target requests.
+- Validation requests count in the cap; reported token usage is retained, fallback estimates are labeled, local costs are zero, and remote price assumptions require configuration. Invalid budgets, malformed scopes, expired scopes and concurrent phase advances are rejected. Signed categories constrain which probes execute.
+- UI offers implemented adapter profiles and real engine choices. Server host-bound credentials replace arbitrary environment-variable forwarding.
+
+Evidence: scanner rebuild and wheel manifests in `evidence/runs/20261214-maintenance/`; large remote scan `evidence/runs/20261214T174422Z/test-instance/`; integrated repository assessment `evidence/runs/20261214T175509Z/test-instance/`; actual engine runs `evidence/runs/20261214T183029Z/test-instance/`; release validation `evidence/runs/20261214T183147Z/test-instance/` (172/172 tests and 40 UI states passed). Later focused scope tests passed; final core and small real-model follow-up are recorded below when complete.
+
+Limitations requiring different evidence remain: neural weight backdoors cannot be excluded from headers; opaque endpoints do not expose complete deployment/training provenance; small probe runs cannot establish real-world attack recall or human-judge accuracy; exact invoice-level cost caps require provider billing/usage integration. Estimated token/cost limits are enforced between requests and output token bounds are sent per request; a single provider response can exceed an estimate. The current process prevents concurrent phases per run in one API process; distributed API coordination remains a separate deployment requirement. Capability route instrumentation remains NOT_INSTRUMENTED. These are not silently marked complete.
+
 ## Maintenance audit and dependency refresh (2026-12-14)
 
 User authorized pushing reviewed development changes to GitHub main. Automated inventory covered all 259 previously tracked files (hashes/sizes recorded privately); this is not an exhaustive manual line review or a guarantee of zero vulnerabilities.
@@ -14,7 +45,7 @@ User authorized pushing reviewed development changes to GitHub main. Automated i
 - Refreshed release validation: 168/168 tests passed across 35 files; UI 40/40 states, zero page errors/overflow/axe violations. Final focused checks after fixes: 40/40 passed in 30.07 seconds. Typecheck, wiring, license/import quality, secret, documentation and no-model-loading guards pass.
 - Simplified documentation generation to one checked historical claims reference; it no longer overwrites current setup/architecture with stale report templates. Bootstrap validates cleanup paths and linked directories, preserves scanner backups, and stops on failed native commands.
 
-**Local installation blocker:** current scanner venv remains Python 3.13.5 although ModelScan metadata excludes it. The refreshed hash lock and bootstrap target supported Python 3.11. Repeated official wheel downloads timed out; verified partial downloads remain private and no incomplete environment was promoted. Doctor now reports this compatibility warning alongside 8/8 executable availability. Retry supported migration when downloads succeed with `pwsh -File tools/bootstrap_tools.ps1 -RebuildScanEnvironment`; the existing scanner environment is backed up first. The Python pip-audit utility failed to install due a uv cache lock; the separate live OSV audit completed successfully.
+**Historical setup blocker (resolved above):** current scanner venv remains Python 3.13.5 although ModelScan metadata excludes it. The refreshed hash lock and bootstrap target supported Python 3.11. Repeated official wheel downloads timed out; verified partial downloads remain private and no incomplete environment was promoted. Doctor now reports this compatibility warning alongside 8/8 executable availability. Retry supported migration when downloads succeed with `pwsh -File tools/bootstrap_tools.ps1 -RebuildScanEnvironment`; the existing scanner environment is backed up first. The Python pip-audit utility failed to install due a uv cache lock; the separate live OSV audit completed successfully.
 
 Evidence: `evidence/runs/20261214-maintenance/`; full tests/UI `evidence/runs/20261214T172124Z/test-instance/`; final core `evidence/runs/20261214T173404Z/test-instance/`. Existing unproven capabilities below remain explicit; this development push is not enterprise release certification.
 
@@ -29,7 +60,7 @@ Run only the affected category after a fix. Use the full suite for release chang
 | Category | Verified behavior | Remaining limitation |
 |---|---|---|
 | Model scanning | 46 completed real pinned Hub repositories, 46 exact repository inventory matches; 243,083,106 accounted bytes for completed requests | Bulk run stopped at user's revised scope. Interrupted request bytes unknown. 50 explicit skip entries; range scans are partial; no independently measured paid-tool accuracy |
-| Tool integration | Native doctor reports 8/8 engine versions under Node 24; optional ModelAudit H5 dependency installed with hashed lock | Availability is not format-level conformance; Fickling PyTorch ZIP handling needs review |
+| Tool integration | Python 3.11 dependency check passes; doctor 8/8; Fickling ZIP/static worker controls pass; live scoped Promptfoo/Garak checks pass | Coverage varies by format; availability alone is not conformance |
 | Evidence | SQLite/PostgreSQL paths and signed chain checks pass; actual migration preserved 12 historical scans/signatures and 114 relations | Runtime capability registry instrumentation remains NOT_INSTRUMENTED |
 | Duplicate findings | Fixed persistence failure on repeated fingerprints; preserve all tool/evidence observations and strongest severity; focused regression 4/4 | Fresh affected real-model regression remains pending |
 | AI SBOM | Core OSV/security integration tests pass; previous real local assessment emitted 8 components | Full generator equivalence and completeness across ecosystems NOT_ESTABLISHED |
@@ -51,3 +82,7 @@ Run only the affected category after a fix. Use the full suite for release chang
 **INCOMPLETE.** Core representative checks pass; open capability, format conformance, SBOM completeness, real red-team accuracy and competitor measurements prevent a claim of zero gaps or enterprise parity. The user authorized a development push to main following the maintenance audit. Continue focused fixes and bounded verification; avoid restarting bulk testing by default.
 
 Latest real-model and external timing transcript: `evidence/runs/20261214T170506Z/test-instance/instance.raw.txt`. TinyGPT2: exact 9-file inventory; 8 selected files inspected, zero selected skips. T5-small: 20-file inventory with explicit partial range coverage. Timings are authenticated loopback round trips on a small stable dataset, not scale or competitor claims. Temporary data and credentials removed on successful teardown.
+
+Final follow-up (2026-12-15): core validation 44/44 passed in 26.29 seconds; small real TinyGPT2 repository assessment with the corrected request accounting completed in 48,013 ms. Its separate local Qwen endpoint run used four validation requests plus three scope-authorized attacks, local USD cost zero, signed evidence valid. Evidence: `evidence/runs/20261214T183609Z/test-instance/`. The earlier five-request run correctly stopped after one attack because validation consumed four slots; its ERROR is retained in `20261214T183407Z` and the example request budget was corrected rather than bypassing the cap. Repository BOM UI, diff and CycloneDX download paths now retrieve the signed enrichment, preserving the source artifact evidence unchanged.
+
+Final acceptance: 172/172 release tests across 37 files; updated focused suite 44/44; later runtime scope/auth tests and repository BOM export regressions pass. Final UI audit `evidence/runs/20261214T183759Z/test-instance/ui-audit.json`: 40 states, zero page errors, overflow or axe violations. Wiring: 50 client routes, 81 documented API paths, no orphan routes; 18 live read endpoints/69 fields checked. Stable dependency audit returned no known root advisories. Doctor 8/8 and Python dependency check pass. The scoped external profiles are integration-tested with real Ollama responses; the installed model was reused and no inference model was downloaded.

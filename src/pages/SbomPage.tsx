@@ -35,8 +35,8 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
     let active = true;
     setLoading(true);
     setError(null);
-    void api.scanDetail(selectedId)
-      .then((result) => { if (active) setDetail(result); })
+    void Promise.all([api.scanDetail(selectedId), api.repositorySbom(selectedId)])
+      .then(([result, repository]) => { if (active) setDetail({ ...result, sbom: repository.sbom }); })
       .catch((err: unknown) => {
         if (!active) return;
         setDetail(null);

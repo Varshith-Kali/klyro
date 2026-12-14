@@ -352,13 +352,21 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     expect(body.redteam.static_surface.risks.some((r) => r.category === "template_ssti")).toBe(true);
     expect(body.redteam.static_surface.recommended_plan_type).toBe("tool_using");
 
-    // Verify enriched AISBOM was persisted onto the primary scan so AISBOM Explorer displays it
+    // Repository enrichment must be separate from the signed per-artifact scan.
     const detailRes = await fetch(`${apiBaseUrl}/api/scans/${body.model_scan_summary.primary_scan_id}`, {
       headers: { Authorization: `Bearer ${authToken}` },
     });
     expect(detailRes.status).toBe(200);
     const scanDetail = (await detailRes.json()) as { sbom: { components: unknown[] } };
-    expect(scanDetail.sbom.components.length).toBe(body.aisbom.components_count);
+    expect(scanDetail.sbom.components.length).toBeLessThan(body.aisbom.components_count);
+    const bomRes = await fetch(`${apiBaseUrl}/api/sbom/${body.model_scan_summary.primary_scan_id}`, { headers: { Authorization: `Bearer ${authToken}` } });
+    expect(bomRes.status).toBe(200);
+    const repoBom = await bomRes.json() as { sbom: { components: unknown[] }; enrichment_evidence: { record_hash: string } };
+    expect(repoBom.sbom.components.length).toBe(body.aisbom.components_count);
+    expect(repoBom.enrichment_evidence.record_hash).toMatch(/^[a-f0-9]{64}$/);
+    const download = await fetch(`${apiBaseUrl}/api/scans/${body.model_scan_summary.primary_scan_id}/bundle?format=cyclonedx`, { headers: { Authorization: `Bearer ${authToken}` } });
+    expect(download.status).toBe(200);
+    expect((await download.json()).components.length).toBe(body.aisbom.components_count);
     const coverageRes = await fetch(`${apiBaseUrl}/api/evidence/coverage?scan_id=${body.model_scan_summary.primary_scan_id}`, {
       headers: { Authorization: `Bearer ${authToken}` },
     });

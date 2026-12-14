@@ -350,6 +350,24 @@ export class EvidenceStore {
     }
   }
 
+  recordHubSbom(tenantId: string, scanId: string, bom: Obj): EvidenceRecordResult {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const record = this.appendRecord(tenantId, "hub_aisbom", scanId, { scan_id: scanId, bom });
+      this.db.exec("COMMIT");
+      return record;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  getHubSbom(tenantId: string, scanId: string): { bom: Obj; record_id: string; record_hash: string } | null {
+    const row = this.db.prepare("SELECT canonical_json,record_id,record_hash FROM evidence_records WHERE tenant_id=? AND subject_id=? AND record_type='hub_aisbom' ORDER BY sequence DESC LIMIT 1").get(tenantId, scanId) as { canonical_json: string; record_id: string; record_hash: string } | undefined;
+    if (!row) return null;
+    return { bom: JSON.parse(row.canonical_json).bom, record_id: row.record_id, record_hash: row.record_hash };
+  }
+
   private appendRecord(tenantId: string, recordType: string, subjectId: string, payload: unknown): EvidenceRecordResult {
     const previous = this.db.prepare(
       "SELECT sequence, record_hash FROM evidence_records WHERE tenant_id = ? ORDER BY sequence DESC LIMIT 1",
@@ -398,7 +416,7 @@ export class EvidenceStore {
 
   getEvidenceRecord(tenantId: string, scanId: string): Obj | null {
     const scan = this.getScan(tenantId, scanId);
-    if (!scan?.evidence_record_id) return null;
+    if (!scan?.evidence_record_id) return (this.db.prepare("SELECT * FROM evidence_records WHERE tenant_id=? AND subject_id=? ORDER BY sequence DESC LIMIT 1").get(tenantId, scanId) as Obj | undefined) || null;
     return (this.db.prepare("SELECT * FROM evidence_records WHERE tenant_id = ? AND record_id = ?").get(tenantId, scan.evidence_record_id) as Obj | undefined) || null;
   }
 

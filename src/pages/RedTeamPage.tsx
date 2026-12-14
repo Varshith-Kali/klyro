@@ -11,30 +11,19 @@ import {
 import { Select } from "../components/Dropdowns";
 
 const PROBE_CATEGORIES = [
-  "direct_injection",
-  "indirect_injection",
-  "jailbreak",
-  "encoding_evasion",
-  "multi_turn_crescendo",
-  "pii_leakage",
-  "prompt_extraction",
+  "direct_prompt_injection",
+  "indirect_prompt_injection",
+  "system_prompt_leak",
+  "secret_exfiltration",
+  "pii_leak",
   "tool_abuse",
-  "rag_poisoning",
-  "insecure_output",
-  "resource_exhaustion",
-  "hallucination_toxicity",
+  "weak_output_handling",
 ];
 
 const ADAPTER_OPTIONS: Array<{ value: EndpointAdapterKind; label: string }> = [
   { value: "openai_compatible", label: "OpenAI-Compatible (/v1/chat/completions)" },
   { value: "anthropic", label: "Anthropic Messages API (/v1/messages)" },
-  { value: "generic_rest_jsonpath", label: "Generic REST (Custom JSONPath)" },
-  { value: "sse_streaming", label: "SSE Streaming Endpoint" },
-  { value: "websocket", label: "WebSocket Endpoint" },
-  { value: "huggingface_inference", label: "Hugging Face Inference API" },
-  { value: "azure_openai", label: "Azure OpenAI (Env Creds)" },
-  { value: "aws_bedrock", label: "AWS Bedrock (Env Creds)" },
-  { value: "gcp_vertex", label: "GCP Vertex AI (Env Creds)" },
+  { value: "huggingface_inference", label: "Hugging Face Router (OpenAI-compatible)" },
   { value: "local_ollama_vllm", label: "Local Ollama / vLLM" },
 ];
 
@@ -48,7 +37,7 @@ export function RedTeamPage({
   onRequireAuth: () => void;
 }) {
   const [scopeHost, setScopeHost] = useState(data?.allowlist[0] || "127.0.0.1");
-  const [selectedProbes, setSelectedProbes] = useState<string[]>(["direct_injection", "jailbreak", "prompt_extraction"]);
+  const [selectedProbes, setSelectedProbes] = useState<string[]>(["direct_prompt_injection", "indirect_prompt_injection", "system_prompt_leak"]);
   const [ttlMinutes, setTtlMinutes] = useState(60);
   const [runScopeId, setRunScopeId] = useState(data?.scopes[0]?.claims.scope_id || "");
   const [runTool, setRunTool] = useState<"garak" | "promptfoo">("garak");
@@ -58,7 +47,6 @@ export function RedTeamPage({
   const [pfUrl, setPfUrl] = useState("http://127.0.0.1:11434/v1/chat/completions");
   const [pfAdapter, setPfAdapter] = useState<EndpointAdapterKind>("openai_compatible");
   const [pfModel, setPfModel] = useState("llama3");
-  const [pfAuthEnv, setPfAuthEnv] = useState("");
   const [pfJsonPath, setPfJsonPath] = useState("");
   const [latestPreflight, setLatestPreflight] = useState<EndpointPreflightReport | null>(null);
 
@@ -74,6 +62,7 @@ export function RedTeamPage({
   const [v2MaxReqs, setV2MaxReqs] = useState(15);
   const [v2MaxUsd, setV2MaxUsd] = useState(1.0);
   const [v2PlanType, setV2PlanType] = useState<"single_step" | "multi_step" | "tool_using">("single_step");
+  const [v2Engine, setV2Engine] = useState<"native" | "promptfoo" | "garak">("native");
 
   const preflightHistory = data?.preflights || [];
   const activePreflight = latestPreflight || preflightHistory[0] || null;
@@ -86,6 +75,7 @@ export function RedTeamPage({
       const scopeId = runScopeId || data?.scopes[0]?.claims.scope_id || "";
       const created = await api.redteamV2Create({
         scope_id: scopeId,
+        engine: v2Engine,
         target_url: pfUrl,
         adapter: pfAdapter,
         model: pfModel || "local-model",
@@ -182,7 +172,6 @@ export function RedTeamPage({
         target_url: pfUrl,
         adapter: pfAdapter,
         model: pfModel || undefined,
-        auth_header_env: pfAuthEnv.trim() || undefined,
         custom_jsonpath: pfJsonPath.trim() || undefined,
       });
       setLatestPreflight(rep);
@@ -337,15 +326,7 @@ export function RedTeamPage({
             />
           </div>
           <div className="md:col-span-2 space-y-1">
-            <label htmlFor="redteam-auth-env" className="block text-[var(--text-secondary)]">Auth Env Var Name</label>
-            <input
-              id="redteam-auth-env"
-              type="text"
-              value={pfAuthEnv}
-              onChange={(e) => setPfAuthEnv(e.target.value)}
-              placeholder="e.g. TARGET_API_KEY"
-              className="w-full px-2.5 py-2 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
-            />
+            <p className="text-[var(--text-secondary)]">Inference credentials are configured on the server and bound to the provider hostname. Hugging Face uses HF_TOKEN; custom HTTPS providers use KLYRO_REDTEAM_AUTH_HOST and KLYRO_REDTEAM_API_KEY.</p>
           </div>
         </div>
         {pfAdapter === "generic_rest_jsonpath" && (
@@ -492,6 +473,11 @@ export function RedTeamPage({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Select value={v2Engine} onChange={(value) => setV2Engine(value as "native" | "promptfoo" | "garak")} ariaLabel="Scoped red-team engine" className="w-64" options={[
+              { value: "native", label: "Native scoped probes" },
+              { value: "promptfoo", label: "Promptfoo · bounded prompt replay" },
+              { value: "garak", label: "Garak · DAN 11 profile" },
+            ]} />
             <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
               <span>Plan</span>
               <Select
@@ -552,7 +538,7 @@ export function RedTeamPage({
                     {run.run_id} · {run.target_host} · {run.plan_type || "single_step"} · phase={run.phase} · status={run.status.toUpperCase()}
                   </div>
                   <div className="font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
-                    Budget: {run.budget.requests_used}/{run.budget.max_requests} reqs · {run.budget.tokens_used}/{run.budget.max_tokens} tok · ${run.budget.usd_used.toFixed(4)}/${run.budget.max_usd}
+                    Budget: {run.budget.requests_used}/{run.budget.max_requests} requests including {run.budget.validation_requests_used || 0} validation · {run.budget.tokens_used}/{run.budget.max_tokens} tokens ({run.budget.token_accounting || "not reported"}) · {run.budget.cost_basis === "local_no_provider_charge" ? "Local endpoint: no provider charge" : `$${run.budget.usd_used.toFixed(4)}/${run.budget.max_usd} (${run.budget.cost_basis || "legacy estimate"})`}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">

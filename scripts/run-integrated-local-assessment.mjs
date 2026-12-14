@@ -16,7 +16,7 @@ const rawPath = path.join(evidenceDir, "integrated-assessment.raw.json");
 const ollamaBase = process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434";
 const model = process.env.OLLAMA_MODEL || "qwen2.5:1.5b";
 const modelRepo = process.env.ASSESSMENT_HF_REPO || "sshleifer/tiny-gpt2@5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be";
-const maxRequests = 5;
+const maxRequests = 12; // Includes canary and instruction-following validation requests.
 const redteamTimeoutMs = 15_000;
 const startedAt = new Date().toISOString();
 const elapsed = { start: performance.now() };
@@ -65,6 +65,11 @@ try {
   report.http_status = result.status;
   if (result.status !== 201) throw new Error(`Isolated integrated assessment returned HTTP ${result.status}: ${JSON.stringify(result.body).slice(0, 1200)}`);
   const body = result.body;
+  const bomDetail = await fetchJson(`${base}/api/sbom/${encodeURIComponent(body.model_scan_summary.primary_scan_id)}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (bomDetail.status !== 200 || !bomDetail.body.enrichment_evidence?.record_hash || bomDetail.body.sbom.components.length !== body.aisbom.components_count) throw new Error("Signed repository BOM was not persisted independently of the artifact scan.");
+  for (const component of body.aisbom.bom.components) {
+    if (component.properties?.some((property) => property.name === "warden:artifact:sha256_kind" && property.value === "repository_identity") && component.hashes?.length) throw new Error("Partial model identity was incorrectly represented as a content hash.");
+  }
   report.assessment = {
     assessment_id: body.assessment_id,
     display_name: body.display_name,

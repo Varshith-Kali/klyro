@@ -101,6 +101,24 @@ describe("relational evidence store", () => {
     }
   });
 
+  it("appends repository BOM enrichment without rewriting the signed artifact evidence", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "evidence-hub-bom-"));
+    tempDirs.push(dir);
+    const db = initDatabase(path.join(dir, "bom.sqlite"));
+    try {
+      const store = new EvidenceStore(db, new SigningKeyring(db));
+      const original = fixture("scan-hub-bom", []);
+      const record = store.ingestScan(original);
+      const before = db.prepare("SELECT canonical_json FROM evidence_records WHERE record_id=?").get(record.record_id);
+      const bom = { components: [{ name: "model.safetensors", hashes: [], properties: [{ name: "coverage", value: "HEADER_ONLY" }] }] };
+      store.recordHubSbom(original.tenant_id, original.scan_id, bom);
+      expect(db.prepare("SELECT canonical_json FROM evidence_records WHERE record_id=?").get(record.record_id)).toEqual(before);
+      expect(store.getHubSbom(original.tenant_id, original.scan_id)?.bom).toEqual(bom);
+      expect(store.getHubSbom("other-tenant", original.scan_id)).toBeNull();
+      expect(store.verifyChain(original.tenant_id)).toEqual({ valid: true, records: 2 });
+    } finally { db.close(); }
+  });
+
   it("rolls the evidence schema down and reapplies it cleanly", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "evidence-migration-"));
     tempDirs.push(dir);

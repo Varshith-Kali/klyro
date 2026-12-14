@@ -69,3 +69,26 @@ The verifier saves logs under the ignored local `evidence/host-runs/` directory.
 The current local assessment is **NO-GO** while feature coverage and several accuracy, red-team, SBOM, graph, and UI benchmarks remain incomplete. Read [STATUS.md](STATUS.md) before treating a green individual test as release approval.
 
 The shared scanner environment requires Python 3.11. If doctor reports an older environment on another Python version, run `pwsh -File tools/bootstrap_tools.ps1 -RebuildScanEnvironment`. The previous scanner environment is preserved as a timestamped backup. Network/package installation failures stop setup and must be resolved before claiming supported tool operation.
+
+## Remote model assessment
+
+Model scanning, repository AI SBOM and live red teaming use different inputs:
+
+1. In Model Scan, choose Hugging Face and enter `ibm-granite/granite-3.3-2b-instruct@707f574c62054322f6b5b04b6d075f0a8f05e0f0`. The platform lists the repository and reads bounded HTTP ranges. It does not download the 5.07 GB tensor payload. Review the Coverage section before interpreting the verdict.
+2. Use the consolidated Hub assessment to generate repository AI SBOM enrichment. The enriched BOM is a separate signed evidence record, available from `/api/sbom/<primary_scan_id>`. The original signed artifact scan remains intact. Missing training provenance or unresolved dependency versions stay unknown.
+3. In AI Red Teaming, supply an authorized running inference endpoint and model identifier. A Hub artifact URL is not a running chat endpoint. For Hugging Face Router use `https://router.huggingface.co/v1/chat/completions`, select Hugging Face Router, and configure `HF_TOKEN` on the server with inference permission. The model must be served by a provider; do not assume every Hub repository is available for inference. Add `router.huggingface.co` to `KLYRO_REDTEAM_ALLOWLIST` and set a conservative `KLYRO_REDTEAM_USD_PER_MILLION_TOKENS` estimate before remote requests.
+4. Sign a scope containing the required categories, initialize the run, and select Native, Promptfoo bounded replay, or Garak DAN 11. Run Preflight, Recon, Attack, Scoring and Report. Multi-step/tool plans retain explicit human approval. Preflight counts toward the request cap: allow at least four validation requests plus attack requests. Stop immediately using Kill when needed.
+
+Credentials are host-bound server environment values; do not paste them into URLs. HF_TOKEN goes only to the standard HTTPS Hugging Face Router host. Custom providers use `KLYRO_REDTEAM_AUTH_HOST` (exact host, optionally port) and `KLYRO_REDTEAM_API_KEY`. Redirects are not followed and response bodies are bounded. The tools receive a temporary loopback gateway credential instead of the provider token. External profiles disable hosted generation and telemetry; they use shipped Garak probes or fixed Promptfoo replay and the platform's clearly labeled grader.
+
+Repeated assessments reuse the same pinned repository identity and do not repeatedly download full weights. Small config bytes and necessary model headers are still transferred for verification. Range-only inspection cannot calculate a full content digest or exclude neural backdoors inside unread tensors. A live endpoint alone cannot reveal all deployment dependencies or training provenance. No product can prove these properties from an opaque chat endpoint.
+
+For restricted networks, recover scanner wheels from official PyPI with range requests and locked SHA-256 verification:
+
+```powershell
+node scripts/download-locked-wheels.mjs evidence/runs/wheel-recovery
+pwsh -File tools/bootstrap_tools.ps1 -RebuildScanEnvironment -ScanOnly -Wheelhouse evidence/runs/wheel-recovery
+bun run doctor
+```
+
+The previous scanner environment is preserved before rebuilding. `--endpoint-tools` on the isolated test harness runs a small real integration check against the already-installed local Ollama model without downloading another model.

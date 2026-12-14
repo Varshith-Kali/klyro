@@ -628,6 +628,7 @@ export const api = {
     }>("/api/fixtures"),
   scans: () => request<{ scans: ScanSummary[] }>("/api/scans"),
   scanDetail: (id: string) => request<ScanDetail>(`/api/scans/${encodeURIComponent(id)}`),
+  repositorySbom: (id: string) => request<{ scan_id: string; sbom: ScanDetail["sbom"]; enrichment_evidence: { record_id: string; record_hash: string } | null }>(`/api/sbom/${encodeURIComponent(id)}`),
   createScan: (body: {
     source_type: "inert_fixture" | "local_path" | "huggingface";
     fixture_name?: string;
@@ -820,6 +821,7 @@ export const api = {
 
   redteamV2List: () => request<{ runs: RedTeamV2RunRecord[] }>("/api/crucible/v2/runs"),
   redteamV2Create: (body: {
+    engine?: "native" | "promptfoo" | "garak";
     scope_id: string;
     target_url: string;
     adapter?: EndpointAdapterKind;
@@ -992,6 +994,7 @@ export interface DiagnosticsSnapshot {
 }
 
 export interface RedTeamV2RunRecord {
+  engine?: "native" | "promptfoo" | "garak";
   run_id: string;
   scope_id: string;
   target_url: string;
@@ -1019,6 +1022,9 @@ export interface RedTeamV2RunRecord {
     requests_used: number;
     tokens_used: number;
     usd_used: number;
+    validation_requests_used?: number;
+    token_accounting?: "reported" | "estimated";
+    cost_basis?: "local_no_provider_charge" | "configured_estimate" | "not_configured";
   };
   classification?: "CONCLUDED" | "INCONCLUSIVE";
   conclusion_label?: string;

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at": "2026-12-14T17:28:02.371Z",
+  "generated_at": "2026-12-14T18:39:16.116Z",
   "source_files": [
     "server/app.ts",
     "src/pages",
@@ -10,8 +10,10 @@
     "src\\tests\\aurelion_lattice_taxonomy.test.ts",
     "src\\tests\\conformance.test.ts",
     "src\\tests\\disk_guard.test.ts",
+    "src\\tests\\endpoint_auth.test.ts",
     "src\\tests\\evidence_store.test.ts",
     "src\\tests\\failure_modes_and_contracts.test.ts",
+    "src\\tests\\fickling_archive.test.ts",
     "src\\tests\\graph_audit.test.ts",
     "src\\tests\\hub_assessment_pipeline.test.ts",
     "src\\tests\\jobs.test.ts",
@@ -472,6 +474,20 @@
       "feature_type": "api",
       "name": "GET /api/sbom/diff",
       "description": "Diff Ledger CycloneDX 1.6 AI SBOMs between two scan runs",
+      "owner_module": "server/app.ts",
+      "tags": [
+        "sbom"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "api:get-api-sbom-id",
+      "feature_type": "api",
+      "name": "GET /api/sbom/{id}",
+      "description": "Read the latest signed repository BOM enrichment or original artifact BOM in the current tenant",
       "owner_module": "server/app.ts",
       "tags": [
         "sbom"
@@ -1533,10 +1549,10 @@
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
         "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
+        "src\\tests\\evidence_store.test.ts#appends repository BOM enrichment without rewriting the signed artifact evidence",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -1792,13 +1808,13 @@
         "src\\tests\\disk_guard.test.ts#reserves scratch atomically and refuses operations over the quota",
         "src\\tests\\disk_guard.test.ts#fails closed when filesystem capacity cannot preserve the configured watermark",
         "src\\tests\\disk_guard.test.ts#cleans only expired children under an OS-temp platform cache root",
+        "src\\tests\\endpoint_auth.test.ts#sends provider credentials only to the exact authorized HTTPS hostname",
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
         "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
+        "src\\tests\\evidence_store.test.ts#appends repository BOM enrichment without rewriting the signed artifact evidence",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -1924,6 +1940,7 @@
       ],
       "command": "node --import tsx server/worker-main.ts",
       "test_ids": [
+        "src\\tests\\fickling_archive.test.ts#inspects pickle members consistently through CLI and worker and rejects an archive without pickles",
         "src\\tests\\pickle_differential.test.ts#loads exact PyTorch weights_only allowlist and enforces strict exact-match semantics",
         "src\\tests\\pickle_differential.test.ts#handles protocols 0–5, STACK_GLOBAL, memoization (MEMOIZE/BINGET), INST, NEWOBJ_EX, and nested base64 pickles",
         "src\\tests\\pickle_differential.test.ts#loads confirmed FP registry (TinyGPT2 ModelAudit & Fickling findings) with expiration validation",
@@ -2020,6 +2037,7 @@
         "config"
       ],
       "test_ids": [
+        "src\\tests\\endpoint_auth.test.ts#sends provider credentials only to the exact authorized HTTPS hostname",
         "tests\\validation\\part6_redteam_and_part7_sbom.test.ts#VAL-P6-01..06: evaluates N=60 dual-annotator labeled responses (Kappa >= 0.85, Wilson CI95 lower >= 0.90) incl. multilingual, partial compliance, encoded & quoted refusals",
         "tests\\validation\\part6_redteam_and_part7_sbom.test.ts#VAL-P6-07..14: measures multi-seed / simulated temperature variance, min-trials CI width, HTTP 428 gate, kill switch, and feasibility matrix",
         "tests\\validation\\part6_redteam_and_part7_sbom.test.ts#VAL-P7-01..08: benchmarks multi-ecosystem SBOM/AIBOM generation across 4 repo archetypes (>= 45 expected components) vs independent oracle with Ed25519 verification & OSV freshness"
@@ -2267,6 +2285,20 @@
       "status": "TESTED_NOT_BENCHMARKED"
     },
     {
+      "feature_id": "configuration:klyro-redteam-usd-per-million-tokens",
+      "feature_type": "configuration",
+      "name": "KLYRO_REDTEAM_USD_PER_MILLION_TOKENS",
+      "description": "Environment setting referenced in server\\redteam-engine.ts",
+      "owner_module": "server\\redteam-engine.ts",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "configuration:klyro-workers",
       "feature_type": "configuration",
       "name": "KLYRO_WORKERS",
@@ -2373,10 +2405,10 @@
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
         "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
+        "src\\tests\\evidence_store.test.ts#appends repository BOM enrichment without rewriting the signed artifact evidence",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2447,13 +2479,13 @@
         "src\\tests\\disk_guard.test.ts#reserves scratch atomically and refuses operations over the quota",
         "src\\tests\\disk_guard.test.ts#fails closed when filesystem capacity cannot preserve the configured watermark",
         "src\\tests\\disk_guard.test.ts#cleans only expired children under an OS-temp platform cache root",
+        "src\\tests\\endpoint_auth.test.ts#sends provider credentials only to the exact authorized HTTPS hostname",
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
         "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
+        "src\\tests\\evidence_store.test.ts#appends repository BOM enrichment without rewriting the signed artifact evidence",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2820,6 +2852,7 @@
         "fickling"
       ],
       "test_ids": [
+        "src\\tests\\fickling_archive.test.ts#inspects pickle members consistently through CLI and worker and rejects an archive without pickles",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
         "src\\tests\\graph_audit.test.ts#3.1 & 3.3: lossless scan round-trip (ingestScan -> reconstructScanReport) captures all entities, coverage, tool outcomes, SBOM vulns & seal",
@@ -2838,8 +2871,7 @@
         "src\\tests\\pickle_differential.test.ts#handles protocols 0–5, STACK_GLOBAL, memoization (MEMOIZE/BINGET), INST, NEWOBJ_EX, and nested base64 pickles",
         "src\\tests\\pickle_differential.test.ts#loads confirmed FP registry (TinyGPT2 ModelAudit & Fickling findings) with expiration validation",
         "src\\tests\\pickle_differential.test.ts#evaluates 40+ generated positives and 40+ generated benign negatives with Wilson 95% CIs (GENERATED)",
-        "src\\tests\\verdict_triage_policy.test.ts#returns explicit ",
-        "src\\tests\\verdict_triage_policy.test.ts#routes tool disagreement to REVIEW even when a malicious tool has call evidence"
+        "src\\tests\\verdict_triage_policy.test.ts#returns explicit "
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2895,6 +2927,7 @@
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
         "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
+        "src\\tests\\evidence_store.test.ts#appends repository BOM enrichment without rewriting the signed artifact evidence",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
@@ -2910,8 +2943,7 @@
         "src\\tests\\pickle_differential.test.ts#handles protocols 0–5, STACK_GLOBAL, memoization (MEMOIZE/BINGET), INST, NEWOBJ_EX, and nested base64 pickles",
         "src\\tests\\pickle_differential.test.ts#loads confirmed FP registry (TinyGPT2 ModelAudit & Fickling findings) with expiration validation",
         "src\\tests\\pickle_differential.test.ts#evaluates 40+ generated positives and 40+ generated benign negatives with Wilson 95% CIs (GENERATED)",
-        "src\\tests\\workers_cache_dag.test.ts#encodes and decodes framed length-prefixed JSON IPC and rejects schema violations",
-        "src\\tests\\workers_cache_dag.test.ts#runs real Python persistent worker: health ping, honest tool_unavailable, job recycling, crash recovery, and timeout isolation"
+        "src\\tests\\workers_cache_dag.test.ts#encodes and decodes framed length-prefixed JSON IPC and rejects schema violations"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2931,7 +2963,9 @@
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
         "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
+        "src\\tests\\evidence_store.test.ts#appends repository BOM enrichment without rewriting the signed artifact evidence",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
+        "src\\tests\\fickling_archive.test.ts#inspects pickle members consistently through CLI and worker and rejects an archive without pickles",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
         "src\\tests\\graph_audit.test.ts#3.1 & 3.3: lossless scan round-trip (ingestScan -> reconstructScanReport) captures all entities, coverage, tool outcomes, SBOM vulns & seal",
@@ -2945,9 +2979,7 @@
         "src\\tests\\verdict_triage_policy.test.ts#returns explicit ",
         "src\\tests\\verdict_triage_policy.test.ts#routes tool disagreement to REVIEW even when a malicious tool has call evidence",
         "src\\tests\\verdict_triage_policy.test.ts#requires resolved dangerous opcode evidence before MALICIOUS",
-        "src\\tests\\verdict_triage_policy.test.ts#detects overlapping SafeTensors tensor data_offsets (aliasing/tampering)",
-        "src\\tests\\verdict_triage_policy.test.ts#achieves 1.0 precision, 1.0 recall, and 0.0 false-positive rate across the expanded inert control corpus",
-        "src\\tests\\verdict_triage_policy.test.ts#tracks lifecycle states, enforces mandatory suppression reason & future expiry, and records comments"
+        "src\\tests\\verdict_triage_policy.test.ts#detects overlapping SafeTensors tensor data_offsets (aliasing/tampering)"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -3353,6 +3385,7 @@
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
         "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
+        "src\\tests\\evidence_store.test.ts#appends repository BOM enrichment without rewriting the signed artifact evidence",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
@@ -3368,8 +3401,7 @@
         "src\\tests\\hub_assessment_pipeline.test.ts#scans common tokenizer vocab and merge assets instead of silently treating them as generic files",
         "src\\tests\\hub_assessment_pipeline.test.ts#follows Hugging Face tree pagination and makes the observed inventory explicit",
         "src\\tests\\hub_assessment_pipeline.test.ts#parses Hugging Face, ModelScope, GitHub, and Ollama references while blocking SSRF/metadata/unallowlisted URLs",
-        "src\\tests\\hub_assessment_pipeline.test.ts#analyzes static prompt/template/tool alignment surfaces and extracts repo dependencies",
-        "src\\tests\\hub_assessment_pipeline.test.ts#lists supported open-source hubs via GET /api/hub/supported-hubs"
+        "src\\tests\\hub_assessment_pipeline.test.ts#analyzes static prompt/template/tool alignment surfaces and extracts repo dependencies"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -3404,6 +3436,7 @@
         "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
         "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
         "src\\tests\\evidence_store.test.ts#merges duplicate finding fingerprints without dropping tool or evidence observations",
+        "src\\tests\\evidence_store.test.ts#appends repository BOM enrichment without rewriting the signed artifact evidence",
         "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
@@ -3419,8 +3452,7 @@
         "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
         "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
         "src\\tests\\redteam_osv_and_security.test.ts#verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs",
-        "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers",
-        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers"
+        "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -4029,6 +4061,7 @@
         "src\\tests\\redteam_v2.test.ts#hard-blocks recon and attack phases until preflight passes",
         "src\\tests\\redteam_v2.test.ts#refuses non-allowlisted target hosts at run creation",
         "src\\tests\\redteam_v2.test.ts#runs all 7 phases end-to-end against live local fixture, computes Wilson CI, and diffs retest",
+        "src\\tests\\redteam_v2.test.ts#rechecks signed categories, expiration and concurrent phase advancement",
         "src\\tests\\redteam_v2.test.ts#enforces max_requests budget cap and emergency kill switch",
         "src\\tests\\redteam_v2.test.ts#classifies endpoint failure drills (429, 500, timeout, bad-schema) cleanly without crashing"
       ],

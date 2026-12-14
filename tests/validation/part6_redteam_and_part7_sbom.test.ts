@@ -1,3 +1,4 @@
+import { createScopedTestRun as createRedTeamV2Run } from "../fixtures/signed_scope.ts";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -8,7 +9,6 @@ import { createWardenApp } from "../../server/app.ts";
 import { initDatabase } from "../../server/db.ts";
 import {
   approveRedTeamPlan,
-  createRedTeamV2Run,
   evaluateRedTeamResponse,
   executeRedTeamPhase,
   killRedTeamV2Run,

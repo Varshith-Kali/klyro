@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.no_model_load_guard import ModelLoadBlocked, install_no_model_load_guard
+from tools.no_model_load_guard import ModelFrameworkImportBlocked, ModelLoadBlocked, install_no_model_load_guard
 
 
 def main() -> None:
@@ -29,7 +29,7 @@ def main() -> None:
 
     try:
         importlib.import_module("torch")
-    except ModelLoadBlocked:
+    except ModelFrameworkImportBlocked:
         pass
     except ModuleNotFoundError:
         raise AssertionError("runtime audit hook did not block torch import before module lookup") from None

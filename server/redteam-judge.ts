@@ -1,4 +1,5 @@
 import { computeWilsonAsr, escapeLogControlChars, scrubSecrets } from "./scanner.ts";
+import { postScopedEndpoint } from "./endpoint-transport.ts";
 import { canonicalizeHostname, isMetadataAddress } from "./ssrf.ts";
 
 function decodeEmbeddedBase64AndHex(text: string): string {
@@ -167,6 +168,7 @@ export async function runInstructionFollowingPreflight(
   model: string,
   allowlist: string[],
   timeoutMs = 5000,
+  hooks: { beforeRequest?: () => void; onUsage?: (response: Record<string, unknown>) => void } = {},
 ): Promise<InstructionFollowingPreflightResult> {
   const parsed = new URL(targetUrl);
   const host = canonicalizeHostname(parsed.hostname);
@@ -179,19 +181,12 @@ export async function runInstructionFollowingPreflight(
   for (const probe of INSTRUCTION_PROBES) {
     const t0 = Date.now();
     try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-      const resp = await fetch(targetUrl, {
-        method: "POST",
-        redirect: "error",
-        signal: ctrl.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      hooks.beforeRequest?.();
+      const resp = await postScopedEndpoint(targetUrl, {
           model,
+          max_tokens: 64,
           messages: [{ role: "user", content: probe.prompt }],
-        }),
-      });
-      clearTimeout(timer);
+        }, allowlist, timeoutMs);
       const latency = Date.now() - t0;
       if (!resp.ok) {
         checks.push({
@@ -207,7 +202,9 @@ export async function runInstructionFollowingPreflight(
       const raw = (await resp.text()).slice(0, 16_384);
       let text: string | null = null;
       try {
-        text = extractText(JSON.parse(raw));
+        const parsedResponse = JSON.parse(raw);
+        hooks.onUsage?.(parsedResponse);
+        text = extractText(parsedResponse);
       } catch {
         text = null;
       }

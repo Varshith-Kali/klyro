@@ -20,13 +20,17 @@ class ModelLoadBlocked(PermissionError):
     """Raised when worker code attempts model deserialization or inference."""
 
 
+class ModelFrameworkImportBlocked(ImportError):
+    """Blocked optional frameworks must behave as unavailable imports to static tools."""
+
+
 def _deny_model_loading(event: str, args: tuple[Any, ...]) -> None:
     if event == "pickle.find_class":
         raise ModelLoadBlocked("Python pickle global resolution is forbidden in the scanner worker")
     if event == "import" and args:
         module = str(args[0]).split(".", 1)[0]
         if module in _BLOCKED_IMPORT_ROOTS:
-            raise ModelLoadBlocked(f"Import of model-loading framework '{module}' is forbidden in the scanner worker")
+            raise ModelFrameworkImportBlocked(f"Import of model-loading framework '{module}' is forbidden in the scanner worker")
 
 
 def install_no_model_load_guard() -> None:

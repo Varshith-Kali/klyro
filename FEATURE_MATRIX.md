@@ -2,7 +2,7 @@
 
 Generated from source inventories by `scripts/generate-feature-matrix.mjs`. This inventory does not itself prove behavior.
 
-Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, UNTESTED=216, NOT_APPLICABLE=0 (total 263).
+Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, UNTESTED=218, NOT_APPLICABLE=0 (total 265).
 
 | Feature ID | Kind | Owner | Linked test references | Benchmarks | Status |
 | --- | --- | --- | ---: | ---: | --- |
@@ -37,6 +37,7 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | api:get-api-redteam-judge-calibration | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-redteam-v2-runs | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-sbom-diff | api | server/app.ts | 0 | 0 | UNTESTED |
+| api:get-api-sbom-id | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-scans | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-scans-accuracy | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-scans-compare | api | server/app.ts | 0 | 0 | UNTESTED |
@@ -128,12 +129,12 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | cli:ui-wiring-check | cli | package.json | 0 | 0 | UNTESTED |
 | cli:verify-all | cli | package.json | 0 | 0 | UNTESTED |
 | cli:verify-osv-positive-control | cli | package.json | 0 | 0 | UNTESTED |
-| cli:worker | cli | package.json | 14 | 0 | TESTED_NOT_BENCHMARKED |
+| cli:worker | cli | package.json | 15 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:assessment-hf-repo | configuration | scripts\run-integrated-local-assessment.mjs | 0 | 0 | UNTESTED |
 | configuration:database-url | configuration | server\worker-main.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:evidence-run-dir | configuration | scripts\run-ui-audit.mjs | 0 | 0 | UNTESTED |
 | configuration:graph-bench-nodes | configuration | scripts\bench-graph-scale.mjs | 0 | 0 | UNTESTED |
-| configuration:hf-token | configuration | server\hub-orchestrator.ts | 3 | 0 | TESTED_NOT_BENCHMARKED |
+| configuration:hf-token | configuration | server\hub-orchestrator.ts | 4 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:http-proxy | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
 | configuration:https-proxy | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
 | configuration:klyro-api-key | configuration | scripts\test-instance.mjs | 4 | 0 | TESTED_NOT_BENCHMARKED |
@@ -147,6 +148,7 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | configuration:klyro-oidc-hs256-secret | configuration | server\security.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:klyro-oidc-issuer | configuration | server\security.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:klyro-oidc-jwks-url | configuration | server\security.ts | 1 | 0 | TESTED_NOT_BENCHMARKED |
+| configuration:klyro-redteam-usd-per-million-tokens | configuration | server\redteam-engine.ts | 0 | 0 | UNTESTED |
 | configuration:klyro-workers | configuration | server\worker-service.ts | 0 | 0 | UNTESTED |
 | configuration:node-env | configuration | scripts\start-production.mjs | 10 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:node-extra-ca-certs | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
@@ -241,7 +243,7 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | ui-control:redteampage-run-live-preflight-probe | ui-control | src\pages\RedTeamPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:redteampage-secondary-judge-successes | ui-control | src\pages\RedTeamPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:redteampage-sign-ed25519-scope-file | ui-control | src\pages\RedTeamPage.tsx | 0 | 0 | UNTESTED |
-| ui-control:redteampage-successes | ui-control | src\pages\RedTeamPage.tsx | 15 | 0 | TESTED_NOT_BENCHMARKED |
+| ui-control:redteampage-successes | ui-control | src\pages\RedTeamPage.tsx | 16 | 0 | TESTED_NOT_BENCHMARKED |
 | ui-control:sbompage-project-directory-relative-to-configured-scan-directory | ui-control | src\pages\SbomPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:sbompage-search-aisbom-components | ui-control | src\pages\SbomPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:scandetailpage-back-to-overview | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |

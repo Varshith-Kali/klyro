@@ -216,9 +216,27 @@ def run_fickling(
 ) -> Tuple[str, List[Dict[str, Any]], Dict[str, Any]]:
     _mod, Pickled, check_safety = bundle
     lower = file_name.lower()
-    if not lower.endswith((".pkl", ".pickle", ".pt", ".pth", ".bin", ".ckpt", ".joblib")):
+    if not lower.endswith((".pkl", ".pickle", ".pt", ".pth", ".bin", ".ckpt", ".joblib", ".dill", ".dat", ".data")):
         return "not_applicable", [], {"reason": "non-pickle format"}
     raw = data if data is not None else open(file_path, "rb").read()  # type: ignore[arg-type]
+    if raw.startswith(b"PK\x03\x04"):
+        import tempfile
+        from fickling_archive_scan import inspect_archive
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as tf:
+            tf.write(raw)
+            archive_path = tf.name
+        try:
+            report = inspect_archive(archive_path)
+        finally:
+            os.unlink(archive_path)
+        issues = [
+            {"code": "FICKLING-ARCHIVE", "severity": "high" if member["severity"] in ("LIKELY_UNSAFE", "OVERTLY_MALICIOUS") else "medium",
+             "category": "deserialization", "title": f"Fickling {member['severity']}: {member['member']}", "globals": [],
+             "evidence": [member["analysis"], f"archive_member={member['member']}"]}
+            for member in report["members"] if member["severity"] != "LIKELY_SAFE"
+        ]
+        status = "malicious" if report["severity"] == "OVERTLY_MALICIOUS" else "suspicious" if issues else "clean"
+        return status, issues, report
     pickled = Pickled.load(io.BytesIO(raw))
     results = check_safety(pickled)
     findings_out: List[Dict[str, Any]] = []
@@ -289,7 +307,13 @@ def run_modelscan(
             }
         )
     status = "clean"
-    if any(f["severity"] in ("critical", "high") for f in findings_out):
+    if not isinstance(res, dict):
+        raise RuntimeError("ModelScan returned no structured report")
+    if res.get("errors"):
+        status = "error"
+    elif res.get("summary", {}).get("scanned", {}).get("total_scanned", 0) == 0:
+        status = "not_applicable"
+    elif any(f["severity"] in ("critical", "high") for f in findings_out):
         status = "malicious"
     elif findings_out:
         status = "suspicious"

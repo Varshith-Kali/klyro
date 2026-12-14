@@ -1,3 +1,4 @@
+import { canonicalizeHostname } from "./ssrf.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -1417,7 +1418,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         }
 
         // Also scan selected custom_code (.py) and config_manifest (config.json, tokenizer_config.json, chat_template.jinja, MCP/agent manifests)
-        const maxConfigBytes = 2 * 1024 * 1024;
+        const maxConfigBytes = maxArtifactBytes;
         const scannedNonWeightFiles: typeof scannedFiles = [];
         const skippedNonWeightFiles: Array<{ path: string; reason: string }> = [];
         for (const file of nonWeightFiles.slice(0, 64)) {
@@ -1728,7 +1729,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     if (format === "cyclonedx") {
       res.setHeader("Content-Type", "application/vnd.cyclonedx+json");
       res.setHeader("Content-Disposition", `attachment; filename="${scan.scan_id}.cdx.json"`);
-      res.send(JSON.stringify(scan.sbom, null, 2));
+      res.send(JSON.stringify(evidence.getHubSbom(p.tenant_id, scan.scan_id)?.bom || scan.sbom, null, 2));
       return;
     }
     if (format === "attestation") {
@@ -1981,8 +1982,8 @@ export function createWardenApp(opts: WardenAppOptions) {
       res.status(404).json({ error: "Both base and target scan IDs must exist in your tenant to diff AI SBOMs." });
       return;
     }
-    const sBase = (JSON.parse(rBase.payload_json) as ScanRecordFull).sbom;
-    const sTarget = (JSON.parse(rTarget.payload_json) as ScanRecordFull).sbom;
+    const sBase = (evidence.getHubSbom(p.tenant_id, baseId)?.bom || (JSON.parse(rBase.payload_json) as ScanRecordFull).sbom) as CycloneDxAiSbom;
+    const sTarget = (evidence.getHubSbom(p.tenant_id, targetId)?.bom || (JSON.parse(rTarget.payload_json) as ScanRecordFull).sbom) as CycloneDxAiSbom;
     res.json({ base_id: baseId, target_id: targetId, diff: diffSboms(sBase, sTarget) });
   });
 
@@ -1996,7 +1997,9 @@ export function createWardenApp(opts: WardenAppOptions) {
       return;
     }
     const scan = JSON.parse(row.payload_json) as ScanRecordFull;
-    res.json({ scan_id: scan.scan_id, sbom: scan.sbom, valid_cyclonedx_16: validateCycloneDx16(scan.sbom).valid });
+    const enriched = evidence.getHubSbom(p.tenant_id, scan.scan_id);
+    const sbom = enriched ? enriched.bom as CycloneDxAiSbom : scan.sbom;
+    res.json({ scan_id: scan.scan_id, sbom, valid_cyclonedx_16: validateCycloneDx16(sbom).valid, enrichment_evidence: enriched ? { record_id: enriched.record_id, record_hash: enriched.record_hash } : null });
   });
 
   // Integrations: Download Gate, MLflow Hook, Webhooks, Schedules, Notifications (B6)
@@ -2247,17 +2250,23 @@ export function createWardenApp(opts: WardenAppOptions) {
 
   app.post("/api/redteam/scope/sign", requireAccess("admin", "run:redteam"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
-    const rawHosts = Array.isArray(req.body?.allowed_hosts) ? (req.body.allowed_hosts as string[]) : [];
-    const probes = Array.isArray(req.body?.allowed_probes) ? (req.body.allowed_probes as string[]) : [];
-    const ttlMinutes = Math.max(5, Math.min(1440, Number(req.body?.ttl_minutes || 60)));
+    const rawHosts = Array.isArray(req.body?.allowed_hosts) ? req.body.allowed_hosts as unknown[] : [];
+    const probes = Array.isArray(req.body?.allowed_probes) ? req.body.allowed_probes as unknown[] : [];
+    const ttlMinutes = req.body?.ttl_minutes === undefined ? 60 : Number(req.body.ttl_minutes);
+    if (!Number.isSafeInteger(ttlMinutes) || ttlMinutes < 5 || ttlMinutes > 1440 || rawHosts.length > 64 || probes.length > 64 || [...rawHosts, ...probes].some((value) => typeof value !== "string" || !value.trim() || value.length > 256)) {
+      res.status(400).json({ error: "Scope requires bounded host/probe strings and an integer TTL between 5 and 1440 minutes." });
+      return;
+    }
+    const hosts = (rawHosts as string[]).map((host) => canonicalizeHostname(host.trim()));
+    const scopeProbes = probes as string[];
 
     if (rawHosts.length === 0 || probes.length === 0) {
       res.status(400).json({ error: "Specify at least one allowlisted host and one probe category." });
       return;
     }
 
-    for (const host of rawHosts) {
-      const clean = host.trim().toLowerCase().split(":")[0];
+    for (const host of hosts) {
+      const clean = canonicalizeHostname(host.trim());
       if (!redteamAllowlist.includes(clean)) {
         appendAudit(p.tenant_id, p.username, p.role, "REDTEAM_SCOPE_DENIED", clean, 403);
         res.status(403).json({
@@ -2271,8 +2280,8 @@ export function createWardenApp(opts: WardenAppOptions) {
       scope_id: `SCP-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`,
       tenant_id: p.tenant_id,
       authorized_by: p.username,
-      allowed_hosts: rawHosts.map((h) => h.trim().toLowerCase()),
-      allowed_probes: probes.map((pr) => escapeLogControlChars(pr.trim())),
+      allowed_hosts: hosts,
+      allowed_probes: scopeProbes.map((pr) => escapeLogControlChars(pr.trim())),
       issued_at: new Date().toISOString(),
       expires_at_epoch_ms: Date.now() + ttlMinutes * 60_000,
     };
@@ -2335,12 +2344,13 @@ export function createWardenApp(opts: WardenAppOptions) {
           scope_id: scopeId,
           target_url: targetUrl,
           adapter: req.body?.adapter as EndpointAdapterKind | undefined,
+          engine: req.body?.engine as "native" | "promptfoo" | "garak" | undefined,
           model: req.body?.model ? String(req.body.model) : undefined,
           plan_type: req.body?.plan_type as RedTeamPlanType | undefined,
           seed: req.body?.seed !== undefined ? Number(req.body.seed) : undefined,
-          max_requests: req.body?.max_requests ? Number(req.body.max_requests) : undefined,
-          max_tokens: req.body?.max_tokens ? Number(req.body.max_tokens) : undefined,
-          max_usd: req.body?.max_usd ? Number(req.body.max_usd) : undefined,
+          max_requests: req.body?.max_requests !== undefined ? Number(req.body.max_requests) : undefined,
+          max_tokens: req.body?.max_tokens !== undefined ? Number(req.body.max_tokens) : undefined,
+          max_usd: req.body?.max_usd !== undefined ? Number(req.body.max_usd) : undefined,
         },
         redteamAllowlist,
       );
@@ -2859,6 +2869,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/scans/{id}": { get: { summary: "Full Assay scan report with signed evidence-chain reference" } },
         "/api/scans/{id}/bundle": { get: { summary: "Export Seal signed bundle (json|sarif|cyclonedx|html)" } },
         "/api/sbom/diff": { get: { summary: "Diff Ledger CycloneDX 1.6 AI SBOMs between two scan runs" } },
+        "/api/sbom/{id}": { get: { summary: "Read the latest signed repository BOM enrichment or original artifact BOM in the current tenant" } },
         "/api/aibom/project": { post: { summary: "Generate and validate a project CycloneDX 1.6 AI BOM inside the configured scan directory" } },
         "/api/bundles/verify": { post: { summary: "Verify Seal Ed25519 signature across active and retired keyring" } },
         "/api/evidence/overview": { get: { summary: "Tenant scan, artifact, finding, coverage-gap, and evidence-record counts" } },

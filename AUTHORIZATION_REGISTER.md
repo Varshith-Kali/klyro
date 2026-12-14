@@ -13,3 +13,6 @@ This register records targets and network activity used in the local validation.
 | Crucible, vulnerable public apps, commercial scanner services, malicious-sample repos | No account credentials or explicit authorization for attack testing or known-malicious sample retrieval in this pass. | None. | NOT_RUN. |
 
 No tokens, API keys, credentials, or challenge flags belong in repository evidence. Local raw transcripts were checked and credential command assignments redacted.
+
+## IBM Granite 3.3 2B remote assessment (2026-12-14)
+Public canonical repository: https://huggingface.co/ibm-granite/granite-3.3-2b-instruct at commit 707f574c62054322f6b5b04b6d075f0a8f05e0f0. User authorized representative 4–7 GB model assessment. Static Hub metadata and HTTP range reads only, no model loading or execution. Respect Hugging Face terms https://huggingface.co/terms-of-service; stop on 429 or access denial. Live inference on this repository is not implied by public artifact access. Existing user-owned local Ollama endpoint remains separately authorized for bounded red-team probes.
