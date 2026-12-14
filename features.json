@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at": "2026-12-13T13:31:39.055Z",
+  "generated_at": "2026-12-14T13:39:47.757Z",
   "source_files": [
     "server/app.ts",
     "src/pages",
@@ -10,6 +10,7 @@
     "src\\tests\\aurelion_lattice_taxonomy.test.ts",
     "src\\tests\\conformance.test.ts",
     "src\\tests\\disk_guard.test.ts",
+    "src\\tests\\evidence_store.test.ts",
     "src\\tests\\failure_modes_and_contracts.test.ts",
     "src\\tests\\graph_audit.test.ts",
     "src\\tests\\hub_assessment_pipeline.test.ts",
@@ -54,20 +55,6 @@
       "owner_module": "server/app.ts",
       "tags": [
         "auth"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "api:delete-api-lattice-scans-scanid",
-      "feature_type": "api",
-      "name": "DELETE /api/lattice/scans/{scanId}",
-      "description": "Delete a scan from the Findings Graph and re-chain Merkle snapshots",
-      "owner_module": "server/app.ts",
-      "tags": [
-        "scan"
       ],
       "test_ids": [],
       "benchmark_ids": [],
@@ -215,6 +202,90 @@
       "status": "UNTESTED"
     },
     {
+      "feature_id": "api:get-api-evidence-coverage",
+      "feature_type": "api",
+      "name": "GET /api/evidence/coverage",
+      "description": "Scanned artifacts and explicit analyzer coverage gaps",
+      "owner_module": "server/app.ts",
+      "tags": [
+        "platform"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "api:get-api-evidence-diff",
+      "feature_type": "api",
+      "name": "GET /api/evidence/diff",
+      "description": "Parameterized SQL finding diff between two scans",
+      "owner_module": "server/app.ts",
+      "tags": [
+        "platform"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "api:get-api-evidence-findings",
+      "feature_type": "api",
+      "name": "GET /api/evidence/findings",
+      "description": "Persisted findings, optionally filtered to a scan",
+      "owner_module": "server/app.ts",
+      "tags": [
+        "triage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "api:get-api-evidence-overview",
+      "feature_type": "api",
+      "name": "GET /api/evidence/overview",
+      "description": "Tenant scan, artifact, finding, coverage-gap, and evidence-record counts",
+      "owner_module": "server/app.ts",
+      "tags": [
+        "platform"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "api:get-api-evidence-relationships",
+      "feature_type": "api",
+      "name": "GET /api/evidence/relationships",
+      "description": "Bounded recursive relational evidence traversal",
+      "owner_module": "server/app.ts",
+      "tags": [
+        "platform"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "api:get-api-evidence-verify-scanid",
+      "feature_type": "api",
+      "name": "GET /api/evidence/verify/{scanId}",
+      "description": "Verify tenant evidence-chain hashes, order, and Ed25519 signatures",
+      "owner_module": "server/app.ts",
+      "tags": [
+        "scan"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "api:get-api-fixtures",
       "feature_type": "api",
       "name": "GET /api/fixtures",
@@ -292,104 +363,6 @@
       "owner_module": "server/app.ts",
       "tags": [
         "auth"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "api:get-api-lattice-blast-radius",
-      "feature_type": "api",
-      "name": "GET /api/lattice/blast-radius",
-      "description": "Sub-100ms component blast-radius traversal across artifacts and findings",
-      "owner_module": "server/app.ts",
-      "tags": [
-        "graph"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "api:get-api-lattice-diff",
-      "feature_type": "api",
-      "name": "GET /api/lattice/diff",
-      "description": "Lattice scan-to-scan delta (added/resolved/persisting findings + coverage delta)",
-      "owner_module": "server/app.ts",
-      "tags": [
-        "graph"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "api:get-api-lattice-evidence-path-nodeid",
-      "feature_type": "api",
-      "name": "GET /api/lattice/evidence-path/{nodeId}",
-      "description": "Explainable evidence path through Lattice for a finding or artifact node",
-      "owner_module": "server/app.ts",
-      "tags": [
-        "graph"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "api:get-api-lattice-overview",
-      "feature_type": "api",
-      "name": "GET /api/lattice/overview",
-      "description": "Lattice compressed findings graph nodes, edges, coverage gaps, and real compression metrics",
-      "owner_module": "server/app.ts",
-      "tags": [
-        "graph"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "api:get-api-lattice-query",
-      "feature_type": "api",
-      "name": "GET /api/lattice/query",
-      "description": "Paginated, bounded neighborhood and filtered query over the Findings Graph",
-      "owner_module": "server/app.ts",
-      "tags": [
-        "graph"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "api:get-api-lattice-reconstruct-scanid",
-      "feature_type": "api",
-      "name": "GET /api/lattice/reconstruct/{scanId}",
-      "description": "Losslessly reconstruct full scan report directly from the Findings Graph",
-      "owner_module": "server/app.ts",
-      "tags": [
-        "scan"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "api:get-api-lattice-unconfirmed",
-      "feature_type": "api",
-      "name": "GET /api/lattice/unconfirmed",
-      "description": "Findings flagged by only a single tool or with cross-tool disagreement",
-      "owner_module": "server/app.ts",
-      "tags": [
-        "graph"
       ],
       "test_ids": [],
       "benchmark_ids": [],
@@ -554,7 +527,7 @@
       "feature_id": "api:get-api-scans-id",
       "feature_type": "api",
       "name": "GET /api/scans/{id}",
-      "description": "Full Assay scan report with Lattice Merkle reference",
+      "description": "Full Assay scan report with signed evidence-chain reference",
       "owner_module": "server/app.ts",
       "tags": [
         "scan"
@@ -848,7 +821,7 @@
       "feature_id": "api:post-api-crucible-v2-runs-id-advance",
       "feature_type": "api",
       "name": "POST /api/crucible/v2/runs/{id}/advance",
-      "description": "Advance 7-phase Crucible run (preflight & human approval hard-gate attack) and ingest into Lattice",
+      "description": "Advance 7-phase Crucible run (preflight & human approval hard-gate attack) and persist signed evidence",
       "owner_module": "server/app.ts",
       "tags": [
         "platform"
@@ -992,34 +965,6 @@
       "owner_module": "server/app.ts",
       "tags": [
         "auth"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "api:post-api-lattice-annotate-nodeid",
-      "feature_type": "api",
-      "name": "POST /api/lattice/annotate/{nodeId}",
-      "description": "Prompt-injection-hardened non-mutating advisory explanation for a finding node",
-      "owner_module": "server/app.ts",
-      "tags": [
-        "graph"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "api:post-api-lattice-verify-snapshotid",
-      "feature_type": "api",
-      "name": "POST /api/lattice/verify/{snapshotId}",
-      "description": "Decompress Zstd ALTG frame, verify Merkle root, Seal Ed25519 signature, and inclusion proof",
-      "owner_module": "server/app.ts",
-      "tags": [
-        "graph"
       ],
       "test_ids": [],
       "benchmark_ids": [],
@@ -1377,15 +1322,15 @@
       "status": "UNTESTED"
     },
     {
-      "feature_id": "cli:bench-graph",
+      "feature_id": "cli:bench-evidence",
       "feature_type": "cli",
-      "name": "bench:graph",
-      "description": "Package command: tsx scripts/bench-graph-scale.mjs",
+      "name": "bench:evidence",
+      "description": "Package command: tsx scripts/bench-evidence-queries.mjs",
       "owner_module": "package.json",
       "tags": [
-        "bench:graph"
+        "bench:evidence"
       ],
-      "command": "tsx scripts/bench-graph-scale.mjs",
+      "command": "tsx scripts/bench-evidence-queries.mjs",
       "test_ids": [],
       "benchmark_ids": [],
       "evidence_file": null,
@@ -1402,13 +1347,6 @@
       ],
       "command": "vite build",
       "test_ids": [
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
         "src\\tests\\conformance.test.ts#loads schemas/warden-v1.schema.json and schemas/rules-v2.json cleanly",
         "src\\tests\\conformance.test.ts#TypeScriptScannerEngine produces schema-valid canonical output for every expanded corpus fixture",
         "src\\tests\\conformance.test.ts#rejects malformed documents in validateCanonicalScanOutput",
@@ -1421,7 +1359,14 @@
         "src\\tests\\graph_audit.test.ts#3.4: property-based differential test over 50 randomized multi-scan graphs matches brute-force oracles for diff and blast-radius",
         "src\\tests\\graph_audit.test.ts#3.5: codec preserves edge.meta, full-node Merkle detects single-byte meta/tag tamper, and corrupted frames throw cleanly",
         "src\\tests\\graph_audit.test.ts#3.5 & 3.7: deleteScan + compaction re-chains Merkle roots cleanly, enforces tenant isolation & safe annotations",
-        "src\\tests\\graph_audit.test.ts#3.5: persists and cryptographically verifies Lattice snapshots in live PostgreSQL 15"
+        "src\\tests\\graph_audit.test.ts#3.5: persists and cryptographically verifies Lattice snapshots in live PostgreSQL 15",
+        "src\\tests\\phase2_scanning_hardening.test.ts#handles hostile SafeTensors headers (2^60 declared length, huge tensor counts, deep JSON nesting) without OOM or hang",
+        "src\\tests\\phase2_scanning_hardening.test.ts#inspects non-weight config, tokenizer Jinja SSTI, custom Python code, and MCP/agent manifests",
+        "src\\tests\\phase2_scanning_hardening.test.ts#differential pickle coverage across protocols 0-5 and opcodes GLOBAL, STACK_GLOBAL, REDUCE, BUILD, NEWOBJ, INST, OBJ & memo",
+        "src\\tests\\phase2_scanning_hardening.test.ts#FP registry documents only evidence-backed TinyGPT2 annotations with exact tool, version, rule_code, and future expiry",
+        "src\\tests\\pickle_differential.test.ts#loads exact PyTorch weights_only allowlist and enforces strict exact-match semantics",
+        "src\\tests\\pickle_differential.test.ts#handles protocols 0–5, STACK_GLOBAL, memoization (MEMOIZE/BINGET), INST, NEWOBJ_EX, and nested base64 pickles",
+        "src\\tests\\pickle_differential.test.ts#loads confirmed FP registry (TinyGPT2 ModelAudit & Fickling findings) with expiration validation"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -1561,9 +1506,8 @@
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
+        "src\\tests\\aurelion_lattice_taxonomy.test.ts#persists scan findings, coverage gaps, and verifiable evidence records",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
         "src\\tests\\conformance.test.ts#loads schemas/warden-v1.schema.json and schemas/rules-v2.json cleanly",
         "src\\tests\\conformance.test.ts#TypeScriptScannerEngine produces schema-valid canonical output for every expanded corpus fixture",
@@ -1572,12 +1516,13 @@
         "src\\tests\\disk_guard.test.ts#reserves scratch atomically and refuses operations over the quota",
         "src\\tests\\disk_guard.test.ts#fails closed when filesystem capacity cannot preserve the configured watermark",
         "src\\tests\\disk_guard.test.ts#cleans only expired children under an OS-temp platform cache root",
+        "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
+        "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-INST-04: preflight doctor detects occupied port and auto-suggests a free port",
-        "src\\tests\\failure_modes_and_contracts.test.ts#Part 3.1: every UI client route in src/api/client.ts matches live /api/openapi.json"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -1787,9 +1732,8 @@
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
+        "src\\tests\\aurelion_lattice_taxonomy.test.ts#persists scan findings, coverage gaps, and verifiable evidence records",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
         "src\\tests\\jobs.test.ts#enforces exhaustive valid and invalid state transition matrix (no escape from terminal states)",
         "src\\tests\\jobs.test.ts#property-tests 200 randomized transition sequences against DurableJobQueue invariants",
@@ -1803,7 +1747,8 @@
         "src\\tests\\phase2_scanning_hardening.test.ts#inspects non-weight config, tokenizer Jinja SSTI, custom Python code, and MCP/agent manifests",
         "src\\tests\\phase2_scanning_hardening.test.ts#differential pickle coverage across protocols 0-5 and opcodes GLOBAL, STACK_GLOBAL, REDUCE, BUILD, NEWOBJ, INST, OBJ & memo",
         "src\\tests\\phase2_scanning_hardening.test.ts#FP registry documents only evidence-backed TinyGPT2 annotations with exact tool, version, rule_code, and future expiry",
-        "src\\tests\\postgres_and_sqlite_queue.test.ts#passes full enterprise queue, worker, lease-reclaim, DLQ & backup/restore suite on SQLite"
+        "src\\tests\\postgres_and_sqlite_queue.test.ts#passes full enterprise queue, worker, lease-reclaim, DLQ & backup/restore suite on SQLite",
+        "src\\tests\\range_scan.test.ts#inspects a 140 GB virtual file using header ranges only and reports coverage"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -1823,9 +1768,8 @@
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
+        "src\\tests\\aurelion_lattice_taxonomy.test.ts#persists scan findings, coverage gaps, and verifiable evidence records",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
         "src\\tests\\conformance.test.ts#loads schemas/warden-v1.schema.json and schemas/rules-v2.json cleanly",
         "src\\tests\\conformance.test.ts#TypeScriptScannerEngine produces schema-valid canonical output for every expanded corpus fixture",
@@ -1834,12 +1778,13 @@
         "src\\tests\\disk_guard.test.ts#reserves scratch atomically and refuses operations over the quota",
         "src\\tests\\disk_guard.test.ts#fails closed when filesystem capacity cannot preserve the configured watermark",
         "src\\tests\\disk_guard.test.ts#cleans only expired children under an OS-temp platform cache root",
+        "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
+        "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-INST-04: preflight doctor detects occupied port and auto-suggests a free port",
-        "src\\tests\\failure_modes_and_contracts.test.ts#Part 3.1: every UI client route in src/api/client.ts matches live /api/openapi.json"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -1863,6 +1808,21 @@
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
       "status": "TESTED_NOT_BENCHMARKED"
+    },
+    {
+      "feature_id": "cli:test-instance",
+      "feature_type": "cli",
+      "name": "test:instance",
+      "description": "Package command: node --import tsx scripts/test-instance.mjs",
+      "owner_module": "package.json",
+      "tags": [
+        "test:instance"
+      ],
+      "command": "node --import tsx scripts/test-instance.mjs",
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
     },
     {
       "feature_id": "cli:test-mutation",
@@ -1953,6 +1913,20 @@
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
       "status": "TESTED_NOT_BENCHMARKED"
+    },
+    {
+      "feature_id": "configuration:assessment-hf-repo",
+      "feature_type": "configuration",
+      "name": "ASSESSMENT_HF_REPO",
+      "description": "Environment setting referenced in scripts\\run-integrated-local-assessment.mjs",
+      "owner_module": "scripts\\run-integrated-local-assessment.mjs",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
     },
     {
       "feature_id": "configuration:database-url",
@@ -2057,8 +2031,8 @@
       "feature_id": "configuration:klyro-api-key",
       "feature_type": "configuration",
       "name": "KLYRO_API_KEY",
-      "description": "Environment setting referenced in server\\security.ts",
-      "owner_module": "server\\security.ts",
+      "description": "Environment setting referenced in scripts\\test-instance.mjs",
+      "owner_module": "scripts\\test-instance.mjs",
       "tags": [
         "config"
       ],
@@ -2317,6 +2291,34 @@
       "status": "UNTESTED"
     },
     {
+      "feature_id": "configuration:ollama-base-url",
+      "feature_type": "configuration",
+      "name": "OLLAMA_BASE_URL",
+      "description": "Environment setting referenced in scripts\\run-integrated-local-assessment.mjs",
+      "owner_module": "scripts\\run-integrated-local-assessment.mjs",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "configuration:ollama-model",
+      "feature_type": "configuration",
+      "name": "OLLAMA_MODEL",
+      "description": "Environment setting referenced in scripts\\run-integrated-local-assessment.mjs",
+      "owner_module": "scripts\\run-integrated-local-assessment.mjs",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "configuration:path",
       "feature_type": "configuration",
       "name": "PATH",
@@ -2329,9 +2331,8 @@
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
+        "src\\tests\\aurelion_lattice_taxonomy.test.ts#persists scan findings, coverage gaps, and verifiable evidence records",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
         "src\\tests\\conformance.test.ts#loads schemas/warden-v1.schema.json and schemas/rules-v2.json cleanly",
         "src\\tests\\conformance.test.ts#TypeScriptScannerEngine produces schema-valid canonical output for every expanded corpus fixture",
@@ -2340,12 +2341,13 @@
         "src\\tests\\disk_guard.test.ts#reserves scratch atomically and refuses operations over the quota",
         "src\\tests\\disk_guard.test.ts#fails closed when filesystem capacity cannot preserve the configured watermark",
         "src\\tests\\disk_guard.test.ts#cleans only expired children under an OS-temp platform cache root",
+        "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
+        "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-INST-04: preflight doctor detects occupied port and auto-suggests a free port",
-        "src\\tests\\failure_modes_and_contracts.test.ts#Part 3.1: every UI client route in src/api/client.ts matches live /api/openapi.json"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2406,9 +2408,8 @@
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
+        "src\\tests\\aurelion_lattice_taxonomy.test.ts#persists scan findings, coverage gaps, and verifiable evidence records",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
         "src\\tests\\conformance.test.ts#loads schemas/warden-v1.schema.json and schemas/rules-v2.json cleanly",
         "src\\tests\\conformance.test.ts#TypeScriptScannerEngine produces schema-valid canonical output for every expanded corpus fixture",
@@ -2417,12 +2418,13 @@
         "src\\tests\\disk_guard.test.ts#reserves scratch atomically and refuses operations over the quota",
         "src\\tests\\disk_guard.test.ts#fails closed when filesystem capacity cannot preserve the configured watermark",
         "src\\tests\\disk_guard.test.ts#cleans only expired children under an OS-temp platform cache root",
+        "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
+        "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-04 & FM-SCAN-05: kills hung subprocesses on timeout and caps/sanitizes non-UTF-8 & huge output",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms",
-        "src\\tests\\failure_modes_and_contracts.test.ts#FM-INST-04: preflight doctor detects occupied port and auto-suggests a free port",
-        "src\\tests\\failure_modes_and_contracts.test.ts#Part 3.1: every UI client route in src/api/client.ts matches live /api/openapi.json"
+        "src\\tests\\failure_modes_and_contracts.test.ts#FM-RUN-05: SQLite initializes with WAL mode and busy_timeout >= 5000ms"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2471,6 +2473,90 @@
       "status": "UNTESTED"
     },
     {
+      "feature_id": "configuration:test-instance-data-dir",
+      "feature_type": "configuration",
+      "name": "TEST_INSTANCE_DATA_DIR",
+      "description": "Environment setting referenced in scripts\\run-integrated-local-assessment.mjs",
+      "owner_module": "scripts\\run-integrated-local-assessment.mjs",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "configuration:test-instance-password",
+      "feature_type": "configuration",
+      "name": "TEST_INSTANCE_PASSWORD",
+      "description": "Environment setting referenced in scripts\\run-ui-audit.mjs",
+      "owner_module": "scripts\\run-ui-audit.mjs",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "configuration:test-instance-postgres-url",
+      "feature_type": "configuration",
+      "name": "TEST_INSTANCE_POSTGRES_URL",
+      "description": "Environment setting referenced in scripts\\test-instance.mjs",
+      "owner_module": "scripts\\test-instance.mjs",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "configuration:test-instance-token",
+      "feature_type": "configuration",
+      "name": "TEST_INSTANCE_TOKEN",
+      "description": "Environment setting referenced in scripts\\run-integrated-local-assessment.mjs",
+      "owner_module": "scripts\\run-integrated-local-assessment.mjs",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "configuration:test-instance-url",
+      "feature_type": "configuration",
+      "name": "TEST_INSTANCE_URL",
+      "description": "Environment setting referenced in scripts\\run-ui-audit.mjs",
+      "owner_module": "scripts\\run-ui-audit.mjs",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "configuration:test-instance-username",
+      "feature_type": "configuration",
+      "name": "TEST_INSTANCE_USERNAME",
+      "description": "Environment setting referenced in scripts\\run-ui-audit.mjs",
+      "owner_module": "scripts\\run-ui-audit.mjs",
+      "tags": [
+        "config"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "configuration:test-postgres-url",
       "feature_type": "configuration",
       "name": "TEST_POSTGRES_URL",
@@ -2488,8 +2574,8 @@
       "feature_id": "configuration:warden-api-key",
       "feature_type": "configuration",
       "name": "WARDEN_API_KEY",
-      "description": "Environment setting referenced in server\\security.ts",
-      "owner_module": "server\\security.ts",
+      "description": "Environment setting referenced in scripts\\test-instance.mjs",
+      "owner_module": "scripts\\test-instance.mjs",
       "tags": [
         "config"
       ],
@@ -2744,9 +2830,8 @@
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
+        "src\\tests\\aurelion_lattice_taxonomy.test.ts#persists scan findings, coverage gaps, and verifiable evidence records",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
         "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
         "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
@@ -2760,7 +2845,8 @@
         "src\\tests\\warden.test.ts#validates YAML policies and blocks critical deserialization findings",
         "src\\tests\\warden.test.ts#builds CycloneDX 1.6 ML-BOMs with OSV status and diffs two artifact builds accurately",
         "src\\tests\\warden.test.ts#computes accurate 95% Wilson confidence intervals, maps compliance, and escapes control characters",
-        "src\\tests\\warden.test.ts#executes real hardware benchmark with 100% precision/recall on inert corpus"
+        "src\\tests\\warden.test.ts#executes real hardware benchmark with 100% precision/recall on inert corpus",
+        "src\\tests\\warden.test.ts#passes preflight on ground-truth chat app and detects baseline vs hardened ASR delta"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -2848,13 +2934,6 @@
         "scan"
       ],
       "test_ids": [
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
         "src\\tests\\graph_audit.test.ts#3.1 & 3.3: lossless scan round-trip (ingestScan -> reconstructScanReport) captures all entities, coverage, tool outcomes, SBOM vulns & seal",
@@ -2867,7 +2946,14 @@
         "src\\tests\\graph_audit.test.ts#3.5: persists and cryptographically verifies Lattice snapshots in live PostgreSQL 15",
         "src\\tests\\verdict_triage_policy.test.ts#returns explicit ",
         "src\\tests\\verdict_triage_policy.test.ts#routes tool disagreement to REVIEW even when a malicious tool has call evidence",
-        "src\\tests\\verdict_triage_policy.test.ts#requires resolved dangerous opcode evidence before MALICIOUS"
+        "src\\tests\\verdict_triage_policy.test.ts#requires resolved dangerous opcode evidence before MALICIOUS",
+        "src\\tests\\verdict_triage_policy.test.ts#detects overlapping SafeTensors tensor data_offsets (aliasing/tampering)",
+        "src\\tests\\verdict_triage_policy.test.ts#achieves 1.0 precision, 1.0 recall, and 0.0 false-positive rate across the expanded inert control corpus",
+        "src\\tests\\verdict_triage_policy.test.ts#tracks lifecycle states, enforces mandatory suppression reason & future expiry, and records comments",
+        "src\\tests\\verdict_triage_policy.test.ts#computes scan-to-scan regression diffs (new, fixed, persistent)",
+        "src\\tests\\verdict_triage_policy.test.ts#validates YAML v2, applies project overrides, and honors active vs expired exceptions",
+        "src\\tests\\verdict_triage_policy.test.ts#validates generated CycloneDX 1.6 AI SBOM and signs/verifies HMAC-SHA256 webhooks",
+        "src\\tests\\verdict_triage_policy.test.ts#detects scheduled rescan hash drift and raises a tenant notification"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -3235,6 +3321,9 @@
         "security"
       ],
       "test_ids": [
+        "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
+        "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
         "src\\tests\\graph_audit.test.ts#3.1 & 3.3: lossless scan round-trip (ingestScan -> reconstructScanReport) captures all entities, coverage, tool outcomes, SBOM vulns & seal",
@@ -3245,16 +3334,13 @@
         "src\\tests\\graph_audit.test.ts#3.5: codec preserves edge.meta, full-node Merkle detects single-byte meta/tag tamper, and corrupted frames throw cleanly",
         "src\\tests\\graph_audit.test.ts#3.5 & 3.7: deleteScan + compaction re-chains Merkle roots cleanly, enforces tenant isolation & safe annotations",
         "src\\tests\\graph_audit.test.ts#3.5: persists and cryptographically verifies Lattice snapshots in live PostgreSQL 15",
-        "src\\tests\\oidc_jwks.test.ts#pins RS256 and enforces signature, expiry, issuer, audience, and subject",
-        "src\\tests\\platform_security_audit.test.ts#1. Enforces strict HTTP security headers on API responses",
-        "src\\tests\\platform_security_audit.test.ts#2. Blocks SSRF payloads (loopback, RFC1918, cloud metadata, non-HTTP schemes) on remote scan & endpoint preflight routes",
-        "src\\tests\\platform_security_audit.test.ts#3. Static audit confirms zero shell: true or child_process exec/execSync shell vectors in server/",
-        "src\\tests\\platform_security_audit.test.ts#4. Neutralizes log control characters, ANSI escape sequences, XSS scripts, and prompt injections",
-        "src\\tests\\platform_security_audit.test.ts#5. Redacts high-risk credential patterns (HF tokens, OpenAI keys, AWS keys, Bearer tokens)",
-        "src\\tests\\platform_security_audit.test.ts#6. Rejects path traversal (Zip-Slip) and POSIX symlink archive entries",
-        "src\\tests\\platform_security_audit.test.ts#7. Enforces authentication, RBAC role separation, and multi-tenant IDOR isolation",
-        "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
-        "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration"
+        "src\\tests\\hub_assessment_pipeline.test.ts#orders lowercase scanner verdicts conservatively when aggregating a repository assessment",
+        "src\\tests\\hub_assessment_pipeline.test.ts#scans common tokenizer vocab and merge assets instead of silently treating them as generic files",
+        "src\\tests\\hub_assessment_pipeline.test.ts#follows Hugging Face tree pagination and makes the observed inventory explicit",
+        "src\\tests\\hub_assessment_pipeline.test.ts#parses Hugging Face, ModelScope, GitHub, and Ollama references while blocking SSRF/metadata/unallowlisted URLs",
+        "src\\tests\\hub_assessment_pipeline.test.ts#analyzes static prompt/template/tool alignment surfaces and extracts repo dependencies",
+        "src\\tests\\hub_assessment_pipeline.test.ts#lists supported open-source hubs via GET /api/hub/supported-hubs",
+        "src\\tests\\hub_assessment_pipeline.test.ts#runs unified Model Scan + CycloneDX 1.6 AISBOM + Static Red-Team surface assessment without an inference endpoint"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -3286,13 +3372,9 @@
         "store"
       ],
       "test_ids": [
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
+        "src\\tests\\evidence_store.test.ts#ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries",
+        "src\\tests\\evidence_store.test.ts#rejects evidence updates and detects a byte-level record mutation",
+        "src\\tests\\evidence_store.test.ts#rolls the evidence schema down and reapplies it cleanly",
         "src\\tests\\graph_audit.test.ts#preserves unmeasured finding scores through the columnar codec",
         "src\\tests\\graph_audit.test.ts#does not claim scanner agreement when fewer than two tools ran",
         "src\\tests\\graph_audit.test.ts#3.1 & 3.3: lossless scan round-trip (ingestScan -> reconstructScanReport) captures all entities, coverage, tool outcomes, SBOM vulns & seal",
@@ -3305,7 +3387,11 @@
         "src\\tests\\graph_audit.test.ts#3.5: persists and cryptographically verifies Lattice snapshots in live PostgreSQL 15",
         "src\\tests\\postgres_and_sqlite_queue.test.ts#passes full enterprise queue, worker, lease-reclaim, DLQ & backup/restore suite on SQLite",
         "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
-        "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration"
+        "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
+        "src\\tests\\redteam_osv_and_security.test.ts#verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs",
+        "src\\tests\\redteam_osv_and_security.test.ts#passes Platform Self-Security Suite (WS 7.5): SSRF bypasses, path traversal, log CRLF & secret scrubbing, RBAC/IDOR, security headers",
+        "src\\tests\\security_tenant_db.test.ts#serves B9 observability endpoints (/health, /ready, /metrics, /api/diagnostics, /api/openapi.json) with iframe-safe headers",
+        "src\\tests\\security_tenant_db.test.ts#enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -3613,13 +3699,13 @@
       "status": "UNTESTED"
     },
     {
-      "feature_id": "ui-control:latticepage-component-blast-radius-query",
+      "feature_id": "ui-control:evidencepage-evidence-and-coverage",
       "feature_type": "ui-control",
-      "name": "LatticePage/Component blast radius query",
-      "description": "Accessible or named control on LatticePage: Component blast radius query",
-      "owner_module": "src\\pages\\LatticePage.tsx",
+      "name": "EvidencePage/Evidence and coverage",
+      "description": "Accessible or named control on EvidencePage: Evidence and coverage",
+      "owner_module": "src\\pages\\EvidencePage.tsx",
       "tags": [
-        "LatticePage"
+        "EvidencePage"
       ],
       "test_ids": [],
       "benchmark_ids": [],
@@ -3627,69 +3713,13 @@
       "status": "UNTESTED"
     },
     {
-      "feature_id": "ui-control:latticepage-findings-graph-layered-diagram",
+      "feature_id": "ui-control:evidencepage-onnavigate-scan-classname-underline-start-with-a-model-scan",
       "feature_type": "ui-control",
-      "name": "LatticePage/Findings Graph layered diagram",
-      "description": "Accessible or named control on LatticePage: Findings Graph layered diagram",
-      "owner_module": "src\\pages\\LatticePage.tsx",
+      "name": "EvidencePage/onNavigate(\"scan\")} className=\"underline\">Start with a model scan",
+      "description": "Accessible or named control on EvidencePage: onNavigate(\"scan\")} className=\"underline\">Start with a model scan",
+      "owner_module": "src\\pages\\EvidencePage.tsx",
       "tags": [
-        "LatticePage"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "ui-control:latticepage-run-blast-radius-search",
-      "feature_type": "ui-control",
-      "name": "LatticePage/Run blast radius search",
-      "description": "Accessible or named control on LatticePage: Run blast radius search",
-      "owner_module": "src\\pages\\LatticePage.tsx",
-      "tags": [
-        "LatticePage"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "ui-control:latticepage-search-graph-nodes",
-      "feature_type": "ui-control",
-      "name": "LatticePage/Search graph nodes",
-      "description": "Accessible or named control on LatticePage: Search graph nodes",
-      "owner_module": "src\\pages\\LatticePage.tsx",
-      "tags": [
-        "LatticePage"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "ui-control:latticepage-zoom-in",
-      "feature_type": "ui-control",
-      "name": "LatticePage/Zoom in",
-      "description": "Accessible or named control on LatticePage: Zoom in",
-      "owner_module": "src\\pages\\LatticePage.tsx",
-      "tags": [
-        "LatticePage"
-      ],
-      "test_ids": [],
-      "benchmark_ids": [],
-      "evidence_file": null,
-      "status": "UNTESTED"
-    },
-    {
-      "feature_id": "ui-control:latticepage-zoom-out",
-      "feature_type": "ui-control",
-      "name": "LatticePage/Zoom out",
-      "description": "Accessible or named control on LatticePage: Zoom out",
-      "owner_module": "src\\pages\\LatticePage.tsx",
-      "tags": [
-        "LatticePage"
+        "EvidencePage"
       ],
       "test_ids": [],
       "benchmark_ids": [],
@@ -3737,9 +3767,8 @@
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
+        "src\\tests\\aurelion_lattice_taxonomy.test.ts#persists scan findings, coverage gaps, and verifiable evidence records",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-01: detects zero-byte artifacts, truncated SafeTensors, and mis-extension pickle spoofing",
         "src\\tests\\failure_modes_and_contracts.test.ts#FM-SCAN-03: detects missing weight shards in a sharded model index",
@@ -3753,7 +3782,8 @@
         "src\\tests\\jobs.test.ts#deduplicates jobs by (tenant_id, idempotency_key) while isolating different tenants",
         "src\\tests\\jobs.test.ts#computes bounded exponential backoff with jitter",
         "src\\tests\\jobs.test.ts#retries failed jobs with backoff and moves permanently failing jobs to DLQ",
-        "src\\tests\\jobs.test.ts#marks slow jobs timed_out and routes them to DLQ"
+        "src\\tests\\jobs.test.ts#marks slow jobs timed_out and routes them to DLQ",
+        "src\\tests\\jobs.test.ts#enforces fair round-robin dequeue and per-tenant concurrency limits"
       ],
       "benchmark_ids": [],
       "evidence_file": "evidence/host-runs/20261213-152120/04-unit-integration-security.log",
@@ -3828,9 +3858,8 @@
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
+        "src\\tests\\aurelion_lattice_taxonomy.test.ts#persists scan findings, coverage gaps, and verifiable evidence records",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
         "src\\tests\\jobs.test.ts#enforces exhaustive valid and invalid state transition matrix (no escape from terminal states)",
         "src\\tests\\jobs.test.ts#property-tests 200 randomized transition sequences against DurableJobQueue invariants",
@@ -3919,9 +3948,8 @@
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#exposes single-source-of-truth Klyro brand config, env fallback, and 1-release API aliases",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#refuses the disabled legacy external harness route and records an audit event",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#labels manual red-team counts unverified and refuses to use them as a measured retest baseline",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#compresses Lattice frames with CAS dedup + native Zstd dictionary and verifies Merkle + inclusion proofs + tamper rejection",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards",
-        "src\\tests\\aurelion_lattice_taxonomy.test.ts#ingests scans into Lattice, strips prompt injection in non-mutating annotations, and passes Phase 4 accuracy gate",
+        "src\\tests\\aurelion_lattice_taxonomy.test.ts#persists scan findings, coverage gaps, and verifiable evidence records",
         "src\\tests\\aurelion_lattice_taxonomy.test.ts#enforces Crucible human approval gate on multi-step plans and ingests attacks & retest diffs into Lattice",
         "src\\tests\\redteam_osv_and_security.test.ts#enforces signed scope, host allowlist, budget caps, redirect blocking, kill switch, and hash-chained audit logs in RedTeamCountingGateway",
         "src\\tests\\redteam_osv_and_security.test.ts#runs instruction-following preflight, honest statistical wording, and two-annotator judge calibration",
@@ -3952,10 +3980,52 @@
       "status": "UNTESTED"
     },
     {
+      "feature_id": "ui-control:sbompage-search-aisbom-components",
+      "feature_type": "ui-control",
+      "name": "SbomPage/Search AISBOM components",
+      "description": "Accessible or named control on SbomPage: Search AISBOM components",
+      "owner_module": "src\\pages\\SbomPage.tsx",
+      "tags": [
+        "SbomPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "ui-control:scandetailpage-back-to-overview",
       "feature_type": "ui-control",
       "name": "ScanDetailPage/Back to Overview",
       "description": "Accessible or named control on ScanDetailPage: Back to Overview",
+      "owner_module": "src\\pages\\ScanDetailPage.tsx",
+      "tags": [
+        "ScanDetailPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "ui-control:scandetailpage-go-to-overview",
+      "feature_type": "ui-control",
+      "name": "ScanDetailPage/Go to overview",
+      "description": "Accessible or named control on ScanDetailPage: Go to overview",
+      "owner_module": "src\\pages\\ScanDetailPage.tsx",
+      "tags": [
+        "ScanDetailPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "ui-control:scandetailpage-repository-file-coverage",
+      "feature_type": "ui-control",
+      "name": "ScanDetailPage/Repository file coverage",
+      "description": "Accessible or named control on ScanDetailPage: Repository file coverage",
       "owner_module": "src\\pages\\ScanDetailPage.tsx",
       "tags": [
         "ScanDetailPage"
@@ -4001,6 +4071,62 @@
       "status": "TESTED_NOT_BENCHMARKED"
     },
     {
+      "feature_id": "ui-control:scandetailpage-saved-scan-runs",
+      "feature_type": "ui-control",
+      "name": "ScanDetailPage/Saved scan runs",
+      "description": "Accessible or named control on ScanDetailPage: Saved scan runs",
+      "owner_module": "src\\pages\\ScanDetailPage.tsx",
+      "tags": [
+        "ScanDetailPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "ui-control:scandetailpage-scan-summary",
+      "feature_type": "ui-control",
+      "name": "ScanDetailPage/Scan summary",
+      "description": "Accessible or named control on ScanDetailPage: Scan summary",
+      "owner_module": "src\\pages\\ScanDetailPage.tsx",
+      "tags": [
+        "ScanDetailPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "ui-control:scandetailpage-search-saved-scans",
+      "feature_type": "ui-control",
+      "name": "ScanDetailPage/Search saved scans",
+      "description": "Accessible or named control on ScanDetailPage: Search saved scans",
+      "owner_module": "src\\pages\\ScanDetailPage.tsx",
+      "tags": [
+        "ScanDetailPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
+      "feature_id": "ui-control:scanpage-model-repository-file-coverage",
+      "feature_type": "ui-control",
+      "name": "ScanPage/Model repository file coverage",
+      "description": "Accessible or named control on ScanPage: Model repository file coverage",
+      "owner_module": "src\\pages\\ScanPage.tsx",
+      "tags": [
+        "ScanPage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "ui-control:triagepage-add-note",
       "feature_type": "ui-control",
       "name": "TriagePage/Add Note",
@@ -4043,6 +4169,20 @@
       "status": "UNTESTED"
     },
     {
+      "feature_id": "ui-control:triagepage-triage-queue-summary",
+      "feature_type": "ui-control",
+      "name": "TriagePage/Triage queue summary",
+      "description": "Accessible or named control on TriagePage: Triage queue summary",
+      "owner_module": "src\\pages\\TriagePage.tsx",
+      "tags": [
+        "TriagePage"
+      ],
+      "test_ids": [],
+      "benchmark_ids": [],
+      "evidence_file": null,
+      "status": "UNTESTED"
+    },
+    {
       "feature_id": "ui-screen:benchpage",
       "feature_type": "ui-screen",
       "name": "BenchPage",
@@ -4071,13 +4211,13 @@
       "status": "UNTESTED"
     },
     {
-      "feature_id": "ui-screen:latticepage",
+      "feature_id": "ui-screen:evidencepage",
       "feature_type": "ui-screen",
-      "name": "LatticePage",
-      "description": "Primary console screen implemented by src\\pages\\LatticePage.tsx",
-      "owner_module": "src\\pages\\LatticePage.tsx",
+      "name": "EvidencePage",
+      "description": "Primary console screen implemented by src\\pages\\EvidencePage.tsx",
+      "owner_module": "src\\pages\\EvidencePage.tsx",
       "tags": [
-        "graph"
+        "platform"
       ],
       "test_ids": [],
       "benchmark_ids": [],

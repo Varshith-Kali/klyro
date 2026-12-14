@@ -6,7 +6,7 @@
  *    computes exact WCAG 2.1 relative luminance contrast ratios for every text/surface pair.
  *    Fails if any normal-text pair < 4.5:1 or UI/accent pair < 3.0:1.
  * 2. Audits built `dist/assets/` JS & CSS bundle sizes against strict budgets.
- * 3. Verifies zero native `<select>` elements remain in `src/App.tsx` and `src/pages/LatticePage.tsx`.
+ * 3. Verifies zero native `<select>` elements remain in console screens and shared components.
  */
 
 import fs from "node:fs";

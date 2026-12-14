@@ -99,6 +99,176 @@ CREATE TABLE IF NOT EXISTS osv_cache (
 );
 CREATE INDEX IF NOT EXISTS idx_pg_osv_cache_fetched ON osv_cache(fetched_at DESC);
 
+-- Relational evidence-store parity (migration 5).
+CREATE TABLE IF NOT EXISTS evidence_scans (
+  scan_id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  scanned_at TIMESTAMPTZ NOT NULL,
+  model_ref TEXT NOT NULL,
+  revision TEXT,
+  verdict TEXT NOT NULL,
+  policy_verdict TEXT NOT NULL,
+  report_json JSONB NOT NULL,
+  evidence_record_id TEXT,
+  PRIMARY KEY (tenant_id, scan_id)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_scans_tenant_time ON evidence_scans(tenant_id, scanned_at DESC);
+CREATE TABLE IF NOT EXISTS evidence_artifacts (
+  artifact_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  scan_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  size_bytes BIGINT NOT NULL,
+  sha256 TEXT NOT NULL,
+  format TEXT NOT NULL,
+  disposition TEXT NOT NULL,
+  coverage_class TEXT NOT NULL,
+  bytes_inspected BIGINT NOT NULL,
+  skip_reason TEXT,
+  artifact_json JSONB NOT NULL,
+  UNIQUE (tenant_id, scan_id, path)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_artifacts_scan ON evidence_artifacts(tenant_id, scan_id, path);
+CREATE TABLE IF NOT EXISTS evidence_coverage_gaps (
+  gap_id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  scan_id TEXT NOT NULL,
+  artifact_path TEXT NOT NULL,
+  analyzer TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  support_tier TEXT NOT NULL,
+  remediation TEXT NOT NULL,
+  gap_json JSONB NOT NULL,
+  PRIMARY KEY (tenant_id, scan_id, gap_id)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_coverage_gaps_scan ON evidence_coverage_gaps(tenant_id, scan_id);
+CREATE TABLE IF NOT EXISTS evidence_tool_runs (
+  tool_run_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  scan_id TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  version TEXT,
+  status TEXT NOT NULL,
+  duration_ms DOUBLE PRECISION NOT NULL,
+  raw_output_ref TEXT,
+  output_json JSONB NOT NULL,
+  UNIQUE (tenant_id, scan_id, tool)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_tool_runs_scan ON evidence_tool_runs(tenant_id, scan_id);
+CREATE TABLE IF NOT EXISTS evidence_findings (
+  finding_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  scan_id TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  artifact_id TEXT,
+  severity TEXT NOT NULL,
+  category TEXT NOT NULL,
+  rule TEXT,
+  title TEXT NOT NULL,
+  agreeing_tools_json JSONB NOT NULL,
+  evidence_json JSONB NOT NULL,
+  lifecycle_status TEXT NOT NULL,
+  finding_json JSONB NOT NULL,
+  UNIQUE (tenant_id, scan_id, fingerprint)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_findings_scan ON evidence_findings(tenant_id, scan_id, severity);
+CREATE INDEX IF NOT EXISTS idx_evidence_findings_fingerprint ON evidence_findings(tenant_id, fingerprint);
+CREATE TABLE IF NOT EXISTS evidence_policy_decisions (
+  tenant_id TEXT NOT NULL,
+  scan_id TEXT NOT NULL,
+  policy_name TEXT NOT NULL,
+  policy_version TEXT NOT NULL,
+  verdict TEXT NOT NULL,
+  reasons_json JSONB NOT NULL,
+  decision_json JSONB NOT NULL,
+  PRIMARY KEY (tenant_id, scan_id)
+);
+CREATE TABLE IF NOT EXISTS evidence_components (
+  component_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  scan_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  version TEXT,
+  purl TEXT,
+  license JSONB,
+  component_json JSONB NOT NULL,
+  UNIQUE (tenant_id, scan_id, component_id)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_components_purl ON evidence_components(tenant_id, purl);
+CREATE TABLE IF NOT EXISTS evidence_vulnerabilities (
+  vulnerability_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  scan_id TEXT NOT NULL,
+  component_id TEXT,
+  advisory_id TEXT NOT NULL,
+  source TEXT,
+  severity TEXT,
+  data_freshness TEXT NOT NULL,
+  vulnerability_json JSONB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_vulnerabilities_scan ON evidence_vulnerabilities(tenant_id, scan_id);
+CREATE TABLE IF NOT EXISTS evidence_relations (
+  tenant_id TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  relationship TEXT NOT NULL,
+  evidence_json JSONB NOT NULL,
+  PRIMARY KEY (tenant_id, source_id, target_id, relationship)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_relations_target ON evidence_relations(tenant_id, target_id);
+CREATE TABLE IF NOT EXISTS evidence_redteam_runs (
+  run_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  scope_id TEXT,
+  target_ref TEXT NOT NULL,
+  model TEXT,
+  status TEXT NOT NULL,
+  request_count INTEGER NOT NULL,
+  token_count INTEGER NOT NULL,
+  cost_usd DOUBLE PRECISION NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  run_json JSONB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS evidence_redteam_attempts (
+  attempt_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  ordinal INTEGER NOT NULL,
+  probe_id TEXT,
+  seed TEXT,
+  status TEXT NOT NULL,
+  oracle_result TEXT,
+  request_count INTEGER NOT NULL,
+  token_count INTEGER NOT NULL,
+  cost_usd DOUBLE PRECISION NOT NULL,
+  attempt_json JSONB NOT NULL,
+  UNIQUE (tenant_id, run_id, ordinal)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_redteam_attempts_run ON evidence_redteam_attempts(tenant_id, run_id, ordinal);
+CREATE TABLE IF NOT EXISTS evidence_records (
+  record_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  sequence BIGINT NOT NULL,
+  record_type TEXT NOT NULL,
+  subject_id TEXT NOT NULL,
+  canonical_json JSONB NOT NULL,
+  record_hash TEXT NOT NULL,
+  previous_hash TEXT NOT NULL,
+  signature_ed25519_hex TEXT NOT NULL,
+  key_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  UNIQUE (tenant_id, sequence)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_records_chain ON evidence_records(tenant_id, sequence);
+CREATE OR REPLACE FUNCTION reject_evidence_record_mutation() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'evidence_records is append-only';
+END;
+$$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS evidence_records_no_update ON evidence_records;
+CREATE TRIGGER evidence_records_no_update BEFORE UPDATE OR DELETE ON evidence_records
+  FOR EACH ROW EXECUTE FUNCTION reject_evidence_record_mutation();
+
 CREATE TABLE IF NOT EXISTS job_dlq (
   dlq_id TEXT PRIMARY KEY,
   job_id TEXT NOT NULL,

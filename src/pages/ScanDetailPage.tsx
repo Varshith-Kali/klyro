@@ -209,13 +209,13 @@ export function ScanDetailPage({
               {visibleScans.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[var(--text-muted)]">No saved scans match this search.</div>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Repository scan inventory table">
                   <table className="w-full min-w-[760px] text-left text-xs">
                     <thead className="bg-[var(--bg-subtle)] text-[10px] uppercase tracking-wide text-[var(--text-muted)]"><tr><th className="px-5 py-3 font-semibold">Model / artifact</th><th className="px-3 py-3 font-semibold">Verdict</th><th className="px-3 py-3 font-semibold">Policy</th><th className="px-3 py-3 text-right font-semibold">Findings</th><th className="px-3 py-3 font-semibold">Run time</th><th className="px-5 py-3 font-semibold">Scan ID</th></tr></thead>
                     <tbody className="divide-y divide-[var(--border-hairline)]">
                       {visibleScans.map((item) => (
                         <tr key={item.id} className="hover:bg-[var(--bg-subtle)]/70">
-                          <td className="px-5 py-3"><button type="button" onClick={() => onSelectScan(item.id)} className="text-left font-semibold text-[var(--accent)] hover:underline">{item.file_name}</button><div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">{item.format} · {formatBytes(item.size_bytes)}</div></td>
+                          <td className="px-5 py-3"><button type="button" onClick={() => onSelectScan(item.id)} className="text-left font-semibold text-[var(--accent)] hover:underline dark:text-[#F0C97C]">{item.file_name}</button><div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">{item.format} · {formatBytes(item.size_bytes)}</div></td>
                           <td className="px-3 py-3 font-semibold uppercase text-[var(--text-primary)]">{item.verdict.replace(/_/g, " ")}</td>
                           <td className="px-3 py-3 font-mono">{item.policy_verdict}</td>
                           <td className="px-3 py-3 text-right font-mono tabular-nums">{item.findings_count}</td>
@@ -312,7 +312,7 @@ export function ScanDetailPage({
             )}
           </div>
           <div className="text-xs font-mono text-[var(--text-muted)] sm:text-right">
-            <div>SHA-256: {scan.artifact.sha256.slice(0, 24)}…</div>
+            <div>{scan.artifact.sha256_kind === "repository_identity" ? "Repository identity digest" : "File-content SHA-256"}: {scan.artifact.sha256.slice(0, 24)}…</div>
             <div className="mt-1">Cache: {scan.artifact.cache_hit ? "HIT (tool-version keyed)" : "COLD"}</div>
           </div>
         </div>
@@ -340,7 +340,7 @@ export function ScanDetailPage({
             <div className="mt-1 truncate text-sm font-semibold text-[var(--text-primary)]" title={scan.artifact.file_name}>{scan.artifact.file_name}</div>
             <div className="mt-1 text-[11px] text-[var(--text-secondary)]">{scan.artifact.format} · {formatBytes(scan.artifact.size_bytes)}</div>
             <div className="mt-1 truncate font-mono text-[10px] text-[var(--text-muted)]" title={scan.artifact.source_ref || scan.artifact.sha256}>
-              {scan.artifact.source_ref || `SHA-256 ${scan.artifact.sha256.slice(0, 16)}…`}
+              {scan.artifact.source_ref || `${scan.artifact.sha256_kind === "repository_identity" ? "Identity" : "SHA-256"} ${scan.artifact.sha256.slice(0, 16)}…`}
             </div>
           </div>
           <div className="surface-card p-4 min-w-0">
@@ -442,6 +442,36 @@ export function ScanDetailPage({
             )}
             </div>
           </div>
+          {scan.hf_repository_scan.file_inventory && (
+            <details className="overflow-hidden rounded-xl border border-[var(--border-hairline)]">
+              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 bg-[var(--bg-subtle)] px-4 py-3 text-xs">
+                <span className="font-semibold text-[var(--text-primary)]">Complete repository inventory</span>
+                <span className="font-mono text-[var(--text-secondary)]">
+                  {scan.hf_repository_scan.file_inventory.length} files · {scan.hf_repository_scan.file_inventory.filter((file) => file.disposition === "selected").length} selected · {scan.hf_repository_scan.file_inventory.filter((file) => file.disposition === "skipped").length} excluded · {scan.hf_repository_scan.file_inventory.filter((file) => file.disposition === "rejected").length} rejected
+                </span>
+              </summary>
+              <div className="max-h-[28rem] overflow-auto">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-b border-[var(--border-hairline)] px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]"><span>Repository path</span><span>Disposition</span><span>Size</span></div>
+                {scan.hf_repository_scan.file_inventory.map((file) => (
+                  <div key={`inventory:${file.path}`} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-3 border-b border-[var(--border-hairline)] px-4 py-2 text-[11px] last:border-b-0">
+                    <div className="min-w-0">
+                      <div className="break-all font-mono text-[var(--text-primary)]">{file.path}</div>
+                      <div className="mt-0.5 break-words text-[var(--text-muted)]">{file.reason}</div>
+                    </div>
+                    <span className={`rounded-md px-2 py-1 font-semibold ${file.disposition === "selected" ? "bg-[var(--sem-success-bg)] text-[var(--sem-success-text)]" : file.disposition === "rejected" ? "bg-[var(--sem-danger-bg)] text-[var(--sem-danger-text)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"}`}>{file.disposition}</span>
+                    <span className="whitespace-nowrap font-mono text-[var(--text-secondary)]">{file.size_bytes == null ? "Unknown" : formatBytes(file.size_bytes)}</span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+          {scan.remote_range_scan && (
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 text-[11px] text-[var(--text-secondary)]">
+              <div className="font-semibold text-[var(--text-primary)]">Remote range inspection</div>
+              <p className="mt-1">{scan.remote_range_scan.coverage_class}: inspected {formatBytes(scan.remote_range_scan.bytes_inspected)} of {formatBytes(scan.remote_range_scan.total_bytes)}; {formatBytes(scan.remote_range_scan.bytes_skipped)} bytes were not fetched. The digest shown above identifies the pinned repository file; it is not a full-file content hash.</p>
+              <p className="mt-1">Uninspected classes: {scan.remote_range_scan.undetectable_classes.join(", ") || "none reported"}</p>
+            </div>
+          )}
           {scan.hf_repository_scan.metadata_warnings.length > 0 && (
             <div className="rounded-xl border border-[var(--sem-warning)]/30 bg-[var(--sem-warning-bg)] p-3 text-[11px] text-[var(--sem-warning-text)]">
               <strong>Repository metadata warnings:</strong> {scan.hf_repository_scan.metadata_warnings.join(" · ")}
@@ -628,7 +658,7 @@ export function ScanDetailPage({
             No findings match the active filter.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scan findings table">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[var(--border-hairline)] text-[var(--text-muted)]">
                 <tr>

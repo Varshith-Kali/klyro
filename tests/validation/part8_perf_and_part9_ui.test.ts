@@ -339,12 +339,12 @@ describe("Part 8 (Performance, Scaling, DB Backup/Migrations) & Part 9 (UI Wirin
         scan_id: string;
         consensus: { merged_verdict: string };
         evidence_bundle: { bundle_id: string; chain_sha256: string; signature_ed25519_hex: string };
-        lattice: { merkle_root: string };
+        evidence_record: { record_hash: string };
       };
       // This inert protocol-2 pickle resolves GLOBAL os.system followed by REDUCE;
       // the pipeline must retain the resolved dangerous-call verdict.
       expect(scan.consensus.merged_verdict).toBe("malicious");
-      expect(scan.lattice.merkle_root).toMatch(/^[a-f0-9]{64}$/);
+      expect(scan.evidence_record.record_hash).toMatch(/^[a-f0-9]{64}$/);
       const verifyResp = await fetch(`${base}/api/seal/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -364,13 +364,16 @@ describe("Part 8 (Performance, Scaling, DB Backup/Migrations) & Part 9 (UI Wirin
       const polBody = (await policy.json()) as { policies: Array<{ name: string }> };
       expect(polBody.policies.length).toBeGreaterThanOrEqual(1);
 
-      // Journey 5: Taxonomy & Lattice dashboard endpoints consumed by UI
+      // Journey 5: Taxonomy & relational evidence dashboard endpoints consumed by UI
       const tax = (await (await fetch(`${base}/api/assay/taxonomy`)).json()) as { total_entries: number };
       expect(tax.total_entries).toBeGreaterThanOrEqual(25);
-      const lat = (await (await fetch(`${base}/api/lattice/overview`, { headers: { Authorization: `Bearer ${tok}` } })).json()) as {
-        total_snapshots: number;
-      };
-      expect(lat.total_snapshots).toBeGreaterThanOrEqual(1);
+      const evidence = (await (await fetch(`${base}/api/evidence/overview`, { headers: { Authorization: `Bearer ${tok}` } })).json()) as { scans: number; artifacts: number; evidence_records: number };
+      expect(evidence.scans).toBeGreaterThanOrEqual(1);
+      expect(evidence.artifacts).toBeGreaterThanOrEqual(1);
+      expect(evidence.evidence_records).toBeGreaterThanOrEqual(1);
+      const verified = (await (await fetch(`${base}/api/evidence/verify/${scan.scan_id}`, { headers: { Authorization: `Bearer ${tok}` } })).json()) as { chain: { valid: boolean }; record_present: boolean };
+      expect(verified.chain.valid).toBe(true);
+      expect(verified.record_present).toBe(true);
 
       console.log(
         `[VAL-P9-UI] contrast_pairs_passed=${pairs.length}/${pairs.length} client_routes_audited=${clientPaths.length} api_journeys_passed=5/5`,

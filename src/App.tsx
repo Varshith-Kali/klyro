@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   LayoutDashboard,
   ScanLine,
-  Network,
   FileSearch,
   Package,
   Crosshair,
@@ -48,7 +47,7 @@ import { BRAND } from "./config/brand";
 
 const BenchPage = React.lazy(() => import("./pages/BenchPage").then((m) => ({ default: m.BenchPage })));
 const DiagnosticsPage = React.lazy(() => import("./pages/DiagnosticsPage").then((m) => ({ default: m.DiagnosticsPage })));
-const LatticePage = React.lazy(() => import("./pages/LatticePage").then((m) => ({ default: m.LatticePage })));
+const EvidencePage = React.lazy(() => import("./pages/EvidencePage").then((m) => ({ default: m.EvidencePage })));
 const OverviewPage = React.lazy(() => import("./pages/OverviewPage").then((m) => ({ default: m.OverviewPage })));
 const PoliciesPage = React.lazy(() => import("./pages/PoliciesPage").then((m) => ({ default: m.PoliciesPage })));
 const RedTeamPage = React.lazy(() => import("./pages/RedTeamPage").then((m) => ({ default: m.RedTeamPage })));
@@ -60,7 +59,7 @@ const TriagePage = React.lazy(() => import("./pages/TriagePage").then((m) => ({ 
 type ScreenId =
   | "overview"
   | "scan"
-  | "lattice"
+  | "evidence"
   | "detail"
   | "triage"
   | "sbom"
@@ -75,7 +74,7 @@ const NAV_ITEMS: Array<{ id: ScreenId; label: string; shortLabel: string; icon: 
   { id: "detail", label: "Scan Results", shortLabel: "Results", icon: <FileSearch className="w-4 h-4 shrink-0" /> },
   { id: "triage", label: "Findings & Triage", shortLabel: "Findings", icon: <ClipboardCheck className="w-4 h-4 shrink-0" /> },
   { id: "sbom", label: "AISBOM Inventory", shortLabel: "AISBOM", icon: <Package className="w-4 h-4 shrink-0" /> },
-  { id: "lattice", label: "Relationship Graph", shortLabel: "Graph", icon: <Network className="w-4 h-4 shrink-0" /> },
+  { id: "evidence", label: "Evidence & Coverage", shortLabel: "Evidence", icon: <FileSearch className="w-4 h-4 shrink-0" /> },
   { id: "policies", label: "Policies", shortLabel: "Policy", icon: <FileCheck2 className="w-4 h-4 shrink-0" /> },
   { id: "redteam", label: "AI Red Teaming", shortLabel: "Red Team", icon: <Crosshair className="w-4 h-4 shrink-0" /> },
   { id: "bench", label: "Benchmarks", shortLabel: "Bench", icon: <Gauge className="w-4 h-4 shrink-0" /> },
@@ -641,8 +640,8 @@ function KlyroConsoleShell() {
                   onNavigate={(target) => setScreen(target as ScreenId)}
                 />
               )}
-              {screen === "lattice" && (
-                <LatticePage onNavigate={(t) => setScreen(t as ScreenId)} />
+              {screen === "evidence" && (
+                <EvidencePage onNavigate={(t) => setScreen(t as ScreenId)} />
               )}
               {screen === "detail" && (
                 <ScanDetailPage

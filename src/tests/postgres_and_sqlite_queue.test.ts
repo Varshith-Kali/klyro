@@ -1,10 +1,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import crypto from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { initDatabase } from "../../server/db.ts";
 import { PostgresJobQueue, runPostgresMigrations } from "../../server/storage/postgres-queue.ts";
+import { EvidenceStore } from "../../server/storage/evidence-store.ts";
+import { PostgresEvidenceStore } from "../../server/storage/postgres-evidence-store.ts";
+import { SigningKeyring } from "../../server/security.ts";
 import { SqliteEnterpriseQueue } from "../../server/storage/sqlite-queue-adapter.ts";
 import type { AsyncJobQueue } from "../../server/storage/types.ts";
 import { EnterpriseWorkerService, PoisonJobError } from "../../server/worker-service.ts";
@@ -190,6 +194,47 @@ describe("Workstream 3 — Enterprise Queue Parity on SQLite and Real PostgreSQL
       );
       expect(tablesBefore.rows.map((r) => r.tablename)).toContain("jobs");
       expect(tablesBefore.rows.map((r) => r.tablename)).toContain("osv_cache");
+      expect(tablesBefore.rows.map((r) => r.tablename)).toContain("evidence_records");
+      expect(tablesBefore.rows.map((r) => r.tablename)).toContain("evidence_coverage_gaps");
+
+      // Compare the relational evidence queries against SQLite using identical records.
+      const pairDir = fs.mkdtempSync(path.join(os.tmpdir(), "evidence-parity-"));
+      tmpDirs.push(pairDir);
+      const sqlite = initDatabase(path.join(pairDir, "evidence.sqlite"));
+      const sqliteStore = new EvidenceStore(sqlite, new SigningKeyring(sqlite));
+      const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+      const signer = {
+        sign(message: string) {
+          return { key_id: "pg-evidence-test", signature_hex: crypto.sign(null, Buffer.from(message), privateKey).toString("hex"),
+            verifying_key_hex: (publicKey.export({ format: "der", type: "spki" }) as Buffer).toString("hex") };
+        },
+        verify(message: string, signatureHex: string, keyId?: string) {
+          return { valid: keyId === "pg-evidence-test" && crypto.verify(null, Buffer.from(message), publicKey, Buffer.from(signatureHex, "hex")), key_id: keyId || null };
+        },
+      };
+      const pgStore = new PostgresEvidenceStore(testPool, signer);
+      const sample = (scanId: string, fingerprints: string[]) => ({
+        scan_id: scanId, tenant_id: "parity-tenant", timestamp: "2026-01-01T00:00:00.000Z",
+        artifact: { file_name: "model.bin", sha256: "b".repeat(64), format: "pickle", size_bytes: 64 },
+        consensus: { merged_verdict: "review", per_tool: [{ tool: "native", tool_version: "1", outcome: "review", duration_ms: 4, command_hash: "abc" }] },
+        findings: fingerprints.map((fingerprint) => ({ id: fingerprint, fingerprint, severity: "medium", category: "pickle", title: fingerprint, tool: "native", evidence: ["static"] })),
+        sbom: { components: [{ type: "machine-learning-model", name: "model", version: "1", purl: "pkg:generic/model@1", licenses: [{ id: "MIT" }] }], vulnerabilities: [] },
+        policy_result: { policy_name: "test", policy_version: "1", verdict: "WARN", reasons: [] },
+      });
+      const base = sample("parity-scan-a", ["shared"]);
+      const target = sample("parity-scan-b", ["shared", "new"]);
+      const gap = { coverage_class: "HEADER_ONLY", bytes_inspected: 16, gaps: [{ gap_id: "g1", analyzer: "tf", reason: "unsupported", support_tier: "TIER_2", remediation: "review" }] };
+      sqliteStore.ingestScan(base, gap);
+      sqliteStore.ingestScan(target);
+      await pgStore.ingestScan(base, gap);
+      await pgStore.ingestScan(target);
+      const normalized = (rows: Array<Record<string, unknown>>) => rows.map((row) => ({ fingerprint: row.fingerprint, severity: row.severity, title: row.title }));
+      expect(normalized(await pgStore.listFindings("parity-tenant", "parity-scan-b"))).toEqual(normalized(sqliteStore.listFindings("parity-tenant", "parity-scan-b")));
+      expect((await pgStore.listCoverageGaps("parity-tenant")).map((r) => r.gap_id)).toEqual(sqliteStore.listCoverageGaps("parity-tenant").map((r) => r.gap_id));
+      expect((await pgStore.diffScans("parity-tenant", "parity-scan-a", "parity-scan-b")).map((r) => r.change)).toEqual(sqliteStore.diffScans("parity-tenant", "parity-scan-a", "parity-scan-b").map((r) => r.change));
+      expect((await pgStore.verifyChain("parity-tenant")).valid).toBe(true);
+      expect((await testPool.query("SELECT COUNT(*)::int AS n FROM evidence_records WHERE tenant_id='parity-tenant'")).rows[0].n).toBe(2);
+      sqlite.close();
 
       const down1 = await runPostgresMigrations(testPool, "down");
       expect(down1.direction).toBe("down");

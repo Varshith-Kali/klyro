@@ -17,7 +17,7 @@ import { SqliteOsvCacheStore } from "./osv-client.ts";
 import { loadConfirmedFpRegistry } from "./pickle-engine.ts";
 import { evaluateJudgeAgainstHumanLabels } from "./redteam-judge.ts";
 import { SqliteEnterpriseQueue } from "./storage/sqlite-queue-adapter.ts";
-import { scanRemoteArtifactTiered } from "./tiered-range-scanner.ts";
+import { scanRemoteArtifactTiered, type TieredFileScanResult } from "./tiered-range-scanner.ts";
 import {
   backupDatabaseFile,
   deleteTenantData,
@@ -41,13 +41,13 @@ import {
   validateCycloneDx16,
 } from "./integrations.ts";
 import { DurableJobQueue } from "./jobs.ts";
-import { downloadHfFile, HfResolverError, resolveHfRepository } from "./hf-resolver.ts";
+import { HfResolverError, parseHfReference, readHfFileRange, resolveHfRepository } from "./hf-resolver.ts";
 import {
   HubOrchestratorError,
   runUnifiedHubAssessment,
   SUPPORTED_OPEN_SOURCE_HUBS,
 } from "./hub-orchestrator.ts";
-import { LatticeEngine } from "./lattice/store.ts";
+import { EvidenceStore } from "./storage/evidence-store.ts";
 import { ObservabilityHub } from "./observability.ts";
 import {
   DEFAULT_POLICY_V2_YAML,
@@ -57,7 +57,7 @@ import {
 } from "./policies.ts";
 import {
   approveRedTeamPlan,
-  attachLatticeMetadataToRun,
+  attachEvidenceMetadataToRun,
   createRedTeamV2Run,
   executeRedTeamPhase,
   getRedTeamV2Run,
@@ -88,6 +88,7 @@ import {
   WARDEN_VERSION,
   type CycloneDxAiSbom,
   type EndpointAdapterKind,
+  type ModelFormat,
   type PerToolVerdict,
   type StageProgressRecord,
   type ToolHealthStatus,
@@ -151,14 +152,6 @@ export interface ScanRecordFull {
   sbom: CycloneDxAiSbom;
   policy_result: PolicyEvaluationResultV2;
   stages: StageProgressRecord[];
-  lattice?: {
-    snapshot_id: string;
-    merkle_root: string;
-    support_tier: SupportTier;
-    coverage_score: number | null;
-    gaps_count: number;
-    compression_ratio: number | null;
-  };
   evidence_bundle: {
     bundle_id: string;
     generated_at: string;
@@ -170,6 +163,14 @@ export interface ScanRecordFull {
     sarif_json: string;
     html_summary: string;
   };
+  evidence_record?: {
+    record_id: string;
+    record_hash: string;
+    previous_hash: string;
+    signature_ed25519_hex: string;
+    key_id: string;
+  };
+  remote_range_scan?: TieredFileScanResult & { sha256_kind: "file_content" | "repository_identity" };
 }
 
 export function createWardenApp(opts: WardenAppOptions) {
@@ -185,7 +186,7 @@ export function createWardenApp(opts: WardenAppOptions) {
 
   const db = initDatabase(dbPath);
   const keyring = new SigningKeyring(db);
-  const lattice = new LatticeEngine(db, keyring);
+  const evidence = new EvidenceStore(db, keyring);
   const obs = new ObservabilityHub();
   const cacheCleanup = cleanupExpiredPlatformCache();
   obs.log("info", "platform_cache_cleanup", cacheCleanup);
@@ -308,12 +309,15 @@ export function createWardenApp(opts: WardenAppOptions) {
   async function executePipelineOnBuffer(
     tenantId: string,
     fileName: string,
-    bytes: Buffer,
+    bytes: Buffer | null,
     policyName: string,
     sourceRef?: string,
     projectId = "default",
     actor = "system",
+    remoteRangeScan?: TieredFileScanResult & { identitySha256: string; contentSha256?: string | null },
   ): Promise<ScanRecordFull> {
+    if (!remoteRangeScan && !bytes) throw new Error("Full-buffer scan requires artifact bytes.");
+    if (remoteRangeScan && bytes) throw new Error("Tiered remote scans must not pass synthetic or partial bytes as a full artifact.");
     const pipelineSpan = obs.startSpan("pipeline.scan", { tenant_id: tenantId, file_name: path.basename(fileName) });
     const scan_id = `SCN-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
     const stages: StageProgressRecord[] = [];
@@ -321,9 +325,21 @@ export function createWardenApp(opts: WardenAppOptions) {
     const rules = loadRulesV2();
 
     const tA = performance.now();
-    const fp = fingerprintBuffer(fileName, bytes, false, sourceRef);
+    const fp = remoteRangeScan
+      ? {
+          file_name: escapeLogControlChars(path.basename(fileName)),
+          sha256: remoteRangeScan.contentSha256 || remoteRangeScan.identitySha256,
+          sha256_kind: remoteRangeScan.contentSha256 ? "file_content" as const : "repository_identity" as const,
+          size_bytes: remoteRangeScan.total_bytes,
+          format: (({ pytorch_zip: "pytorch", keras_zip: "keras_h5", keras_h5: "keras_h5", tf_savedmodel: "unknown", legacy_pickle: "pickle", config_code: "unknown", unknown: "unknown" } as Record<string, ModelFormat>)[remoteRangeScan.format] || remoteRangeScan.format) as ModelFormat,
+          shannon_entropy: null,
+          entropy_anomaly: null,
+          cache_hit: false,
+          source_ref: sourceRef,
+        }
+      : fingerprintBuffer(fileName, bytes!, false, sourceRef);
     const compositeCacheKey = computeCompositeCacheKey(fp.sha256, toolsHealth, `${policyName}|${rules.rules_version}`);
-    const cached = hashCache.get(compositeCacheKey);
+    const cached = remoteRangeScan ? undefined : hashCache.get(compositeCacheKey);
     fp.cache_hit = Boolean(cached);
     obs.recordCacheAccess(fp.cache_hit);
     const aMs = Math.round((performance.now() - tA) * 1000) / 1000;
@@ -332,11 +348,40 @@ export function createWardenApp(opts: WardenAppOptions) {
       stage: "A · Ingest & Fingerprint",
       status: fp.cache_hit ? "cache_hit" : "completed",
       duration_ms: measured(aMs, "warden-ingest", WARDEN_VERSION, `ingest:${fp.sha256}`),
-      detail: `Format ${fp.format} · ${fp.size_bytes.toLocaleString()} B · entropy ${fp.shannon_entropy}`,
+      detail: `Format ${fp.format} · ${fp.size_bytes.toLocaleString()} B · ${fp.shannon_entropy === null ? "entropy not measured for remote ranges" : `entropy ${fp.shannon_entropy}`}`,
     });
 
     const tB = performance.now();
-    const taxRes = inspectByTaxonomy(fileName, bytes, fp);
+    const rangeTier: SupportTier = remoteRangeScan?.coverage_class === "FULL" ? "TIER_1"
+      : remoteRangeScan?.coverage_class === "NOT_INSPECTED" || remoteRangeScan?.coverage_class === "PARTIAL" ? "TIER_3" : "TIER_2";
+    const rangeFindings: ExtendedFinding[] = (remoteRangeScan?.findings || []).map((finding, index) => ({
+      id: `FND-RANGE-${sha256Hex(`${fp.sha256}|${finding.code}|${index}`).slice(0, 16).toUpperCase()}`,
+      severity: finding.severity,
+      category: finding.category,
+      title: finding.title,
+      tool: "warden-native-static",
+      tool_version: WARDEN_VERSION,
+      artifact_hash: fp.sha256,
+      evidence: finding.evidence,
+      remediation: "Review the range-scan evidence and publisher metadata; uninspected tensor or trailing payload bytes cannot be treated as clean.",
+      owasp_llm_top10: null,
+      mitre_atlas: null,
+      cwe: null,
+      rule_id: finding.code,
+      detector: "tiered_remote_range",
+      fingerprint: sha256Hex(`${fp.sha256}|${finding.code}|${finding.title.toLowerCase()}`).slice(0, 24),
+    }));
+    const rangeGaps = remoteRangeScan?.undetectable_classes.map((reason) => ({
+      gap_id: sha256Hex(`${fp.sha256}|${reason}`).slice(0, 24),
+      artifact_label: fileName,
+      analyzer: "tiered_remote_range",
+      reason,
+      support_tier: rangeTier,
+      remediation: "Use an analyzer capable of inspecting this file region or obtain a verified, authorized full artifact scan.",
+    })) || [];
+    const taxRes = remoteRangeScan
+      ? { taxonomy_entry: null, support_tier: rangeTier, verdict: "unknown" as const, unsupported: remoteRangeScan.coverage_class !== "FULL", findings: rangeFindings, gaps: rangeGaps }
+      : inspectByTaxonomy(fileName, bytes!, fp);
     let consensus: VerdictConsensusV2;
     let findings: ExtendedFinding[];
     if (cached) {
@@ -346,7 +391,12 @@ export function createWardenApp(opts: WardenAppOptions) {
       const tNative = performance.now();
       const nativeFindings = taxRes.findings;
       const nativeMs = Math.round((performance.now() - tNative) * 1000) / 1000;
-      const nativeOutcome: PerToolVerdict["outcome"] = taxRes.unsupported
+      const nativeOutcome: PerToolVerdict["outcome"] = remoteRangeScan
+        ? remoteRangeScan.severity_ladder === "MALICIOUS" ? "malicious"
+          : remoteRangeScan.severity_ladder === "SUSPICIOUS" ? "suspicious"
+            : remoteRangeScan.severity_ladder === "REVIEW" ? "suspicious"
+              : remoteRangeScan.coverage_class !== "FULL" ? "unknown" : "clean"
+        : taxRes.unsupported
         ? "unknown"
         : nativeFindings.some((f) => f.severity === "high" || f.severity === "critical")
           ? "malicious"
@@ -360,24 +410,39 @@ export function createWardenApp(opts: WardenAppOptions) {
         finding_count: nativeFindings.length,
         duration_ms: nativeMs,
         command_hash: sha256Hex(`aurelion-assay-static:${fp.sha256}`),
-        diagnostic: taxRes.unsupported
+        diagnostic: remoteRangeScan
+          ? `Tiered static HTTP Range inspection (${remoteRangeScan.coverage_class}; ${remoteRangeScan.bytes_inspected}/${remoteRangeScan.total_bytes} bytes; original file was not downloaded or loaded)`
+          : taxRes.unsupported
           ? `UNSUPPORTED (${taxRes.support_tier}): not analyzed; see Lattice coverage gap`
           : `Assay static inspection (${taxRes.support_tier} · ${taxRes.taxonomy_entry?.label || fp.format}, rules ${rules.rules_version}, zero execution)`,
         evidence: nativeFindings.flatMap((finding) => finding.evidence).slice(0, 32),
       };
       obs.recordToolOutcome("warden-native-static", nativeOutcome);
 
-      const externalResults = await Promise.all(
-        (["modelscan", "fickling", "modelaudit"] as const).map((toolName) =>
-          executeExternalScanner(
-            toolName,
-            toolsHealth.find((t) => t.tool === toolName),
-            bytes,
-            fileName,
-            fp.sha256,
-          ),
-        ),
-      );
+      const externalResults = remoteRangeScan
+        ? (["modelscan", "fickling", "modelaudit"] as const).map((toolName) => ({
+            verdict: {
+              tool: toolName,
+              tool_version: toolsHealth.find((tool) => tool.tool === toolName)?.version || "unavailable",
+              outcome: "not_applicable" as const,
+              finding_count: 0,
+              duration_ms: 0,
+              command_hash: sha256Hex(`${toolName}|remote-range-not-full-artifact`),
+              diagnostic: "Not run: this tool requires the original full local artifact; only bounded remote ranges were inspected.",
+            },
+            findings: [],
+          }))
+        : await Promise.all(
+            (["modelscan", "fickling", "modelaudit"] as const).map((toolName) =>
+              executeExternalScanner(
+                toolName,
+                toolsHealth.find((t) => t.tool === toolName),
+                bytes!,
+                fileName,
+                fp.sha256,
+              ),
+            ),
+          );
 
       for (const r of externalResults) {
         obs.recordToolOutcome(r.verdict.tool, r.verdict.outcome);
@@ -401,7 +466,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           merged_verdict: "unknown",
         };
       }
-      hashCache.set(compositeCacheKey, { consensus, findings: [...findings] });
+      if (!remoteRangeScan) hashCache.set(compositeCacheKey, { consensus, findings: [...findings] });
     }
     const bMs = Math.round((performance.now() - tB) * 1000) / 1000;
     obs.recordStageLatency("stage_b_scan", bMs);
@@ -468,38 +533,29 @@ export function createWardenApp(opts: WardenAppOptions) {
     const sarif_json = renderSarif21(fp, findings);
     const html_summary = renderHtmlReport(fp, policy_result, findings);
 
-    // Ingest into Lattice compressed findings graph and Merkle chain
-    const latticeIngest = lattice.ingestScan({
-      tenant_id: tenantId,
+    // Persist normalized evidence rows and append a signed evidence-chain record.
+    const evidenceRecord = evidence.ingestScan({
       scan_id,
-      artifact_bytes: bytes,
-      file_name: fp.file_name,
-      sha256: fp.sha256,
-      format: fp.format,
-      artifact_kind: taxRes.taxonomy_entry?.artifact_kind || "model",
-      support_tier: taxRes.support_tier,
+      tenant_id: tenantId,
+      timestamp: generated_at,
+      artifact: fp,
+      consensus,
       findings,
-      per_tool: consensus.per_tool,
       sbom,
-      policy_result: {
-        policy_name: policyDoc.name,
-        verdict: policy_result.verdict,
-        reasons: policy_result.reasons,
-      },
-      extra_gaps: taxRes.gaps,
-    });
+      policy_result,
+    }, { coverage_class: remoteRangeScan?.coverage_class || (taxRes.support_tier === "TIER_3" ? "NOT_INSPECTED" : "FULL"), support_tier: taxRes.support_tier, bytes_inspected: remoteRangeScan?.bytes_inspected ?? bytes!.length, bytes_skipped: remoteRangeScan?.bytes_skipped ?? 0, gaps: taxRes.gaps });
 
     const signed_payload =
-      `${scan_id}|${tenantId}|${generated_at}|${fp.sha256}|${latticeIngest.snapshot.merkle_root}|${JSON.stringify(findings)}|${JSON.stringify(sbom)}|${sarif_json}`;
+      `${scan_id}|${tenantId}|${generated_at}|${fp.sha256}|${evidenceRecord.record_hash}|${JSON.stringify(findings)}|${JSON.stringify(sbom)}|${sarif_json}`;
     const chain_sha256 = sha256Hex(signed_payload);
     const signed = keyring.sign(chain_sha256);
     const gMs = Math.round((performance.now() - tG) * 1000) / 1000;
     obs.recordStageLatency("stage_g_sign", gMs);
     stages.push({
-      stage: "G · Seal Signed Evidence & Lattice Merkle",
+      stage: "G · Seal Signed Evidence Record",
       status: "signed",
       duration_ms: measured(gMs, "aurelion-seal", WARDEN_VERSION, `sign:${chain_sha256}`),
-      detail: `Ed25519 signed (${signed.key_id}) · Lattice Merkle ${latticeIngest.snapshot.merkle_root.slice(0, 12)}… · ${latticeIngest.snapshot.compression.compression_ratio}x`,
+      detail: `Ed25519 signed (${signed.key_id}) · Evidence chain ${evidenceRecord.record_hash.slice(0, 12)}…`,
     });
 
     const record: ScanRecordFull = {
@@ -514,14 +570,14 @@ export function createWardenApp(opts: WardenAppOptions) {
       sbom,
       policy_result,
       stages,
-      lattice: {
-        snapshot_id: latticeIngest.snapshot.snapshot_id,
-        merkle_root: latticeIngest.snapshot.merkle_root,
-        support_tier: taxRes.support_tier,
-        coverage_score: latticeIngest.coverage.coverage_score,
-        gaps_count: latticeIngest.coverage.gaps.length,
-        compression_ratio: latticeIngest.snapshot.compression.compression_ratio,
+      evidence_record: {
+        record_id: evidenceRecord.record_id,
+        record_hash: evidenceRecord.record_hash,
+        previous_hash: evidenceRecord.previous_hash,
+        signature_ed25519_hex: evidenceRecord.signature_ed25519_hex,
+        key_id: evidenceRecord.key_id,
       },
+      ...(remoteRangeScan ? { remote_range_scan: (() => { const { identitySha256: _identityDigest, contentSha256: _contentDigest, ...result } = remoteRangeScan; return { ...result, sha256_kind: remoteRangeScan.contentSha256 ? "file_content" as const : "repository_identity" as const }; })() } : {}),
       evidence_bundle: {
         bundle_id: scan_id,
         generated_at,
@@ -1208,18 +1264,33 @@ export function createWardenApp(opts: WardenAppOptions) {
 
     if (sourceType === "huggingface") {
       const repo = String(req.body?.hf_repo || "").trim();
-      if (!/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+(?:@[a-zA-Z0-9._/-]+)?$/.test(repo) || repo.includes("..")) {
-        res.status(400).json({ error: "Hugging Face model reference must match '<org>/<model-name>[@revision]' without traversal" });
+      let parsedReference;
+      try { parsedReference = parseHfReference(repo); }
+      catch {
+        res.status(400).json({ error: "Hugging Face reference must identify a public model, dataset, or space repository and optional pinned revision." });
+        return;
+      }
+      if (parsedReference.specific_file) {
+        res.status(400).json({ error: "File-specific Hugging Face URLs are not accepted here; scan the repository so coverage includes every selected security-relevant file." });
         return;
       }
       try {
         const maxArtifactBytes = 25 * 1024 * 1024;
+        const requestedRangeBudget = req.body?.range_byte_budget_bytes === undefined
+          ? 50 * 1024 * 1024
+          : Number(req.body.range_byte_budget_bytes);
+        if (!Number.isSafeInteger(requestedRangeBudget) || requestedRangeBudget < 1 || requestedRangeBudget > 50 * 1024 * 1024) {
+          res.status(400).json({ error: "range_byte_budget_bytes must be an integer from 1 through 52428800." });
+          return;
+        }
+        const repoByteBudget = { limit: requestedRangeBudget, used: 0 };
         const cacheDir = path.join(os.tmpdir(), "klyro-hf-cache", sha256Hex(p.tenant_id).slice(0, 16));
         const resolved = await resolveHfRepository(repo, {
           cacheDir,
           token: process.env.HF_TOKEN,
           timeoutMs: 8000,
           maxBytes: maxArtifactBytes,
+          byteBudget: repoByteBudget,
         });
         const weightFiles = resolved.selection_plan.selected.filter(
           (file) => file.priority === "critical_weight" && !/\.index\.json$/i.test(file.path),
@@ -1275,28 +1346,19 @@ export function createWardenApp(opts: WardenAppOptions) {
                   ],
                   headers: process.env.HF_TOKEN ? { Authorization: `Bearer ${process.env.HF_TOKEN}` } : undefined,
                   timeoutMs: 15_000,
+                  byteBudget: repoByteBudget,
                 },
               });
-              const syntheticSummaryBuf = Buffer.from(
-                JSON.stringify({
-                  tiered_range_scan: true,
-                  file: file.path,
-                  coverage_class: tiered.coverage_class,
-                  bytes_inspected: tiered.bytes_inspected,
-                  bytes_skipped: tiered.bytes_skipped,
-                  severity_ladder: tiered.severity_ladder,
-                  findings: tiered.findings,
-                }),
-                "utf8",
-              );
+              const identitySha256 = sha256Hex(`hf-repository-file:${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}:${file.size}`);
               const result = await executePipelineOnBuffer(
                 p.tenant_id,
                 `${repo.replace("/", "_")}/${file.path}`,
-                syntheticSummaryBuf,
+                null,
                 policyName,
                 `hf-range://${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}`,
                 projectId,
                 p.username,
+                { ...tiered, identitySha256, contentSha256: tiered.coverage_class === "FULL" ? tiered.integrity.computed : null },
               );
               firstScan ||= result;
               scannedFiles.push({
@@ -1318,12 +1380,12 @@ export function createWardenApp(opts: WardenAppOptions) {
             }
           }
           try {
-            const downloaded = await downloadHfFile(resolved.parsed, resolved.resolved_sha, file.path, {
-              cacheDir,
+            if (file.size === null) throw new Error("Hub tree omitted file size; HTTP range inspection cannot be bounded.");
+            const downloaded = await readHfFileRange(resolved.parsed, resolved.resolved_sha, file.path, file.size, {
               token: process.env.HF_TOKEN,
               timeoutMs: 15000,
               maxBytes: maxArtifactBytes,
-              rejectUnresolvedLfsPointer: true,
+              byteBudget: repoByteBudget,
             });
             const result = await executePipelineOnBuffer(
               p.tenant_id,
@@ -1363,12 +1425,12 @@ export function createWardenApp(opts: WardenAppOptions) {
             continue;
           }
           try {
-            const downloaded = await downloadHfFile(resolved.parsed, resolved.resolved_sha, file.path, {
-              cacheDir,
+            if (file.size === null) throw new Error("Hub tree omitted file size; HTTP range inspection cannot be bounded.");
+            const downloaded = await readHfFileRange(resolved.parsed, resolved.resolved_sha, file.path, file.size, {
               token: process.env.HF_TOKEN,
               timeoutMs: 10000,
               maxBytes: maxConfigBytes,
-              rejectUnresolvedLfsPointer: true,
+              byteBudget: repoByteBudget,
             });
             const result = await executePipelineOnBuffer(
               p.tenant_id,
@@ -1402,6 +1464,28 @@ export function createWardenApp(opts: WardenAppOptions) {
           appendAudit(p.tenant_id, p.username, p.role, "SCAN_HF_REPO", repo, 413);
           res.status(413).json({
             error: "No security-relevant repository files could be scanned within the configured per-file limits.",
+            hf_repository_scan: {
+              repo_id: resolved.parsed.repo_id,
+              resolved_revision: resolved.resolved_sha,
+              repository_file_count: resolved.selection_plan.observed_file_count,
+              repository_listing_complete: !resolved.selection_plan.truncated_listing,
+              file_inventory: [
+                ...resolved.selection_plan.selected.map((file) => ({ path: file.path, disposition: "selected", priority: file.priority, size_bytes: file.size, reason: file.reason })),
+                ...resolved.selection_plan.skipped.map((file) => ({ path: file.path, disposition: "skipped", priority: file.priority, size_bytes: file.size, reason: file.reason })),
+                ...resolved.selection_plan.rejected.map((file) => ({ path: file.path, disposition: "rejected", priority: "rejected_malicious", size_bytes: file.size, reason: file.reason })),
+              ].sort((a, b) => a.path.localeCompare(b.path)),
+              bytes_range_read: repoByteBudget.used,
+              range_byte_budget_bytes: repoByteBudget.limit,
+              expected_weight_files: weightFiles.length,
+              scanned_weight_files: [],
+              skipped_weight_files: skippedFiles,
+              expected_non_weight_files: nonWeightFiles.length,
+              scanned_non_weight_files: [],
+              skipped_non_weight_files: skippedNonWeightFiles,
+              rejected_file_count: resolved.selection_plan.rejected.length,
+              weight_coverage_complete: false,
+              config_and_code_coverage_complete: false,
+            },
             skipped_files: [...skippedFiles, ...skippedNonWeightFiles],
           });
           return;
@@ -1411,13 +1495,22 @@ export function createWardenApp(opts: WardenAppOptions) {
           repo_id: resolved.parsed.repo_id,
           resolved_revision: resolved.resolved_sha,
           scope: "weights_custom_code_and_configs",
+          repository_file_count: resolved.selection_plan.observed_file_count,
+          repository_listing_complete: !resolved.selection_plan.truncated_listing,
+          file_inventory: [
+            ...resolved.selection_plan.selected.map((file) => ({ path: file.path, disposition: "selected", priority: file.priority, size_bytes: file.size, reason: file.reason })),
+            ...resolved.selection_plan.skipped.map((file) => ({ path: file.path, disposition: "skipped", priority: file.priority, size_bytes: file.size, reason: file.reason })),
+            ...resolved.selection_plan.rejected.map((file) => ({ path: file.path, disposition: "rejected", priority: "rejected_malicious", size_bytes: file.size, reason: file.reason })),
+          ].sort((a, b) => a.path.localeCompare(b.path)),
+          bytes_range_read: repoByteBudget.used,
+          range_byte_budget_bytes: repoByteBudget.limit,
           expected_weight_files: weightFiles.length,
           scanned_weight_files: scannedFiles,
           skipped_weight_files: skippedFiles,
           expected_non_weight_files: nonWeightFiles.length,
           scanned_non_weight_files: scannedNonWeightFiles,
           skipped_non_weight_files: skippedNonWeightFiles,
-          truncated: weightFiles.length > 128 || nonWeightFiles.length > 64,
+          truncated: resolved.selection_plan.truncated_listing || weightFiles.length > 128 || nonWeightFiles.length > 64,
           weight_coverage_complete: skippedFiles.length === 0 && weightFiles.length <= 128,
           config_and_code_coverage_complete: skippedNonWeightFiles.length === 0 && nonWeightFiles.length <= 64,
           selected_non_weight_files_not_scanned: [
@@ -1469,7 +1562,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         {
           db,
           keyring,
-          lattice,
+          evidence,
           redteamAllowlist,
           executePipelineOnBuffer,
           appendAudit,
@@ -1484,6 +1577,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           redteam_model: req.body?.redteam_model ? String(req.body.redteam_model) : undefined,
           redteam_max_requests: req.body?.redteam_max_requests ? Number(req.body.redteam_max_requests) : undefined,
           redteam_max_usd: req.body?.redteam_max_usd ? Number(req.body.redteam_max_usd) : undefined,
+          redteam_timeout_ms: req.body?.redteam_timeout_ms ? Number(req.body.redteam_timeout_ms) : undefined,
           extra_allowed_hub_hosts: extraHubHosts,
         },
       );
@@ -2282,29 +2376,9 @@ export function createWardenApp(opts: WardenAppOptions) {
       const requestedTimeout = Number(req.body?.timeout_ms);
       const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(1000, Math.min(15_000, requestedTimeout)) : 4000;
       let updated = await executeRedTeamPhase(db, p.tenant_id, String(req.params.id), phase, redteamAllowlist, { timeoutMs });
-      if ((phase === "attack" || phase === "retest") && updated.transcripts.length > 0) {
-        const latticeKey = phase === "retest" ? `${updated.run_id}-RETEST` : updated.run_id;
-        const ingest = lattice.ingestCrucibleRun({
-          tenant_id: p.tenant_id,
-          run_id: latticeKey,
-          scope_id: updated.scope_id,
-          target_url: updated.target_url,
-          target_host: updated.target_host,
-          adapter: updated.adapter,
-          model: updated.model,
-          seed: updated.seed,
-          tool_version: WARDEN_VERSION,
-          capabilities: updated.recon?.detected_capabilities || [`adapter:${updated.adapter}`],
-          transcripts: updated.transcripts,
-        });
-        updated =
-          attachLatticeMetadataToRun(
-            db,
-            p.tenant_id,
-            updated.run_id,
-            ingest.snapshot.snapshot_id,
-            ingest.snapshot.merkle_root,
-          ) || updated;
+      if (updated.transcripts.length > 0) {
+        const evidenceRecord = evidence.ingestRedTeamRun(updated);
+        updated = attachEvidenceMetadataToRun(db, p.tenant_id, updated.run_id, evidenceRecord.record_id, evidenceRecord.record_hash) || updated;
       }
       appendAudit(p.tenant_id, p.username, p.role, `CRUCIBLE_V2_${phase.toUpperCase()}`, updated.run_id, 200);
       res.json(updated);
@@ -2333,111 +2407,58 @@ export function createWardenApp(opts: WardenAppOptions) {
     res.json(killed);
   });
 
-  // Lattice Compressed Findings Graph, Input Taxonomy & Accuracy APIs
-  app.get("/api/lattice/overview", (req, res) => {
+  // Relational evidence APIs: query normalized scan, coverage, findings, and signed records.
+  app.get("/api/evidence/overview", (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
-    const scanId = typeof req.query.scan_id === "string" && req.query.scan_id.trim() ? req.query.scan_id.trim() : undefined;
-    res.json(lattice.getOverview(p.tenant_id, scanId));
+    res.json(evidence.overview(p.tenant_id));
   });
-
-  app.get("/api/lattice/blast-radius", (req, res) => {
+  app.get("/api/evidence/artifacts", (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
-    const q = String(req.query.q || "").trim();
-    if (!q) {
-      res.status(400).json({ error: "Query parameter 'q' (component name) is required." });
-      return;
-    }
-    res.json(lattice.queryBlastRadius(p.tenant_id, q));
+    const scanId = typeof req.query.scan_id === "string" ? req.query.scan_id.trim() : undefined;
+    res.json({ artifacts: evidence.listArtifacts(p.tenant_id, scanId || undefined) });
   });
-
-  app.get("/api/lattice/diff", (req, res) => {
+  app.get("/api/evidence/coverage", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const scanId = typeof req.query.scan_id === "string" ? req.query.scan_id.trim() : undefined;
+    res.json({ artifacts: evidence.listArtifacts(p.tenant_id, scanId || undefined), gaps: evidence.listCoverageGaps(p.tenant_id, scanId || undefined) });
+  });
+  app.get("/api/evidence/findings", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const scanId = typeof req.query.scan_id === "string" ? req.query.scan_id.trim() : undefined;
+    res.json({ findings: evidence.listFindings(p.tenant_id, scanId || undefined) });
+  });
+  app.get("/api/evidence/diff", (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const base = String(req.query.base || "").trim();
     const target = String(req.query.target || "").trim();
-    if (!base || !target) {
-      res.status(400).json({ error: "Query parameters 'base' and 'target' scan IDs are required." });
-      return;
-    }
-    res.json(lattice.queryWhatChanged(p.tenant_id, base, target));
+    if (!base || !target) return void res.status(400).json({ error: "Query parameters 'base' and 'target' scan IDs are required." });
+    res.json({ changes: evidence.diffScans(p.tenant_id, base, target) });
+  });
+  app.get("/api/evidence/records/:scanId", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const scanId = String(req.params.scanId);
+    const report = db.prepare("SELECT payload_json FROM scans WHERE tenant_id = ? AND id = ?").get(p.tenant_id, scanId) as { payload_json: string } | undefined;
+    const evidenceRecord = evidence.getEvidenceRecord(p.tenant_id, scanId);
+    if (!report || !evidenceRecord) return void res.status(404).json({ error: "Evidence record not found for this scan." });
+    res.json({ report: JSON.parse(report.payload_json), evidence_record: evidenceRecord });
+  });
+  app.get("/api/evidence/verify/:scanId", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const scanId = String(req.params.scanId);
+    const chain = evidence.verifyChain(p.tenant_id);
+    const record = evidence.getEvidenceRecord(p.tenant_id, scanId);
+    res.status(record ? 200 : 404).json({ scan_id: scanId, chain, record_present: Boolean(record) });
+  });
+  app.get("/api/evidence/relationships", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const subject = String(req.query.subject_id || "").trim();
+    if (!subject) return void res.status(400).json({ error: "Query parameter 'subject_id' is required." });
+    res.json({ relationships: evidence.everythingTouching(p.tenant_id, subject) });
   });
 
-  app.get("/api/lattice/unconfirmed", (req, res) => {
-    const p = (req as ReqWithPrincipal).principal;
-    res.json(lattice.queryUnconfirmedFindings(p.tenant_id));
-  });
-
-  app.get("/api/lattice/evidence-path/:nodeId", (req, res) => {
-    const p = (req as ReqWithPrincipal).principal;
-    const result = lattice.queryEvidencePath(p.tenant_id, String(req.params.nodeId));
-    if (!result.root_node) {
-      res.status(404).json({ error: "Lattice node not found in tenant." });
-      return;
-    }
-    res.json(result);
-  });
-
-  app.get("/api/lattice/query", (req, res) => {
-    const p = (req as ReqWithPrincipal).principal;
-    const parseList = (raw: unknown): string[] | undefined =>
-      typeof raw === "string" && raw.trim()
-        ? raw
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : undefined;
-    const result = lattice.queryGraph(p.tenant_id, {
-      scan_id: typeof req.query.scan_id === "string" && req.query.scan_id.trim() ? req.query.scan_id.trim() : undefined,
-      node_types: parseList(req.query.node_types) as NonNullable<Parameters<typeof lattice.queryGraph>[1]>["node_types"],
-      edge_types: parseList(req.query.edge_types) as NonNullable<Parameters<typeof lattice.queryGraph>[1]>["edge_types"],
-      severities: parseList(req.query.severities) as NonNullable<Parameters<typeof lattice.queryGraph>[1]>["severities"],
-      search: typeof req.query.search === "string" ? req.query.search : undefined,
-      center_node_id: typeof req.query.center === "string" && req.query.center.trim() ? req.query.center.trim() : undefined,
-      depth: req.query.depth ? Number(req.query.depth) : undefined,
-      limit: req.query.limit ? Number(req.query.limit) : undefined,
-      cursor: req.query.cursor ? Number(req.query.cursor) : undefined,
-    });
-    res.json(result);
-  });
-
-  app.get("/api/lattice/reconstruct/:scanId", (req, res) => {
-    const p = (req as ReqWithPrincipal).principal;
-    const reconstructed = lattice.reconstructScanReport(p.tenant_id, String(req.params.scanId));
-    if (!reconstructed) {
-      res.status(404).json({ error: "Scan not found in tenant Findings Graph." });
-      return;
-    }
-    res.json(reconstructed);
-  });
-
-  app.delete("/api/lattice/scans/:scanId", requireAccess("analyst", "write:scans"), (req, res) => {
-    const p = (req as ReqWithPrincipal).principal;
-    const result = lattice.deleteScan(p.tenant_id, String(req.params.scanId));
-    if (!result.deleted) {
-      res.status(404).json({ error: "Scan not found in tenant Findings Graph." });
-      return;
-    }
-    appendAudit(p.tenant_id, p.username, p.role, "LATTICE_DELETE_SCAN", String(req.params.scanId), 200);
-    res.json(result);
-  });
-
-  app.post("/api/lattice/verify/:snapshotId", (req, res) => {
-    const p = (req as ReqWithPrincipal).principal;
-    const targetNodeId = typeof req.body?.node_id === "string" ? req.body.node_id.trim() : undefined;
-    const result = lattice.verifySnapshot(String(req.params.snapshotId), targetNodeId, p.tenant_id);
-    if (!result.frame_ok && result.error === "Snapshot not found") {
-      res.status(404).json(result);
-      return;
-    }
-    res.json(result);
-  });
-
-  app.post("/api/lattice/annotate/:nodeId", (req, res) => {
-    const p = (req as ReqWithPrincipal).principal;
-    try {
-      res.json(lattice.safeAnnotateFinding(p.tenant_id, String(req.params.nodeId)));
-    } catch (err) {
-      res.status(404).json({ error: err instanceof Error ? err.message : "Node not found" });
-    }
+  // Keep graph routes for one compatibility release; callers get a clear replacement pointer.
+  app.all("/api/lattice/*", (_req, res) => {
+    res.status(410).json({ error: "Graph APIs were retired in favor of the relational evidence store.", replacement: "/api/evidence/overview", migration: "DEMOTION_PLAN.md" });
   });
 
   // Disabled legacy selector: it recorded tool availability but never launched
@@ -2834,21 +2855,17 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/redteam/judge/calibration": { get: { summary: "Two-annotator human-labeled red-team judge calibration status (NOT_ESTABLISHED until labeled data exists)" } },
         "/api/scans/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report (legacy alias)" } },
         "/api/assay/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report" } },
-        "/api/scans/{id}": { get: { summary: "Full Assay scan report with Lattice Merkle reference" } },
+        "/api/scans/{id}": { get: { summary: "Full Assay scan report with signed evidence-chain reference" } },
         "/api/scans/{id}/bundle": { get: { summary: "Export Seal signed bundle (json|sarif|cyclonedx|html)" } },
         "/api/sbom/diff": { get: { summary: "Diff Ledger CycloneDX 1.6 AI SBOMs between two scan runs" } },
         "/api/aibom/project": { post: { summary: "Generate and validate a project CycloneDX 1.6 AI BOM inside the configured scan directory" } },
         "/api/bundles/verify": { post: { summary: "Verify Seal Ed25519 signature across active and retired keyring" } },
-        "/api/lattice/overview": { get: { summary: "Lattice compressed findings graph nodes, edges, coverage gaps, and real compression metrics" } },
-        "/api/lattice/query": { get: { summary: "Paginated, bounded neighborhood and filtered query over the Findings Graph" } },
-        "/api/lattice/reconstruct/{scanId}": { get: { summary: "Losslessly reconstruct full scan report directly from the Findings Graph" } },
-        "/api/lattice/scans/{scanId}": { delete: { summary: "Delete a scan from the Findings Graph and re-chain Merkle snapshots" } },
-        "/api/lattice/blast-radius": { get: { summary: "Sub-100ms component blast-radius traversal across artifacts and findings" } },
-        "/api/lattice/diff": { get: { summary: "Lattice scan-to-scan delta (added/resolved/persisting findings + coverage delta)" } },
-        "/api/lattice/unconfirmed": { get: { summary: "Findings flagged by only a single tool or with cross-tool disagreement" } },
-        "/api/lattice/evidence-path/{nodeId}": { get: { summary: "Explainable evidence path through Lattice for a finding or artifact node" } },
-        "/api/lattice/verify/{snapshotId}": { post: { summary: "Decompress Zstd ALTG frame, verify Merkle root, Seal Ed25519 signature, and inclusion proof" } },
-        "/api/lattice/annotate/{nodeId}": { post: { summary: "Prompt-injection-hardened non-mutating advisory explanation for a finding node" } },
+        "/api/evidence/overview": { get: { summary: "Tenant scan, artifact, finding, coverage-gap, and evidence-record counts" } },
+        "/api/evidence/coverage": { get: { summary: "Scanned artifacts and explicit analyzer coverage gaps" } },
+        "/api/evidence/findings": { get: { summary: "Persisted findings, optionally filtered to a scan" } },
+        "/api/evidence/diff": { get: { summary: "Parameterized SQL finding diff between two scans" } },
+        "/api/evidence/relationships": { get: { summary: "Bounded recursive relational evidence traversal" } },
+        "/api/evidence/verify/{scanId}": { get: { summary: "Verify tenant evidence-chain hashes, order, and Ed25519 signatures" } },
         "/api/triage": { get: { summary: "List deduplicated tenant findings with triage status and active suppressions" } },
         "/api/triage/{fingerprint}": { patch: { summary: "Transition finding lifecycle status or assignee" } },
         "/api/triage/{fingerprint}/comments": { get: { summary: "List triage comments" }, post: { summary: "Add triage comment" } },
@@ -2878,7 +2895,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/redteam/v2/runs/{id}/kill": { post: { summary: "Activate emergency kill switch (legacy alias)" } },
         "/api/crucible/v2/runs": { get: { summary: "List 7-phase Crucible v2 runs" }, post: { summary: "Initialize 7-phase Crucible run with budget caps and plan type" } },
         "/api/crucible/v2/runs/{id}/approve": { post: { summary: "Explicit human operator approval gate for multi-step or tool-using Crucible attack plans" } },
-        "/api/crucible/v2/runs/{id}/advance": { post: { summary: "Advance 7-phase Crucible run (preflight & human approval hard-gate attack) and ingest into Lattice" } },
+        "/api/crucible/v2/runs/{id}/advance": { post: { summary: "Advance 7-phase Crucible run (preflight & human approval hard-gate attack) and persist signed evidence" } },
         "/api/crucible/v2/runs/{id}/kill": { post: { summary: "Activate emergency kill switch on active Crucible run" } },
         "/api/bench": { get: { summary: "List hardware benchmark runs" } },
         "/api/bench/run": { post: { summary: "Run real hardware throughput & accuracy benchmark" } },
@@ -2893,7 +2910,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     app,
     db,
     keyring,
-    lattice,
+    evidence,
     jobQueue,
     obs,
     close: async () => {

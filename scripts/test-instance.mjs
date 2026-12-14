@@ -11,15 +11,27 @@ import { Pool } from "pg";
 import { createWardenApp } from "../server/app.ts";
 
 const root = process.cwd();
+const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
+if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 15) || nodeMajor >= 25) {
+  throw new Error(`Node ${process.version} is outside the package's supported range (>=22.15.0 <25).`);
+}
 const envFile = path.join(root, ".env.test");
 if (fs.existsSync(envFile)) throw new Error("Refusing to overwrite existing .env.test. Move it aside and retry.");
 
 const args = process.argv.slice(2);
 const runAssessment = args.includes("--assessment");
 const runUiAudit = args.includes("--ui-audit");
+const runHubSmoke = args.includes("--hub-smoke");
+const runHubCorpus = args.includes("--hub-corpus");
+const runEvidenceApiBenchmark = args.includes("--evidence-api-benchmark");
+const hubTarget = args.find((arg) => arg.startsWith("--hub-target="))?.slice("--hub-target=".length);
+const hubCorpusResume = args.find((arg) => arg.startsWith("--hub-corpus-resume="))?.slice("--hub-corpus-resume=".length);
 const suiteArg = args.find((arg) => arg.startsWith("--suite="))?.slice("--suite=".length) || "test";
-if (!new Set(["test", "test:host", "none"]).has(suiteArg)) {
-  throw new Error("Supported suites: test, test:host, none.");
+if (runEvidenceApiBenchmark && !runHubSmoke && !runHubCorpus) {
+  throw new Error("--evidence-api-benchmark requires --hub-smoke or --hub-corpus to seed real scan records.");
+}
+if (!new Set(["test", "core", "test:host", "none"]).has(suiteArg)) {
+  throw new Error("Supported suites: core, test, test:host, none.");
 }
 
 const runId = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
@@ -73,7 +85,7 @@ function runCommand(command, args, env, label, { capture = true } = {}) {
       log(`${label}_EXIT_CODE=${code ?? "null"} SIGNAL=${signal || "none"}`);
       resolve({ code: code ?? 1, stdout, stderr });
     });
-    if (["SUITE", "UI_AUDIT", "ASSESSMENT"].includes(label)) suiteChild = child;
+    if (["SUITE", "UI_AUDIT", "ASSESSMENT", "HUB_SMOKE", "HUB_CORPUS", "EVIDENCE_API_BENCHMARK"].includes(label)) suiteChild = child;
   });
 }
 
@@ -262,7 +274,9 @@ try {
   };
 
   if (suiteArg !== "none") {
-    const suiteArgs = suiteArg === "test"
+    const suiteArgs = suiteArg === "core"
+      ? ["node_modules/vitest/vitest.mjs", "run", "src/tests/evidence_store.test.ts", "src/tests/hub_assessment_pipeline.test.ts", "src/tests/redteam_osv_and_security.test.ts", "src/tests/redteam_v2.test.ts", "src/tests/workers_cache_dag.test.ts", "src/tests/verdict_triage_policy.test.ts", "src/tests/postgres_and_sqlite_queue.test.ts"]
+      : suiteArg === "test"
       ? ["node_modules/vitest/vitest.mjs", "run", "src/tests", "tests/qa", "tests/validation"]
       : ["node_modules/vitest/vitest.mjs", "run", "tests/host"];
     const suite = await runNode(suiteArgs, childEnv, "SUITE");
@@ -279,7 +293,29 @@ try {
     if (assessment.code !== 0) throw new Error("Integrated local assessment failed; see raw transcript.");
   }
 
-  const result = { status: "PASS", suite: suiteArg, ui_audit: runUiAudit, integrated_assessment: runAssessment, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
+  if (runHubSmoke) {
+    const smoke = await runNode(["scripts/run-hub-smoke.mjs"], childEnv, "HUB_SMOKE");
+    if (smoke.code !== 0) throw new Error("Hub range-read smoke failed; see raw transcript.");
+  }
+
+  if (hubTarget) {
+    const target = await runNode(["scripts/run-hub-targeted-scan.mjs", hubTarget], childEnv, "HUB_TARGET");
+    if (target.code !== 0) throw new Error("Targeted pinned Hub scan failed; see raw transcript.");
+  }
+
+  if (runHubCorpus) {
+    const corpusArgs = ["scripts/run-hub-corpus-stage-a.mjs", ...(hubCorpusResume ? [`--resume=${path.resolve(hubCorpusResume)}`] : [])];
+    const corpus = await runNode(corpusArgs, childEnv, "HUB_CORPUS");
+    if (corpus.code !== 0) throw new Error("Hub Stage A corpus run failed; see raw transcript and partial JSONL evidence.");
+  }
+
+  if (runEvidenceApiBenchmark) {
+    const command = process.platform === "win32" ? "pwsh.exe" : "pwsh";
+    const benchmark = await runCommand(command, ["-NoProfile", "-File", "scripts/bench-evidence-api.ps1"], childEnv, "EVIDENCE_API_BENCHMARK");
+    if (benchmark.code !== 0) throw new Error("External evidence API benchmark failed; see raw transcript.");
+  }
+
+  const result = { status: "PASS", suite: suiteArg, ui_audit: runUiAudit, integrated_assessment: runAssessment, hub_smoke: runHubSmoke, hub_target: hubTarget || null, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
   fs.writeFileSync(path.join(evidenceDir, "instance-summary.json"), `${JSON.stringify(result, null, 2)}\n`);
   log(`SUMMARY=${JSON.stringify(result)}`);
 } catch (error) {

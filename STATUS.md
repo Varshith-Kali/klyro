@@ -1,41 +1,37 @@
-# Validation Status
+# Validation status
 
-Updated: 2026-12-14 (Asia/Kolkata). This status records only work run in this validation cycle. The raw transcripts are private and ignored by Git under `evidence/runs/`; the paths below are relative to the repository.
+Updated 2026-12-14. This is the current status source; private raw transcripts remain under ignored `evidence/runs/`.
 
-## Sprint gates
+## Routine validation
 
-| Item | Status | Result / blocker | Evidence |
-|---|---|---|---|
-| S0.1 Commit current sprint work on current branch; do not push to main | DONE_WITH_EVIDENCE | Checkpointed in small local commits on `codex/trust-and-capability-foundation`; no push. | Git history and `git status` |
-| S0.2 Fresh unattended instance, normal admin claim, isolated data, teardown, no fixed running-server targets | DONE_WITH_EVIDENCE | Random loopback port and temporary SQLite/scan data; generated `.env.test` was Git-ignored and removed; 55 scripts checked for fixed `:3000` target; API and UI build passed. | `evidence/runs/20261213T185955Z/test-instance/instance.raw.txt` |
-| S0.3 Authenticated integrated assessment using real local model | DONE_WITH_EVIDENCE | Pinned public tiny model statically scanned; local Ollama `qwen2.5:1.5b` (986,061,892 bytes) used for 5 capped probes. 8 files scanned, 1 skipped, 5 findings; 8 AIBOM components; Ed25519 verification valid; 5 persisted probe transcripts (4 defended, 1 bypassed). This is a five-probe diagnostic, not an ASR benchmark. | `evidence/runs/20261213T185835Z/test-instance/integrated-assessment-summary.json`; raw transcript/response in same ignored directory |
-| S0.4 Explain and execute PostgreSQL-gated tests | DONE_WITH_EVIDENCE | The two conditional tests are in `src/tests/postgres_and_sqlite_queue.test.ts` and `src/tests/redteam_osv_and_security.test.ts`. Harness starts a disposable portable PostgreSQL 15.20 cluster. Full run: 34 files, 164 tests passed, 0 skipped; cluster stopped and temp data removed. | `evidence/runs/20261213T185955Z/test-instance/instance.raw.txt`; PostgreSQL server log in same ignored directory |
-| S0 UI audit on fresh authenticated UI | DONE_WITH_EVIDENCE | Chromium 160; 40 combinations (10 screens × 2 themes × 2 viewport sizes), 0 page errors, 0 horizontal overflow cases, 0 axe WCAG violations. | `evidence/runs/20261213T190437Z/test-instance/ui-audit.json` and screenshots in same ignored directory |
-| S1.1 Inventory graph paths, write plan, tag baseline | DONE_WITH_EVIDENCE | Inventory and proposed demotion plan are complete. Baseline tag `pre-graph-removal` points at the Sprint 0 checkpoint. No graph code or data was removed. | `DEMOTION_PLAN.md`; local tag |
-| S1.2 Relational evidence-store design | NOT_RUN | Awaiting review/approval of `DEMOTION_PLAN.md`. | — |
-| S1.3 Required SQL queries | NOT_RUN | Awaiting Sprint 1 approval. | — |
-| S1.4 Graph removal and replacements | BLOCKED | The attached plan explicitly requires approval before deleting graph code, routes, claims, or UI. No destructive work has started. | `DEMOTION_PLAN.md` |
-| S1.5 Store invariants, migrations, parity, benchmarks | NOT_RUN | Awaiting Sprint 1 approval and implementation. | — |
-| S1.6 User data migrate/discard choice, API/docs/capability updates | BLOCKED | Development-data disposition is unresolved; no existing data has been migrated or discarded. | `DEMOTION_PLAN.md` |
-| S2.1 Model corpus manifest and frozen sample | NOT_RUN | Sprint 2 has not started. | — |
-| S2.2 Real repositories, stages A/B/C (50/150/500) | NOT_RUN | No cohort results or performance claims recorded. | — |
-| S2.3 Independent Hub file accounting | NOT_RUN | No cohort-level accounting performed. | — |
-| S2.4 Competitor comparison and adjudication | NOT_RUN | No competitor comparisons performed. | — |
-| S2.5 Harmless-marker positive families | NOT_RUN | No staged family corpus run. | — |
-| S2.6 Prevalence-ranked coverage-gap decisions | NOT_RUN | Depends on Sprint 2 cohort evidence. | — |
-| S2.7 Optional pickle-member disassembly | NOT_RUN | Requires explicit approval at a later stop; not attempted. | — |
-| S3.1–S3.5 AIBOM/SBOM staged competitor and standards validation | NOT_RUN | No Sprint 3 corpus, competitor, ground-truth, or database-scale run. | — |
-| S4.1–S4.6 Red-team targets, datasets, comparisons, governance, judge calibration | NOT_RUN | The 5 local probes in S0 are only harness proof and do not satisfy Sprint 4. No external targets, Crucible account, vulnerable apps, or public attack datasets were used. | S0 evidence above |
-| S5.1–S5.4 Performance, consistency, claims, final validation report | NOT_RUN | No release decision for the full validation. | — |
+Use `bun run test:core` for normal development. It builds the UI, starts an isolated authenticated API with temporary SQLite/PostgreSQL, runs seven category suites, and tears down. Latest run: **40/40 passed**, 32.12 seconds of test execution (setup/build additional), Node 24.24.0 and PostgreSQL 15.20. Transcript: `evidence/runs/20261214T170410Z/test-instance/instance.raw.txt`.
 
-## Defects found and fixed
+Run only the affected category after a fix. Use the full suite for release changes to shared contracts, persistence, authentication, or scanner verdicts. Bulk corpus, load, mutation, repeated full-suite, and large statistical studies are optional explicit benchmarks, not the everyday development loop. Representative checks establish functionality; small samples do not establish general accuracy or paid-tool superiority.
 
-| Defect | Fix | Verification |
+## Current evidence
+
+| Category | Verified behavior | Remaining limitation |
 |---|---|---|
-| The red-team timeout was fixed at 4 seconds, which blocked the first cold local-model preflight. | Added request-level `redteam_timeout_ms`, bounded to 4–15 seconds; local integrated assessment uses 15 seconds. | A later fresh-instance run passed preflight and completed the 5-probe capped run. See `evidence/runs/20261213T185216Z/test-instance/integrated-assessment-summary.json` for the initial blocked attempt and `evidence/runs/20261213T185835Z/test-instance/integrated-assessment-summary.json` for the completed run. |
-| Reaching a request budget cap returned before persisting attempts already collected in that phase, causing the UI/report to show zero probes after five requests had been sent. | The engine now breaks the loop and saves the collected transcript batch; regression test asserts the capped attempt is retained. | Full suite: `evidence/runs/20261213T185955Z/test-instance/instance.raw.txt`; real 5-probe record: `evidence/runs/20261213T185835Z/test-instance/integrated-assessment.raw.json`. |
-| UI audit waited on a heading absent from the actual overview and did not authenticate. | It now waits on the rendered posture section and signs in through the normal visible login using temporary harness credentials. | `evidence/runs/20261213T190437Z/test-instance/instance.raw.txt` and `ui-audit.json`. |
+| Model scanning | 46 completed real pinned Hub repositories, 46 exact repository inventory matches; 243,083,106 accounted bytes for completed requests | Bulk run stopped at user's revised scope. Interrupted request bytes unknown. 50 explicit skip entries; range scans are partial; no independently measured paid-tool accuracy |
+| Tool integration | Native doctor reports 8/8 engine versions under Node 24; optional ModelAudit H5 dependency installed with hashed lock | Availability is not format-level conformance; Fickling PyTorch ZIP handling needs review |
+| Evidence | SQLite/PostgreSQL paths and signed chain checks pass; actual migration preserved 12 historical scans/signatures and 114 relations | Runtime capability registry instrumentation remains NOT_INSTRUMENTED |
+| Duplicate findings | Fixed persistence failure on repeated fingerprints; preserve all tool/evidence observations and strongest severity; focused regression 4/4 | Fresh affected real-model regression remains pending |
+| AI SBOM | Core OSV/security integration tests pass; previous real local assessment emitted 8 components | Full generator equivalence and completeness across ecosystems NOT_ESTABLISHED |
+| Red teaming | Core governance/security suites pass; previous local real-model assessment persisted 5 probes (4 defended, 1 bypassed) | Those five probes are insufficient to establish ASR; independent human judge calibration and paid comparisons NOT_ESTABLISHED |
+| UI | 40 rendered states: 0 axe violations, overflow cases, or page errors; built UI and API wiring checks passed | Representative browser audit is not a proof of every possible UI state |
+| Performance | Fresh TinyGPT2 and T5-small regressions passed with signed evidence. Stable external route p95: findings 3.72 ms (4 rows), coverage 11.16 ms (69 rows), diff 2.40 ms (empty result), relationships 2.15 ms (1 row), 30 samples per route | No competitor timing benchmark; cached, range-only and full-file timings must be reported separately |
 
-## Release posture
+## Product fixes and cleanup
 
-Sprint 0 is complete with evidence. The overall validation remains **NO-GO / INCOMPLETE** because Sprints 1–5 have not passed their gates. The next required action is review of `DEMOTION_PLAN.md`; graph removal is approval-gated by the attached instructions.
+- Range-only model results preserve actual inspected bytes, file identity and coverage. Summary JSON is never passed off as original model content.
+- Duplicate finding fingerprints merge observations in normalized evidence rather than aborting a file scan; signed source records retain originals.
+- UI table keyboard access and dark-theme contrast corrected; audit fails on actual violations.
+- Local server binds loopback by default; doctor selects the supported repository Node runtime.
+- Hash-locked scanner environment includes `modelaudit[h5]==0.3.0` and h5py 3.16.0.
+- Sixteen obsolete root plans/reports consolidated here; originals retained privately in `evidence/runs/20261214-doc-consolidation/`. Generated documentation no longer recreates retired reports.
+
+## Release decision
+
+**INCOMPLETE.** Core representative checks pass; open capability, format conformance, SBOM completeness, real red-team accuracy and competitor measurements prevent a claim of zero gaps or enterprise parity. No new main-branch push is part of this work. Continue focused fixes and bounded verification; avoid restarting bulk testing by default.
+
+Latest real-model and external timing transcript: `evidence/runs/20261214T170506Z/test-instance/instance.raw.txt`. TinyGPT2: exact 9-file inventory; 8 selected files inspected, zero selected skips. T5-small: 20-file inventory with explicit partial range coverage. Timings are authenticated loopback round trips on a small stable dataset, not scale or competitor claims. Temporary data and credentials removed on successful teardown.

@@ -13,7 +13,7 @@
  *
  * Computes Precision, Recall, F1, and Wilson 95% confidence intervals per class.
  * Flags any class with < 40 positive samples as "insufficient evidence".
- * Explicitly marks real_world_fp_rate_at_scale as "NOT_ESTABLISHED" until SCALE_VALIDATION_PLAN.md runs.
+ * Explicitly marks real_world_fp_rate_at_scale as "NOT_ESTABLISHED" until STATUS.md runs.
  */
 
 import fs from "node:fs";
@@ -280,7 +280,7 @@ function main() {
     run_location: getRunLocation(),
     data_label: "GENERATED_SYNTHETIC_FIXTURES",
     independence_notice: "Generated synthetic harmless-marker fixtures; NEVER presented as independent real-world benchmark.",
-    real_world_fp_rate_at_scale: "NOT_ESTABLISHED (see SCALE_VALIDATION_PLAN.md)",
+    real_world_fp_rate_at_scale: "NOT_ESTABLISHED (see STATUS.md)",
     measured_at: new Date().toISOString(),
     min_samples_per_class_threshold: 40,
     total_positives: totTp + totFn,

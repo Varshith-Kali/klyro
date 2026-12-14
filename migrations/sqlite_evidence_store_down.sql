@@ -1,0 +1,15 @@
+DROP TRIGGER IF EXISTS evidence_records_no_delete;
+DROP TRIGGER IF EXISTS evidence_records_no_update;
+DROP TABLE IF EXISTS evidence_records;
+DROP TABLE IF EXISTS evidence_redteam_attempts;
+DROP TABLE IF EXISTS evidence_redteam_runs;
+DROP TABLE IF EXISTS evidence_relations;
+DROP TABLE IF EXISTS evidence_vulnerabilities;
+DROP TABLE IF EXISTS evidence_components;
+DROP TABLE IF EXISTS evidence_policy_decisions;
+DROP TABLE IF EXISTS evidence_findings;
+DROP TABLE IF EXISTS evidence_tool_runs;
+DROP TABLE IF EXISTS evidence_coverage_gaps;
+DROP TABLE IF EXISTS evidence_artifacts;
+DROP TABLE IF EXISTS evidence_scans;
+DELETE FROM schema_migrations WHERE version = 5;

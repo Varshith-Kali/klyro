@@ -22,7 +22,7 @@ export interface PlatformBrandConfig {
     assay: BrandModuleSpec;
     ledger: BrandModuleSpec;
     crucible: BrandModuleSpec;
-    lattice: BrandModuleSpec;
+    evidence: BrandModuleSpec;
     charter: BrandModuleSpec;
     seal: BrandModuleSpec;
   };

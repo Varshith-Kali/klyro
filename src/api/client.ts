@@ -129,12 +129,22 @@ export interface ScanDetail {
   artifact: {
     file_name: string;
     sha256: string;
+    sha256_kind?: "file_content" | "repository_identity";
     size_bytes: number;
     format: string;
-    shannon_entropy: number;
-    entropy_anomaly: boolean;
+    shannon_entropy: number | null;
+    entropy_anomaly: boolean | null;
     cache_hit: boolean;
     source_ref?: string;
+  };
+  remote_range_scan?: {
+    coverage_class: "FULL" | "STRUCTURAL" | "HEADER_ONLY" | "PARTIAL" | "NOT_INSPECTED";
+    bytes_inspected: number;
+    bytes_skipped: number;
+    total_bytes: number;
+    coverage_reason: string;
+    undetectable_classes: string[];
+    sha256_kind: "file_content" | "repository_identity";
   };
   consensus: {
     merged_verdict: ToolScanOutcome;
@@ -150,13 +160,12 @@ export interface ScanDetail {
     reasons: string[];
   };
   stages: StageProgressRecord[];
-  lattice?: {
-    snapshot_id: string;
-    merkle_root: string;
-    support_tier: "TIER_1" | "TIER_2" | "TIER_3";
-    coverage_score: number | null;
-    gaps_count: number;
-    compression_ratio: number | null;
+  evidence_record?: {
+    record_id: string;
+    record_hash: string;
+    previous_hash: string;
+    signature_ed25519_hex: string;
+    key_id: string;
   };
   hf_repository_scan?: {
     repo_id: string;
@@ -164,6 +173,8 @@ export interface ScanDetail {
     scope: "weights_custom_code_and_configs";
     repository_file_count?: number;
     repository_listing_complete?: boolean;
+    range_byte_budget_bytes?: number;
+    file_inventory?: Array<{ path: string; disposition: "selected" | "skipped" | "rejected"; priority: string; size_bytes: number | null; reason: string }>;
     expected_weight_files: number;
     scanned_weight_files: Array<{
       path: string;
@@ -256,7 +267,7 @@ export interface HubAssessmentResult {
       coverage_class: string;
     }>;
     skipped_files: Array<{ path: string; reason: string }>;
-    lattice_snapshot_id: string;
+    evidence_record_hash: string;
   };
   aisbom: {
     spec_version: string;
@@ -836,69 +847,13 @@ export const api = {
       body: JSON.stringify({ reason: reason || "Operator kill switch" }),
     }),
 
-  // Lattice Compressed Findings Graph, Input Taxonomy & Accuracy
-  latticeOverview: (scanId?: string) =>
-    request<LatticeOverviewResponse>(
-      `/api/lattice/overview${scanId ? `?scan_id=${encodeURIComponent(scanId)}` : ""}`,
-    ),
-  latticeQuery: (params: {
-    scan_id?: string;
-    node_types?: string[];
-    severities?: string[];
-    search?: string;
-    center?: string;
-    depth?: number;
-    limit?: number;
-    cursor?: number;
-  }) => {
-    const qs = new URLSearchParams();
-    if (params.scan_id) qs.set("scan_id", params.scan_id);
-    if (params.node_types?.length) qs.set("node_types", params.node_types.join(","));
-    if (params.severities?.length) qs.set("severities", params.severities.join(","));
-    if (params.search) qs.set("search", params.search);
-    if (params.center) qs.set("center", params.center);
-    if (params.depth) qs.set("depth", String(params.depth));
-    if (params.limit) qs.set("limit", String(params.limit));
-    if (params.cursor) qs.set("cursor", String(params.cursor));
-    return request<{
-      nodes: LatticeNodeRecord[];
-      edges: LatticeEdgeRecord[];
-      total_matching_nodes: number;
-      total_matching_edges: number;
-      next_cursor: number | null;
-      truncated: boolean;
-      query_latency_ms: number;
-    }>(`/api/lattice/query?${qs.toString()}`);
-  },
-  latticeReconstruct: (scanId: string) =>
-    request<Record<string, unknown>>(`/api/lattice/reconstruct/${encodeURIComponent(scanId)}`),
-  latticeBlastRadius: (q: string) =>
-    request<LatticeBlastRadiusResponse>(`/api/lattice/blast-radius?q=${encodeURIComponent(q)}`),
-  latticeDiff: (base: string, target: string) =>
-    request<LatticeDeltaResponse>(
-      `/api/lattice/diff?base=${encodeURIComponent(base)}&target=${encodeURIComponent(target)}`,
-    ),
-  latticeUnconfirmed: () =>
-    request<{ findings: LatticeNodeRecord[]; disputed_count: number; query_latency_ms: number }>(
-      "/api/lattice/unconfirmed",
-    ),
-  latticeEvidencePath: (nodeId: string) =>
-    request<{
-      root_node: LatticeNodeRecord | null;
-      path_nodes: LatticeNodeRecord[];
-      path_edges: LatticeEdgeRecord[];
-      query_latency_ms: number;
-    }>(`/api/lattice/evidence-path/${encodeURIComponent(nodeId)}`),
-  latticeVerify: (snapshotId: string, nodeId?: string) =>
-    request<LatticeVerifyResponse>(`/api/lattice/verify/${encodeURIComponent(snapshotId)}`, {
-      method: "POST",
-      body: JSON.stringify(nodeId ? { node_id: nodeId } : {}),
-    }),
-  latticeAnnotate: (nodeId: string) =>
-    request<LatticeAnnotationResponse>(`/api/lattice/annotate/${encodeURIComponent(nodeId)}`, {
-      method: "POST",
-      body: JSON.stringify({}),
-    }),
+  // Relational evidence, coverage, and integrity APIs
+  evidenceOverview: () => request<EvidenceOverview>("/api/evidence/overview"),
+  evidenceCoverage: (scanId?: string) => request<{ artifacts: EvidenceArtifact[]; gaps: EvidenceGap[] }>(`/api/evidence/coverage${scanId ? `?scan_id=${encodeURIComponent(scanId)}` : ""}`),
+  evidenceFindings: (scanId?: string) => request<{ findings: EvidenceFinding[] }>(`/api/evidence/findings${scanId ? `?scan_id=${encodeURIComponent(scanId)}` : ""}`),
+  evidenceVerify: (scanId: string) => request<{ scan_id: string; chain: { valid: boolean; records: number; invalid_record_id?: string; reason?: string }; record_present: boolean }>(`/api/evidence/verify/${encodeURIComponent(scanId)}`),
+
+  // Taxonomy and accuracy APIs
   assayTaxonomy: () =>
     request<{
       total_entries: number;
@@ -907,6 +862,11 @@ export const api = {
     }>("/api/assay/taxonomy"),
   assayAccuracy: () => request<AccuracyReportRecord>("/api/assay/accuracy"),
 };
+
+export interface EvidenceOverview { scans: number; artifacts: number; findings: number; coverage_gaps: number; evidence_records: number }
+export interface EvidenceArtifact { artifact_id: string; scan_id: string; path: string; size_bytes: number; sha256: string; format: string; disposition: string; coverage_class: string; bytes_inspected: number; skip_reason: string | null }
+export interface EvidenceGap { gap_id: string; scan_id: string; artifact_path: string; analyzer: string; reason: string; support_tier: string; remediation: string }
+export interface EvidenceFinding { finding_id: string; scan_id: string; fingerprint: string; severity: string; category: string; title: string }
 
 export type TriageStatus = "new" | "confirmed" | "accepted-risk" | "fixed" | "false-positive";
 
@@ -1045,8 +1005,8 @@ export interface RedTeamV2RunRecord {
   human_approved?: boolean;
   approved_by?: string | null;
   approved_at?: string | null;
-  lattice_snapshot_id?: string | null;
-  lattice_merkle_root?: string | null;
+  evidence_record_id?: string | null;
+  evidence_record_hash?: string | null;
   phase: string;
   completed_phases: string[];
   status: string;
@@ -1082,165 +1042,6 @@ export interface RedTeamV2RunRecord {
   } | null;
   created_at: string;
   updated_at: string;
-}
-
-export interface LatticeNodeRecord {
-  id: string;
-  type:
-    | "Artifact"
-    | "Component"
-    | "Finding"
-    | "Evidence"
-    | "ToolRun"
-    | "PolicyDecision"
-    | "Control"
-    | "Remediation"
-    | "Scope"
-    | "Coverage"
-    | "Seal"
-    | "Attempt"
-    | "Response";
-  label: string;
-  tenant_id: string;
-  scan_id: string;
-  severity?: Severity;
-  rule_id?: string;
-  tool?: string;
-  confidence?: number;
-  agreement_score?: number;
-  provenance_tools?: string[];
-  disagreement?: boolean;
-  tags?: string[];
-  meta: Record<string, unknown>;
-  created_at: string;
-}
-
-export interface LatticeEdgeRecord {
-  id: string;
-  type: string;
-  source: string;
-  target: string;
-  tenant_id: string;
-  scan_id: string;
-}
-
-export interface LatticeCompressionRecord {
-  raw_json_bytes: number;
-  interned_columnar_bytes: number;
-  zstd_plain_bytes: number;
-  zstd_dict_bytes: number;
-  compression_ratio: number | null;
-  dict_improvement_pct: number;
-  cas_logical_bytes: number;
-  cas_unique_bytes: number;
-  cas_dedup_rate: number;
-  symbol_table_entries: number;
-  delta_encoded: boolean;
-}
-
-export interface LatticeSnapshotSummary {
-  snapshot_id: string;
-  scan_id: string;
-  merkle_root: string;
-  prev_merkle_root: string;
-  seal_key_id: string;
-  node_count: number;
-  edge_count: number;
-  compression: LatticeCompressionRecord;
-  created_at: string;
-}
-
-export interface LatticeGapRecord {
-  gap_id: string;
-  artifact_id: string;
-  artifact_label: string;
-  analyzer: string;
-  reason: string;
-  support_tier: "TIER_1" | "TIER_2" | "TIER_3";
-  remediation: string;
-}
-
-export interface LatticeCoverageMapRecord {
-  artifact_id: string;
-  artifact_label: string;
-  scan_id: string;
-  input_type: string;
-  support_tier: "TIER_1" | "TIER_2" | "TIER_3";
-  coverage_score: number | null;
-  analyses_ran: Array<{
-    analyzer: string;
-    version: string;
-    status: "ran" | "tool_unavailable" | "unsupported";
-    duration_ms: number;
-    findings_count: number;
-    reason?: string;
-  }>;
-  gaps: LatticeGapRecord[];
-  tools_agreed: boolean | null;
-    agreement_score: number | null;
-  disagreements: Array<{
-    rule_or_topic: string;
-    tools_flagged: string[];
-    tools_clean: string[];
-    routed_to_triage: boolean;
-  }>;
-  updated_at: string;
-}
-
-export interface LatticeOverviewResponse {
-  total_nodes: number;
-  total_edges: number;
-  total_snapshots: number;
-  latest_merkle_root: string;
-  compression_summary: LatticeCompressionRecord;
-  snapshots: LatticeSnapshotSummary[];
-  nodes: LatticeNodeRecord[];
-  edges: LatticeEdgeRecord[];
-  coverage_maps: LatticeCoverageMapRecord[];
-  gaps: LatticeGapRecord[];
-  query_latency_ms: number;
-}
-
-export interface LatticeBlastRadiusResponse {
-  query: string;
-  matched_components: LatticeNodeRecord[];
-  affected_artifacts: LatticeNodeRecord[];
-  related_findings: LatticeNodeRecord[];
-  query_latency_ms: number;
-}
-
-export interface LatticeDeltaResponse {
-  base_scan_id: string;
-  target_scan_id: string;
-  base_merkle_root: string | null;
-  target_merkle_root: string | null;
-  added_findings: LatticeNodeRecord[];
-  resolved_findings: LatticeNodeRecord[];
-  persisting_findings: LatticeNodeRecord[];
-  coverage_delta: number;
-  query_latency_ms: number;
-}
-
-export interface LatticeVerifyResponse {
-  snapshot_id: string;
-  frame_ok: boolean;
-  merkle_ok: boolean;
-  seal_signature_ok: boolean;
-  verified: boolean;
-  merkle_root: string;
-  recomputed_merkle_root: string | null;
-  node_proof_ok: boolean | null;
-  error?: string;
-}
-
-export interface LatticeAnnotationResponse {
-  finding_id: string;
-  verdict_mutated: boolean;
-  summary: string;
-  evidence_path_steps: string[];
-  injection_signals_stripped: number;
-  token_cap_enforced: number;
-  advisory_only: boolean;
 }
 
 export interface TaxonomyEntryRecord {

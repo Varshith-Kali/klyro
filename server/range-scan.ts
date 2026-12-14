@@ -15,6 +15,7 @@ export class RangeReadError extends Error {
 export interface RangeReadOptions {
   allowedHosts: string[];
   maxBytes?: number;
+  byteBudget?: { limit: number; used: number };
   timeoutMs?: number;
   allowLoopbackForTests?: boolean;
   signal?: AbortSignal;
@@ -91,6 +92,9 @@ export async function readHttpRange(
   const maxBytes = options.maxBytes ?? 16 * 1024 * 1024;
   const requestedBytes = end - start + 1;
   if (requestedBytes > maxBytes) throw new RangeReadError("RANGE_TOO_LARGE", `Requested range exceeds ${maxBytes} bytes.`);
+  if (options.byteBudget && options.byteBudget.used + requestedBytes > options.byteBudget.limit) {
+    throw new RangeReadError("RANGE_TOO_LARGE", `Cumulative range-read budget of ${options.byteBudget.limit} bytes would be exceeded.`);
+  }
   const transport = url.protocol === "https:" ? https : http;
   return await new Promise((resolve, reject) => {
     let settled = false;
@@ -106,8 +110,17 @@ export async function readHttpRange(
       timeout: options.timeoutMs ?? 10_000,
       ...(pinnedAddress ? {
         servername: host,
-        lookup: (_hostname: string, _opts: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
-          callback(null, pinnedAddress!.address, pinnedAddress!.family);
+        lookup: (
+          _hostname: string,
+          lookupOptions: { all?: boolean },
+          callback: ((error: NodeJS.ErrnoException | null, addresses: Array<{ address: string; family: number }>) => void)
+            & ((error: NodeJS.ErrnoException | null, address: string, family: number) => void),
+        ) => {
+          // Node's net/tls stack may request all DNS answers. A custom lookup
+          // must preserve that callback shape or it passes an undefined IP to
+          // the socket layer ("Invalid IP address: undefined").
+          if (lookupOptions?.all) callback(null, [pinnedAddress!]);
+          else callback(null, pinnedAddress!.address, pinnedAddress!.family);
         },
       } : {}),
     }, (res) => {
@@ -166,6 +179,7 @@ export async function readHttpRange(
       res.on("end", () => {
         if (settled) return;
         if (bytes !== requestedBytes) { finishError(new RangeReadError("CONTENT_RANGE_MISMATCH", `Registry returned ${bytes} bytes for a ${requestedBytes}-byte range.`)); return; }
+        if (options.byteBudget) options.byteBudget.used += bytes;
         settled = true;
         resolve({ bytes: Buffer.concat(chunks), total_bytes: total, range_start: start, range_end: end, response_url: url.toString() });
       });

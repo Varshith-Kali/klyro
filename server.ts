@@ -26,8 +26,9 @@ if (isProd && fs.existsSync(path.join(__dirname, "dist"))) {
   app.use(vite.middlewares);
 }
 
-const server = app.listen(PORT, "0.0.0.0", () => {
-  console.log(`WARDEN Enterprise AI Security Platform listening on http://0.0.0.0:${PORT}`);
+const HOST = process.env.HOST?.trim() || "127.0.0.1";
+const server = app.listen(PORT, HOST, () => {
+  console.log(`WARDEN Enterprise AI Security Platform listening on http://${HOST}:${PORT}`);
 });
 
 async function gracefulShutdown(signal: string) {

@@ -38,9 +38,13 @@ export async function runPostgresMigrations(pool: Pool, direction: "up" | "down"
         `INSERT INTO schema_migrations (version, name) VALUES (4, 'enterprise_pg_queue_osv_v4')
          ON CONFLICT (version) DO NOTHING`,
       );
+      await client.query(
+        `INSERT INTO schema_migrations (version, name) VALUES (5, 'relational_evidence_store')
+         ON CONFLICT (version) DO NOTHING`,
+      );
     }
     await client.query("COMMIT");
-    return { direction, version: 4, applied_at: new Date().toISOString() };
+    return { direction, version: 5, applied_at: new Date().toISOString() };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

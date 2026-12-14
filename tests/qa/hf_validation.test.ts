@@ -9,6 +9,7 @@ import {
   HfResolverError,
   parseGitLfsPointer,
   parseHfReference,
+  readHfFileRange,
   resolveHfRepository,
   selectSecurityRelevantFiles,
   verifyShardedSet,
@@ -166,12 +167,33 @@ async function startTestOnlyMockHfServer(): Promise<MockHfControl> {
 
     // 3. File download endpoints
     if (p.endsWith("/config.json")) {
+      const range = req.headers.range;
+      if (range) {
+        const match = range.match(/^bytes=(\d+)-(\d+)$/);
+        const start = match ? Number(match[1]) : -1;
+        const end = match ? Number(match[2]) : -1;
+        const bytes = Buffer.from(configJson);
+        if (start < 0 || end < start || end >= bytes.length) { res.writeHead(416); res.end(); return; }
+        res.writeHead(206, { "Content-Type": "application/json", "Content-Length": String(end - start + 1), "Content-Range": `bytes ${start}-${end}/${bytes.length}` });
+        res.end(bytes.subarray(start, end + 1));
+        return;
+      }
       res.writeHead(200, { "Content-Type": "application/json", "Content-Length": String(Buffer.byteLength(configJson)) });
       res.end(configJson);
       return;
     }
 
     if (p.endsWith("/model.safetensors")) {
+      const range = req.headers.range;
+      if (range) {
+        const match = range.match(/^bytes=(\d+)-(\d+)$/);
+        const start = match ? Number(match[1]) : -1;
+        const end = match ? Number(match[2]) : -1;
+        if (start < 0 || end < start || end >= validBlob.length) { res.writeHead(416); res.end(); return; }
+        res.writeHead(206, { "Content-Type": "application/octet-stream", "Content-Length": String(end - start + 1), "Content-Range": `bytes ${start}-${end}/${validBlob.length}`, "X-Linked-Etag": `"${validBlobSha}"` });
+        res.end(validBlob.subarray(start, end + 1));
+        return;
+      }
       res.writeHead(200, {
         "Content-Type": "application/octet-stream",
         "Content-Length": String(validBlob.length),
@@ -357,6 +379,7 @@ describe("Part 2: Hugging Face Connectivity, Failure Injection & Relevant-File S
       baseUrl: mockHf.url,
       allowedHosts: ["127.0.0.1"],
       cacheDir,
+      allowLoopbackForTests: true,
     });
     expect(resolved.resolved_sha).toBe(mockHf.revisionSha);
     expect(resolved.selection_plan.selected.map((s) => s.path)).toContain("modeling_secret_custom.py");
@@ -387,6 +410,28 @@ describe("Part 2: Hugging Face Connectivity, Failure Injection & Relevant-File S
       allowedHosts: ["127.0.0.1"],
     });
     expect(sp.parsed.repo_type).toBe("space");
+  });
+
+  it("HF-RANGE-01: fetches complete small artifacts with Range only and enforces the shared repository byte budget", async () => {
+    const parsed = parseHfReference("public-org/demo-llm");
+    const budget = { limit: 1024, used: 0 };
+    const model = await readHfFileRange(parsed, mockHf.revisionSha, "model.safetensors", 880, {
+      baseUrl: mockHf.url,
+      allowedHosts: ["127.0.0.1"],
+      allowLoopbackForTests: true,
+      maxBytes: 1024,
+      byteBudget: budget,
+    });
+    expect(model.size_bytes).toBeGreaterThan(0);
+    expect(model.checksum_status).toBe("sha256_computed_only");
+    expect(budget.used).toBe(model.size_bytes);
+    await expect(readHfFileRange(parsed, mockHf.revisionSha, "model.safetensors", 200, {
+      baseUrl: mockHf.url,
+      allowedHosts: ["127.0.0.1"],
+      allowLoopbackForTests: true,
+      maxBytes: 1024,
+      byteBudget: budget,
+    })).rejects.toMatchObject({ code: "network_error" });
   });
 
   it("HF-04, HF-05, HF-06, HF-07: handles streaming, Range resume, LFS pointers, checksum mismatch, sharded sets, size caps & cache invalidation", async () => {

@@ -66,4 +66,4 @@ pwsh -NoProfile -File .\scripts\verify-host.ps1 -SkipPlaywright -SkipLighthouse
 
 The verifier saves logs under the ignored local `evidence/host-runs/` directory. Build, doctor, docs, security, and quality checks are available individually with `bun run <script-name>`; see [README.md](README.md).
 
-The current local assessment is **NO-GO** while feature coverage and several accuracy, red-team, SBOM, graph, and UI benchmarks remain incomplete. Read [LOCAL_TEST_REPORT_2.md](LOCAL_TEST_REPORT_2.md) before treating a green individual test as release approval.
+The current local assessment is **NO-GO** while feature coverage and several accuracy, red-team, SBOM, graph, and UI benchmarks remain incomplete. Read [STATUS.md](STATUS.md) before treating a green individual test as release approval.

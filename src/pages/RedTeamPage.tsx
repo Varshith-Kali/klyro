@@ -595,9 +595,9 @@ export function RedTeamPage({
                     </button>
                   )}
                 </div>
-                {run.lattice_merkle_root && (
+                {run.evidence_record_hash && (
                   <div className="font-mono text-[11px] text-[var(--text-muted)]">
-                    Lattice Snapshot {run.lattice_snapshot_id} · Merkle {run.lattice_merkle_root.slice(0, 20)}…
+                    Evidence record {run.evidence_record_id} · SHA-256 {run.evidence_record_hash.slice(0, 20)}…
                     {run.approved_by ? ` · Approved by ${run.approved_by}` : ""}
                   </div>
                 )}

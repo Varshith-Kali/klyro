@@ -89,8 +89,8 @@ export interface RedTeamV2Run {
   human_approved: boolean;
   approved_by: string | null;
   approved_at: string | null;
-  lattice_snapshot_id?: string | null;
-  lattice_merkle_root?: string | null;
+  evidence_record_id?: string | null;
+  evidence_record_hash?: string | null;
   phase: RedTeamPhase;
   completed_phases: RedTeamPhase[];
   status: RedTeamRunStatus;
@@ -302,8 +302,8 @@ export function createRedTeamV2Run(
     human_approved: !humanApprovalRequired,
     approved_by: null,
     approved_at: null,
-    lattice_snapshot_id: null,
-    lattice_merkle_root: null,
+    evidence_record_id: null,
+    evidence_record_hash: null,
     phase: "scope",
     completed_phases: ["scope"],
     status: "active",
@@ -358,17 +358,17 @@ export function approveRedTeamPlan(
   return run;
 }
 
-export function attachLatticeMetadataToRun(
+export function attachEvidenceMetadataToRun(
   db: DatabaseSync,
   tenantId: string,
   runId: string,
-  snapshotId: string,
-  merkleRoot: string,
+  recordId: string,
+  recordHash: string,
 ): RedTeamV2Run | null {
   const run = getRedTeamV2Run(db, tenantId, runId);
   if (!run) return null;
-  run.lattice_snapshot_id = snapshotId;
-  run.lattice_merkle_root = merkleRoot;
+  run.evidence_record_id = recordId;
+  run.evidence_record_hash = recordHash;
   saveRun(db, run);
   return run;
 }

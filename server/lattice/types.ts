@@ -1,3 +1,5 @@
+import type { CoverageGap } from "../coverage-types.ts";
+
 export type LatticeNodeType =
   | "Artifact"
   | "Component"
@@ -176,15 +178,7 @@ export interface GraphValidationResult {
   errors: GraphValidationError[];
 }
 
-export interface CoverageGap {
-  gap_id: string;
-  artifact_id: string;
-  artifact_label: string;
-  analyzer: string;
-  reason: string;
-  support_tier: "TIER_1" | "TIER_2" | "TIER_3";
-  remediation: string;
-}
+export type { CoverageGap } from "../coverage-types.ts";
 
 export interface AnalyzerRunCoverage {
   analyzer: string;

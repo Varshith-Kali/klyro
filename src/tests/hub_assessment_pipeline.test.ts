@@ -307,6 +307,7 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
       model_scan_summary: {
         primary_scan_id: string;
         total_files_scanned: number;
+        skipped_files: Array<{ path: string; reason: string }>;
         overall_verdict: string;
         overall_policy_verdict: string;
         scanned_files: Array<{ verdict: string; policy_verdict: string }>;
@@ -358,6 +359,15 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     expect(detailRes.status).toBe(200);
     const scanDetail = (await detailRes.json()) as { sbom: { components: unknown[] } };
     expect(scanDetail.sbom.components.length).toBe(body.aisbom.components_count);
+    const coverageRes = await fetch(`${apiBaseUrl}/api/evidence/coverage?scan_id=${body.model_scan_summary.primary_scan_id}`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    expect(coverageRes.status).toBe(200);
+    const coverage = (await coverageRes.json()) as { artifacts: Array<{ path: string; disposition: string; skip_reason: string | null }>; gaps: unknown[] };
+    for (const skipped of body.model_scan_summary.skipped_files) {
+      expect(coverage.artifacts.some((artifact) => artifact.path === skipped.path && artifact.disposition === "skipped" && artifact.skip_reason === skipped.reason)).toBe(true);
+    }
+    expect(coverage.gaps.length).toBeGreaterThanOrEqual(body.model_scan_summary.skipped_files.length);
   });
 
   it("runs full end-to-end Model Scan + AISBOM + Live Scoped AI Red-Teaming when an allowlisted inference endpoint is supplied", async () => {
@@ -381,7 +391,7 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
       redteam: {
         live_redteam_status: string;
         live_scope_id: string | null;
-        live_run: { transcripts: unknown[]; lattice_snapshot_id?: string | null } | null;
+        live_run: { transcripts: unknown[]; evidence_record_hash?: string | null } | null;
       };
     };
     expect(res.status, JSON.stringify(body)).toBe(201);
@@ -390,7 +400,7 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     expect(body.redteam.live_scope_id).toMatch(/^SCP-/);
     expect(body.redteam.live_run).toBeTruthy();
     expect(body.redteam.live_run!.transcripts.length).toBeGreaterThan(0);
-    expect(body.redteam.live_run!.lattice_snapshot_id).toBeTruthy();
+    expect(body.redteam.live_run!.evidence_record_hash).toBeTruthy();
     expect(body.stages.find((s) => s.stage === "redteam")?.status).toBe("completed");
   });
 });

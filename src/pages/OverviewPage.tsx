@@ -583,7 +583,7 @@ export function OverviewPage({
               }
             />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Recent scans table">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[var(--border-hairline)] text-[var(--text-muted)]">
                   <tr>

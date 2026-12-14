@@ -2,12 +2,11 @@
 
 Generated from source inventories by `scripts/generate-feature-matrix.mjs`. This inventory does not itself prove behavior.
 
-Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, UNTESTED=198, NOT_APPLICABLE=0 (total 245).
+Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, UNTESTED=208, NOT_APPLICABLE=0 (total 255).
 
 | Feature ID | Kind | Owner | Linked test references | Benchmarks | Status |
 | --- | --- | --- | ---: | ---: | --- |
 | api:delete-api-keys-id | api | server/app.ts | 0 | 0 | UNTESTED |
-| api:delete-api-lattice-scans-scanid | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:delete-api-tenants-id-data | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-assay-accuracy | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-assay-taxonomy | api | server/app.ts | 0 | 0 | UNTESTED |
@@ -18,19 +17,18 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | api:get-api-crucible-v2-runs | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-diagnostics | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-doctor | api | server/app.ts | 0 | 0 | UNTESTED |
+| api:get-api-evidence-coverage | api | server/app.ts | 0 | 0 | UNTESTED |
+| api:get-api-evidence-diff | api | server/app.ts | 0 | 0 | UNTESTED |
+| api:get-api-evidence-findings | api | server/app.ts | 0 | 0 | UNTESTED |
+| api:get-api-evidence-overview | api | server/app.ts | 0 | 0 | UNTESTED |
+| api:get-api-evidence-relationships | api | server/app.ts | 0 | 0 | UNTESTED |
+| api:get-api-evidence-verify-scanid | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-fixtures | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-health | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-hub-supported-hubs | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-jobs | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-keys | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-keys-signing | api | server/app.ts | 0 | 0 | UNTESTED |
-| api:get-api-lattice-blast-radius | api | server/app.ts | 0 | 0 | UNTESTED |
-| api:get-api-lattice-diff | api | server/app.ts | 0 | 0 | UNTESTED |
-| api:get-api-lattice-evidence-path-nodeid | api | server/app.ts | 0 | 0 | UNTESTED |
-| api:get-api-lattice-overview | api | server/app.ts | 0 | 0 | UNTESTED |
-| api:get-api-lattice-query | api | server/app.ts | 0 | 0 | UNTESTED |
-| api:get-api-lattice-reconstruct-scanid | api | server/app.ts | 0 | 0 | UNTESTED |
-| api:get-api-lattice-unconfirmed | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-notifications | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-onboarding | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:get-api-overview | api | server/app.ts | 0 | 0 | UNTESTED |
@@ -74,8 +72,6 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | api:post-api-jobs-id-cancel | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:post-api-keys | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:post-api-keys-signing-rotate | api | server/app.ts | 0 | 0 | UNTESTED |
-| api:post-api-lattice-annotate-nodeid | api | server/app.ts | 0 | 0 | UNTESTED |
-| api:post-api-lattice-verify-snapshotid | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:post-api-notifications-id-read | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:post-api-policies | api | server/app.ts | 0 | 0 | UNTESTED |
 | api:post-api-policies-dry-run | api | server/app.ts | 0 | 0 | UNTESTED |
@@ -101,7 +97,7 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | api:post-api-webhooks | api | server/app.ts | 0 | 0 | UNTESTED |
 | background-job:policy-fail | background-job | server/app.ts | 0 | 0 | UNTESTED |
 | background-job:scan-fixture | background-job | server/app.ts | 0 | 0 | UNTESTED |
-| cli:bench-graph | cli | package.json | 0 | 0 | UNTESTED |
+| cli:bench-evidence | cli | package.json | 0 | 0 | UNTESTED |
 | cli:build | cli | package.json | 20 | 0 | TESTED_NOT_BENCHMARKED |
 | cli:capabilities-check | cli | package.json | 0 | 0 | UNTESTED |
 | cli:check-doc-commands | cli | package.json | 0 | 0 | UNTESTED |
@@ -125,18 +121,20 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | cli:start | cli | package.json | 20 | 0 | TESTED_NOT_BENCHMARKED |
 | cli:test | cli | package.json | 20 | 0 | TESTED_NOT_BENCHMARKED |
 | cli:test-host | cli | package.json | 3 | 0 | TESTED_NOT_BENCHMARKED |
+| cli:test-instance | cli | package.json | 0 | 0 | UNTESTED |
 | cli:test-mutation | cli | package.json | 0 | 0 | UNTESTED |
 | cli:ui-wiring-check | cli | package.json | 0 | 0 | UNTESTED |
 | cli:verify-all | cli | package.json | 0 | 0 | UNTESTED |
 | cli:verify-osv-positive-control | cli | package.json | 0 | 0 | UNTESTED |
 | cli:worker | cli | package.json | 14 | 0 | TESTED_NOT_BENCHMARKED |
+| configuration:assessment-hf-repo | configuration | scripts\run-integrated-local-assessment.mjs | 0 | 0 | UNTESTED |
 | configuration:database-url | configuration | server\worker-main.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:evidence-run-dir | configuration | scripts\run-ui-audit.mjs | 0 | 0 | UNTESTED |
 | configuration:graph-bench-nodes | configuration | scripts\bench-graph-scale.mjs | 0 | 0 | UNTESTED |
 | configuration:hf-token | configuration | server\hub-orchestrator.ts | 3 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:http-proxy | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
 | configuration:https-proxy | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
-| configuration:klyro-api-key | configuration | server\security.ts | 4 | 0 | TESTED_NOT_BENCHMARKED |
+| configuration:klyro-api-key | configuration | scripts\test-instance.mjs | 4 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:klyro-brand-logo-url | configuration | server\brand-config.ts | 0 | 0 | UNTESTED |
 | configuration:klyro-brand-name | configuration | server\brand-config.ts | 0 | 0 | UNTESTED |
 | configuration:klyro-brand-tagline | configuration | server\brand-config.ts | 0 | 0 | UNTESTED |
@@ -150,6 +148,8 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | configuration:klyro-workers | configuration | server\worker-service.ts | 0 | 0 | UNTESTED |
 | configuration:node-env | configuration | server\security.ts | 10 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:node-extra-ca-certs | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
+| configuration:ollama-base-url | configuration | scripts\run-integrated-local-assessment.mjs | 0 | 0 | UNTESTED |
+| configuration:ollama-model | configuration | scripts\run-integrated-local-assessment.mjs | 0 | 0 | UNTESTED |
 | configuration:path | configuration | server\scanner.ts | 20 | 0 | TESTED_NOT_BENCHMARKED |
 | configuration:platform-evidence-dir | configuration | scripts\run-real-redteam-100.mjs | 0 | 0 | UNTESTED |
 | configuration:platform-evidence-mode | configuration | scripts\evidence-location.mjs | 0 | 0 | UNTESTED |
@@ -158,8 +158,14 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | configuration:redteam-repetitions | configuration | scripts\run-real-redteam-100.mjs | 0 | 0 | UNTESTED |
 | configuration:requests-ca-bundle | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
 | configuration:ssl-cert-file | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
+| configuration:test-instance-data-dir | configuration | scripts\run-integrated-local-assessment.mjs | 0 | 0 | UNTESTED |
+| configuration:test-instance-password | configuration | scripts\run-ui-audit.mjs | 0 | 0 | UNTESTED |
+| configuration:test-instance-postgres-url | configuration | scripts\test-instance.mjs | 0 | 0 | UNTESTED |
+| configuration:test-instance-token | configuration | scripts\run-integrated-local-assessment.mjs | 0 | 0 | UNTESTED |
+| configuration:test-instance-url | configuration | scripts\run-ui-audit.mjs | 0 | 0 | UNTESTED |
+| configuration:test-instance-username | configuration | scripts\run-ui-audit.mjs | 0 | 0 | UNTESTED |
 | configuration:test-postgres-url | configuration | scripts\perf-baseline-cloud.mjs | 0 | 0 | UNTESTED |
-| configuration:warden-api-key | configuration | server\security.ts | 0 | 0 | UNTESTED |
+| configuration:warden-api-key | configuration | scripts\test-instance.mjs | 0 | 0 | UNTESTED |
 | configuration:warden-data-dir | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
 | configuration:warden-db-path | configuration | server\doctor-core.mjs | 0 | 0 | UNTESTED |
 | configuration:warden-json-logs | configuration | server\observability.ts | 0 | 0 | UNTESTED |
@@ -216,12 +222,8 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | ui-control:diagnosticspage-copy-api-key | ui-control | src\pages\DiagnosticsPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:diagnosticspage-create-key | ui-control | src\pages\DiagnosticsPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:diagnosticspage-host-preflight-doctor | ui-control | src\pages\DiagnosticsPage.tsx | 0 | 0 | UNTESTED |
-| ui-control:latticepage-component-blast-radius-query | ui-control | src\pages\LatticePage.tsx | 0 | 0 | UNTESTED |
-| ui-control:latticepage-findings-graph-layered-diagram | ui-control | src\pages\LatticePage.tsx | 0 | 0 | UNTESTED |
-| ui-control:latticepage-run-blast-radius-search | ui-control | src\pages\LatticePage.tsx | 0 | 0 | UNTESTED |
-| ui-control:latticepage-search-graph-nodes | ui-control | src\pages\LatticePage.tsx | 0 | 0 | UNTESTED |
-| ui-control:latticepage-zoom-in | ui-control | src\pages\LatticePage.tsx | 0 | 0 | UNTESTED |
-| ui-control:latticepage-zoom-out | ui-control | src\pages\LatticePage.tsx | 0 | 0 | UNTESTED |
+| ui-control:evidencepage-evidence-and-coverage | ui-control | src\pages\EvidencePage.tsx | 0 | 0 | UNTESTED |
+| ui-control:evidencepage-onnavigate-scan-classname-underline-start-with-a-model-scan | ui-control | src\pages\EvidencePage.tsx | 0 | 0 | UNTESTED |
 | ui-control:overviewpage-no-model-artifacts-have-been-scanned-yet | ui-control | src\pages\OverviewPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:overviewpage-no-red-team-runs-yet | ui-control | src\pages\OverviewPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:overviewpage-retry | ui-control | src\pages\OverviewPage.tsx | 20 | 0 | TESTED_NOT_BENCHMARKED |
@@ -229,21 +231,29 @@ Counts: TESTED_AND_BENCHMARKED=0, TESTED_NOT_BENCHMARKED=47, BENCHMARK_ONLY=0, U
 | ui-control:policiespage-no-signed-evidence-bundles-yet | ui-control | src\pages\PoliciesPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:policiespage-project-id-for-policy-override | ui-control | src\pages\PoliciesPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:policiespage-yaml-security-policy-editor | ui-control | src\pages\PoliciesPage.tsx | 0 | 0 | UNTESTED |
-| ui-control:redteampage-attempts | ui-control | src\pages\RedTeamPage.tsx | 20 | 0 | TESTED_NOT_BENCHMARKED |
+| ui-control:redteampage-attempts | ui-control | src\pages\RedTeamPage.tsx | 19 | 0 | TESTED_NOT_BENCHMARKED |
 | ui-control:redteampage-record-reported-counts | ui-control | src\pages\RedTeamPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:redteampage-run-live-preflight-probe | ui-control | src\pages\RedTeamPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:redteampage-secondary-judge-successes | ui-control | src\pages\RedTeamPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:redteampage-sign-ed25519-scope-file | ui-control | src\pages\RedTeamPage.tsx | 0 | 0 | UNTESTED |
-| ui-control:redteampage-successes | ui-control | src\pages\RedTeamPage.tsx | 16 | 0 | TESTED_NOT_BENCHMARKED |
+| ui-control:redteampage-successes | ui-control | src\pages\RedTeamPage.tsx | 15 | 0 | TESTED_NOT_BENCHMARKED |
 | ui-control:sbompage-project-directory-relative-to-configured-scan-directory | ui-control | src\pages\SbomPage.tsx | 0 | 0 | UNTESTED |
+| ui-control:sbompage-search-aisbom-components | ui-control | src\pages\SbomPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:scandetailpage-back-to-overview | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
+| ui-control:scandetailpage-go-to-overview | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
+| ui-control:scandetailpage-repository-file-coverage | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:scandetailpage-save | ui-control | src\pages\ScanDetailPage.tsx | 20 | 0 | TESTED_NOT_BENCHMARKED |
+| ui-control:scandetailpage-saved-scan-runs | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
+| ui-control:scandetailpage-scan-summary | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
+| ui-control:scandetailpage-search-saved-scans | ui-control | src\pages\ScanDetailPage.tsx | 0 | 0 | UNTESTED |
+| ui-control:scanpage-model-repository-file-coverage | ui-control | src\pages\ScanPage.tsx | 0 | 0 | UNTESTED |
 | ui-control:triagepage-add-note | ui-control | src\pages\TriagePage.tsx | 0 | 0 | UNTESTED |
 | ui-control:triagepage-expiry-days | ui-control | src\pages\TriagePage.tsx | 0 | 0 | UNTESTED |
 | ui-control:triagepage-search-findings | ui-control | src\pages\TriagePage.tsx | 0 | 0 | UNTESTED |
+| ui-control:triagepage-triage-queue-summary | ui-control | src\pages\TriagePage.tsx | 0 | 0 | UNTESTED |
 | ui-screen:benchpage | ui-screen | src\pages\BenchPage.tsx | 0 | 0 | UNTESTED |
 | ui-screen:diagnosticspage | ui-screen | src\pages\DiagnosticsPage.tsx | 0 | 0 | UNTESTED |
-| ui-screen:latticepage | ui-screen | src\pages\LatticePage.tsx | 0 | 0 | UNTESTED |
+| ui-screen:evidencepage | ui-screen | src\pages\EvidencePage.tsx | 0 | 0 | UNTESTED |
 | ui-screen:overviewpage | ui-screen | src\pages\OverviewPage.tsx | 0 | 0 | UNTESTED |
 | ui-screen:policiespage | ui-screen | src\pages\PoliciesPage.tsx | 0 | 0 | UNTESTED |
 | ui-screen:redteampage | ui-screen | src\pages\RedTeamPage.tsx | 0 | 0 | UNTESTED |

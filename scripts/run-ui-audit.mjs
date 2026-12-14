@@ -37,6 +37,24 @@ async function settleUiAnimations(page) {
       .map((animation) => animation.finished.catch(() => undefined)));
   });
 }
+const screenReady = {
+  "Overview": "h1:has-text('Workspace overview')",
+  "Scan a Model": "h1:has-text('Scan & Assess Models')",
+  "Scan Results": "h1:has-text('Scan results')",
+  "Findings & Triage": "h1:has-text('Findings & Triage')",
+  "AISBOM Inventory": "h1:has-text('AI Inventory (AISBOM)')",
+  "Evidence & Coverage": "h1:has-text('Evidence & Coverage')",
+  "Policies": "h1:has-text('Policies & Evidence')",
+  "AI Red Teaming": "h1:has-text('AI Red Teaming')",
+  "Benchmarks": "h1:has-text('Performance benchmarks')",
+  "System Health": "h1:has-text('System health & access')",
+};
+async function waitForScreen(page, screenName) {
+  await page.getByText("Loading workspace section…", { exact: true }).waitFor({ state: "hidden", timeout: 30000 });
+  const selector = screenReady[screenName];
+  if (!selector) throw new Error(`No UI readiness check is registered for ${screenName}`);
+  await page.locator(selector).waitFor({ state: "visible", timeout: 30000 });
+}
 try {
   for (const viewport of targets) {
     const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, colorScheme: "light" });
@@ -45,7 +63,7 @@ try {
     const response = await page.goto(report.url, { waitUntil: "domcontentloaded", timeout: 120000 });
     if (!response?.ok()) throw new Error(`UI returned HTTP ${response?.status() ?? "no response"}`);
     await page.addScriptTag({ path: axePath });
-    await page.locator('[aria-label="Security posture score"]').waitFor({ state: "visible", timeout: 90000 });
+    await waitForScreen(page, "Overview");
     if (!process.env.TEST_INSTANCE_USERNAME || !process.env.TEST_INSTANCE_PASSWORD) {
       throw new Error("Fresh test-instance credentials are required to exercise the authenticated UI.");
     }
@@ -69,7 +87,7 @@ try {
         const screenName = screenNames[i].trim();
         if (await nav.nth(i).isVisible()) await nav.nth(i).click();
         else await page.getByLabel("Select console screen").selectOption({ label: screenName });
-        await page.locator("main").waitFor({ state: "visible" });
+        await waitForScreen(page, screenName);
         await settleUiAnimations(page);
         const slug = screenName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
         const screenshotPath = path.join(runDir, `${theme}-${viewport.name}-${slug}.png`);
@@ -108,4 +126,5 @@ const summary = {
   report: path.relative(root, reportPath),
 };
 console.log(JSON.stringify(summary, null, 2));
-if (report.page_errors.length > 0) process.exitCode = 1;
+const totalAxeViolations = report.screens.reduce((count, screen) => count + screen.axe.violations.reduce((screenCount, violation) => screenCount + violation.nodes, 0), 0);
+if (report.page_errors.length > 0 || summary.overflow_cases > 0 || totalAxeViolations > 0) process.exitCode = 1;

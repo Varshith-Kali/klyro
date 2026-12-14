@@ -8,8 +8,8 @@
     "node": ">=22.15.0 <25"
   },
   "scripts": {
-    "dev": "node --import tsx server.ts",
-    "start": "node --import tsx server.ts",
+    "dev": "npm run build && node --import tsx scripts/start-production.mjs",
+    "start": "node --import tsx scripts/start-production.mjs",
     "worker": "node --import tsx server/worker-main.ts",
     "build": "vite build",
     "preview": "vite preview",
@@ -31,13 +31,14 @@
     "check:no-model-load": "python scripts/check-no-model-load.py",
     "check:quality": "tsx scripts/check-code-quality.mjs",
     "test:mutation": "stryker run",
-    "bench:graph": "tsx scripts/bench-graph-scale.mjs",
+    "bench:evidence": "tsx scripts/bench-evidence-queries.mjs",
     "claims-check": "node scripts/claims-check.mjs",
     "generate-docs": "node scripts/generate-docs.mjs",
     "check-ui-quality": "node scripts/check-ui-quality.mjs",
     "features:generate": "bun scripts/generate-feature-matrix.mjs",
     "features:check": "node scripts/check-capabilities.mjs",
-    "capabilities:check": "node scripts/check-capabilities.mjs"
+    "capabilities:check": "node scripts/check-capabilities.mjs",
+    "test:core": "node --import tsx scripts/test-instance.mjs --suite=core"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

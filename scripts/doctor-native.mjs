@@ -1,9 +1,23 @@
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { runWardenDoctor } from "../server/doctor.ts";
 
 const rootDir = process.cwd();
 const args = process.argv.slice(2);
+const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
+const supportedNode = (nodeMajor === 22 && nodeMinor >= 15) || nodeMajor === 23 || (nodeMajor === 24);
+if (!supportedNode) {
+  const pinnedNode = process.platform === "win32"
+    ? path.join(rootDir, ".tools", "node-v24.24.0", "node-v24.24.0-win-x64", "node.exe")
+    : path.join(rootDir, ".tools", "node-v24.24.0", "bin", "node");
+  if (pinnedNode !== process.execPath && fs.existsSync(pinnedNode)) {
+    const child = spawnSync(pinnedNode, [fileURLToPath(import.meta.url), ...args], { stdio: "inherit", env: process.env });
+    if (child.error) throw child.error;
+    process.exit(child.status ?? 1);
+  }
+}
 const port = Number(args.find((arg) => arg.startsWith("--port="))?.slice(7) || process.env.PORT || "3000");
 const outputArg = args.find((arg) => arg.startsWith("--out="))?.slice(6);
 const report = await runWardenDoctor({ rootDir, port, mode: "native" });

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import type { CoverageGap, LatticeArtifactKind } from "./lattice/types.ts";
+import type { CoverageGap, ArtifactKind } from "./coverage-types.ts";
 import {
   escapeLogControlChars,
   fingerprintBuffer,
@@ -32,7 +32,7 @@ export interface TaxonomyEntry {
   category: TaxonomyCategory;
   label: string;
   extensions: string[];
-  artifact_kind: LatticeArtifactKind;
+  artifact_kind: ArtifactKind;
   support_tier: SupportTier;
   detectors: string[];
   fp_sources: string[];

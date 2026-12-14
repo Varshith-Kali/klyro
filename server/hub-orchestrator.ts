@@ -4,17 +4,17 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { DiskGuardError } from "./disk-guard.ts";
 import {
-  downloadHfFile,
   HfResolverError,
   parseHfReference,
+  readHfFileRange,
   resolveHfRepository,
   type ParsedHfReference,
 } from "./hf-resolver.ts";
-import type { LatticeEngine } from "./lattice/store.ts";
-import { scanRemoteArtifactTiered } from "./tiered-range-scanner.ts";
+import type { EvidenceStore } from "./storage/evidence-store.ts";
+import { scanRemoteArtifactTiered, type TieredFileScanResult } from "./tiered-range-scanner.ts";
 import {
   approveRedTeamPlan,
-  attachLatticeMetadataToRun,
+  attachEvidenceMetadataToRun,
   createRedTeamV2Run,
   DEFENSIVE_PROBES,
   executeRedTeamPhase,
@@ -38,13 +38,15 @@ export interface HubScanRecord {
   policy_result: { verdict: string };
   findings: Array<{ severity: Severity }>;
   sbom: CycloneDxAiSbom;
-  lattice?: { snapshot_id: string };
+  evidence_record?: { record_id: string; record_hash: string };
   hf_repository_scan?: {
     repo_id: string;
     resolved_revision: string;
     scope: "weights_custom_code_and_configs";
     repository_file_count: number;
     repository_listing_complete: boolean;
+    file_inventory: Array<{ path: string; disposition: "selected" | "skipped" | "rejected"; priority: string; size_bytes: number | null; reason: string }>;
+    bytes_range_read: number;
     expected_weight_files: number;
     scanned_weight_files: Array<HubScannedFileSummary & { checksum_status?: string }>;
     skipped_weight_files: Array<{ path: string; reason: string }>;
@@ -773,7 +775,7 @@ export interface HubAssessmentResult {
     severity_counts: { critical: number; high: number; medium: number; low: number; info: number };
     scanned_files: HubScannedFileSummary[];
     skipped_files: Array<{ path: string; reason: string }>;
-    lattice_snapshot_id: string;
+    evidence_record_hash: string;
   };
   aisbom: {
     spec_version: string;
@@ -808,16 +810,17 @@ export interface HubAssessmentResult {
 export interface HubAssessmentDeps {
   db: DatabaseSync;
   keyring: SigningKeyring;
-  lattice: LatticeEngine;
+  evidence: EvidenceStore;
   redteamAllowlist: string[];
   executePipelineOnBuffer: (
     tenantId: string,
     fileName: string,
-    bytes: Buffer,
+    bytes: Buffer | null,
     policyName: string,
     source: string,
     projectId: string,
     actor: string,
+    remoteRangeScan?: TieredFileScanResult & { identitySha256: string; contentSha256?: string | null },
   ) => Promise<HubScanRecord>;
   appendAudit: (tenantId: string, actor: string, role: string, action: string, target: string, status: number) => void;
 }
@@ -867,6 +870,7 @@ export async function runUnifiedHubAssessment(
 
   const maxArtifactBytes = 25 * 1024 * 1024;
   const maxConfigBytes = 2 * 1024 * 1024;
+  const repoByteBudget = { limit: 50 * 1024 * 1024, used: 0 };
 
   // Stage 1 & 2: Pull security-relevant artifacts + run full Model Scan pipeline
   if (parsed.provider === "huggingface" && parsed.hf) {
@@ -879,6 +883,7 @@ export async function runUnifiedHubAssessment(
         token,
         timeoutMs: 10_000,
         maxBytes: maxArtifactBytes,
+        byteBudget: repoByteBudget,
       });
     } catch (err) {
       if (err instanceof DiskGuardError) {
@@ -954,27 +959,19 @@ export async function runUnifiedHubAssessment(
               allowedHosts: allowedHubHosts,
               headers: token ? { Authorization: `Bearer ${token}` } : undefined,
               timeoutMs: 15_000,
+              byteBudget: repoByteBudget,
             },
           });
-          const summaryBuf = Buffer.from(
-            JSON.stringify({
-              tiered_range_scan: true,
-              file: file.path,
-              coverage_class: tiered.coverage_class,
-              bytes_inspected: tiered.bytes_inspected,
-              bytes_skipped: tiered.bytes_skipped,
-              findings: tiered.findings,
-            }),
-            "utf8",
-          );
+          const identitySha256 = sha256Hex(`hf-repository-file:${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}:${file.size}`);
           const rec = await deps.executePipelineOnBuffer(
             principal.tenant_id,
             `${resolved.parsed.repo_id.replace("/", "_")}/${file.path}`,
-            summaryBuf,
+            null,
             policyName,
             `hf-range://${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}`,
             projectId,
             principal.username,
+            { ...tiered, identitySha256, contentSha256: tiered.coverage_class === "FULL" ? tiered.integrity.computed : null },
           );
           allScanRecords.push(rec);
           scannedFiles.push({
@@ -998,12 +995,12 @@ export async function runUnifiedHubAssessment(
       }
 
       try {
-        const dl = await downloadHfFile(resolved.parsed, resolved.resolved_sha, file.path, {
-          cacheDir,
+        if (file.size === null) throw new HubOrchestratorError("unknown_file_size", `Cannot range-read '${file.path}' because the Hub tree omitted its size.`, 422);
+        const dl = await readHfFileRange(resolved.parsed, resolved.resolved_sha, file.path, file.size, {
           token,
           timeoutMs: 15_000,
           maxBytes: maxArtifactBytes,
-          rejectUnresolvedLfsPointer: true,
+          byteBudget: repoByteBudget,
         });
         const rec = await deps.executePipelineOnBuffer(
           principal.tenant_id,
@@ -1042,12 +1039,12 @@ export async function runUnifiedHubAssessment(
         continue;
       }
       try {
-        const dl = await downloadHfFile(resolved.parsed, resolved.resolved_sha, file.path, {
-          cacheDir,
+        if (file.size === null) throw new HubOrchestratorError("unknown_file_size", `Cannot range-read '${file.path}' because the Hub tree omitted its size.`, 422);
+        const dl = await readHfFileRange(resolved.parsed, resolved.resolved_sha, file.path, file.size, {
           token,
           timeoutMs: 10_000,
           maxBytes: maxConfigBytes,
-          rejectUnresolvedLfsPointer: true,
+          byteBudget: repoByteBudget,
         });
         const textContent = dl.bytes.toString("utf8");
         pulledTextArtifacts.push({ path: file.path, content: textContent });
@@ -1107,6 +1104,12 @@ export async function runUnifiedHubAssessment(
       scope: "weights_custom_code_and_configs",
       repository_file_count: resolved.selection_plan.observed_file_count,
       repository_listing_complete: !resolved.selection_plan.truncated_listing,
+      file_inventory: [
+        ...resolved.selection_plan.selected.map((file) => ({ path: file.path, disposition: "selected" as const, priority: file.priority, size_bytes: file.size, reason: file.reason })),
+        ...resolved.selection_plan.skipped.map((file) => ({ path: file.path, disposition: "skipped" as const, priority: file.priority, size_bytes: file.size, reason: file.reason })),
+        ...resolved.selection_plan.rejected.map((file) => ({ path: file.path, disposition: "rejected" as const, priority: "rejected_malicious", size_bytes: file.size, reason: file.reason })),
+      ].sort((a, b) => a.path.localeCompare(b.path)),
+      bytes_range_read: repoByteBudget.used,
       expected_weight_files: weightFiles.length,
       scanned_weight_files: scannedWeightFiles,
       skipped_weight_files: skippedWeightFiles,
@@ -1380,7 +1383,7 @@ export async function runUnifiedHubAssessment(
       label: "Multi-Format Static Scan & Policy Gate",
       status: "completed",
       duration_ms: scanMs,
-      detail: `Completed static inspection, policy evaluation, and Lattice graph ingestion on ${scannedFiles.length} file(s).`,
+      detail: `Completed static inspection, policy evaluation, and relational evidence persistence for ${scannedFiles.length} file(s).`,
     });
   }
 
@@ -1616,27 +1619,8 @@ export async function runUnifiedHubAssessment(
               timeoutMs: redteamTimeoutMs,
             });
             if (run.transcripts.length > 0) {
-              const ingest = deps.lattice.ingestCrucibleRun({
-                tenant_id: principal.tenant_id,
-                run_id: run.run_id,
-                scope_id: run.scope_id,
-                target_url: run.target_url,
-                target_host: run.target_host,
-                adapter: run.adapter,
-                model: run.model,
-                seed: run.seed,
-                tool_version: WARDEN_VERSION,
-                capabilities: run.recon?.detected_capabilities || staticSurface.detected_capabilities,
-                transcripts: run.transcripts,
-              });
-              run =
-                attachLatticeMetadataToRun(
-                  deps.db,
-                  principal.tenant_id,
-                  run.run_id,
-                  ingest.snapshot.snapshot_id,
-                  ingest.snapshot.merkle_root,
-                ) || run;
+              const evidenceRecord = deps.evidence.ingestRedTeamRun(run);
+              run = attachEvidenceMetadataToRun(deps.db, principal.tenant_id, run.run_id, evidenceRecord.record_id, evidenceRecord.record_hash) || run;
             }
             run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "scoring", deps.redteamAllowlist, {
               timeoutMs: redteamTimeoutMs,
@@ -1644,6 +1628,8 @@ export async function runUnifiedHubAssessment(
             run = await executeRedTeamPhase(deps.db, principal.tenant_id, run.run_id, "report", deps.redteamAllowlist, {
               timeoutMs: redteamTimeoutMs,
             });
+            const finalEvidence = deps.evidence.ingestRedTeamRun(run);
+            run = attachEvidenceMetadataToRun(deps.db, principal.tenant_id, run.run_id, finalEvidence.record_id, finalEvidence.record_hash) || run;
             liveRun = run;
             liveRedTeamStatus = "COMPLETED";
             const asrVal =
@@ -1679,6 +1665,8 @@ export async function runUnifiedHubAssessment(
         : `Identified ${staticSurface.risks.length} static alignment/template risk(s) across ${staticSurface.files_inspected.length} file(s); ${liveRedTeamStatus}.`,
   });
 
+  deps.evidence.recordRepositoryCoverage(principal.tenant_id, primaryScan.scan_id, skippedFiles);
+
   deps.appendAudit(
     principal.tenant_id,
     principal.username,
@@ -1707,7 +1695,7 @@ export async function runUnifiedHubAssessment(
       severity_counts: sevCounts,
       scanned_files: scannedFiles,
       skipped_files: skippedFiles,
-      lattice_snapshot_id: primaryScan.lattice?.snapshot_id || "",
+      evidence_record_hash: primaryScan.evidence_record?.record_hash || "",
     },
     aisbom: {
       spec_version: enrichedBom.specVersion,

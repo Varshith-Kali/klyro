@@ -13,6 +13,9 @@ const execFileAsync = promisify(execFile);
 function resolveNodeExecutable(): string {
   const configured = process.env.KLYRO_NODE_EXECUTABLE?.trim();
   if (configured && fs.existsSync(configured)) return configured;
+  // CLI integrations must use the same supported runtime as the server. PATH
+  // may put an older system Node ahead of the isolated project Node.
+  if (process.execPath && fs.existsSync(process.execPath)) return process.execPath;
   const executable = process.platform === "win32" ? "node.exe" : "node";
   for (const dir of (process.env.PATH || "").split(path.delimiter).filter(Boolean)) {
     const candidate = path.join(dir, executable);
@@ -70,10 +73,12 @@ export interface Finding {
 export interface ArtifactFingerprint {
   file_name: string;
   sha256: string;
+  /** Identifies what was hashed; remote range scans use a repository identity digest, not a file-content digest. */
+  sha256_kind?: "file_content" | "repository_identity";
   size_bytes: number;
   format: ModelFormat;
-  shannon_entropy: number;
-  entropy_anomaly: boolean;
+  shannon_entropy: number | null;
+  entropy_anomaly: boolean | null;
   cache_hit: boolean;
   source_ref?: string;
 }
@@ -872,14 +877,15 @@ export function buildCycloneDxSbom(
       {
         type: "machine-learning-model",
         name: fp.file_name,
-        version: `sha256:${shortSha}`,
+        version: `${fp.sha256_kind === "repository_identity" ? "identity" : "sha256"}:${shortSha}`,
         purl: `pkg:generic/${encodeURIComponent(fp.file_name)}@${shortSha}`,
-        hashes: [{ alg: "SHA-256", content: fp.sha256 }],
+        hashes: fp.sha256_kind === "repository_identity" ? [] : [{ alg: "SHA-256", content: fp.sha256 }],
         licenses: [{ id: "NOASSERTION" }],
         properties: [
           { name: "warden:ml:format", value: fp.format },
           { name: "warden:ml:size_bytes", value: String(fp.size_bytes) },
-          { name: "warden:ml:shannon_entropy", value: fp.shannon_entropy.toFixed(3) },
+          { name: "warden:artifact:sha256_kind", value: fp.sha256_kind || "file_content" },
+          { name: "warden:ml:shannon_entropy", value: fp.shannon_entropy?.toFixed(3) ?? "not_measured" },
         ],
       },
       ...extraComponents,

@@ -1,7 +1,7 @@
 {
   "name": "Klyro",
   "slug": "klyro",
-  "tagline": "Enterprise AI Security & Lattice Assurance Platform",
+  "tagline": "Enterprise AI Security & Evidence Assurance Platform",
   "version": "2.1.0",
   "logoUrl": null,
   "modules": {
@@ -20,10 +20,10 @@
       "subtitle": "Scoped LLM & Agent Red-Teaming",
       "apiPrefix": "/api/crucible"
     },
-    "lattice": {
-      "name": "Lattice",
-      "subtitle": "Compressed Verifiable Findings Graph",
-      "apiPrefix": "/api/lattice"
+    "evidence": {
+      "name": "Evidence",
+      "subtitle": "Relational Scan Coverage & Signed Evidence",
+      "apiPrefix": "/api/evidence"
     },
     "charter": {
       "name": "Charter",

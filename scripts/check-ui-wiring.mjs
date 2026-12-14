@@ -104,27 +104,25 @@ const ENDPOINT_FIELD_SPECS = [
     fields: [["notifications", "array"]],
   },
   {
-    endpoint: "/api/lattice/overview",
+    endpoint: "/api/evidence/overview",
     fields: [
-      ["total_nodes", "number"],
-      ["total_edges", "number"],
-      ["total_snapshots", "number"],
-      ["latest_merkle_root", "string"],
-      ["compression_summary.compression_ratio", "number|null"],
-      ["snapshots", "array"],
-      ["nodes", "array"],
-      ["edges", "array"],
-      ["coverage_maps", "array"],
+      ["scans", "number"],
+      ["artifacts", "number"],
+      ["findings", "number"],
+      ["coverage_gaps", "number"],
+      ["evidence_records", "number"],
+    ],
+  },
+  {
+    endpoint: "/api/evidence/coverage",
+    fields: [
+      ["artifacts", "array"],
       ["gaps", "array"],
     ],
   },
   {
-    endpoint: "/api/lattice/unconfirmed",
-    fields: [
-      ["findings", "array"],
-      ["disputed_count", "number"],
-      ["query_latency_ms", "number"],
-    ],
+    endpoint: "/api/evidence/findings",
+    fields: [["findings", "array"]],
   },
   {
     endpoint: "/api/assay/taxonomy",

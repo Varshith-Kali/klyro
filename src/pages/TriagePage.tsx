@@ -257,7 +257,7 @@ export function TriagePage({
                           item.severity === "critical"
                             ? "text-red-600 dark:text-red-400"
                             : item.severity === "high"
-                              ? "text-amber-600 dark:text-amber-400"
+                              ? "text-[#8A5B0A] dark:text-[#F0C97C]"
                               : "text-[var(--text-secondary)]"
                         }`}
                       >

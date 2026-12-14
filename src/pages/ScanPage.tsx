@@ -639,7 +639,7 @@ export function ScanPage({
               </div>
               <span className="text-[11px] text-[var(--text-muted)]">Rows below come from the completed repository assessment.</span>
             </div>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Repository file inventory table">
               <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="bg-[var(--bg-subtle)] text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
                   <tr>

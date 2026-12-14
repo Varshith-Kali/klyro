@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { platformScratchDir, reserveScratchBytes } from "./disk-guard.ts";
+import { readHttpRange } from "./range-scan.ts";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
 import { escapeLogControlChars, scrubSecrets, sha256Hex } from "./scanner.ts";
 
@@ -738,6 +739,8 @@ export interface HfClientOptions {
   maxBytes?: number;
   maxRetries?: number;
   retryBaseMs?: number;
+  allowLoopbackForTests?: boolean;
+  byteBudget?: { limit: number; used: number };
 }
 
 const DEFAULT_HF_HOSTS = [
@@ -971,9 +974,15 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
 
   // Fetch config.json if present to resolve auto_map custom Python files
   let configJson: Record<string, unknown> | null = null;
-  if (entries.some((e) => e.path === "config.json" && inspectRepoPathSafety(e).safe)) {
+  const configEntry = entries.find((e) => e.path === "config.json" && inspectRepoPathSafety(e).safe);
+  if (configEntry && Number.isSafeInteger(configEntry.size) && Number(configEntry.size) > 0) {
     try {
-      const cfg = await downloadHfFile(parsed, resolvedSha, "config.json", { ...opts, maxBytes: 1024 * 1024 });
+      const lfsSha = configEntry.lfs?.oid?.match(/^sha256:([a-f0-9]{64})$/i)?.[1];
+      const cfg = await readHfFileRange(parsed, resolvedSha, "config.json", Number(configEntry.size), {
+        ...opts,
+        maxBytes: 1024 * 1024,
+        expectedSha256: lfsSha,
+      });
       configJson = JSON.parse(cfg.bytes.toString("utf8")) as Record<string, unknown>;
     } catch {
       configJson = null;
@@ -1013,6 +1022,59 @@ export interface DownloadedHfFile {
   from_cache: boolean;
   lfs_pointer_detected: boolean;
   checksum_status: "sha256_verified" | "sha256_computed_only";
+}
+
+/** Read a complete small Hub file using one bounded HTTP Range request, never a file download. */
+export async function readHfFileRange(
+  parsed: ParsedHfReference,
+  resolvedSha: string,
+  filePath: string,
+  fileSize: number,
+  opts: HfClientOptions & { expectedSha256?: string } = {},
+): Promise<DownloadedHfFile> {
+  const maxBytes = opts.maxBytes ?? 25 * 1024 * 1024;
+  if (!Number.isSafeInteger(fileSize) || fileSize <= 0 || fileSize > maxBytes) {
+    throw new HfResolverError("size_cap_exceeded", `Range-read file size ${fileSize} is outside the permitted 1..${maxBytes} byte range.`);
+  }
+  const typePrefix = parsed.repo_type === "model" ? "" : `${parsed.repo_type}s/`;
+  const repoPath = parsed.repo_id.split("/").map(encodeURIComponent).join("/");
+  const file = filePath.split("/").map(encodeURIComponent).join("/");
+  const baseUrl = (opts.baseUrl || "https://huggingface.co").replace(/\/$/, "");
+  const url = `${baseUrl}/${typePrefix}${repoPath}/resolve/${encodeURIComponent(resolvedSha)}/${file}`;
+  let ranged;
+  try {
+    ranged = await readHttpRange(url, 0, fileSize - 1, {
+      allowedHosts: [...new Set([...DEFAULT_HF_HOSTS, ...(opts.allowedHosts || []), new URL(baseUrl).hostname])],
+      maxBytes,
+      timeoutMs: opts.timeoutMs,
+      max429Retries: opts.maxRetries,
+      retryBaseMs: opts.retryBaseMs,
+      headers: opts.token ? { Authorization: `Bearer ${opts.token}` } : undefined,
+      allowLoopbackForTests: opts.allowLoopbackForTests,
+      byteBudget: opts.byteBudget,
+    });
+  } catch (error) {
+    throw new HfResolverError("network_error", error instanceof Error ? scrubSecrets(error.message) : "Hub range read failed.");
+  }
+  if (ranged.total_bytes !== fileSize) throw new HfResolverError("network_error", `Hub metadata size ${fileSize} does not match range response size ${ranged.total_bytes}.`);
+  const pointer = parseGitLfsPointer(ranged.bytes);
+  if (pointer.is_pointer) throw new HfResolverError("malicious_metadata", "Hub returned an unresolved Git LFS pointer instead of the model file.");
+  const digest = sha256Hex(ranged.bytes);
+  if (opts.expectedSha256 && digest !== opts.expectedSha256.toLowerCase()) {
+    throw new HfResolverError("malicious_metadata", "Hub file SHA-256 does not match the pinned repository metadata.");
+  }
+  return {
+    repo_id: parsed.repo_id,
+    resolved_sha: resolvedSha,
+    file_path: filePath,
+    sha256: digest,
+    size_bytes: ranged.bytes.length,
+    bytes: ranged.bytes,
+    resumed: false,
+    from_cache: false,
+    lfs_pointer_detected: false,
+    checksum_status: opts.expectedSha256 ? "sha256_verified" : "sha256_computed_only",
+  };
 }
 
 /**

@@ -1,4 +1,17 @@
--- Platform PostgreSQL Down Migration (Clean rollback for migration v1..v4)
+-- Platform PostgreSQL Down Migration (Clean rollback for migration v1..v5)
+DROP TABLE IF EXISTS evidence_records CASCADE;
+DROP TABLE IF EXISTS evidence_redteam_attempts CASCADE;
+DROP TABLE IF EXISTS evidence_redteam_runs CASCADE;
+DROP TABLE IF EXISTS evidence_relations CASCADE;
+DROP TABLE IF EXISTS evidence_vulnerabilities CASCADE;
+DROP TABLE IF EXISTS evidence_components CASCADE;
+DROP TABLE IF EXISTS evidence_policy_decisions CASCADE;
+DROP TABLE IF EXISTS evidence_findings CASCADE;
+DROP TABLE IF EXISTS evidence_tool_runs CASCADE;
+DROP TABLE IF EXISTS evidence_coverage_gaps CASCADE;
+DROP TABLE IF EXISTS evidence_artifacts CASCADE;
+DROP TABLE IF EXISTS evidence_scans CASCADE;
+DROP FUNCTION IF EXISTS reject_evidence_record_mutation();
 DROP TABLE IF EXISTS osv_cache CASCADE;
 DROP TABLE IF EXISTS audit_log CASCADE;
 DROP TABLE IF EXISTS redteam_v2_runs CASCADE;
