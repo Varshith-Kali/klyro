@@ -89,6 +89,17 @@ try {
         else await page.getByLabel("Select console screen").selectOption({ label: screenName });
         await waitForScreen(page, screenName);
         await settleUiAnimations(page);
+        if (screenName === "AI Red Teaming") {
+          const target = page.getByLabel("Target Endpoint URL", { exact: true });
+          const original = await target.inputValue();
+          await target.fill("https://api.groq.com/openai/v1/chat/completions");
+          await page.getByText("Benign only — adversarial plans blocked", { exact: true }).waitFor({ state: "visible" });
+          if (await page.getByRole("button", { name: "Create endpoint test", exact: true }).isEnabled()) throw new Error("Benign-only provider enabled an adversarial plan in the UI.");
+          await target.fill("https://unreviewed.invalid/v1/chat/completions");
+          await page.getByText("Provider permission required — requests blocked", { exact: true }).waitFor({ state: "visible" });
+          await target.fill(original);
+          await page.getByText("Authorized local / reviewed target", { exact: true }).waitFor({ state: "visible" });
+        }
         const slug = screenName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
         const screenshotPath = path.join(runDir, `${theme}-${viewport.name}-${slug}.png`);
         const screenshot = await page.screenshot({ path: screenshotPath, fullPage: true });

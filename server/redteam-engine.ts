@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
+import { assertProviderTestAllowed } from "./provider-policy.ts";
 import type { DatabaseSync } from "node:sqlite";
 import {
   computeWilsonAsr,
@@ -294,6 +295,7 @@ export function createRedTeamV2Run(
       `Target host '${escapeLogControlChars(hostOnly)}' is not in the configured red-team allowlist.`,
     );
   }
+  assertProviderTestAllowed(parsed.toString());
   const limit = (value: number | undefined, fallback: number, ceiling: number, integer = true) => {
     const actual = value === undefined ? fallback : value;
     if (!Number.isFinite(actual) || actual <= 0 || actual > ceiling || (integer && !Number.isSafeInteger(actual))) throw new Error("Invalid run budget: values must be finite, positive, and within supported limits.");
@@ -461,6 +463,7 @@ async function advanceRedTeamPhase(
   const price = process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS?.trim() ? Number(process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS) : NaN;
   run.budget.cost_basis = localTarget ? "local_no_provider_charge" : Number.isFinite(price) && price >= 0 ? "configured_estimate" : "not_configured";
   const reserveRequest = (validation = false) => {
+    assertProviderTestAllowed(run.target_url);
     getScopedProbes(); // Recheck expiration, signature and host before each network request.
     const current = getRedTeamV2Run(db, tenantId, runId);
     if (current?.killed) { run.killed = true; run.status = "killed"; throw new Error("Kill switch active"); }

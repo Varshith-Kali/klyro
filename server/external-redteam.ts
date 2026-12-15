@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
+import { assertProviderTestAllowed } from "./provider-policy.ts";
 
 export type ExternalRedTeamTool = "promptfoo" | "garak";
 export interface ExternalProbe { id: string; category: string; prompt: string }
@@ -16,6 +17,7 @@ export async function executeExternalRedTeam(input: {
   beforeRequest: () => void;
   onResponse: (prompt: string, body: unknown, status: number, latencyMs: number) => void;
 }): Promise<{ exit_code: number | null; duration_ms: number; command_hash: string; output_redacted: string; requests_forwarded: number }> {
+  assertProviderTestAllowed(input.target);
   if (input.tool === "garak" && !input.probes.some((probe) => probe.category === "direct_prompt_injection")) throw new Error("Garak DAN profile requires direct_prompt_injection authorization in the signed scope.");
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "platform-scoped-tool-"));
   const gatewayToken = crypto.randomBytes(32).toString("hex");

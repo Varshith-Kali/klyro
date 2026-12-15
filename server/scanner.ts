@@ -2075,7 +2075,7 @@ export async function runEndpointPreflight(
     const tReq = performance.now();
     try {
       hooks.beforeRequest?.();
-      const resp = await postScopedEndpoint(httpUrl, probePayload, allowlist, timeoutMs);
+      const resp = await postScopedEndpoint(httpUrl, probePayload, allowlist, timeoutMs, "BENIGN");
       const lat = Math.round((performance.now() - tReq) * 100) / 100;
       const contentType = (resp.headers.get("content-type") || "").toLowerCase();
       streamingSupported = contentType.includes("text/event-stream");

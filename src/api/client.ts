@@ -464,6 +464,7 @@ export interface DoctorReport {
 
 export interface RedTeamData {
   allowlist: string[];
+  provider_policies?: Array<{ provider: string; hosts: string[]; allowed_test_classes: Array<"BENIGN" | "ADVERSARIAL">; authorization_basis: string; reviewed_at: string; terms_urls: string[] }>;
   verifying_key_hex: string;
   scopes: Array<{
     claims: {

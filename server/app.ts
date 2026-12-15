@@ -1,4 +1,5 @@
 import { exportCycloneDx16 } from "./cyclonedx-export.ts";
+import { providerPolicyProfiles } from "./provider-policy.ts";
 import { canonicalizeHostname } from "./ssrf.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -2245,6 +2246,7 @@ export function createWardenApp(opts: WardenAppOptions) {
 
     res.json({
       allowlist: redteamAllowlist,
+      provider_policies: providerPolicyProfiles(redteamAllowlist),
       verifying_key_hex: keyring.getActiveKey().public_key_der_hex,
       scopes,
       preflights,

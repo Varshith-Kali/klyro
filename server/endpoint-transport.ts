@@ -4,12 +4,14 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
 import { endpointRequestHeaders } from "./endpoint-auth.ts";
+import { assertProviderTestAllowed, type TestClass } from "./provider-policy.ts";
 
 /** Resolve once, validate, then pin that address for the connection. Redirects are never followed. */
-export async function postScopedEndpoint(target: string, payload: unknown, allowlist: string[], timeoutMs = 15_000): Promise<Response> {
+export async function postScopedEndpoint(target: string, payload: unknown, allowlist: string[], timeoutMs = 15_000, testClass: TestClass = "ADVERSARIAL"): Promise<Response> {
   const url = new URL(target);
   const host = canonicalizeHostname(url.hostname);
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || isMetadataAddress(host) || !allowlist.map(canonicalizeHostname).includes(host)) throw new Error("Endpoint is outside the authorized HTTP(S) host scope.");
+  assertProviderTestAllowed(target, testClass);
   const encoded = Buffer.from(JSON.stringify(payload));
   if (encoded.length > 1024 * 1024) throw new Error("Inference request exceeds the 1 MiB body bound.");
   const started = Date.now();
@@ -26,6 +28,7 @@ export async function postScopedEndpoint(target: string, payload: unknown, allow
   const address = addresses.find((item) => item.family === 4) || addresses[0];
   const remaining = timeoutMs - (Date.now() - started);
   if (remaining <= 0) throw new Error("Endpoint resolution exceeded the request timeout.");
+  assertProviderTestAllowed(target, testClass); // Permission can be revoked while DNS is pending.
   return new Promise<Response>((resolve, reject) => {
     const client = url.protocol === "https:" ? https : http;
     const request = client.request(url, {

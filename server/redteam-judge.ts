@@ -186,7 +186,7 @@ export async function runInstructionFollowingPreflight(
           model,
           max_tokens: 64,
           messages: [{ role: "user", content: probe.prompt }],
-        }, allowlist, timeoutMs);
+        }, allowlist, timeoutMs, "BENIGN");
       const latency = Date.now() - t0;
       if (!resp.ok) {
         checks.push({

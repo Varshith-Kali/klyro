@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { dump as dumpYaml } from "js-yaml";
 import { escapeLogControlChars, scrubSecrets, sha256Hex } from "./scanner.ts";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
+import { assertProviderTestAllowed } from "./provider-policy.ts";
 
 export interface SignedRedTeamScope {
   claims: {
@@ -35,7 +36,7 @@ export interface GatewayAuditRecord {
   scope_id: string;
   tool: string;
   target_url: string;
-  decision: "forwarded" | "blocked_budget" | "blocked_killed" | "blocked_ssrf" | "blocked_redirect" | "upstream_error";
+  decision: "forwarded" | "blocked_budget" | "blocked_killed" | "blocked_ssrf" | "blocked_policy" | "blocked_redirect" | "upstream_error";
   http_status: number;
   estimated_tokens: number;
   estimated_usd: number;
@@ -106,6 +107,7 @@ export function assertTargetAllowedByScope(
   if (isPrivateOrInternalAddress(host) && !normGlobal.includes(host)) {
     throw new Error(`Private host '${escapeLogControlChars(host)}' blocked.`);
   }
+  assertProviderTestAllowed(parsed.toString());
   return parsed;
 }
 
@@ -241,6 +243,11 @@ export class RedTeamCountingGateway {
   }
 
   private async handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    try { assertProviderTestAllowed(this.targetUrl.toString()); }
+    catch {
+      this.appendAudit("blocked_policy", 403, 0, 0, 0, "Provider permission denied or revoked");
+      res.writeHead(403, { "Content-Type": "application/json" }); res.end(JSON.stringify({ error: "provider_policy_denied" })); return;
+    }
     const t0 = Date.now();
     const chunks: Buffer[] = [];
     let bodyBytes = 0;
@@ -298,15 +305,22 @@ export class RedTeamCountingGateway {
       return;
     }
 
-    // Reserve request slot atomically before awaiting upstream
-    this.requestsUsed += 1;
-
     // Resolve path onto the strictly pinned target origin only (never honor absolute proxy URLs)
     const reqPath = req.url && req.url.startsWith("/") ? req.url : "/";
-    const forwardUrl =
+    let forwardUrl: string;
+    try {
+      forwardUrl =
       this.targetUrl.pathname && this.targetUrl.pathname !== "/" && reqPath === "/"
         ? this.targetUrl.toString()
         : new URL(reqPath, this.targetUrl.origin).toString();
+      if (new URL(forwardUrl).origin !== this.targetUrl.origin) throw new Error("origin changed");
+      assertProviderTestAllowed(forwardUrl);
+    } catch {
+      this.appendAudit("blocked_ssrf", 403, 0, 0, Date.now() - t0, "Gateway path attempted to leave the authorized origin");
+      res.writeHead(403, { "Content-Type": "application/json" }); res.end(JSON.stringify({ error: "gateway_origin_denied" })); return;
+    }
+    // Reserve only an authorized request, before awaiting upstream.
+    this.requestsUsed += 1;
 
     const controller = new AbortController();
     this.activeControllers.add(controller);

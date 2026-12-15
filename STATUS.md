@@ -2,6 +2,12 @@
 
 Updated 2026-12-15. This is the current status source; private raw transcripts remain under ignored `evidence/runs/`.
 
+## Lean live campaign — Step 0 checkpoint (2026-12-15)
+
+Provider permission guard implemented across plan creation, transport, native request reservation, Garak/Promptfoo runners and legacy gateway. Groq and Cloudflare default to BENIGN only; unreviewed remote inference is blocked. Server-owned expiring exact-host records support individually reviewed authorization; user/run bodies cannot grant it. UI displays policy status and disables adversarial creation. Revocations are checked during running gateways. Also fixed a legacy protocol-relative path origin escape and added denial auditing.
+
+Focused verification: final 35 passed / one PostgreSQL-cache check skipped in the standalone run, including 21 policy controls; typecheck/build, secrets, code quality, claims and documentation checks pass. Private raw evidence: `evidence/runs/20261215T131509Z-provider-policy/`. Browser verification: 40 UI states, zero page errors, overflow or axe violations, including provider badges and blocked creation controls; fresh isolated native PostgreSQL 15.20, evidence `evidence/runs/20261215T131716Z/test-instance/`. No hosted inference calls or new model downloads performed. The new expanded campaign is NOT_RUN beyond Step 0; existing historical benchmarks below are not reclassified as its results. See AUTHORIZATION_REGISTER.md, DEFECT_LOG.md and LIVE_TEST_REPORT.md for policy clauses, actual defects and the free alternative plan. The attachment requires review after Step 0 before the quota governor and live benchmark lanes.
+
 ## Research-led stack and release assessment (2026-12-15)
 
 **Publication decision:** suitable for a documented source/local preview; **NO-GO for enterprise production/GA, universal-model coverage or paid-platform parity claims**. The current open-source stack is appropriate for its verified scope. No rewrite or extra scanner count establishes accuracy. Independent reviewed-label/held-out evaluation, real RAG/agent and multimodal conformance, OS-level scanner isolation, distributed recovery/scale validation, runtime capability instrumentation and independent security review remain release gates. Paid parity is NOT_MEASURED; no licensed commercial comparator was available. The source-backed pipeline recommendation and benchmark protocol are consolidated in COMPETITIVE_MATRIX.md.

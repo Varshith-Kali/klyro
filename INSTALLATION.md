@@ -111,6 +111,14 @@ Promptfoo now replays all scope-authorized native probes within the run budget. 
 
 ## Publication scope and interoperable exports
 
+### Provider permissions for live evaluations
+
+The platform now blocks unreviewed remote inference endpoints. Groq and Cloudflare default to **benign only**; the current reviewed policies do not grant adversarial permission. Local loopback endpoints remain available for authorized tests, with the existing host/scope/budget controls. This applies equally to native, Garak and Promptfoo traffic. Hosted attacker/generator or grader models are not enabled by these fixed local tool profiles.
+
+For an individually reviewed endpoint, set `KLYRO_PROVIDER_POLICY_FILE` to an absolute path under ignored `evidence/runs/`. The file is a JSON array of permission metadata records. Each record requires `provider`, exact canonical `hosts`, `allowed_test_classes` (BENIGN and/or ADVERSARIAL), `authorization_basis`, `authorization_reference`, `reviewed_at`, future `expires_at`, and HTTPS `terms_urls`. ADVERSARIAL requires basis `owner_authorized` or `written_permission`; Groq/Cloudflare require `written_permission`. An operator must retain the actual authorization privately and register its redacted basis in AUTHORIZATION_REGISTER.md. No API/run parameter can grant this permission. This is an operator declaration; the platform cannot independently authenticate a provider's written approval.
+
+Missing/unreadable/expired/invalid permission files fail closed; exact-host records can also restrict local endpoints. Changes are re-read before each outbound request, so revocation blocks a running gateway. Never store API keys or challenge flags in that file. Continue to configure credentials through the server environment and exact HTTPS host binding documented above. BENIGN permission does not implement provider rate limits: the quota-aware governor is a separate pending milestone, and no hosted performance run should start before it is reviewed.
+
 Use this release as a documented local/preview platform. Do not market universal-model coverage, neural-backdoor clearance, paid-platform parity, calibrated general accuracy or production certification. STATUS.md contains the release decision and observed tests; COMPETITIVE_MATRIX.md contains source-backed stack and comparison criteria.
 
 Ollama assessments now inspect model blobs as GGUF using bounded ranges, alongside the manifest, config and template layers. Descriptor sizes/digests are checked for fully fetched config layers; weights retain explicit structural coverage. Unsupported layer types and file caps are reported as skips. This does not run arbitrary Ollama models or inspect every tensor payload.

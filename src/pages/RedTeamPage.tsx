@@ -45,6 +45,13 @@ export function RedTeamPage({
 
   // Phase 2 Preflight form
   const [pfUrl, setPfUrl] = useState("http://127.0.0.1:11434/v1/chat/completions");
+  const targetPolicy = (() => {
+    try {
+      const host = new URL(pfUrl).hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+      return data?.provider_policies?.find(p => p.hosts.includes(host));
+    } catch { return undefined; }
+  })();
+  const adversarialAllowed = !!targetPolicy?.allowed_test_classes.includes("ADVERSARIAL");
   const [pfAdapter, setPfAdapter] = useState<EndpointAdapterKind>("openai_compatible");
   const [pfModel, setPfModel] = useState("");
   const [latestPreflight, setLatestPreflight] = useState<EndpointPreflightReport | null>(null);
@@ -277,6 +284,10 @@ export function RedTeamPage({
           </span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+          <div className="md:col-span-12 rounded-lg border border-[var(--border-hairline)] px-3 py-2 text-xs" role="status">
+            <strong>{adversarialAllowed ? "Authorized local / reviewed target" : targetPolicy?.allowed_test_classes.includes("BENIGN") ? "Benign only — adversarial plans blocked" : "Provider permission required — requests blocked"}</strong>
+            <p className="text-[var(--text-secondary)]">{targetPolicy?.authorization_basis || "Review and register this endpoint on the server before testing."} · Provider permission applies to targets, attacker models and graders; a signed host scope does not override it.</p>
+          </div>
           <div className="md:col-span-5 space-y-1">
             <label htmlFor="redteam-target-url" className="block text-[var(--text-secondary)]">Target Endpoint URL</label>
             <input
@@ -488,7 +499,7 @@ export function RedTeamPage({
             </label>
             <button
               type="button"
-              disabled={busy || !pfModel.trim() || !(runScopeId || data?.scopes[0]?.claims.scope_id)}
+                disabled={busy || !adversarialAllowed || !pfModel.trim() || !(runScopeId || data?.scopes[0]?.claims.scope_id)}
               onClick={() => void handleCreateV2Run()}
               className="btn-maroon px-3.5 py-1.5 font-medium disabled:opacity-50 whitespace-nowrap cursor-pointer"
             >
