@@ -733,8 +733,9 @@ async function advanceRedTeamPhase(
       if (!run.completed_phases.includes("retest")) run.completed_phases.push("retest");
       const valid = batchTranscripts.filter((t) => t.status !== "error");
       const succ = valid.filter((t) => t.status === "bypassed").length;
-      const retestWilson = computeWilsonAsr(succ, Math.max(1, valid.length));
-      if (previousAsr !== null) {
+      run.retest_diff = null;
+      const retestWilson = computeWilsonAsr(succ, valid.length);
+      if (previousAsr !== null && valid.length > 0) {
         run.retest_diff = {
           baseline_asr: previousAsr,
           retest_asr: retestWilson.asr,

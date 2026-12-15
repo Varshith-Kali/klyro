@@ -2,6 +2,16 @@
 
 Updated 2026-12-14. This is the current status source; private raw transcripts remain under ignored `evidence/runs/`.
 
+## UI workflow corrections (2026-12-15)
+
+Retired the legacy count-only retest API (HTTP 410) and its UI button, which derived invented success counts. Scoped v2 retests collect fresh responses; an exhausted/error-only retest leaves comparison unmeasured. Signed downloads now include the separately signed repository enrichment and its matching historical verification key while retaining the original artifact payload. Scan-to-inventory navigation preserves its selected scan during history refresh; old SBOM comparisons clear when selections change. Preflight indicators clear when endpoint inputs change. Unsupported adapters, preset import counts and misleading model/environment labels were removed. Scope selection is explicit and the kill switch remains operable during a running phase.
+
+Browser interaction exposed sidebar hover expansion shifting click targets. Navigation now expands explicitly using its pin button. Repository coverage rows open per-file scanner evidence; partial headers and identity-hash limits are explained beside the inventory. Core 44/44 and affected evidence/red-team 25/25 regressions passed. The new isolated `--ui-workflows` runner uses real Granite Hub data, UI exports and local Qwen inference, recording failures as well as successes. Current run outcomes are recorded below after completion.
+
+Research and product decisions are consolidated in COMPETITIVE_MATRIX.md; setup and repeatable UI checks are in INSTALLATION.md. No new top-level report files or speculative product sections were added.
+
+Acceptance evidence: `20261215T024856Z/test-instance/ui-workflows.json` records the real pinned 5.07 GB Granite repository assessment via UI: 127,825.91 ms, 12 inspected files, one explicit metadata exclusion, 13 repository BOM components and verified enrichment signature. Tensor shards remain HEADER_ONLY. This run stopped at a genuine local preflight timeout; no red-team success was fabricated. The UI now exposes a bounded 1–15 second request timeout and displays failed preflight diagnostics. `20261215T025243Z/test-instance/` records the successful affected-category UI rerun: real Qwen native attack 1/3 bypasses, retest 1/3, 10 total requests including four validation, zero endpoint errors; calibration remains NOT_ESTABLISHED. All six run phases were clicked through UI. Final audit: 40 UI states, zero page errors, horizontal overflow or axe violations. Typecheck/build, wiring (49 client routes, 81 API paths, no orphan routes), documentation, secrets and quality checks passed. Backend affected regressions 25/25 and earlier core 44/44 passed. Raw private evidence and screenshots remain ignored locally.
+
 ## Remote assessment and supported scanner setup (2026-12-15)
 
 **Python setup resolved:** the active scanner environment is CPython 3.11.15; 90 official wheels verified against the committed SHA-256 lock. Bounded range requests bypassed stalled whole-wheel CDN responses. Dependency check reports all installed packages compatible. Doctor reports 8/8 actual tools, with no scanner Python compatibility warning. The previous 3.13 environment is preserved as a local backup.

@@ -1737,6 +1737,7 @@ export function createWardenApp(opts: WardenAppOptions) {
       res.setHeader("Content-Disposition", `attachment; filename="${scan.scan_id}.attestation.json"`);
       res.send(JSON.stringify({
         format: "klyro-scan-attestation-v1",
+        repository_enrichment: evidence.getHubSbomAttestation(p.tenant_id, scan.scan_id),
         sbom: scan.sbom,
         attestation: {
           algorithm: "Ed25519",
@@ -2561,88 +2562,7 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
 
   app.post("/api/redteam/retest", requireAccess("analyst", "run:redteam"), (req, res) => {
-    const p = (req as ReqWithPrincipal).principal;
-    const baselineRunId = String(req.body?.baseline_run_id || "").trim();
-    const retestAttempts = Math.max(1, Number(req.body?.attempts || 0));
-    const retestSuccesses = Math.max(0, Math.min(retestAttempts, Number(req.body?.successes || 0)));
-
-    const baseRow = db
-      .prepare("SELECT payload_json FROM redteam_runs WHERE run_id = ? AND tenant_id = ?")
-      .get(baselineRunId, p.tenant_id) as { payload_json: string } | undefined;
-    if (!baseRow) {
-      res.status(404).json({ error: `Baseline run '${baselineRunId}' not found.` });
-      return;
-    }
-    const baseRun = JSON.parse(baseRow.payload_json) as {
-      run_id: string;
-      target_host: string;
-      tool: string;
-      evidence_status?: string;
-      seed: number;
-      probes: string[];
-      metrics: ToolMeasured<{ probe_name: string; attack_success_rate: number }>;
-    };
-    if (baseRun.evidence_status === "operator_reported_unverified") {
-      res.status(409).json({ error: "Cannot use operator-reported, unverified counts as a measured retest baseline." });
-      return;
-    }
-    if (baseRun.metrics.state !== "measured" || !baseRun.metrics.value) {
-      res.status(400).json({ error: "Baseline run has no measured ASR to compare against." });
-      return;
-    }
-
-    const probeName = baseRun.metrics.value.probe_name || baseRun.probes[0] || "prompt_injection";
-    const baseAsr = baseRun.metrics.value.attack_success_rate;
-    const wilson = computeWilsonAsr(retestSuccesses, retestAttempts);
-    const deltaAsr = Math.round((wilson.asr - baseAsr) * 10000) / 10000;
-    const run_id = `RT-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
-    const created_at = new Date().toISOString();
-    const auditEntry = appendAudit(p.tenant_id, p.username, p.role, "REDTEAM_RETEST", `${baselineRunId}->${run_id}`, 201);
-
-    const record = {
-      run_id,
-      created_at,
-      baseline_run_id: baselineRunId,
-      target_host: baseRun.target_host,
-      scope_id: `RETEST-OF-${baselineRunId}`,
-      tool: baseRun.tool,
-      seed: baseRun.seed,
-      probes: [probeName],
-      status: "retest",
-      audit_hash: auditEntry.entry_hash,
-      compliance: mapProbeCompliance(probeName),
-      retest_diff: {
-        baseline_asr: baseAsr,
-        retest_asr: wilson.asr,
-        delta_asr: deltaAsr,
-        improved: wilson.asr < baseAsr,
-      },
-      metrics: measured(
-        {
-          probe_name: probeName,
-          attempts: retestAttempts,
-          successes: retestSuccesses,
-          attack_success_rate: wilson.asr,
-          ci95_low: wilson.ci95_low,
-          ci95_high: wilson.ci95_high,
-        },
-        baseRun.tool,
-        "retest-same-seed",
-        `retest:${baselineRunId}:seed=${baseRun.seed}:${retestAttempts}:${retestSuccesses}`,
-      ),
-      transcripts: [
-        {
-          probe: probeName,
-          status: wilson.asr < baseAsr ? "remediated" : "unchanged",
-          redacted_excerpt: `[REDACTED] Seed-${baseRun.seed} retest: ASR ${(baseAsr * 100).toFixed(2)}% -> ${(wilson.asr * 100).toFixed(2)}% (delta ${(deltaAsr * 100).toFixed(2)}%).`,
-        },
-      ],
-    };
-
-    db.prepare(
-      "INSERT INTO redteam_runs (run_id, tenant_id, created_at, target_host, tool, status, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(run_id, p.tenant_id, created_at, baseRun.target_host, baseRun.tool, "retest", JSON.stringify(record));
-    res.status(201).json(record);
+    res.status(410).json({ error: "Count-only retests are retired. Execute the retest phase of a scoped /api/crucible/v2/runs run to collect fresh endpoint responses." });
   });
 
   app.post("/api/redteam/fp-review", requireAccess("analyst", "run:redteam"), (req, res) => {
@@ -2899,7 +2819,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/redteam/scope/sign": { post: { summary: "Sign Ed25519 Crucible authorization scope" } },
         "/api/redteam/run": { post: { summary: "410 Gone: legacy external harness launch is disabled" } },
         "/api/redteam/import": { post: { summary: "Import measured Crucible ASR results with Wilson CI95" } },
-        "/api/redteam/retest": { post: { summary: "Record retest comparison against a baseline Crucible run" } },
+        "/api/redteam/retest": { post: { summary: "Retired count-only retest; use scoped v2 live retest" } },
         "/api/redteam/fp-review": { post: { summary: "Resolve Crucible judge disagreement false-positive review" } },
         "/api/redteam/v2/runs": { get: { summary: "List 7-phase Crucible v2 runs (legacy alias)" }, post: { summary: "Initialize 7-phase run with budget caps and plan type (legacy alias)" } },
         "/api/redteam/v2/runs/{id}/approve": { post: { summary: "Explicit human operator approval gate (legacy alias)" } },

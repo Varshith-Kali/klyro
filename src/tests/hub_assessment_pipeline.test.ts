@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -367,6 +368,14 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     const download = await fetch(`${apiBaseUrl}/api/scans/${body.model_scan_summary.primary_scan_id}/bundle?format=cyclonedx`, { headers: { Authorization: `Bearer ${authToken}` } });
     expect(download.status).toBe(200);
     expect((await download.json()).components.length).toBe(body.aisbom.components_count);
+    const signedDownload = await fetch(`${apiBaseUrl}/api/scans/${body.model_scan_summary.primary_scan_id}/bundle?format=attestation`, { headers: { Authorization: `Bearer ${authToken}` } });
+    expect(signedDownload.status).toBe(200);
+    const signedBom = await signedDownload.json();
+    const enrichment = signedBom.repository_enrichment;
+    expect(JSON.parse(enrichment.canonical_json).bom.components.length).toBe(body.aisbom.components_count);
+    expect(signedBom.sbom).toEqual(scanDetail.sbom);
+    expect(crypto.createHash("sha256").update(`${enrichment.previous_hash}\n${enrichment.canonical_json}`).digest("hex")).toBe(enrichment.record_hash);
+    expect(crypto.verify(null, Buffer.from(enrichment.record_hash), crypto.createPublicKey({ key: Buffer.from(enrichment.verifying_key_hex, "hex"), format: "der", type: "spki" }), Buffer.from(enrichment.signature_ed25519_hex, "hex"))).toBe(true);
     const coverageRes = await fetch(`${apiBaseUrl}/api/evidence/coverage?scan_id=${body.model_scan_summary.primary_scan_id}`, {
       headers: { Authorization: `Bearer ${authToken}` },
     });

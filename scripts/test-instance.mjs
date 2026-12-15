@@ -21,6 +21,7 @@ if (fs.existsSync(envFile)) throw new Error("Refusing to overwrite existing .env
 const args = process.argv.slice(2);
 const runAssessment = args.includes("--assessment");
 const runEndpointTools = args.includes("--endpoint-tools");
+const runUiWorkflows = args.includes("--ui-workflows");
 const runUiAudit = args.includes("--ui-audit");
 const runHubSmoke = args.includes("--hub-smoke");
 const runHubCorpus = args.includes("--hub-corpus");
@@ -282,6 +283,11 @@ try {
       : ["node_modules/vitest/vitest.mjs", "run", "tests/host"];
     const suite = await runNode(suiteArgs, childEnv, "SUITE");
     if (suite.code !== 0) throw new Error(`${suiteArg} failed; see raw transcript.`);
+  }
+
+  if (runUiWorkflows) {
+    const workflow = await runNode(["scripts/run-ui-workflows.mjs"], childEnv, "UI_WORKFLOWS");
+    if (workflow.code !== 0) throw new Error("UI workflows failed; see raw transcript.");
   }
 
   if (runUiAudit) {

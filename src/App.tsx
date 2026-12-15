@@ -99,7 +99,6 @@ function KlyroConsoleShell() {
   const [screen, setScreen] = useState<ScreenId>("overview");
   const [darkMode, setDarkMode] = useState<boolean>(() => readStoredBool("platform_theme_dark", false));
   const [railPinned, setRailPinned] = useState<boolean>(() => readStoredBool("platform_rail_pinned", false));
-  const [railHovered, setRailHovered] = useState<boolean>(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -118,6 +117,7 @@ function KlyroConsoleShell() {
     steps: Array<{ id: string; label: string; completed: boolean; detail?: string; action_screen: string }>;
   } | null>(null);
   const [scans, setScans] = useState<ScanSummary[]>([]);
+  const [selectedBomId, setSelectedBomId] = useState<string | undefined>();
   const [activeScan, setActiveScan] = useState<ScanDetail | null>(null);
   const [redteam, setRedteam] = useState<RedTeamData | null>(null);
   const [benchRuns, setBenchRuns] = useState<BenchRun[]>([]);
@@ -130,7 +130,7 @@ function KlyroConsoleShell() {
   const [probingTool, setProbingTool] = useState<string | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
 
-  const railExpanded = railPinned || railHovered;
+  const railExpanded = railPinned;
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
@@ -305,16 +305,8 @@ function KlyroConsoleShell() {
       <div className="top-brand-accent w-full shrink-0 sticky top-0 z-40" aria-hidden="true" />
 
       <div className="flex-1 flex min-w-0">
-        {/* Slim 60px Collapsible / Pinnable Left Icon Rail — expands cleanly to 236px on hover or pin */}
+        {/* Explicitly collapsible rail; pointer movement never relocates navigation targets */}
         <aside
-          onMouseEnter={() => setRailHovered(true)}
-          onMouseLeave={() => setRailHovered(false)}
-          onFocus={() => setRailHovered(true)}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-              setRailHovered(false);
-            }
-          }}
           aria-label="Sidebar navigation"
           className={`hidden md:flex shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-surface)] sticky top-[2px] h-[calc(100vh-2px)] transition-[width] duration-200 ease-out z-30 ${
             railExpanded ? "w-[236px]" : "w-[60px]"
@@ -322,7 +314,7 @@ function KlyroConsoleShell() {
         >
           {/* Brand Header & Pin Toggle */}
           <div className="h-14 px-3 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] overflow-hidden">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`${railExpanded ? "flex" : "hidden"} items-center gap-2.5 min-w-0`}>
               {BRAND.logoUrl ? (
                 <img
                   src={BRAND.logoUrl}
@@ -350,7 +342,7 @@ function KlyroConsoleShell() {
                 </div>
               )}
             </div>
-            {railExpanded && (
+            { (
               <button
                 type="button"
                 onClick={() => setRailPinned((p) => !p)}
@@ -372,8 +364,8 @@ function KlyroConsoleShell() {
               const active = screen === item.id;
               return (
                 <React.Fragment key={item.id}>
-                  {railExpanded && (index === 1 || index === 4 || index === 6) && (
-                    <div className={`px-2.5 ${index === 1 ? "pt-3" : "pt-5"} pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]`}>
+                  {(index === 1 || index === 4 || index === 6) && (
+                    <div aria-hidden={!railExpanded} className={`whitespace-nowrap overflow-hidden ${railExpanded ? "" : "invisible"} px-2.5 ${index === 1 ? "pt-3" : "pt-5"} pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]`}>
                       {index === 1 ? "Model security" : index === 4 ? "Inventory & analysis" : "Governance & operations"}
                     </div>
                   )}
@@ -637,7 +629,7 @@ function KlyroConsoleShell() {
                   onRequireAuth={() => setAuthModalOpen(true)}
                   onScanComplete={() => void refreshAll()}
                   onOpenScan={(id) => void handleOpenScan(id)}
-                  onNavigate={(target) => setScreen(target as ScreenId)}
+                  onNavigate={(target, scanId) => { if (target === "sbom") setSelectedBomId(scanId); setScreen(target as ScreenId); }}
                 />
               )}
               {screen === "evidence" && (
@@ -655,7 +647,7 @@ function KlyroConsoleShell() {
               {screen === "triage" && (
                 <TriagePage scans={scans} onRequireAuth={() => setAuthModalOpen(true)} />
               )}
-              {screen === "sbom" && <SbomPage scans={scans} />}
+              {screen === "sbom" && <SbomPage scans={scans} initialScanId={selectedBomId} />}
               {screen === "redteam" && (
                 <RedTeamPage
                   data={redteam}

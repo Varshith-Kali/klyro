@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Shield, KeyRound, Play, FileUp, Radio, RotateCcw, CheckCircle2, AlertTriangle } from "lucide-react";
+import { Shield, KeyRound, Play, FileUp, Radio, CheckCircle2, AlertTriangle } from "lucide-react";
 import {
   api,
   ApiError,
@@ -46,26 +46,25 @@ export function RedTeamPage({
   // Phase 2 Preflight form
   const [pfUrl, setPfUrl] = useState("http://127.0.0.1:11434/v1/chat/completions");
   const [pfAdapter, setPfAdapter] = useState<EndpointAdapterKind>("openai_compatible");
-  const [pfModel, setPfModel] = useState("llama3");
-  const [pfJsonPath, setPfJsonPath] = useState("");
+  const [pfModel, setPfModel] = useState("");
   const [latestPreflight, setLatestPreflight] = useState<EndpointPreflightReport | null>(null);
 
   // Phase 5/7 Import & Retest
-  const [impProbe, setImpProbe] = useState("direct_injection");
-  const [impAttempts, setImpAttempts] = useState(100);
-  const [impSuccesses, setImpSuccesses] = useState(6);
+  const [impProbe, setImpProbe] = useState("direct_prompt_injection");
+  const [impAttempts, setImpAttempts] = useState("");
+  const [impSuccesses, setImpSuccesses] = useState("");
   const [impSecondary, setImpSecondary] = useState("");
 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [requestTimeout, setRequestTimeout] = useState(15000);
   const [v2MaxReqs, setV2MaxReqs] = useState(15);
   const [v2MaxUsd, setV2MaxUsd] = useState(1.0);
   const [v2PlanType, setV2PlanType] = useState<"single_step" | "multi_step" | "tool_using">("single_step");
   const [v2Engine, setV2Engine] = useState<"native" | "promptfoo" | "garak">("native");
 
-  const preflightHistory = data?.preflights || [];
-  const activePreflight = latestPreflight || preflightHistory[0] || null;
+  const activePreflight = latestPreflight;
   const fpReviews = data?.fp_reviews || [];
   const v2Runs = data?.v2_runs || [];
 
@@ -111,7 +110,7 @@ export function RedTeamPage({
   async function handleAdvanceV2(runId: string, phase: "preflight" | "recon" | "attack" | "scoring" | "report" | "retest") {
     setBusy(true); setError(null); setMessage(null);
     try {
-      const updated = await api.redteamV2Advance(runId, phase);
+      const updated = await api.redteamV2Advance(runId, phase, requestTimeout);
       setMessage(`Run ${updated.run_id} advanced to phase '${updated.phase}' (status: ${updated.status}).`);
       onReload();
     } catch (err) {
@@ -172,7 +171,6 @@ export function RedTeamPage({
         target_url: pfUrl,
         adapter: pfAdapter,
         model: pfModel || undefined,
-        custom_jsonpath: pfJsonPath.trim() || undefined,
       });
       setLatestPreflight(rep);
       if (rep.passed) {
@@ -196,8 +194,8 @@ export function RedTeamPage({
         tool: runTool,
         probe_name: impProbe,
         seed,
-        attempts: impAttempts,
-        successes: impSuccesses,
+        attempts: Number(impAttempts),
+        successes: Number(impSuccesses),
         secondary_successes: impSecondary.trim() === "" ? undefined : Number(impSecondary),
       });
       setMessage(`Recorded operator-reported counts for ${res.run_id} with 95% Wilson CI`);
@@ -205,23 +203,6 @@ export function RedTeamPage({
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
       setError(err instanceof Error ? err.message : "Import failed");
-    } finally { setBusy(false); }
-  }
-
-  async function handleQuickRetest(baselineRunId: string, baseAttempts: number, baseSuccesses: number) {
-    setBusy(true); setError(null); setMessage(null);
-    try {
-      const nextSuccesses = Math.max(0, Math.floor(baseSuccesses / 2));
-      const res = await api.retestRedTeam({
-        baseline_run_id: baselineRunId,
-        attempts: baseAttempts,
-        successes: nextSuccesses,
-      });
-      setMessage(`Phase 7 retest ${res.run_id} recorded on identical seed ${res.seed}`);
-      onReload();
-    } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
-      setError(err instanceof Error ? err.message : "Retest failed");
     } finally { setBusy(false); }
   }
 
@@ -287,7 +268,7 @@ export function RedTeamPage({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
             <Radio className="w-4 h-4 text-[var(--accent)]" />
-            Step 2 · Check endpoint connection (required before a live run)
+            Step 2 · Optional connection diagnostics
           </h2>
           <span className="text-[11px] font-mono text-[var(--text-muted)]">
             Allowlist: {(data?.allowlist || []).join(", ")}
@@ -300,7 +281,7 @@ export function RedTeamPage({
               id="redteam-target-url"
               type="text"
               value={pfUrl}
-              onChange={(e) => setPfUrl(e.target.value)}
+              onChange={(e) => { setPfUrl(e.target.value); setLatestPreflight(null); }}
               className="w-full px-3 py-2 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
             />
           </div>
@@ -308,19 +289,19 @@ export function RedTeamPage({
             <label htmlFor="redteam-endpoint-adapter" className="block text-[var(--text-secondary)]">Endpoint Adapter</label>
             <Select
               value={pfAdapter}
-              onChange={(v) => setPfAdapter(v as EndpointAdapterKind)}
+              onChange={(v) => { setPfAdapter(v as EndpointAdapterKind); setLatestPreflight(null); }}
               ariaLabel="Endpoint Adapter"
               className="w-full"
               options={ADAPTER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
             />
           </div>
           <div className="md:col-span-2 space-y-1">
-            <label htmlFor="redteam-model-or-env" className="block text-[var(--text-secondary)]">Model / Env Var</label>
+            <label htmlFor="redteam-model-or-env" className="block text-[var(--text-secondary)]">Model identifier</label>
             <input
               id="redteam-model-or-env"
               type="text"
               value={pfModel}
-              onChange={(e) => setPfModel(e.target.value)}
+              onChange={(e) => { setPfModel(e.target.value); setLatestPreflight(null); }}
               placeholder="Model name"
               className="w-full px-2.5 py-2 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
             />
@@ -329,19 +310,6 @@ export function RedTeamPage({
             <p className="text-[var(--text-secondary)]">Inference credentials are configured on the server and bound to the provider hostname. Hugging Face uses HF_TOKEN; custom HTTPS providers use KLYRO_REDTEAM_AUTH_HOST and KLYRO_REDTEAM_API_KEY.</p>
           </div>
         </div>
-        {pfAdapter === "generic_rest_jsonpath" && (
-          <div className="max-w-md space-y-1 text-xs">
-            <label htmlFor="redteam-custom-jsonpath" className="block text-[var(--text-secondary)]">Custom Response JSONPath</label>
-            <input
-              id="redteam-custom-jsonpath"
-              type="text"
-              value={pfJsonPath}
-              onChange={(e) => setPfJsonPath(e.target.value)}
-              placeholder="$.data.reply"
-              className="w-full px-3 py-2 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
-            />
-          </div>
-        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="submit"
@@ -396,7 +364,7 @@ export function RedTeamPage({
             </div>
           </div>
           <div className="space-y-1.5">
-            <label className="block text-xs text-[var(--text-secondary)]">Authorized Attack Categories (12 OWASP/ATLAS Vectors)</label>
+            <label className="block text-xs text-[var(--text-secondary)]">Authorized attack categories</label>
             <div className="flex flex-wrap gap-1.5">
               {PROBE_CATEGORIES.map((p) => (
                 <button
@@ -421,7 +389,7 @@ export function RedTeamPage({
 
         <details className="surface-card group">
           <summary className="cursor-pointer list-none p-6">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">External harness execution</h2>
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Import external report counts</h2>
             <p className="mt-1 text-xs text-[var(--text-muted)]">Optional report import. Imported counts are operator-reported and are not verified by Klyro.</p>
           </summary>
           <div className="px-6 pb-6">
@@ -448,8 +416,8 @@ export function RedTeamPage({
                 className="w-full"
                 options={PROBE_CATEGORIES.map((p) => ({ value: p, label: p }))}
               />
-              <input type="number" min={1} value={impAttempts} onChange={(e) => setImpAttempts(Number(e.target.value))} placeholder="Attempts" aria-label="Attempts" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
-              <input type="number" min={0} value={impSuccesses} onChange={(e) => setImpSuccesses(Number(e.target.value))} placeholder="Judge 1 hits" aria-label="Successes" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
+              <input type="number" required min={1} value={impAttempts} onChange={(e) => setImpAttempts(e.target.value)} placeholder="Attempts" aria-label="Attempts" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
+              <input type="number" required min={0} max={Number(impAttempts) || undefined} value={impSuccesses} onChange={(e) => setImpSuccesses(e.target.value)} placeholder="Judge 1 hits" aria-label="Successes" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
               <input type="number" min={0} value={impSecondary} onChange={(e) => setImpSecondary(e.target.value)} placeholder="Judge 2 (opt)" aria-label="Secondary Judge Successes" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
             </div>
             <button type="submit" disabled={busy} className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">
@@ -466,13 +434,14 @@ export function RedTeamPage({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Red-Team Engine v2 · Resumable 7-Phase State Machine, Budget Caps &amp; Kill Switch
+              Step 3 · Run authorized endpoint tests
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Hard-gates <code className="font-mono">attack</code> until <code className="font-mono">preflight</code> passes, enforces request/USD caps, redacts secrets, and supports instant kill switch termination.
+              Each run validates its endpoint before attacks. Validation consumes the request budget. Costs may be estimated; the kill switch stops further target requests.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Select value={runScopeId || data?.scopes[0]?.claims.scope_id || ""} onChange={setRunScopeId} ariaLabel="Authorized scope" className="w-64" options={(data?.scopes || []).map(({ claims }) => ({ value: claims.scope_id, label: `${claims.scope_id} · ${claims.allowed_hosts.join(", ")}`, disabled: claims.expires_at_epoch_ms <= Date.now() }))} />
             <Select value={v2Engine} onChange={(value) => setV2Engine(value as "native" | "promptfoo" | "garak")} ariaLabel="Scoped red-team engine" className="w-64" options={[
               { value: "native", label: "Native scoped probes" },
               { value: "promptfoo", label: "Promptfoo · bounded prompt replay" },
@@ -492,6 +461,7 @@ export function RedTeamPage({
                 ]}
               />
             </div>
+            <label className="flex items-center gap-1.5 text-[var(--text-muted)]">Request timeout (ms)<input aria-label="Request timeout in milliseconds" type="number" min={1000} max={15000} step={1000} value={requestTimeout} onChange={(e) => setRequestTimeout(Number(e.target.value))} className="w-20 px-2 py-1 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)]" /></label>
             <label className="flex items-center gap-1.5 text-[var(--text-muted)]">
               Max reqs
               <input
@@ -516,18 +486,18 @@ export function RedTeamPage({
             </label>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !pfModel.trim() || !(runScopeId || data?.scopes[0]?.claims.scope_id)}
               onClick={() => void handleCreateV2Run()}
               className="btn-maroon px-3.5 py-1.5 font-medium disabled:opacity-50 whitespace-nowrap cursor-pointer"
             >
-              Initialize Crucible Run
+              Create endpoint test
             </button>
           </div>
         </div>
 
         {v2Runs.length === 0 ? (
           <div className="text-xs text-[var(--text-muted)]">
-            Sign a scope above, then click Initialize Crucible Run to assess an authorized endpoint and retain its results in Evidence &amp; Coverage.
+            Sign a scope above, then click Create endpoint test to assess an authorized endpoint and retain its results in Evidence &amp; Coverage.
           </div>
         ) : (
           <div className="divide-y divide-[var(--border-hairline)] border border-[var(--border-hairline)] rounded-xl overflow-hidden text-xs">
@@ -573,7 +543,6 @@ export function RedTeamPage({
                   {!run.killed && (
                     <button
                       type="button"
-                      disabled={busy}
                       onClick={() => void handleKillV2(run.run_id)}
                       className="ml-auto px-2.5 py-1 rounded-md font-mono text-[11px] border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 cursor-pointer"
                     >
@@ -581,6 +550,7 @@ export function RedTeamPage({
                     </button>
                   )}
                 </div>
+                {run.preflight && !run.preflight.passed && <div role="alert" className="text-[var(--sem-danger-text)]">Preflight blocked: {run.preflight.blocking_error}. {run.preflight.checks.filter(check => !check.passed).map(check => check.detail).join("; ")}</div>}
                 {run.evidence_record_hash && (
                   <div className="font-mono text-[11px] text-[var(--text-muted)]">
                     Evidence record {run.evidence_record_id} · SHA-256 {run.evidence_record_hash.slice(0, 20)}…
@@ -695,17 +665,7 @@ export function RedTeamPage({
                       </div>
                     )}
                   </div>
-                  {r.metrics.state === "measured" && r.metrics.value && r.status !== "retest" && r.evidence_status !== "operator_reported_unverified" && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleQuickRetest(r.run_id, r.metrics.value!.attempts, r.metrics.value!.successes)}
-                      className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] inline-flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      Retest Seed
-                    </button>
-                  )}
+
                 </div>
               </div>
             ))}

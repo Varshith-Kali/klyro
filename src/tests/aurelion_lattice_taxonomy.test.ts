@@ -116,7 +116,7 @@ describe("Klyro Brand, Relational Evidence, Taxonomy & Crucible Gate", () => {
       headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({ baseline_run_id: record.run_id, attempts: 5, successes: 0 }),
     });
-    expect(retest.status).toBe(409);
+    expect(retest.status).toBe(410);
   });
 
   it("enforces Tier-3 unsupported honesty (never emits clean/PASS) and SSRF remote-reference guards", async () => {

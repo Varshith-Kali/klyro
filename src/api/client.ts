@@ -703,8 +703,6 @@ export const api = {
     successes: number;
     secondary_successes?: number;
   }) => request<RedTeamData["runs"][number]>("/api/redteam/import", { method: "POST", body: JSON.stringify(body) }),
-  retestRedTeam: (body: { baseline_run_id: string; attempts: number; successes: number }) =>
-    request<RedTeamData["runs"][number]>("/api/redteam/retest", { method: "POST", body: JSON.stringify(body) }),
   resolveFpReview: (review_id: string, disposition: "confirmed_tp" | "confirmed_fp" | "pending_review") =>
     request<FpReviewItem>("/api/redteam/fp-review", {
       method: "POST",
@@ -838,10 +836,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify(planHash ? { plan_hash: planHash } : {}),
     }),
-  redteamV2Advance: (runId: string, phase: "preflight" | "recon" | "attack" | "scoring" | "report" | "retest") =>
+  redteamV2Advance: (runId: string, phase: "preflight" | "recon" | "attack" | "scoring" | "report" | "retest", timeoutMs = 15000) =>
     request<RedTeamV2RunRecord>(`/api/crucible/v2/runs/${encodeURIComponent(runId)}/advance`, {
       method: "POST",
-      body: JSON.stringify({ phase }),
+      body: JSON.stringify({ phase, timeout_ms: timeoutMs }),
     }),
   redteamV2Kill: (runId: string, reason?: string) =>
     request<RedTeamV2RunRecord>(`/api/crucible/v2/runs/${encodeURIComponent(runId)}/kill`, {
@@ -994,6 +992,7 @@ export interface DiagnosticsSnapshot {
 }
 
 export interface RedTeamV2RunRecord {
+  preflight?: EndpointPreflightReport | null;
   engine?: "native" | "promptfoo" | "garak";
   run_id: string;
   scope_id: string;

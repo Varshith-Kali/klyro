@@ -368,6 +368,12 @@ export class EvidenceStore {
     return { bom: JSON.parse(row.canonical_json).bom, record_id: row.record_id, record_hash: row.record_hash };
   }
 
+  getHubSbomAttestation(tenantId: string, scanId: string): Obj | null {
+    const record = this.db.prepare("SELECT * FROM evidence_records WHERE tenant_id=? AND subject_id=? AND record_type='hub_aisbom' ORDER BY sequence DESC LIMIT 1").get(tenantId, scanId) as Obj | undefined;
+    if (!record) return null;
+    return { ...record, hash_recipe: "SHA256(previous_hash + newline + canonical_json)", verifying_key_hex: this.keyring.listKeys().find((key) => key.key_id === record.key_id)?.public_key_der_hex || null };
+  }
+
   private appendRecord(tenantId: string, recordType: string, subjectId: string, payload: unknown): EvidenceRecordResult {
     const previous = this.db.prepare(
       "SELECT sequence, record_hash FROM evidence_records WHERE tenant_id = ? ORDER BY sequence DESC LIMIT 1",

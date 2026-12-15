@@ -28,9 +28,8 @@ type ScanSourceMode = "hub_url" | "upload" | "inert_fixture" | "local_path";
 const ADAPTER_OPTIONS: Array<{ value: EndpointAdapterKind; label: string }> = [
   { value: "openai_compatible", label: "OpenAI-Compatible (/v1/chat/completions)" },
   { value: "local_ollama_vllm", label: "Local Ollama / vLLM Server" },
-  { value: "huggingface_inference", label: "Hugging Face Inference / TGI" },
+  { value: "huggingface_inference", label: "Hugging Face Router (OpenAI-compatible)" },
   { value: "anthropic", label: "Anthropic Messages API" },
-  { value: "generic_rest_jsonpath", label: "Custom REST JSON Endpoint" },
 ];
 
 export function ScanPage({
@@ -42,7 +41,7 @@ export function ScanPage({
   onRequireAuth: () => void;
   onScanComplete: () => void;
   onOpenScan: (scanId: string) => void;
-  onNavigate?: (screen: "sbom" | "redteam" | "evidence") => void;
+  onNavigate?: (screen: "sbom" | "redteam" | "evidence", scanId?: string) => void;
 }) {
   const { pushToast } = useToast();
   const [mode, setMode] = useState<ScanSourceMode>("hub_url");
@@ -198,7 +197,7 @@ export function ScanPage({
           {
             id: "redteam",
             label: "AI Red Teaming",
-            status: hubResult ? ("complete" as const) : running ? ("active" as const) : ("pending" as const),
+            status: hubResult ? (hubResult.redteam.live_redteam_status === "COMPLETED" ? "complete" as const : hubResult.redteam.live_redteam_status === "ERROR" ? "error" as const : "pending" as const) : running ? "active" as const : "pending" as const,
             detail: hubResult ? hubResult.redteam.live_redteam_status.replace(/_/g, " ") : undefined,
           },
         ]
@@ -501,7 +500,7 @@ export function ScanPage({
                   ? "Pulling & Running Scan + AISBOM + Red Team…"
                   : "Executing Pipeline Stages…"
                 : mode === "hub_url"
-                  ? "Pull & Run Full Assessment"
+                  ? "Assess model repository"
                   : "Run Static Pipeline"}
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -569,7 +568,7 @@ export function ScanPage({
                 {onNavigate && (
                   <button
                     type="button"
-                    onClick={() => onNavigate("sbom")}
+                    onClick={() => onNavigate("sbom", hubResult.model_scan_summary.primary_scan_id)}
                     className="text-xs font-semibold text-[var(--maroon-700)] dark:text-[#F0C97C] hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
                     Open AISBOM Explorer <ArrowRight className="w-3.5 h-3.5" />
@@ -653,7 +652,7 @@ export function ScanPage({
                 <tbody className="divide-y divide-[var(--border-hairline)]">
                   {hubResult.model_scan_summary.scanned_files.map((file) => (
                     <tr key={`${file.path}:${file.scan_id}`}>
-                      <td className="px-5 py-3 font-mono text-[var(--text-primary)] break-all">{file.path}</td>
+                      <td className="px-5 py-3 font-mono text-[var(--text-primary)] break-all"><button type="button" onClick={() => onOpenScan(file.scan_id)} className="text-left underline underline-offset-2 hover:text-[var(--accent)]" aria-label={`Inspect ${file.path}`}>{file.path}</button></td>
                       <td className="px-3 py-3 text-[var(--text-secondary)]">{file.priority.replace(/_/g, " ")} · {file.coverage_class}</td>
                       <td className="px-3 py-3 font-mono text-[var(--text-secondary)]">{formatBytes(file.size_bytes)}</td>
                       <td className="px-3 py-3">
@@ -677,7 +676,7 @@ export function ScanPage({
               </table>
             </div>
             <div className="px-5 py-3 border-t border-[var(--border-hairline)] text-[10px] leading-relaxed text-[var(--text-muted)]">
-              This list reports files selected by the hub assessment pipeline. It does not claim every file in the upstream repository was scanned; skipped files show the reason returned by the backend.
+              Select a file to inspect its scanner verdicts and evidence. HEADER_ONLY means tensor contents were not inspected; repository identity is not a verified full-file hash. Skipped files show the reason returned by the backend.
             </div>
           </section>
 

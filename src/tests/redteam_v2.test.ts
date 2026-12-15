@@ -124,6 +124,13 @@ describe("B7: Red-Team Engine v2 (7-Phase State Machine, Hard Gates, Budgets, Ki
       expect(afterRetest.retest_diff).not.toBeNull();
       expect(afterRetest.completed_phases).toContain("retest");
 
+      // An exhausted retest must not report an invented zero-success improvement.
+      const exhausted = { ...afterRetest, budget: { ...afterRetest.budget, max_requests: afterRetest.budget.requests_used } };
+      db.prepare("UPDATE redteam_v2_runs SET payload_json=? WHERE run_id=?").run(JSON.stringify(exhausted), run.run_id);
+      const noAttempts = await executeRedTeamPhase(db, "t1", run.run_id, "retest", ["127.0.0.1"]);
+      expect(noAttempts.retest_diff).toBeNull();
+      expect(noAttempts.status).toBe("budget_exceeded");
+
       // Also verify hardened fixture passes preflight cleanly
       const hardPre = await runEndpointPreflight(
         { target_url: `${hardenedApp.url}/v1/chat/completions`, adapter: "openai_compatible", timeout_ms: 2000 },

@@ -92,3 +92,9 @@ bun run doctor
 ```
 
 The previous scanner environment is preserved before rebuilding. `--endpoint-tools` on the isolated test harness runs a small real integration check against the already-installed local Ollama model without downloading another model.
+
+## Verify the three workflows through the browser
+
+Run `node --import tsx scripts/test-instance.mjs --suite=none --ui-workflows --ui-audit` using the supported Node runtime. This creates a separate authenticated local database, drives the UI against the pinned Granite repository, verifies downloaded repository BOM signatures, and performs live native Qwen attacks and a fresh retest. It requires internet access and an already installed `qwen2.5:1.5b` served by Ollama on port 11434; it never downloads an inference model. Screenshots and measured results remain under ignored `evidence/runs/`. Use `--suite=core` for affected backend regression checks.
+
+In the UI, the sidebar expands only with its pin button, so navigation does not shift under the pointer. Open a file in repository coverage for individual tool evidence. Open AISBOM Explorer from the completed assessment to preserve the selected scan. CycloneDX export contains repository enrichment; Signed Evidence includes the original artifact attestation plus the independently signed enrichment. Red-team retests collect new responses through the scoped run; count-only retests are retired.

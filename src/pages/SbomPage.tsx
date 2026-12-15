@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Download, GitCompare, Package, ShieldAlert, Database } from "lucide-react";
 import { api, formatShortTime, type ProjectMlBomRecord, type ScanDetail, type ScanSummary } from "../api/client";
 import { Select } from "../components/Dropdowns";
 
-export function SbomPage({ scans }: { scans: ScanSummary[] }) {
-  const [selectedId, setSelectedId] = useState<string>(scans[0]?.id || "");
+export function SbomPage({ scans, initialScanId }: { scans: ScanSummary[]; initialScanId?: string }) {
+  const [selectedId, setSelectedId] = useState<string>(initialScanId || scans[0]?.id || "");
   const [detail, setDetail] = useState<ScanDetail | null>(null);
   const [compareId, setCompareId] = useState<string>("");
   const [diff, setDiff] = useState<{
@@ -12,6 +12,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
     removed: string[];
     changed: Array<{ name: string; from: string; to: string }>;
   } | null>(null);
+  const comparisonGeneration = useRef(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [projectPath, setProjectPath] = useState("");
@@ -23,7 +24,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
 
   useEffect(() => {
     if (!selectedId && scans.length > 0) setSelectedId(scans[0].id);
-  }, [scans, selectedId]);
+  }, [scans, selectedId, initialScanId]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -47,18 +48,26 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
   }, [selectedId]);
 
   useEffect(() => {
-    if (selectedId && !scans.some((scan) => scan.id === selectedId)) {
+    if (selectedId && selectedId !== initialScanId && !scans.some((scan) => scan.id === selectedId)) {
       setSelectedId(scans[0]?.id || "");
       setDetail(null);
     }
-  }, [scans, selectedId]);
+  }, [scans, selectedId, initialScanId]);
+
+  useEffect(() => {
+    comparisonGeneration.current++;
+    setDiff(null);
+  }, [selectedId, compareId]);
 
   const handleDiff = async () => {
     if (!selectedId || !compareId) return;
+    const generation = ++comparisonGeneration.current;
+    setError(null);
     try {
       const res = await api.sbomDiff(selectedId, compareId);
-      setDiff(res.diff);
+      if (generation === comparisonGeneration.current) setDiff(res.diff);
     } catch {
+      if (generation !== comparisonGeneration.current) return;
       setDiff(null);
       setError("Could not compare these scan AISBOMs. Confirm both scans are still available in this workspace.");
     }
@@ -231,7 +240,7 @@ export function SbomPage({ scans }: { scans: ScanSummary[] }) {
       {detail && !loading && (
         <>
           <div className="surface-card p-4 text-xs text-[var(--text-secondary)]">
-            The standalone CycloneDX download contains the model AISBOM. The signed evidence download includes the same AISBOM, the exact signed payload, and Ed25519 proof for independent verification.
+            The standalone CycloneDX download contains the model AISBOM. The signed evidence download preserves the original artifact payload and includes repository enrichment as a separate signed record when available.
           </div>
           {/* OSV Cache Freshness & Vulnerability Summary */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
