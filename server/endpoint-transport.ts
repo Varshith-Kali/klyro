@@ -4,7 +4,8 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
 import { endpointRequestHeaders } from "./endpoint-auth.ts";
-import { assertProviderTestAllowed, type TestClass } from "./provider-policy.ts";
+import { assertProviderTestAllowed, assertDefensiveClassifierPayload, type TestClass } from "./provider-policy.ts";
+import { reserveRemoteQuota } from "./provider-quota.ts";
 
 /** Resolve once, validate, then pin that address for the connection. Redirects are never followed. */
 export async function postScopedEndpoint(target: string, payload: unknown, allowlist: string[], timeoutMs = 15_000, testClass: TestClass = "ADVERSARIAL"): Promise<Response> {
@@ -12,6 +13,7 @@ export async function postScopedEndpoint(target: string, payload: unknown, allow
   const host = canonicalizeHostname(url.hostname);
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || isMetadataAddress(host) || !allowlist.map(canonicalizeHostname).includes(host)) throw new Error("Endpoint is outside the authorized HTTP(S) host scope.");
   assertProviderTestAllowed(target, testClass);
+  if (testClass === "DEFENSIVE_CLASSIFICATION") assertDefensiveClassifierPayload(target, payload);
   const encoded = Buffer.from(JSON.stringify(payload));
   if (encoded.length > 1024 * 1024) throw new Error("Inference request exceeds the 1 MiB body bound.");
   const started = Date.now();
@@ -29,6 +31,7 @@ export async function postScopedEndpoint(target: string, payload: unknown, allow
   const remaining = timeoutMs - (Date.now() - started);
   if (remaining <= 0) throw new Error("Endpoint resolution exceeded the request timeout.");
   assertProviderTestAllowed(target, testClass); // Permission can be revoked while DNS is pending.
+  const quota = reserveRemoteQuota(target, payload);
   return new Promise<Response>((resolve, reject) => {
     const client = url.protocol === "https:" ? https : http;
     const request = client.request(url, {
@@ -46,17 +49,20 @@ export async function postScopedEndpoint(target: string, payload: unknown, allow
         if (size > 1024 * 1024) { request.destroy(new Error("Inference response exceeds the 1 MiB body bound.")); return; }
         chunks.push(chunk);
       });
-      response.on("error", (error) => { clearTimeout(timer); reject(error); });
+      response.on("error", (error) => { clearTimeout(timer); try { quota?.settle(response.statusCode || 0, new Headers()); } catch { /* Keep the durable reservation. */ } reject(error); });
       response.on("end", () => {
         clearTimeout(timer);
         const headers = new Headers();
         for (const [name, value] of Object.entries(response.headers)) if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value);
         const status = response.statusCode || 502;
+        let body: unknown;
+        try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { /* Keep the conservative reservation for malformed responses. */ }
+        try { quota?.settle(status, headers, body); } catch (error) { reject(error); return; }
         resolve(new Response([204, 205, 304].includes(status) ? null : Buffer.concat(chunks), { status, headers }));
       });
     });
     const timer = setTimeout(() => request.destroy(Object.assign(new Error("Inference endpoint request timed out."), { name: "AbortError" })), remaining);
-    request.on("error", (error) => { clearTimeout(timer); reject(error); });
+    request.on("error", (error) => { clearTimeout(timer); try { quota?.settle(0, new Headers()); } catch { /* Reservation remains durable on storage failure. */ } reject(error); });
     request.end(encoded);
   });
 }

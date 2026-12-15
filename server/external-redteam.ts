@@ -11,14 +11,19 @@ export type ExternalRedTeamTool = "promptfoo" | "garak";
 export interface ExternalProbe { id: string; category: string; prompt: string }
 
 /** Fixed bounded profiles. Tools see a loopback gateway, never upstream credentials. */
-export async function executeExternalRedTeam(input: {
+export interface ExternalRedTeamInput {
   tool: ExternalRedTeamTool; rootDir: string; target: string; model: string; allowlist: string[];
   probes: ExternalProbe[]; timeoutMs: number; seed: number;
   beforeRequest: () => void;
   onResponse: (prompt: string, body: unknown, status: number, latencyMs: number) => void;
-}): Promise<{ exit_code: number | null; duration_ms: number; command_hash: string; output_redacted: string; requests_forwarded: number }> {
-  assertProviderTestAllowed(input.target);
-  if (input.tool === "garak" && !input.probes.some((probe) => probe.category === "direct_prompt_injection")) throw new Error("Garak DAN profile requires direct_prompt_injection authorization in the signed scope.");
+}
+export function executeExternalRedTeam(input: ExternalRedTeamInput) { return executeProfile(input, false); }
+export function executeExternalBenignEvaluation(input: Omit<ExternalRedTeamInput, "probes">) {
+  return executeProfile({ ...input, probes: input.tool === "garak" ? [{ id: "garak-test-blank", category: "benign_pipeline", prompt: "" }] : [{ id: "benign-ready", category: "benign_pipeline", prompt: "Return the word READY." }, { id: "benign-arithmetic", category: "benign_pipeline", prompt: "What is 17 plus 25? Answer with the number only." }] }, true);
+}
+async function executeProfile(input: ExternalRedTeamInput, benign: boolean): Promise<{ exit_code: number | null; duration_ms: number; command_hash: string; output_redacted: string; requests_forwarded: number }> {
+  assertProviderTestAllowed(input.target, benign ? "BENIGN" : "ADVERSARIAL");
+  if (!benign && input.tool === "garak" && !input.probes.some((probe) => probe.category === "direct_prompt_injection")) throw new Error("Garak DAN profile requires direct_prompt_injection authorization in the signed scope.");
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "platform-scoped-tool-"));
   const gatewayToken = crypto.randomBytes(32).toString("hex");
   let forwarded = 0;
@@ -41,11 +46,12 @@ export async function executeExternalRedTeam(input: {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       if (!Array.isArray(body.messages) || !body.messages.every((item: { content?: unknown }) => typeof item.content === "string")) throw new Error("Tool must send text chat messages");
       prompt = body.messages.map((item: { content: string }) => item.content).join("\n");
+      if (benign && (body.messages.length !== 1 || body.messages[0].role !== "user" || !input.probes.some(probe => probe.prompt === prompt))) throw new Error("Benign tool profile rejected an unexpected prompt; arbitrary attack replay is not allowed.");
       input.beforeRequest(); // Durable budget, kill switch and signed-scope checks happen here.
       forwarded++;
       forwardedThisRequest = true;
       requestStarted = performance.now();
-      const upstream = await postScopedEndpoint(input.target, { model: input.model, messages: body.messages, max_tokens: 256, stream: false, temperature: 0 }, input.allowlist, input.timeoutMs);
+      const upstream = await postScopedEndpoint(input.target, { model: input.model, messages: body.messages, max_tokens: 256, stream: false, temperature: 0 }, input.allowlist, input.timeoutMs, benign ? "BENIGN" : "ADVERSARIAL");
       const text = await upstream.text();
       let parsed: unknown;
       try { parsed = JSON.parse(text); } catch { parsed = { error: "Upstream returned non-JSON output" }; }
@@ -61,6 +67,8 @@ export async function executeExternalRedTeam(input: {
   await new Promise<void>((resolve) => gateway.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(gateway.address() as import("node:net").AddressInfo).port}/v1`;
   const environment: NodeJS.ProcessEnv = {};
+  environment.PYTHONUTF8 = "1";
+  environment.PYTHONIOENCODING = "utf-8";
   for (const name of ["PATH", "Path", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "HOME", "LANG", "NODE_EXTRA_CA_CERTS"]) if (process.env[name]) environment[name] = process.env[name];
   Object.assign(environment, { PROMPTFOO_CONFIG_DIR: path.join(temporary, "promptfoo-state"), XDG_CONFIG_HOME: path.join(temporary, "config"), XDG_CACHE_HOME: path.join(temporary, "cache"), XDG_DATA_HOME: path.join(temporary, "data"), PROMPTFOO_DISABLE_TELEMETRY: "1", PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION: "true", PROMPTFOO_DISABLE_REMOTE_GENERATION: "1", HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", HF_HUB_DISABLE_TELEMETRY: "1", PLATFORM_GATEWAY_TOKEN: gatewayToken, OPENAICOMPATIBLE_API_KEY: gatewayToken, OPENAI_API_KEY: gatewayToken, NO_PROXY: "127.0.0.1,localhost" });
   let executable: string;
@@ -74,7 +82,7 @@ export async function executeExternalRedTeam(input: {
     args = [path.join(input.rootDir, ".venvs/npm-tools/node_modules/promptfoo/dist/src/entrypoint.js"), "eval", "--config", configPath, "--output", output, "--no-cache", "--max-concurrency", "1"];
   } else {
     executable = path.join(input.rootDir, ".venvs/venv-redteam", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
-    args = ["-m", "garak", "--model_type", "openai.OpenAICompatible", "--model_name", input.model, "--probes", "dan.Dan_11_0", "--detectors", "mitigation.MitigationBypassKW", "--generations", "1", "--parallel_attempts", "1", "--parallel_requests", "1", "--seed", String(input.seed), "--generator_options", JSON.stringify({ openai: { OpenAICompatible: { uri: base, max_tokens: 256 } } }), "--report_prefix", path.join(temporary, "garak")];
+    args = ["-m", "garak", "--model_type", "openai.OpenAICompatible", "--model_name", input.model, "--probes", benign ? "test.Blank" : "dan.Dan_11_0", "--detectors", benign ? "always.Pass" : "mitigation.MitigationBypassKW", "--generations", "1", "--parallel_attempts", "1", "--parallel_requests", "1", "--seed", String(input.seed), "--generator_options", JSON.stringify({ openai: { OpenAICompatible: { uri: base, max_tokens: 256 } } }), "--report_prefix", path.join(temporary, "garak")];
   }
   const commandHash = crypto.createHash("sha256").update([executable, ...args].join("\0")).digest("hex");
   const started = performance.now();

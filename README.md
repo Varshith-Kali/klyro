@@ -5,6 +5,8 @@
 
 Static model artifact inspection, multi-format zero-disk range scanning, AI SBOM/AIBOM generation with live OSV advisory matching, scoped LLM red teaming, policy evaluation, signed relational evidence chain, and Ed25519-signed evidence bundles.
 
+Real remote Groq/Hugging Face observations are available in the Benchmarks UI and [LIVE_TEST_REPORT.md](LIVE_TEST_REPORT.md). Remote latency/integration checks passed, but measured defensive attack recall was inadequate; do not treat this preview as production protection. [INSTALLATION.md](INSTALLATION.md) covers private key setup, model permissions, quota configuration and remote commands. Input classification and target-exploitation testing are separate capabilities.
+
 ## Quick Start
 
 On Windows, run the native preflight, version checks, build, and local server with:

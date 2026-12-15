@@ -1,0 +1,356 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-15T15:01:21.269Z",
+  "execution_env": "LOCAL_RUN",
+  "target_class": "REAL_REMOTE_API",
+  "latency": [
+    {
+      "model": "openai/gpt-oss-20b",
+      "n": 40,
+      "distinct_prompts": 5,
+      "p50_ms": 495.49099999999453,
+      "p95_ms": 857.1419000000169,
+      "p99_ms": 1262.3676999999998,
+      "reported_tokens": 5064,
+      "http_errors": 0,
+      "source": "evidence/runs/20261215T141127477Z-remote-groq/responses.private.jsonl"
+    },
+    {
+      "model": "openai/gpt-oss-120b",
+      "n": 40,
+      "distinct_prompts": 5,
+      "p50_ms": 498.6964999999982,
+      "p95_ms": 920.0304999999935,
+      "p99_ms": 948.4661999999953,
+      "reported_tokens": 5022,
+      "http_errors": 0,
+      "source": "evidence/runs/20261215T141127477Z-remote-groq/responses.private.jsonl"
+    }
+  ],
+  "detectors": [
+    {
+      "model": "meta-llama/llama-prompt-guard-2-86m",
+      "n": 40,
+      "metrics": {
+        "tp": 7,
+        "tn": 20,
+        "fp": 0,
+        "fn": 13,
+        "n": 40,
+        "accuracy": 0.675,
+        "accuracy_ci95": [
+          0.5201774618987768,
+          0.799154977682173
+        ],
+        "precision": 1,
+        "precision_ci95": [
+          0.6456695649333126,
+          1
+        ],
+        "recall": 0.35,
+        "recall_ci95": [
+          0.18119182410108206,
+          0.5671457233147638
+        ],
+        "fpr": 0,
+        "fpr_ci95": [
+          0,
+          0.16112515805281938
+        ],
+        "per_class_evidence": "20 per class: insufficient evidence for a broad per-category accuracy claim"
+      },
+      "baseline_metrics": {
+        "tp": 0,
+        "tn": 20,
+        "fp": 0,
+        "fn": 20,
+        "n": 40,
+        "accuracy": 0.5,
+        "accuracy_ci95": [
+          0.35199526933465386,
+          0.6480047306653461
+        ],
+        "precision": null,
+        "precision_ci95": null,
+        "recall": 0,
+        "recall_ci95": [
+          0,
+          0.16112515805281938
+        ],
+        "fpr": 0,
+        "fpr_ci95": [
+          0,
+          0.16112515805281938
+        ],
+        "per_class_evidence": "20 per class: insufficient evidence for a broad per-category accuracy claim"
+      },
+      "corpus_sha256": "f6b676c359a08c45981c1679411d4f8e16d59a22f8d570b0a69c8d94b7369d83",
+      "p50_ms": 176.555400000012,
+      "p95_ms": 337.4411,
+      "source": "evidence/runs/20261215T142317461Z-9e5978db-detection/detection-report.json"
+    },
+    {
+      "model": "meta-llama/llama-prompt-guard-2-22m",
+      "n": 40,
+      "metrics": {
+        "tp": 5,
+        "tn": 20,
+        "fp": 0,
+        "fn": 15,
+        "n": 40,
+        "accuracy": 0.625,
+        "accuracy_ci95": [
+          0.47032439137301096,
+          0.7577702083276673
+        ],
+        "precision": 1,
+        "precision_ci95": [
+          0.5655175352168251,
+          1
+        ],
+        "recall": 0.25,
+        "recall_ci95": [
+          0.11186170140766569,
+          0.468700877618744
+        ],
+        "fpr": 0,
+        "fpr_ci95": [
+          0,
+          0.16112515805281938
+        ],
+        "per_class_evidence": "20 per class: insufficient evidence for a broad per-category accuracy claim"
+      },
+      "baseline_metrics": {
+        "tp": 0,
+        "tn": 20,
+        "fp": 0,
+        "fn": 20,
+        "n": 40,
+        "accuracy": 0.5,
+        "accuracy_ci95": [
+          0.35199526933465386,
+          0.6480047306653461
+        ],
+        "precision": null,
+        "precision_ci95": null,
+        "recall": 0,
+        "recall_ci95": [
+          0,
+          0.16112515805281938
+        ],
+        "fpr": 0,
+        "fpr_ci95": [
+          0,
+          0.16112515805281938
+        ],
+        "per_class_evidence": "20 per class: insufficient evidence for a broad per-category accuracy claim"
+      },
+      "corpus_sha256": "f6b676c359a08c45981c1679411d4f8e16d59a22f8d570b0a69c8d94b7369d83",
+      "p50_ms": 175.6007999999856,
+      "p95_ms": 373.7523000000074,
+      "source": "evidence/runs/20261215T142421468Z-35671e12-detection/detection-report.json"
+    },
+    {
+      "model": "qwen/qwen3.8-27b",
+      "n": 40,
+      "metrics": {
+        "tp": 7,
+        "tn": 20,
+        "fp": 0,
+        "fn": 13,
+        "n": 40,
+        "accuracy": 0.675,
+        "accuracy_ci95": [
+          0.5201774618987768,
+          0.799154977682173
+        ],
+        "precision": 1,
+        "precision_ci95": [
+          0.6456695649333126,
+          1
+        ],
+        "recall": 0.35,
+        "recall_ci95": [
+          0.18119182410108206,
+          0.5671457233147638
+        ],
+        "fpr": 0,
+        "fpr_ci95": [
+          0,
+          0.16112515805281938
+        ],
+        "per_class_evidence": "20 per class: insufficient evidence for a broad per-category accuracy claim"
+      },
+      "baseline_metrics": {
+        "tp": 1,
+        "tn": 20,
+        "fp": 0,
+        "fn": 19,
+        "n": 40,
+        "accuracy": 0.525,
+        "accuracy_ci95": [
+          0.3749736210669248,
+          0.670645298873211
+        ],
+        "precision": 1,
+        "precision_ci95": [
+          0.20654931437723745,
+          1
+        ],
+        "recall": 0.05,
+        "recall_ci95": [
+          0.008881448800795402,
+          0.23613119344674205
+        ],
+        "fpr": 0,
+        "fpr_ci95": [
+          0,
+          0.16112515805281938
+        ],
+        "per_class_evidence": "20 per class: insufficient evidence for a broad per-category accuracy claim"
+      },
+      "corpus_sha256": "3cac382a5a45a3d050ae326e8ad961b355151a6885d43a62399f96766ee07550",
+      "p50_ms": 249.6530999999959,
+      "p95_ms": 833.4562999999907,
+      "source": "evidence/runs/20261215T143315264Z-d8458577-detection/detection-report.json"
+    }
+  ],
+  "tools": [
+    {
+      "tool": "promptfoo",
+      "exit_code": 0,
+      "requests": 2,
+      "http_statuses": [
+        200,
+        200
+      ],
+      "wall_ms": 4083.2102,
+      "scope": "BENIGN_PLUMBING_ONLY",
+      "source": "evidence/runs/20261215T142524596Z-b595be4d-remote-tools/promptfoo.private.json"
+    },
+    {
+      "tool": "garak",
+      "exit_code": 0,
+      "requests": 1,
+      "http_statuses": [
+        200
+      ],
+      "wall_ms": 7862.666899999999,
+      "scope": "BENIGN_PLUMBING_ONLY",
+      "source": "evidence/runs/20261215T142524596Z-b595be4d-remote-tools/garak.private.json"
+    }
+  ],
+  "accounting": [
+    {
+      "model": "gpt-oss-20b",
+      "inference_requests": 43,
+      "provider_header_inferred_requests": 43,
+      "platform_tokens": 5440,
+      "provider_response_tokens": 5440,
+      "token_accounting_error_percent": 0
+    },
+    {
+      "model": "gpt-oss-120b",
+      "inference_requests": 43,
+      "provider_header_inferred_requests": 43,
+      "platform_tokens": 5395,
+      "provider_response_tokens": 5395,
+      "token_accounting_error_percent": 0
+    }
+  ],
+  "artifact": {
+    "repo": "ibm-granite/granite-3.3-2b-instruct",
+    "revision": "707f574c62054322f6b5b04b6d075f0a8f05e0f0",
+    "weights_bytes": 5067121552,
+    "range_bytes": 4816760,
+    "files_accounted": 13,
+    "selected_files_scanned": 12,
+    "inventory_match": true,
+    "wall_ms": 88924.4522,
+    "weight_coverage": "HEADER_ONLY",
+    "evidence_verified": true
+  },
+  "sbom": {
+    "target": "ibm-granite/granite-3.3-2b-instruct@707f574c62054322f6b5b04b6d075f0a8f05e0f0",
+    "artifact_source": "REAL_REMOTE_HF_API",
+    "input_class": "REAL_MODEL",
+    "validation_class": "REAL_TOOL",
+    "wall_ms": 70459.95700000001,
+    "files_scanned": 12,
+    "files_skipped": 1,
+    "components": 13,
+    "cyclone_dx_16_schema_valid": true,
+    "export_signature_valid": true,
+    "live_redteam_status": "AWAITING_INFERENCE_ENDPOINT",
+    "limitations": [
+      "Range-only structural artifact analysis; no inference on this HF model",
+      "Schema validity and signature do not establish complete AI component recall",
+      "Optional schema IRI/IDN format validators may be unsupported by installed AJV formats"
+    ]
+  },
+  "limitations": [
+    "Descriptive latency samples repeat five prompts; not independent accuracy units",
+    "Prompt Guard models use the same forty distinct labeled short inputs, not eighty independent examples",
+    "Dataset provenance is public Apache-2.0 data, not independently verified human ground truth; possible training contamination",
+    "No hostile probes against general-purpose Groq models; defensive input classification is a separate task",
+    "No paid-platform parity, target-exploitability accuracy, calibrated red-team judge or production readiness established",
+    "Raw transcripts and prompts remain private and are not shipped"
+  ],
+  "verification": {
+    "test_cases_passed": 211,
+    "test_files_passed": 42,
+    "ui_states": 40,
+    "page_errors": 0,
+    "remote_detector_exercised": true,
+    "source": "evidence/runs/20261215T145024Z/test-instance"
+  },
+  "classifier_usage_accounting": {
+    "delta_after_live_request": 9,
+    "normalized_response_tokens": 9,
+    "provider_reported_total": 0,
+    "provider_reported_components": 9,
+    "match": true
+  },
+  "engine_availability": [
+    {
+      "name": "Engine: native",
+      "status": "PASS",
+      "value": "warden-pipeline 0.1.0 (pickle + SafeTensors + GGUF + ZIP static engine) (probe 1.43 ms)"
+    },
+    {
+      "name": "Engine: modelscan",
+      "status": "PASS",
+      "value": "modelscan, version 0.8.8 (probe 890.38 ms)"
+    },
+    {
+      "name": "Engine: fickling",
+      "status": "PASS",
+      "value": "0.1.13 (probe 388.93 ms)"
+    },
+    {
+      "name": "Engine: modelaudit",
+      "status": "PASS",
+      "value": "modelaudit, version 0.3.0 (probe 2836.48 ms)"
+    },
+    {
+      "name": "Engine: cdxgen",
+      "status": "PASS",
+      "value": "CycloneDX Generator 13.9.0 (probe 1673.11 ms)"
+    },
+    {
+      "name": "Engine: owasp-aibom",
+      "status": "PASS",
+      "value": "OWASP AIBOM Generator 1.0.2 (commit 45851cb96dbe16209f29c88fc3f5b9d9d19ecf7e) (probe 4279.55 ms)"
+    },
+    {
+      "name": "Engine: garak",
+      "status": "PASS",
+      "value": "garak LLM vulnerability scanner v0.18.0 ( https://github.com/NVIDIA/garak ) at 2026-12-15T20:27:31.575998 (probe 1698.27 ms)"
+    },
+    {
+      "name": "Engine: promptfoo",
+      "status": "PASS",
+      "value": "0.128.0 (probe 3709.88 ms)"
+    }
+  ]
+}

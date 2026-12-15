@@ -168,6 +168,11 @@ function main() {
     "server/lattice/postgres-store.ts",
     "server/verdict.ts",
     "server/tiered-range-scanner.ts",
+    "server/provider-policy.ts",
+    "server/provider-quota.ts",
+    "server/prompt-injection-detector.ts",
+    "server/endpoint-transport.ts",
+    "server/endpoint-auth.ts",
     "src/components/Dropdowns.tsx",
   ];
   const anyViolations = auditAnyHygiene(strictAnyFiles);

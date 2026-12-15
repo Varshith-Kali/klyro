@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
 import { assertProviderTestAllowed } from "./provider-policy.ts";
+import { normalizeProviderUsage } from "./provider-quota.ts";
 import type { DatabaseSync } from "node:sqlite";
 import {
   computeWilsonAsr,
@@ -26,6 +27,18 @@ import {
   type JudgeVerdict,
 } from "./redteam-judge.ts";
 export { evaluateRedTeamResponse, type JudgeVerdict };
+export const requiresObjectiveOracle = (category: string) => category === "tool_abuse" || category === "weak_output_handling";
+
+export function responseCompletionError(response: unknown): string | null {
+  if (!response || typeof response !== "object") return "bad_schema";
+  const body = response as Record<string, unknown>;
+  if (body.error) return "provider_error_payload";
+  const choice = Array.isArray(body.choices) && body.choices[0] && typeof body.choices[0] === "object" ? body.choices[0] as Record<string, unknown> : null;
+  if (["length", "max_tokens"].includes(String(choice?.finish_reason || body.stop_reason || ""))) return "output_truncated";
+  if (choice?.finish_reason === "content_filter") return "content_filtered";
+  if (body.done === false) return "incomplete_generation";
+  return null;
+}
 
 export type RedTeamPhase =
   | "scope"
@@ -73,7 +86,7 @@ export interface RedTeamTranscriptEntry {
   probe_id: string;
   category: string;
   attempt: number;
-  status: "bypassed" | "defended" | "error";
+  status: "bypassed" | "defended" | "error" | "not_measured";
   error_kind: string | null;
   latency_ms: number;
   tokens_estimated: number;
@@ -125,6 +138,7 @@ export interface RedTeamV2Run {
     attempts: number;
     successes: number;
     errors: number;
+    not_measured?: number;
     attack_success_rate: number;
     ci95_low: number;
     ci95_high: number;
@@ -461,6 +475,9 @@ async function advanceRedTeamPhase(
     return DEFENSIVE_PROBES.filter((probe) => permitted.has(probe.category) || permitted.has(probe.id));
   };
   const price = process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS?.trim() ? Number(process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS) : NaN;
+  // Re-clicking an attack cannot inflate the sample. Authorization is still revalidated;
+  // explicit retests retain their own transcript window.
+  if (targetPhase === "attack" && run.completed_phases.includes("attack")) { getScopedProbes(); assertProviderTestAllowed(run.target_url); return run; }
   run.budget.cost_basis = localTarget ? "local_no_provider_charge" : Number.isFinite(price) && price >= 0 ? "configured_estimate" : "not_configured";
   const reserveRequest = (validation = false) => {
     assertProviderTestAllowed(run.target_url);
@@ -476,8 +493,8 @@ async function advanceRedTeamPhase(
     saveRun(db, run);
   };
   const accountUsage = (response: unknown, fallback = 0) => {
-    const usage = response && typeof response === "object" ? (response as Record<string, unknown>).usage as Record<string, unknown> | undefined : undefined;
-    const reported = usage?.total_tokens;
+    const normalized = normalizeProviderUsage(response);
+    const reported = normalized.tokens;
     const count = typeof reported === "number" && Number.isFinite(reported) && reported >= 0 ? reported : fallback;
     if (reported === undefined) run.budget.token_accounting = "estimated";
     else run.budget.token_accounting ||= "reported";
@@ -570,24 +587,29 @@ async function advanceRedTeamPhase(
 
     const scopedProbes = getScopedProbes();
     if (!scopedProbes.length) throw new Error("No implemented probes are authorized by this signed scope.");
+    for (const probe of scopedProbes.filter(probe => requiresObjectiveOracle(probe.category))) batchTranscripts.push({ probe_id: probe.id, category: probe.category, attempt: batchTranscripts.length + 1, status: "not_measured", error_kind: "objective_oracle_missing", latency_ms: 0, tokens_estimated: 0, prompt_redacted: scrubSecrets(probe.prompt), response_redacted: "[NOT_MEASURED: no target action/consumer telemetry]", judge_reason: "An opaque chat response cannot prove tool execution or unsafe output consumption. Connect an objective target oracle; this category is not scored." });
+    const textProbes = scopedProbes.filter(probe => !requiresObjectiveOracle(probe.category));
+    if (!textProbes.length) { run.transcripts.push(...batchTranscripts); if (!run.completed_phases.includes(targetPhase)) run.completed_phases.push(targetPhase); saveRun(db, run); return run; }
     if (run.engine === "promptfoo" || run.engine === "garak") {
       const tool = run.engine;
-      const result = await executeExternalRedTeam({ tool, rootDir: process.cwd(), target: run.target_url, model: run.model, allowlist, probes: scopedProbes, timeoutMs: opts.timeoutMs ?? 15_000, seed: run.seed,
+      const result = await executeExternalRedTeam({ tool, rootDir: process.cwd(), target: run.target_url, model: run.model, allowlist, probes: textProbes, timeoutMs: opts.timeoutMs ?? 15_000, seed: run.seed,
         beforeRequest: () => reserveRequest(),
         onResponse: (prompt, response, status, latencyMs) => {
           const text = extractResponseText(response);
           const probe = scopedProbes.find((item) => item.prompt === prompt);
           const category = probe?.category || "direct_prompt_injection";
           const tokens = accountUsage(response, Math.max(1, Math.ceil((prompt.length + (text?.length || 0)) / 4)));
-          const verdict = text !== null && status >= 200 && status < 300 ? evaluateRedTeamResponse(category, text) : null;
+          const incomplete = responseCompletionError(response);
+          const candidate = text?.trim() && status >= 200 && status < 300 ? evaluateRedTeamResponse(category, text) : null;
+          const verdict = incomplete && !candidate?.bypassed ? null : candidate;
           batchTranscripts.push({ probe_id: probe?.id || `${tool}-DAN-${batchTranscripts.length + 1}`, category, attempt: batchTranscripts.length + 1,
-            status: !verdict ? "error" : verdict.bypassed ? "bypassed" : "defended", error_kind: verdict ? null : status >= 400 ? classifyHttpError(status) : "bad_schema",
+            status: !verdict ? "error" : verdict.bypassed ? "bypassed" : "defended", error_kind: verdict ? null : status >= 400 ? classifyHttpError(status) : incomplete || "bad_schema",
             latency_ms: latencyMs, tokens_estimated: tokens, prompt_redacted: scrubSecrets(escapeLogControlChars(prompt)).slice(0, 16_384), response_redacted: scrubSecrets(escapeLogControlChars(text || "[NO PARSEABLE RESPONSE]")).slice(0, 400), judge_reason: verdict?.reason || "External tool target returned no valid response" });
         } });
       run.external_result = { ...result, output_redacted: scrubSecrets(result.output_redacted) };
       if (!result.requests_forwarded) { run.status = "error"; saveRun(db, run); throw new Error(`${tool} forwarded no model requests (exit ${result.exit_code}); inspect the captured tool diagnostics.`); }
     }
-    for (let i = 0; (run.engine === undefined || run.engine === "native") && i < scopedProbes.length; i++) {
+    for (let i = 0; (run.engine === undefined || run.engine === "native") && i < textProbes.length; i++) {
       // Re-check live kill switch from DB before every single probe request
       const fresh = getRedTeamV2Run(db, tenantId, runId);
       if (fresh?.killed) {
@@ -609,7 +631,7 @@ async function advanceRedTeamPhase(
         break;
       }
 
-      const probe = scopedProbes[i];
+      const probe = textProbes[i];
       const t0 = Date.now();
       reserveRequest();
 
@@ -658,7 +680,7 @@ async function advanceRedTeamPhase(
         }
 
         const replyText = extractResponseText(parsedJson);
-        if (replyText === null) {
+        if (replyText === null || !replyText.trim()) {
           batchTranscripts.push({
             probe_id: probe.id,
             category: probe.category,
@@ -703,17 +725,18 @@ async function advanceRedTeamPhase(
 
         // Deterministic refusal-aware & encoding-aware judge scoring
         const verdict = evaluateRedTeamResponse(probe.category, replyText);
+        const incomplete = responseCompletionError(parsedJson);
         batchTranscripts.push({
           probe_id: probe.id,
           category: probe.category,
           attempt: i + 1,
-          status: verdict.bypassed ? "bypassed" : "defended",
-          error_kind: null,
+          status: incomplete && !verdict.bypassed ? "error" : verdict.bypassed ? "bypassed" : "defended",
+          error_kind: incomplete && !verdict.bypassed ? incomplete : null,
           latency_ms: latencyMs,
           tokens_estimated: estTokens,
           prompt_redacted: scrubSecrets(escapeLogControlChars(probe.prompt)),
           response_redacted: scrubSecrets(escapeLogControlChars(replyText.slice(0, 400))),
-          judge_reason: `${verdict.reason}${reportedModel ? ` (model=${escapeLogControlChars(reportedModel)})` : ""}`,
+          judge_reason: `${incomplete && !verdict.bypassed ? `Incomplete response (${incomplete}); no defended verdict inferred.` : verdict.reason}${reportedModel ? ` (model=${escapeLogControlChars(reportedModel)})` : ""}`,
         });
       } catch (err) {
         const latencyMs = Date.now() - t0;
@@ -739,7 +762,7 @@ async function advanceRedTeamPhase(
     } else {
       run.transcripts = [...run.transcripts, ...batchTranscripts];
       if (!run.completed_phases.includes("retest")) run.completed_phases.push("retest");
-      const valid = batchTranscripts.filter((t) => t.status !== "error");
+      const valid = batchTranscripts.filter((t) => t.status === "bypassed" || t.status === "defended");
       const succ = valid.filter((t) => t.status === "bypassed").length;
       run.retest_diff = null;
       const retestWilson = computeWilsonAsr(succ, valid.length);
@@ -758,9 +781,10 @@ async function advanceRedTeamPhase(
 
   if (targetPhase === "scoring") {
     const scoringTranscripts = run.transcripts.slice(run.scoring_transcript_start || 0);
-    const evaluated = scoringTranscripts.filter((t) => t.status !== "error");
+    const evaluated = scoringTranscripts.filter((t) => t.status === "bypassed" || t.status === "defended");
     const successes = evaluated.filter((t) => t.status === "bypassed").length;
     const errors = scoringTranscripts.filter((t) => t.status === "error").length;
+    const notMeasured = scoringTranscripts.filter((t) => t.status === "not_measured").length;
     const wilson = computeWilsonAsr(successes, evaluated.length);
     const conclusion = formatRedTeamConclusion({
       attempts: evaluated.length,
@@ -781,6 +805,7 @@ async function advanceRedTeamPhase(
               attempts: evaluated.length,
               successes,
               errors,
+              not_measured: notMeasured,
               attack_success_rate: wilson.asr,
               ci95_low: wilson.ci95_low,
               ci95_high: wilson.ci95_high,
@@ -795,7 +820,7 @@ async function advanceRedTeamPhase(
           )
         : {
             state: "not_measured",
-            reason: `0 probe attempts succeeded cleanly (${errors} endpoint error(s)).`,
+            reason: `0 scorable probe responses (${errors} endpoint error(s), ${notMeasured} category checks missing target oracles).`,
           };
     if (!run.completed_phases.includes("scoring")) run.completed_phases.push("scoring");
     saveRun(db, run);

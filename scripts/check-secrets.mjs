@@ -21,6 +21,7 @@ const PATTERNS = [
   { name: "github_pat", re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g },
   { name: "openai_key", re: /\bsk-(?:proj-|live-)?[A-Za-z0-9_-]{24,}\b/g },
   { name: "hf_token", re: /\bhf_[A-Za-z0-9]{20,}\b/g },
+  { name: "groq_key", re: /\bgsk_[A-Za-z0-9_-]{16,}\b/g },
   { name: "aws_access_key", re: /\bAKIA[0-9A-Z]{16}\b/g },
   { name: "private_key_pem", re: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g },
   { name: "windows_user_path", re: /[A-Za-z]:\\Users\\[A-Za-z0-9._-]+/g },
@@ -55,7 +56,7 @@ for (const rel of listRepositoryFiles(ROOT)) {
         file: rel,
         line: idx + 1,
         rule: pat.name,
-        excerpt: line.trim().slice(0, 120),
+        excerpt: `[REDACTED: ${pat.name}]`,
       });
     }
   });

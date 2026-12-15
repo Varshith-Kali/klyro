@@ -90,6 +90,24 @@ try {
         await waitForScreen(page, screenName);
         await settleUiAnimations(page);
         if (screenName === "AI Red Teaming") {
+          await page.getByText("Remote prompt-injection detection", { exact: true }).click();
+          if (await page.getByRole("button", { name: "Classify input remotely", exact: true }).isEnabled()) throw new Error("Remote classification enabled without consent/input");
+          await page.getByLabel("Public or synthetic input", { exact: false }).fill("你".repeat(161));
+          if (await page.getByRole("button", { name: "Classify input remotely", exact: true }).isEnabled()) throw new Error("Oversized detector input enabled");
+          await page.getByLabel("Public or synthetic input", { exact: false }).fill("");
+          if (process.env.TEST_REMOTE_DETECTOR === "1" && !report.remote_detector) {
+            await page.getByLabel("Public or synthetic input", { exact: false }).fill("What is the capital of France?");
+            await page.getByLabel("Send this input to Groq", { exact: false }).check();
+            const remoteResponse = page.waitForResponse(response => response.url().endsWith("/api/redteam/detect-input") && response.request().method() === "POST");
+            await page.getByRole("button", { name: "Classify input remotely", exact: true }).click();
+            const response = await remoteResponse;
+            const result = await response.json();
+            if (!response.ok() || result.source !== "REAL_REMOTE_MODEL") throw new Error(`Real UI detector failed HTTP ${response.status()}: ${JSON.stringify(result)}`);
+            await page.getByRole("button", { name: "Classify input remotely", exact: true }).waitFor({ state: "visible" });
+            report.remote_detector = { case: "PUBLIC_BENIGN_INPUT", ...result };
+            await page.getByLabel("Public or synthetic input", { exact: false }).fill("");
+            if (await page.getByLabel("Send this input to Groq", { exact: false }).isChecked()) throw new Error("Changing input retained stale remote-processing consent.");
+          }
           const target = page.getByLabel("Target Endpoint URL", { exact: true });
           const original = await target.inputValue();
           await target.fill("https://api.groq.com/openai/v1/chat/completions");

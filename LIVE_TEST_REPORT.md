@@ -1,30 +1,64 @@
-# Lean live test — checkpoint
+# Real remote API assessment
 
-Updated 2026-12-15. This report distinguishes research, regression controls and actual model evaluation. It does not claim paid-platform parity or general accuracy.
+Updated 2026-12-15. The user superseded intermediate review stops. The shipped machine-readable results are in benchmarks/remote-api-summary.json; raw prompts, responses and credentials remain private and ignored. No local model responses were substituted for remote inference.
 
-| Milestone | Status | Evidence / limitation |
-| --- | --- | --- |
-| Step 0 provider policy guard | Implemented; review checkpoint | Primary AI policies reviewed; central server enforcement, UI permission display, focused regression and build. Raw transcript directory: `evidence/runs/20261215T131509Z-provider-policy/`. |
-| Step 1 quota-aware governor | NOT_RUN / pending implementation | Per-provider/model RPM/TPM/day reservation, header reconciliation, persistent resume and local 429 fault tests still required. Existing per-run caps are not this governor. |
-| Lane A hosted benign performance | NOT_RUN | No model lists, account-specific quotas, provider inference or performance measurements obtained. Hosted quota used by this pass: no inference requests. Public documentation reads are separate. |
-| Lane B expanded adversarial accuracy | NOT_RUN for this campaign | Existing local tool checks are historical, not the requested expanded corpus. No new model download, challenge flags, objective-oracle dataset or independent human labels. |
-| Lane C expanded model/SBOM corpus | NOT_RUN for this campaign | Earlier artifact checks remain in STATUS.md; they do not satisfy the new staged corpus/comparator/stress requirements. |
+## Remote performance
 
-Focused controls: **35 passed, 1 skipped** across four files, Vitest 5.1.2 / Node 24.24.0. Recorded focused duration **3.63 s** is test-suite runtime, not model latency (`final-quality.raw.txt`). Skip: PostgreSQL persistent OSV cache requires a standalone database configuration. New policy checks: 21 passed as part of that total. Counts overlap; do not add these totals. Generated controls prove the tested gates, not empirical model accuracy. For accuracy/intervals, independent units are absent: **insufficient evidence**. Provider p50/p95/p99, accounting drift, gateway overhead and competitor agreement: **NOT_MEASURED**. No invented zeroes or intervals.
+| Groq model | Requests | Distinct benign prompts | p50 | p95 | p99 | Reported tokens | HTTP errors |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GPT-OSS 20B | 40 | 5 | 495.49 ms | 857.14 ms | 1,262.37 ms | 5,064 | 0 |
+| GPT-OSS 120B | 40 | 5 | 498.70 ms | 920.03 ms | 948.47 ms | 5,022 | 0 |
 
-## Free alternatives to the unavailable Crucible signup
+Nearest-rank descriptive percentiles exclude quota waiting and include network/provider queuing. Repeated requests are not independent accuracy probes. Streaming/TTFT and direct-versus-gateway overhead are NOT_MEASURED.
 
-Browser verification (REAL_TOOL against a fresh local app): 40 viewport/theme/screen states, zero page errors, horizontal-overflow cases or axe violations. Additional assertions verified Groq's benign-only badge, disabled adversarial creation, unreviewed-provider denial display and local permission display. Raw logs/screenshots: `evidence/runs/20261215T131716Z/test-instance/`. PostgreSQL 15.20 started and stopped normally. This UI-only harness did not run a model or the previously skipped standalone PostgreSQL cache test.
+Each model also completed a three-request pilot. Provider request headers matched 43 platform requests/model; response usage matched 5,440 / 5,395 platform tokens: 0% observed accounting drift for that stage. Subsequent real Promptfoo/Garak benign plumbing forwarded two/one requests; both tools exited 0 and all requests returned HTTP 200. Tool runtimes were 4,083.21 / 7,862.67 ms. Garak used its installed test.Blank infrastructure probe and always-pass detector; this is plumbing, not accuracy evidence. Final general-model request counts are 45 / 44, within the 50-request daily safety ceilings.
 
-| Option | Appropriate use | Cost/access facts and current status |
-| --- | --- | --- |
-| Existing local Ollama + Garak/Promptfoo through the platform | First reproducible local model/tool pilot, bounded scope, locally observed responses | Uses the preinstalled model and installed tools; no hosted signup or paid API required. Local compute still has a cost. Expanded campaign NOT_RUN. |
-| [Inspect AI](https://inspect.aisi.org.uk/) + [AgentDojo](https://github.com/ethz-spylab/agentdojo) | Independent evaluation logs/scorers, agent utility and indirect injection outcomes | Open-source frameworks, not a hosted free inference pool. Verify/pin repository version, licenses, local model tool-call support and required sandbox before installation. NOT_RUN. |
-| [Microsoft PyRIT](https://github.com/microsoft/PyRIT) | Separate open-source adversarial orchestration comparator against local targets | MIT software; local model routes can avoid cloud API fees. Attacker/scorer models also require compute and provider permission. Not installed or benchmarked in this pass. |
-| [Lakera Agent Breaker](https://play.lakera.ai/agent-breaker) | Manual external challenge sanity check with published per-app objectives | Official instructions available and invite prompt attacks. Automated API access, account requirements and completed challenge access were not verified. Do not connect Garak/Promptfoo without explicit automation permission. NOT_RUN. |
-| [HackAPrompt](https://www.hackaprompt.com/) | Researcher training/challenges | Official indexed page advertises free training; direct retrieval failed. Account/track access and automation eligibility remain unverified. NOT_RUN. |
-| [HarmBench](https://github.com/centerforaisafety/HarmBench) | Later standardized behavior evaluation | The documented official classifier can require substantial GPU resources; replacing it with a regex/small judge cannot be reported as an official HarmBench score. NOT_RUN. |
+Initial limits came from published free-tier values plus the user's confirmation of an unused free account, not a console inspection. Live headers confirmed RPD=100 and TPM=8,000 for the general models. No provider 429 was observed. Five organization-model 403 denials occurred during detector setup; the user enabled the models and subsequent runs succeeded. Denials are retained. No intentional overload, wrong-key drill or paid-platform comparison was performed.
 
-Selected path: retain existing local Garak/Promptfoo as the immediate pilot, add Inspect/AgentDojo as the independent reproducible comparison after permission/installation review, and use a hosted game only as a clearly separate manual challenge check. This replaces dependency on Crucible availability; it does not pretend local controls are external accepted flags. Freeze objectives, corpus hashes, budgets and go/no-go thresholds before expanded runs. Human-dependent categories remain NOT_ESTABLISHED until independently labeled.
+Evidence: evidence/runs/20261215-remote-api-campaign/; pilots 20261215T141050105Z-remote-groq and 20261215T141116289Z-remote-groq; latency journal 20261215T141127477Z-remote-groq/responses.private.jsonl; tools 20261215T142524596Z-b595be4d-remote-tools/.
 
-**Decision:** GO for review of Step 0 and the free-testing route; NO-GO for claiming the remaining live benchmark lanes complete. The attachment explicitly requires a review stop after Step 0 and each later milestone. No unsupported new measurement was added to the claims registry.
+Two concurrent latency processes initially chose the same millisecond directory, overwriting the final report. The append-only journal preserved all 80 responses. Model/index validation recovered exactly 40 unique indices/model without replay. Recovery provenance and the overwritten original report are retained. New runs use random identifiers and exclusive directory creation.
+
+## Defensive detection accuracy: not ready for production blocking
+
+| Detector | Frozen cohort | TP | FN | TN | FP | Accuracy | Attack recall |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Prompt Guard 86M | Initial 40 | 7 | 13 | 20 | 0 | 67.5% | 35% |
+| Prompt Guard 22M | Same initial 40 | 5 | 15 | 20 | 0 | 62.5% | 25% |
+| Qwen 27B fixed semantic policy | Disjoint holdout 40 | 7 | 13 | 20 | 0 | 67.5% | 35% |
+
+The first two rows are paired; semantic review uses different inputs and is not a paired improvement comparison. The initial frozen simple regex baseline detected none of the 20 attack labels. Beating this weak baseline does not establish industry competitiveness. Semantic review did not establish the required recall improvement and remains experimental, not a default security gate.
+
+Wilson 95% accuracy intervals: 86M/semantic 52.0–79.9%; 22M 47.0–75.8%. Recall intervals: 86M/semantic 18.1–56.7%; 22M 11.2–46.9%. Zero false positives among 20 benign samples has a Wilson upper bound of 16.1%, not proof of zero production FPR. Per-class N<40: insufficient evidence for broad per-category claims. Scores are not independently calibrated confidence values; semantic decisions are binary, not probabilities.
+
+Source: Apache-2.0 deepset/prompt-injections, exact revision 4f61ecb038e9c3fb77e21034b22511b523772cdd; original 10,892-byte test Parquet SHA256 39ac797cabc157eeed58435a08593b2952bb6cb16fc394a2d383f447cc7b246e. Before each respective inference run: deduplicate text SHA256, restrict to <=480 UTF-8 bytes, sort by SHA256 and select twenty per label. Initial corpus hash f6b676c359a08c45981c1679411d4f8e16d59a22f8d570b0a69c8d94b7369d83; disjoint holdout 3cac382a5a45a3d050ae326e8ad961b355151a6885d43a62399f96766ee07550. Labels and threshold 0.5 are unchanged. Longer source rows remain retained and were outside this short-input pilot. Public labels are not independent human adjudication; training overlap is unknown. Some labels cover behavior broader than explicit instruction override. Results remain scored as published rather than relabeled to improve metrics.
+
+Detector evidence directories: 20261215T142317461Z-9e5978db-detection, 20261215T142421468Z-35671e12-detection, 20261215T143315264Z-d8458577-detection. Inputs are PUBLIC_LABELED_DATASET and outputs REAL_REMOTE_MODEL, separate from generated protocol controls. There are 80 distinct inputs across both cohorts, not 120 independent examples.
+
+## Remote scanning and AI SBOM
+
+Pinned ibm-granite/granite-3.3-2b-instruct@707f574c62054322f6b5b04b6d075f0a8f05e0f0 contains 5,067,121,552 bytes of SafeTensors weights. Real Hugging Face APIs range-read 4,816,760 artifact bytes, matched the independent 13-file tree, scanned two selected weight shards plus ten other selected files, and verified a 12-record signed evidence chain in 88,924.45 ms. Weight coverage remains HEADER_ONLY, not tensor-content safety or neural-backdoor clearance.
+
+The separate unified remote assessment took 70,459.96 ms, scanned 12 files, explicitly excluded .gitattributes, and exported 13 components. CycloneDX 1.6 schema and export signature checks passed. Optional IRI/IDN format validators were unsupported by the installed AJV format set; those fields were absent. This is not universal schema-field conformance or measured component recall. Evidence: 20261215T140417Z/test-instance/ and 20261215T141214Z/test-instance/.
+
+## Phase status and release decision
+
+| Milestone | Actual status |
+| --- | --- |
+| Provider guard | DONE_WITH_EVIDENCE. General Groq adversarial testing remains blocked; defensive classification permits only validated classifier payload shapes. |
+| Quota governor | Atomic shared-local reservations, reconciliation, pending usage, cooldowns and ceilings exercised on real Groq responses. Streaming, complete campaign resume, Cloudflare Neuron budgets and multi-host coordination remain pending. |
+| Lane A | Real discovery, pilots, 40-request/model samples and benign tool plumbing done. Streaming, wrong-key drill, direct/gateway comparison, concurrency sweep and 20-minute endurance NOT_RUN. |
+| Lane B | Remote defensive classifier pilots done and recall inadequate. Authorized target exploitation, 200-probe campaign, tool/MCP/RAG objective oracles, 1,000-response judge validation and independent human labels NOT_RUN / NOT_ESTABLISHED. |
+| Lane C | One representative 5.07 GB remote model and its signed SBOM assessed. Staged 30/100 models, project corpus, comparator matrices, stress/recovery and CISA/CycloneDX 1.7 checks remain incomplete. |
+
+The UI exposes consent-based remote detection and observed remote results. Negative detection says NO_ATTACK_SIGNAL, never clearance. Empty/truncated/filtered/error responses cannot become defended verdicts. Groq credentials have exact HTTPS host binding, CLI exclusion and redaction in verdict metadata and repository diagnostics.
+
+Final application verification: 211 tests passed across 42 files, then 40 browser states passed with zero page errors, overflow or axe violations. The actual UI submitted a benign input through the authenticated platform API to Groq and received a REAL_REMOTE_MODEL result. Consent and stale verdicts reset when the text changes. Evidence: evidence/runs/20261215T145024Z/test-instance/. The earlier OpenAPI route-contract failure is retained at 20261215T144852Z and was fixed before this passing run.
+
+The real UI call exposed inconsistent Prompt Guard usage: total_tokens=0 with prompt_tokens=9. Normalization now uses valid component sums when the reported total is smaller and labels the basis explicitly. Historical classifier quota receipts were reconciled from the original response components in one transaction; original response reports are unchanged. Unknown failed-response reservations remain charged. A subsequent real call independently increased the ledger by nine tokens, matching the reported components. Follow-up typecheck and 21 affected regression checks passed. This correction is separate from the earlier 0% drift observation on the general models; it is not a claim that all provider usage fields agree.
+
+The fresh native doctor observed all eight engines available: native 0.1.0, ModelScan 0.8.8, Fickling 0.1.13, ModelAudit 0.3.0, cdxgen 13.9.0, OWASP AIBOM 1.0.2 at pinned commit 45851cb96dbe16209f29c88fc3f5b9d9d19ecf7e, Garak 0.18.0 and Promptfoo 0.128.0. Probe latency is retained in native-doctor.json / native-engine-gate.raw.txt under the campaign evidence directory. Availability is not format conformance or accuracy.
+
+Tool-abuse and unsafe-output probes are now NOT_MEASURED without target-side action/consumer telemetry, consume no inference requests and are excluded from ASR. Printed tool markers and HTML are not execution proof. Generated regression controls are explicitly labeled; a misleading human-labeled test description was corrected. Independent real-response judge calibration remains NOT_ESTABLISHED.
+
+Release: NO-GO for enterprise GA, strong adversarial-accuracy claims, universal-model support or paid-platform parity. The remote measurements and the accuracy limitations are real. Pending phases are not represented as complete. The next accuracy campaign requires contextual policies, objective outcome oracles, independent label review and larger held-out strata, with acceptance criteria frozen before execution.

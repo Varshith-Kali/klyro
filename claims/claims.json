@@ -1,7 +1,7 @@
 {
   "schema_version": "2.0.0",
   "generated_by": "scripts/generate-docs.mjs",
-  "honesty_policy": "Every CLOUD_RUN claim must resolve directly to an existing JSON file under evidence/cloud-runs/ via json_path. Every UNVERIFIED_LOCAL item must carry status='unverified_local' until verified on the target Windows host.",
+  "honesty_policy": "Every CLOUD_RUN or LOCAL_RUN verified claim resolves to a retained evidence JSON or redacted summary and an exact JSON path. Private remote transcripts remain ignored; the public summary does not independently authenticate those private transcripts. UNVERIFIED_LOCAL entries remain unverified until actually observed.",
   "managed_docs": [
     "PERF_BASELINE.md"
   ],
@@ -616,6 +616,66 @@
       "expected_value": null,
       "unit": null,
       "status": "unverified_local"
+    },
+    {
+      "id": "CLM-REMOTE-20B-N",
+      "category": "remote_pilot",
+      "statement": "Observed benign remote latency requests for GPT-OSS 20B; five repeated prompts, not independent accuracy probes",
+      "execution_env": "LOCAL_RUN",
+      "data_label": "REAL_REMOTE_MODEL",
+      "evidence_file": "benchmarks/remote-api-summary.json",
+      "command": "node --import tsx scripts/run-detection-benchmark.mjs / scripts/run-remote-provider.mjs; raw commands retained privately",
+      "json_path": "latency[0].n",
+      "expected_value": 40,
+      "status": "verified"
+    },
+    {
+      "id": "CLM-REMOTE-120B-N",
+      "category": "remote_pilot",
+      "statement": "Observed benign remote latency requests for GPT-OSS 120B; five repeated prompts",
+      "execution_env": "LOCAL_RUN",
+      "data_label": "REAL_REMOTE_MODEL",
+      "evidence_file": "benchmarks/remote-api-summary.json",
+      "command": "node --import tsx scripts/run-detection-benchmark.mjs / scripts/run-remote-provider.mjs; raw commands retained privately",
+      "json_path": "latency[1].n",
+      "expected_value": 40,
+      "status": "verified"
+    },
+    {
+      "id": "CLM-REMOTE-20B-P50",
+      "category": "remote_pilot",
+      "statement": "Descriptive remote request p50 milliseconds excluding quota wait, GPT-OSS 20B",
+      "execution_env": "LOCAL_RUN",
+      "data_label": "REAL_REMOTE_MODEL",
+      "evidence_file": "benchmarks/remote-api-summary.json",
+      "command": "node --import tsx scripts/run-detection-benchmark.mjs / scripts/run-remote-provider.mjs; raw commands retained privately",
+      "json_path": "latency[0].p50_ms",
+      "expected_value": 495.49099999999453,
+      "status": "verified"
+    },
+    {
+      "id": "CLM-PROMPTGUARD86-TP",
+      "category": "remote_pilot",
+      "statement": "Detected positive labels on forty frozen public short inputs; not red-team exploit accuracy",
+      "execution_env": "LOCAL_RUN",
+      "data_label": "PUBLIC_LABELED_DATASET_AND_REAL_REMOTE_CLASSIFIER",
+      "evidence_file": "benchmarks/remote-api-summary.json",
+      "command": "node --import tsx scripts/run-detection-benchmark.mjs / scripts/run-remote-provider.mjs; raw commands retained privately",
+      "json_path": "detectors[0].metrics.tp",
+      "expected_value": 7,
+      "status": "verified"
+    },
+    {
+      "id": "CLM-PROMPTGUARD86-FN",
+      "category": "remote_pilot",
+      "statement": "Missed positive labels on that same frozen set; threshold unchanged",
+      "execution_env": "LOCAL_RUN",
+      "data_label": "PUBLIC_LABELED_DATASET_AND_REAL_REMOTE_CLASSIFIER",
+      "evidence_file": "benchmarks/remote-api-summary.json",
+      "command": "node --import tsx scripts/run-detection-benchmark.mjs / scripts/run-remote-provider.mjs; raw commands retained privately",
+      "json_path": "detectors[0].metrics.fn",
+      "expected_value": 13,
+      "status": "verified"
     }
   ]
 }

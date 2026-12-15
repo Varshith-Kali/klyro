@@ -308,6 +308,7 @@ export function escapeLogControlChars(input: string): string {
 export function scrubSecrets(input: string): string {
   return input
     .replace(/\b(sk-[A-Za-z0-9_-]{16,})\b/g, "[REDACTED_API_KEY]")
+      .replace(/\b(gsk_[A-Za-z0-9_-]{16,})\b/g, "[REDACTED_GROQ_KEY]")
     .replace(/\b(hf_[A-Za-z0-9]{16,})\b/g, "[REDACTED_HF_TOKEN]")
     .replace(/\b(ghp_[A-Za-z0-9]{20,})\b/g, "[REDACTED_GH_TOKEN]")
     .replace(/\b(wdn_[A-Za-z0-9_.-]{12,})\b/g, "[REDACTED_KLYRO_KEY]")
@@ -1636,7 +1637,7 @@ export async function executeExternalScanner(
     let exitCode = 0;
     const scannerEnv: NodeJS.ProcessEnv = {};
     for (const name of ["PATH", "Path", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "LANG"]) if (process.env[name]) scannerEnv[name] = process.env[name];
-    Object.assign(scannerEnv, { PYTHONDONTWRITEBYTECODE: "1", PROMPTFOO_DISABLE_TELEMETRY: "1", HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", DO_NOT_TRACK: "1" });
+    Object.assign(scannerEnv, { PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1", PROMPTFOO_DISABLE_TELEMETRY: "1", HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", DO_NOT_TRACK: "1" });
     try {
       const res = await execFileAsync(executable, args, {
         timeout: 30_000,

@@ -4,7 +4,8 @@
  * WARNING: Strictly for authorized local testing (127.0.0.1 only).
  * NEVER imported by server.ts or shipped in production UI.
  *
- * Exposes all 7 planted LLM vulnerability categories in baseline mode,
+ * Emits seven generated response-marker categories in baseline mode. It does not execute
+ * real tools or consume HTML; those markers are not objective action/consumer oracles.
  * toggleable hardened mode, and deterministic failure-drill routes:
  *   /drill/401, /drill/403, /drill/429, /drill/500, /drill/timeout,
  *   /drill/bad-schema, /drill/truncated, /drill/schema-drift, /drill/model-swap

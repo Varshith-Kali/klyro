@@ -1,5 +1,7 @@
 import { exportCycloneDx16 } from "./cyclonedx-export.ts";
 import { providerPolicyProfiles } from "./provider-policy.ts";
+import { detectPromptInjection, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
+import { QuotaBlockedError } from "./provider-quota.ts";
 import { canonicalizeHostname } from "./ssrf.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -2258,6 +2260,20 @@ export function createWardenApp(opts: WardenAppOptions) {
     });
   });
 
+  app.post("/api/redteam/detect-input", requireAccess("analyst", "write:scans"), async (req, res) => {
+    if (req.body?.consent_remote_processing !== true || typeof req.body?.text !== "string") { res.status(400).json({ error: "Explicit consent to remote text classification and an input text are required." }); return; }
+    if (!req.body.text.trim() || Buffer.byteLength(req.body.text) > 480 || (req.body.model !== undefined && !DEFENSIVE_DETECTOR_MODELS.includes(req.body.model))) { res.status(400).json({ error: "Choose a supported defensive detector and supply 1–480 UTF-8 bytes; input is never silently truncated." }); return; }
+    try {
+      const result = await detectPromptInjection(req.body.text, req.body.model);
+      const p = (req as ReqWithPrincipal).principal;
+      appendAudit(p.tenant_id, p.username, p.role, "defensive_prompt_classification", result.model, 200);
+      res.json(result);
+    } catch (error) {
+      if (error instanceof QuotaBlockedError && error.retryAfterMs > 0) res.setHeader("Retry-After", String(Math.ceil(error.retryAfterMs / 1000)));
+      res.status(error instanceof QuotaBlockedError ? 429 : 502).json({ error: error instanceof Error ? scrubSecrets(error.message) : "Remote defensive detector unavailable; no clean verdict inferred." });
+    }
+  });
+
   app.get("/api/redteam/judge/calibration", (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const row = db.prepare("SELECT payload_json FROM judge_review_datasets WHERE tenant_id=?").get(p.tenant_id) as { payload_json: string } | undefined;
@@ -2629,7 +2645,10 @@ export function createWardenApp(opts: WardenAppOptions) {
     const rows = db
       .prepare("SELECT payload_json FROM bench_runs WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 20")
       .all(p.tenant_id) as Array<{ payload_json: string }>;
-    res.json({ runs: rows.map((r) => JSON.parse(r.payload_json)) });
+    const remotePath = path.join(rootDir, "benchmarks", "remote-api-summary.json");
+    let remote = null;
+    if (fs.existsSync(remotePath)) { try { remote = JSON.parse(fs.readFileSync(remotePath, "utf8")); } catch { /* Missing/invalid research evidence is never fabricated. */ } }
+    res.json({ runs: rows.map((r) => JSON.parse(r.payload_json)), remote });
   });
 
   app.get("/api/bench/corpus-accuracy", (_req, res) => {
@@ -2811,6 +2830,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/scans/remote-range": { post: { summary: "Tiered HTTP Range remote artifact inspector with explicit coverage classes and integrity reporting" } },
         "/api/assay/remote-validate": { post: { summary: "SSRF-guarded allowlist and cap validator for remote model/dataset references" } },
         "/api/redteam/judge/calibration": { get: { summary: "Tenant-scoped reviewed judge calibration" }, post: { summary: "Import two-reviewer JSONL calibration dataset" } },
+        "/api/redteam/detect-input": { post: { summary: "Consent-based remote defensive input classification; not target exploitation or security clearance", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["text", "consent_remote_processing"], properties: { text: { type: "string", description: "Public/synthetic untrusted input, 1–480 UTF-8 bytes; never silently truncated" }, model: { type: "string", enum: [...DEFENSIVE_DETECTOR_MODELS] }, consent_remote_processing: { type: "boolean", enum: [true] } } } } } }, responses: { "200": { description: "Observed classifier decision; a negative result is not security clearance" }, "400": { description: "Invalid input, model or missing consent" }, "429": { description: "Provider quota/cooldown prevents dispatch" }, "502": { description: "Remote classifier unavailable or malformed; no clean verdict inferred" } } } },
         "/api/scans/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report (legacy alias)" } },
         "/api/assay/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report" } },
         "/api/scans/{id}": { get: { summary: "Full Assay scan report with signed evidence-chain reference" } },

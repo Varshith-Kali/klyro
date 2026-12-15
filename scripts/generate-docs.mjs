@@ -9,9 +9,9 @@ const registry = JSON.parse(fs.readFileSync(path.join(root, 'claims/claims.json'
 const cell = (value) => String(value ?? '').replaceAll('|', '\\|').replaceAll('\n', ' ').replaceAll('npm run ', 'bun run ');
 const rows = registry.claims.map((claim) => `| [CLAIM:${cell(claim.id)}] | ${cell(claim.execution_env)} / ${cell(claim.data_label)} | ${cell(claim.statement)} | ${cell(JSON.stringify(claim.expected_value))} | ${cell(claim.status)} | ${cell(claim.evidence_file)} |`);
 const content = [
-  '# Historical verified claim reference',
+  '# Verified claim reference',
   '',
-  'Generated from the checked claim registry. These historical cloud measurements are not current Windows release acceptance. See [STATUS.md](STATUS.md) for current results and limitations.',
+  'Generated from the checked claim registry. Every row retains its environment and evidence scope. See [STATUS.md](STATUS.md) for current release acceptance and limitations.',
   '',
   '| Claim | Environment / input | Measurement | Recorded value | Status | Evidence |',
   '|---|---|---|---|---|---|',

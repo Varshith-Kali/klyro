@@ -1,0 +1,164 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+
+export interface ProviderLimits {
+  host: string; model: string; rpm: number; tpm: number; rpd: number; tpd: number;
+  observed_at: string; requests_used_today: number; tokens_used_today: number;
+}
+interface Usage { day: string; requests: number; tokens: number; request_balance: number; token_balance: number; updated: number; blocked_until: number; consecutive_429: number; daily_remaining?: number; daily_reset?: number; minute_tokens_remaining?: number; minute_reset?: number }
+export interface QuotaReservation { id: string; key: string; day: string; tokens: number; timestamp: number }
+export class QuotaBlockedError extends Error {
+  constructor(message: string, public retryAfterMs = 0) { super(message); this.name = "QuotaBlockedError"; }
+}
+export function retryAfterMs(value: string | null, now = Date.now()): number {
+  if (!value) return 0;
+  if (/^\d+(\.\d+)?$/.test(value)) return Math.ceil(Number(value) * 1000);
+  const date = Date.parse(value);
+  if (Number.isFinite(date)) return Math.max(0, date - now);
+  return 0;
+}
+export function resetDurationMs(value: string | null): number {
+  if (!value || !/^(?:\d+(?:\.\d+)?(?:ms|h|m|s))+$/.test(value)) return 60_000;
+  return [...value.matchAll(/(\d+(?:\.\d+)?)(ms|h|m|s)/g)].reduce((sum, m) => sum + Number(m[1]) * ({ ms: 1, h: 3600000, m: 60000, s: 1000 }[m[2]] || 0), 0);
+}
+const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
+export function normalizeProviderUsage(body: unknown): { tokens: number | undefined; basis: string } {
+  const usage = body && typeof body === "object" ? (body as { usage?: Record<string, unknown> }).usage : undefined;
+  if (!usage || typeof usage !== "object") return { tokens: undefined, basis: "conservative_reservation_no_usage" };
+  const valid = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  const total = valid(usage.total_tokens) ? usage.total_tokens : undefined;
+  const components = valid(usage.prompt_tokens) && valid(usage.completion_tokens) && Number.isSafeInteger(usage.prompt_tokens + usage.completion_tokens) ? usage.prompt_tokens + usage.completion_tokens : undefined;
+  if (components !== undefined && (total === undefined || total < components)) return { tokens: components, basis: "reported_components_inconsistent_total" };
+  return { tokens: total, basis: total === undefined ? "conservative_reservation_no_valid_usage" : "reported_total" };
+}
+
+/** SQLite transactions serialize reservations across API/worker processes sharing this file. */
+export class ProviderQuotaGovernor {
+  private db: DatabaseSync;
+  constructor(filename: string) {
+    fs.mkdirSync(path.dirname(path.resolve(filename)), { recursive: true });
+    this.db = new DatabaseSync(filename);
+    this.db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS provider_quota_state (quota_key TEXT PRIMARY KEY, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS provider_quota_receipts (id TEXT PRIMARY KEY, quota_key TEXT NOT NULL, payload TEXT NOT NULL, settled INTEGER NOT NULL DEFAULT 0);");
+    this.db.exec("CREATE INDEX IF NOT EXISTS quota_receipt_window ON provider_quota_receipts(quota_key,json_extract(payload,'$.timestamp'));");
+  }
+  close() { this.db.close(); }
+  private read(key: string, limits: ProviderLimits, now: number): Usage {
+    const row = this.db.prepare("SELECT payload FROM provider_quota_state WHERE quota_key=?").get(key) as { payload: string } | undefined;
+    const prior = row ? JSON.parse(row.payload) as Usage : null;
+    const day = dayOf(now);
+    const state: Usage = prior?.day === day ? prior : { day, requests: dayOf(Date.parse(limits.observed_at)) === day ? limits.requests_used_today : 0, tokens: dayOf(Date.parse(limits.observed_at)) === day ? limits.tokens_used_today : 0, request_balance: Math.floor(limits.rpm * .8), token_balance: Math.floor(limits.tpm * .8), updated: now, blocked_until: 0, consecutive_429: 0 };
+    if (prior && prior.day !== day) {
+      state.blocked_until = prior.blocked_until;
+      if (prior.daily_reset && now < prior.daily_reset) { state.daily_remaining = prior.daily_remaining; state.daily_reset = prior.daily_reset; }
+    }
+    const elapsed = Math.max(0, now - state.updated) / 60000;
+    state.request_balance = Math.min(Math.floor(limits.rpm * .8), state.request_balance + elapsed * limits.rpm * .8);
+    state.token_balance = Math.min(Math.floor(limits.tpm * .8), state.token_balance + elapsed * limits.tpm * .8);
+    state.updated = now;
+    if (state.minute_reset && now >= state.minute_reset) { delete state.minute_tokens_remaining; delete state.minute_reset; }
+    return state;
+  }
+  private save(key: string, state: Usage) { this.db.prepare("INSERT INTO provider_quota_state VALUES(?,?) ON CONFLICT(quota_key) DO UPDATE SET payload=excluded.payload").run(key, JSON.stringify(state)); }
+  private transaction<T>(fn: () => T): T {
+    this.db.exec("BEGIN IMMEDIATE");
+    try { const result = fn(); this.db.exec("COMMIT"); return result; }
+    catch (error) { this.db.exec("ROLLBACK"); throw error; }
+  }
+  plan(limits: ProviderLimits, tokens: number, now = Date.now()) {
+    const state = this.read(`${limits.host}/${limits.model}`, limits, now);
+    return { model: limits.model, max_requests_today: Math.max(0, Math.min(Math.floor(limits.rpd * .5) - state.requests, Math.floor((Math.floor(limits.tpd * .5) - state.tokens) / Math.max(1, tokens)))), requests_used: state.requests, tokens_used: state.tokens, estimated_tokens_per_request: tokens, minute_request_capacity: Math.floor(limits.rpm * .8), minute_token_capacity: Math.floor(limits.tpm * .8), blocked_until: state.blocked_until, consecutive_429: state.consecutive_429 };
+  }
+  reserve(limits: ProviderLimits, tokens: number, now = Date.now()): QuotaReservation {
+    if (!Number.isSafeInteger(tokens) || tokens < 1) throw new Error("Invalid token reservation");
+    return this.transaction(() => {
+      const key = `${limits.host}/${limits.model}`;
+      const state = this.read(key, limits, now);
+      if (state.consecutive_429 >= 3) throw new QuotaBlockedError("Provider halted after three consecutive 429 responses; resume next UTC day.");
+      if (state.blocked_until > now) throw new QuotaBlockedError("Provider retry-after cooldown active.", state.blocked_until - now);
+      if (state.requests + 1 > Math.floor(limits.rpd * .5) || state.tokens + tokens > Math.floor(limits.tpd * .5) || (state.daily_remaining !== undefined && state.daily_remaining < 1)) throw new QuotaBlockedError("Daily 50% quota budget exhausted; resume next UTC day.");
+      if (tokens > Math.floor(limits.tpm * .8)) throw new QuotaBlockedError("Request token reservation exceeds the 80% per-minute token ceiling.");
+      const rolling = this.db.prepare("SELECT COUNT(*) AS requests, COALESCE(SUM(json_extract(payload,'$.tokens')),0) AS tokens, MIN(json_extract(payload,'$.timestamp')) AS oldest FROM provider_quota_receipts WHERE quota_key=? AND json_extract(payload,'$.timestamp')>?").get(key, now - 60_000) as { requests: number; tokens: number; oldest: number | null };
+      if (rolling.requests + 1 > Math.floor(limits.rpm * .8) || rolling.tokens + tokens > Math.floor(limits.tpm * .8)) throw new QuotaBlockedError("Rolling-minute quota unavailable.", Math.max(100, (rolling.oldest || now) + 60_001 - now));
+      if (state.request_balance < 1 || state.token_balance < tokens || (state.minute_tokens_remaining !== undefined && state.minute_tokens_remaining < tokens)) {
+        const wait = Math.max((1 - state.request_balance) / (limits.rpm * .8), (tokens - state.token_balance) / (limits.tpm * .8), 0) * 60000;
+        throw new QuotaBlockedError("Per-minute quota unavailable.", Math.ceil(Math.max(wait, state.minute_reset ? state.minute_reset - now : 0, 100)));
+      }
+      state.requests++; state.tokens += tokens; state.request_balance--; state.token_balance -= tokens;
+      if (state.daily_remaining !== undefined) state.daily_remaining--;
+      if (state.minute_tokens_remaining !== undefined) state.minute_tokens_remaining -= tokens;
+      const reservation = { id: crypto.randomUUID(), key, day: state.day, tokens, timestamp: now };
+      this.save(key, state);
+      this.db.prepare("INSERT INTO provider_quota_receipts(id,quota_key,payload) VALUES(?,?,?)").run(reservation.id, key, JSON.stringify(reservation));
+      return reservation;
+    });
+  }
+  settle(limits: ProviderLimits, reservation: QuotaReservation, status: number, headers: Headers, actualTokens?: number, now = Date.now()): void {
+    this.transaction(() => {
+      const row = this.db.prepare("SELECT settled,payload FROM provider_quota_receipts WHERE id=? AND quota_key=?").get(reservation.id, reservation.key) as { settled: number; payload: string } | undefined;
+      if (!row || row.settled) return;
+      const receipt = JSON.parse(row.payload) as QuotaReservation;
+      const state = this.read(reservation.key, limits, now);
+      const actual = Number.isSafeInteger(actualTokens) && actualTokens! >= 0 ? actualTokens! : receipt.tokens;
+      if (state.day === receipt.day) state.tokens = Math.max(0, state.tokens + actual - receipt.tokens);
+      else state.tokens += actual; // Cross-midnight work is conservatively charged again.
+      state.token_balance = Math.min(Math.floor(limits.tpm * .8), state.token_balance + (now - receipt.timestamp < 60_000 ? receipt.tokens : 0) - actual);
+      if (status === 429) {
+        state.consecutive_429++;
+        state.blocked_until = Math.max(state.blocked_until, now + Math.max(retryAfterMs(headers.get("retry-after"), now), 1000 * 2 ** state.consecutive_429) + Math.floor(Math.random() * 250));
+      } else if (status >= 200 && status < 300) state.consecutive_429 = 0;
+      // Groq's requests headers are DAILY; tokens headers are PER MINUTE, never interchangeable.
+      if (limits.host === "api.groq.com") {
+        const read = (name: string) => { const value = headers.get(name); return value !== null && /^\d+$/.test(value) ? Number(value) : undefined; };
+        const dailyLimit = Math.min(limits.rpd, read("x-ratelimit-limit-requests") ?? limits.rpd);
+        const remainingRequests = read("x-ratelimit-remaining-requests");
+        if (remainingRequests !== undefined) state.daily_remaining = Math.min(state.daily_remaining ?? Infinity, Math.max(0, remainingRequests - Math.ceil(dailyLimit * .5)));
+        if (remainingRequests !== undefined) state.daily_reset = Math.max(state.daily_reset || 0, now + resetDurationMs(headers.get("x-ratelimit-reset-requests")));
+        const minuteLimit = Math.min(limits.tpm, read("x-ratelimit-limit-tokens") ?? limits.tpm);
+        const remainingTokens = read("x-ratelimit-remaining-tokens");
+        if (remainingTokens !== undefined) { state.minute_tokens_remaining = Math.min(state.minute_tokens_remaining ?? Infinity, Math.max(0, remainingTokens - Math.ceil(minuteLimit * .2))); state.minute_reset = Math.max(state.minute_reset || 0, now + resetDurationMs(headers.get("x-ratelimit-reset-tokens"))); }
+      }
+      this.save(reservation.key, state);
+      this.db.prepare("UPDATE provider_quota_receipts SET settled=1,payload=? WHERE id=?").run(JSON.stringify({ ...receipt, tokens: actual, timestamp: Math.max(receipt.timestamp, now) }), reservation.id);
+    });
+  }
+}
+
+export function readProviderLimits(host: string, model: string): ProviderLimits {
+  const filename = process.env.KLYRO_PROVIDER_LIMITS_FILE;
+  if (!filename) throw new Error("Remote inference requires KLYRO_PROVIDER_LIMITS_FILE with verified console quotas and today's prior usage; no quota is guessed.");
+  if (fs.statSync(filename).size > 65536) throw new Error("Provider quota configuration exceeds the 64 KiB bound.");
+  const rows: unknown = JSON.parse(fs.readFileSync(filename, "utf8"));
+  if (!Array.isArray(rows)) throw new Error("Provider quota configuration must be an array.");
+  const matches = rows.filter(r => r?.host === host && r?.model === model);
+  if (matches.length !== 1) throw new Error("Exactly one verified quota record is required for this provider/model.");
+  const record = matches[0] as ProviderLimits;
+  if (![record.rpm, record.tpm, record.rpd, record.tpd].every(v => Number.isSafeInteger(v) && v > 0) || ![record.requests_used_today, record.tokens_used_today].every(v => Number.isSafeInteger(v) && v >= 0) || !Number.isFinite(Date.parse(record.observed_at)) || Date.parse(record.observed_at) > Date.now() || Date.now() - Date.parse(record.observed_at) > 86400000) throw new Error("Quota records require positive integer limits and current console usage observed within 24 hours.");
+  return record;
+}
+
+export function reserveRemoteQuota(target: string, payload: unknown): { settle: (status: number, headers: Headers, body?: unknown) => void } | null {
+  const host = new URL(target).hostname.replace(/^\[|\]$/g, "");
+  if (["localhost", "127.0.0.1", "::1"].includes(host)) return null;
+  const input = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+  if (input.stream === true) throw new Error("Governed remote streaming is not yet supported; use stream:false for reconciled accounting.");
+  if (typeof input.model !== "string" || !input.model.trim()) throw new Error("Remote inference requires an explicit model for quota accounting.");
+  // Until neuron/account-shared quota accounting is implemented, fail closed rather than pretend TPM bounds Cloudflare spend.
+  if (host === "api.cloudflare.com" || host === "gateway.ai.cloudflare.com") throw new Error("Cloudflare live inference is blocked pending shared Neuron-budget accounting; token limits alone do not enforce its free quota.");
+  const limits = readProviderLimits(host, input.model);
+  const outputLimit = input.max_completion_tokens ?? input.max_tokens;
+  if (typeof outputLimit !== "number" || !Number.isSafeInteger(outputLimit) || outputLimit < 1) throw new Error("Remote inference requires a positive explicit output token bound.");
+  const tokens = Buffer.byteLength(JSON.stringify(input)) + outputLimit + 32;
+  const governor = new ProviderQuotaGovernor(process.env.KLYRO_PROVIDER_QUOTA_DB || path.resolve("data/provider-quota.sqlite"));
+  let receipt: QuotaReservation;
+  try { receipt = governor.reserve(limits, tokens); } catch (error) { governor.close(); throw error; }
+  let finished = false;
+  return { settle: (status, headers, body) => {
+    if (finished) return;
+    finished = true;
+    try {
+      governor.settle(limits, receipt, status, headers, normalizeProviderUsage(body).tokens);
+    } finally { governor.close(); }
+  } };
+}

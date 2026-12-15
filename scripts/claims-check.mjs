@@ -60,6 +60,7 @@ function main() {
   const claimMap = new Map();
   const evidenceCache = new Map();
   let cloudVerified = 0;
+  let localVerified = 0;
   let unverifiedLocal = 0;
 
   for (const claim of claims) {
@@ -84,9 +85,9 @@ function main() {
       continue;
     }
 
-    if (claim.execution_env === "CLOUD_RUN") {
+    if (["CLOUD_RUN", "LOCAL_RUN"].includes(claim.execution_env)) {
       if (claim.status !== "verified") {
-        errors.push(`CLOUD_RUN claim '${claim.id}' must have status='verified'`);
+        errors.push(`${claim.execution_env} claim '${claim.id}' must have status='verified'`);
       }
       if (!claim.json_path) {
         errors.push(`CLOUD_RUN claim '${claim.id}' missing json_path`);
@@ -110,7 +111,8 @@ function main() {
           `Claim '${claim.id}' value drift in '${claim.evidence_file}' (${claim.json_path}): expected ${JSON.stringify(claim.expected_value)}, actual ${JSON.stringify(actual)}`,
         );
       } else {
-        cloudVerified++;
+        if (claim.execution_env === "CLOUD_RUN") cloudVerified++;
+        else localVerified++;
       }
     } else if (claim.execution_env === "UNVERIFIED_LOCAL") {
       if (claim.status !== "unverified_local") {
@@ -198,6 +200,7 @@ function main() {
     registry_path: "claims/claims.json",
     total_claims: claims.length,
     cloud_run_verified: cloudVerified,
+    local_run_verified: localVerified,
     unverified_local: unverifiedLocal,
     managed_docs_checked: docsChecked,
     doc_claim_references: totalDocClaimRefs,

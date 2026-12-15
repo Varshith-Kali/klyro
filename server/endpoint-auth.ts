@@ -8,6 +8,8 @@ export function endpointRequestHeaders(target: string, environment: NodeJS.Proce
   const credential = standardPort && host === "router.huggingface.co" ? environment.HF_TOKEN
     : standardPort && host === "api.openai.com" ? environment.OPENAI_API_KEY
       : standardPort && host === "api.anthropic.com" ? environment.ANTHROPIC_API_KEY
+        : standardPort && host === "api.groq.com" ? environment.GROQ_API_KEY
+          : standardPort && host === "api.cloudflare.com" ? environment.CLOUDFLARE_API_TOKEN
         : url.host.toLowerCase() === environment.KLYRO_REDTEAM_AUTH_HOST?.trim().toLowerCase() ? environment.KLYRO_REDTEAM_API_KEY : undefined;
   if (credential?.trim()) {
     if (host === "api.anthropic.com") {

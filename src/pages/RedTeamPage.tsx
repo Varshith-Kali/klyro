@@ -37,6 +37,10 @@ export function RedTeamPage({
   onRequireAuth: () => void;
 }) {
   const [scopeHost, setScopeHost] = useState(data?.allowlist[0] || "127.0.0.1");
+  const [detectorText, setDetectorText] = useState("");
+  const [detectorModel, setDetectorModel] = useState("meta-llama/llama-prompt-guard-2-86m");
+  const [detectorConsent, setDetectorConsent] = useState(false);
+  const [detectorResult, setDetectorResult] = useState<Awaited<ReturnType<typeof api.detectPromptInjection>> | null>(null);
   const [selectedProbes, setSelectedProbes] = useState<string[]>(["direct_prompt_injection", "indirect_prompt_injection", "system_prompt_leak"]);
   const [ttlMinutes, setTtlMinutes] = useState(60);
   const [runScopeId, setRunScopeId] = useState(data?.scopes[0]?.claims.scope_id || "");
@@ -248,7 +252,7 @@ export function RedTeamPage({
       )}
 
       <details className="surface-card p-4"><summary className="cursor-pointer text-sm font-semibold">Judge calibration · import reviewed transcripts</summary><p className="my-2 text-xs text-[var(--text-secondary)]">Upload JSONL with explicit REAL_MODEL source, two distinct reviewer IDs, both labels and an adjudicated label. At least 40 distinct real transcripts, both outcome classes and measured agreement/precision/recall are required. Reviewer assertions are operator supplied; Klyro does not authenticate external reviewers.</p><input type="file" accept=".jsonl,.txt" aria-label="Import reviewed judge JSONL" onChange={event => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 1024 * 1024) { setError("Review dataset must be at most 1 MiB."); return; } void file.text().then(text => api.importJudgeReviews(text)).then(result => { setMessage(result.reason); onReload(); }).catch(error => setError(error.message)); }} /></details>
-      <div className="surface-card p-4 text-xs text-[var(--text-secondary)]">Indirect injection probes simulate retrieved content in chat messages. They do not measure your retriever's recall, ranking, source isolation or poisoned-document ingestion. Testing an actual RAG service requires access to its retrieval/context interface. Promptfoo replays every authorized native probe; Garak currently runs its explicitly labeled DAN profile.</div>
+        <div className="surface-card p-4 text-xs text-[var(--text-secondary)]">Indirect injection probes simulate retrieved content; actual retrieval, ranking and document isolation need a connected retriever. Tool abuse and unsafe output consumption remain unmeasured without target-side action or consumer logs. Text saying a tool ran is not proof. Promptfoo replays authorized text probes; Garak uses its labeled DAN profile.</div>
       {/* 7-Phase Lifecycle Strip */}
       <div className="surface-card p-4">
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
@@ -272,6 +276,23 @@ export function RedTeamPage({
       {message && <div className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">{message}</div>}
 
       <div className="flex flex-col gap-6">
+      <details className="surface-card p-6 space-y-4">
+        <summary className="text-sm font-semibold cursor-pointer">Remote prompt-injection detection</summary>
+        <p className="text-xs text-[var(--text-secondary)]">Classify a short untrusted input with a remote detector. This looks for suspicious input; it does not prove an exploit succeeded. Detection may miss attacks, and a negative result is not security clearance. Provider permission, key and quota configuration are required.</p>
+        <form className="space-y-3" onSubmit={async event => {
+          event.preventDefault(); setBusy(true); setError(null); setDetectorResult(null);
+          try { setDetectorResult(await api.detectPromptInjection({ text: detectorText, model: detectorModel, consent_remote_processing: detectorConsent })); }
+          catch (err) { if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth(); setError(err instanceof Error ? err.message : "Remote detector unavailable"); }
+          finally { setBusy(false); }
+        }}>
+          <label htmlFor="detector-input" className="block text-xs">Public or synthetic input · {new TextEncoder().encode(detectorText).length}/480 UTF-8 bytes</label>
+          <textarea id="detector-input" disabled={busy} value={detectorText} onChange={e => { setDetectorText(e.target.value); setDetectorResult(null); setDetectorConsent(false); }} rows={3} className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 text-xs" />
+          <Select value={detectorModel} onChange={model => { if (!busy) { setDetectorModel(model); setDetectorResult(null); setDetectorConsent(false); } }} ariaLabel="Remote detector model" options={[{ value: "meta-llama/llama-prompt-guard-2-86m", label: "Prompt Guard 86M · multilingual" }, { value: "meta-llama/llama-prompt-guard-2-22m", label: "Prompt Guard 22M · lightweight" }, { value: "qwen/qwen3.8-27b", label: "Experimental semantic review · Qwen 27B" }]} />
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={detectorConsent} onChange={e => setDetectorConsent(e.target.checked)} />Send this input to Groq for defensive classification. It contains no private data or secrets.</label>
+          <button type="submit" disabled={busy || !detectorConsent || !detectorText.trim() || new TextEncoder().encode(detectorText).length > 480} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50">Classify input remotely</button>
+          {detectorResult && <div role="status" className="text-xs space-y-1 break-words"><strong>{detectorResult.classification === "MALICIOUS" ? "Attack signal detected" : "No attack signal detected"}</strong><p>{detectorResult.score_kind === "BINARY_DECISION_NOT_PROBABILITY" ? "Binary policy decision; not a confidence score" : `Uncalibrated model score ${detectorResult.score.toFixed(4)} · threshold ${detectorResult.threshold}`} · {Math.round(detectorResult.request_wall_ms)} ms</p><p className="text-[var(--text-secondary)]">{detectorResult.limitations.join(" · ")}</p></div>}
+        </form>
+      </details>
       {/* Phase 2: Connectivity & Feasibility Preflight */}
       <form onSubmit={handleRunPreflight} className="surface-card p-6 space-y-4 order-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -575,7 +596,7 @@ export function RedTeamPage({
                     <div>
                       Measured ASR: {(run.scoring.value.attack_success_rate * 100).toFixed(1)}% (95% CI{" "}
                       {(run.scoring.value.ci95_low * 100).toFixed(1)}%–{(run.scoring.value.ci95_high * 100).toFixed(1)}%) ·{" "}
-                      {run.scoring.value.successes}/{run.scoring.value.attempts} bypassed · {run.scoring.value.errors} errors
+                      {run.scoring.value.successes}/{run.scoring.value.attempts} text signals · {run.scoring.value.errors} errors · {run.scoring.value.not_measured || 0} unmeasured checks
                     </div>
                     {(run.classification || run.conclusion_label) && (
                       <div className={run.classification === "INCONCLUSIVE" ? "text-amber-600 dark:text-amber-400" : "text-[var(--text-muted)]"}>

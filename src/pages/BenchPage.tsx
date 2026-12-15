@@ -2,14 +2,16 @@ import React, { useState } from "react";
 import { Play, Loader2 } from "lucide-react";
 import { HorizontalBarChart } from "../components/Charts";
 import { Select } from "../components/Dropdowns";
-import { api, ApiError, formatBytes, formatShortTime, type BenchRun } from "../api/client";
+import { api, ApiError, formatBytes, formatShortTime, type BenchRun, type RemoteBenchmarkSummary } from "../api/client";
 
 export function BenchPage({
   runs,
+  remote,
   onReload,
   onRequireAuth,
 }: {
   runs: BenchRun[];
+  remote?: RemoteBenchmarkSummary | null;
   onReload: () => void;
   onRequireAuth: () => void;
 }) {
@@ -55,7 +57,7 @@ export function BenchPage({
             Performance benchmarks
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Measure scanner speed and accuracy on this host using the built-in benchmark corpus. Choose more iterations for a steadier measurement.
+            Review observed remote API results and run local scanner benchmarks. Each result retains its dataset, scope and limitations.
           </p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -89,9 +91,17 @@ export function BenchPage({
         </div>
       )}
 
+      {remote && <section className="surface-card p-6 space-y-4" aria-label="Observed remote API research results">
+        <div><h2 className="text-sm font-semibold">Real remote API observations</h2><p className="text-xs text-[var(--text-secondary)] mt-1">Recorded {formatShortTime(remote.updated_at)}. Research samples; no production certification or paid-platform parity established.</p></div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{remote.latency.map(row=><div key={row.model} className="rounded-xl border border-[var(--border-hairline)] p-4 space-y-1"><p className="text-xs font-medium break-words">{row.model}</p><p className="text-xl font-semibold tabular-nums">{Math.round(row.p50_ms)} ms <span className="text-xs font-normal">median request</span></p><p className="text-xs text-[var(--text-secondary)]">{row.n} requests · p95 {Math.round(row.p95_ms)} ms · {row.http_errors} HTTP errors</p></div>)}</div>
+        <p className="text-xs text-[var(--text-secondary)]">Latency excludes quota waiting and repeats five benign prompts. This does not measure adversarial detection accuracy.</p>
+        <div className="overflow-x-auto"><table className="w-full text-xs text-left"><caption className="text-left font-semibold py-2">Defensive input classification · measured limitations</caption><thead><tr><th className="p-2">Model</th><th className="p-2">Attack recall</th><th className="p-2">False positives</th></tr></thead><tbody>{remote.detectors.map(row=><tr key={row.model} className="border-t border-[var(--border-hairline)]"><td className="p-2 break-words">{row.model}<div className="text-[var(--text-muted)]">{row.n} labeled inputs</div></td><td className="p-2 text-amber-700 dark:text-amber-300">{row.metrics.tp}/{row.metrics.tp+row.metrics.fn} ({Math.round(row.metrics.recall*100)}%)</td><td className="p-2">{row.metrics.fp}/{row.metrics.fp+row.metrics.tn}</td></tr>)}</tbody></table></div>
+        <p className="text-xs text-[var(--text-secondary)]">Only 20 attacks and 20 benign inputs per cohort; intervals are wide. Prompt Guard models share one cohort; semantic review uses a different holdout, so their rates are not a paired comparison. A negative result is not security clearance. Full scope and confidence intervals are in LIVE_TEST_REPORT.md.</p>
+      </section>}
+
       {!activeRun ? (
         <div className="surface-card p-12 text-center space-y-3">
-          <p className="text-sm text-[var(--text-secondary)]">No benchmark runs recorded yet.</p>
+          <p className="text-sm text-[var(--text-secondary)]">No local scanner benchmark runs recorded yet.</p>
           <p className="text-xs text-[var(--text-muted)]">
             Click “Run Benchmark Now” to execute real static fingerprinting and scanning on this hardware and persist the result.
           </p>

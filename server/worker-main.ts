@@ -1,3 +1,4 @@
+import "./load-environment.ts";
 import path from "node:path";
 import { Pool } from "pg";
 import { resolveEnv } from "./brand-config.ts";

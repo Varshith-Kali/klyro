@@ -38,7 +38,10 @@
     "features:generate": "bun scripts/generate-feature-matrix.mjs",
     "features:check": "node scripts/check-capabilities.mjs",
     "capabilities:check": "node scripts/check-capabilities.mjs",
-    "test:core": "node --import tsx scripts/test-instance.mjs --suite=core"
+    "test:core": "node --import tsx scripts/test-instance.mjs --suite=core",
+    "remote:models": "node --import tsx scripts/run-remote-provider.mjs --list-models",
+    "remote:pilot": "node --import tsx scripts/run-remote-provider.mjs",
+    "remote:detect": "node --import tsx scripts/run-detection-benchmark.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",

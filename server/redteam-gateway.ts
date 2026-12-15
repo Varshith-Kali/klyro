@@ -8,6 +8,7 @@ import { dump as dumpYaml } from "js-yaml";
 import { escapeLogControlChars, scrubSecrets, sha256Hex } from "./scanner.ts";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
 import { assertProviderTestAllowed } from "./provider-policy.ts";
+import { postScopedEndpoint } from "./endpoint-transport.ts";
 
 export interface SignedRedTeamScope {
   claims: {
@@ -335,13 +336,15 @@ export class RedTeamCountingGateway {
         forwardHeaders.authorization = req.headers.authorization;
       }
 
-      const upstream = await fetch(forwardUrl, {
+      const localTarget = ["127.0.0.1", "localhost", "::1"].includes(canonicalizeHostname(this.targetUrl.hostname));
+      if (!localTarget && req.method !== "POST") throw new Error("Legacy remote gateway supports governed JSON inference POST only.");
+      const upstream = localTarget ? await fetch(forwardUrl, {
         method: req.method || "POST",
         headers: forwardHeaders,
         body: req.method === "GET" || req.method === "HEAD" ? undefined : rawBody,
         redirect: "manual",
         signal: controller.signal,
-      });
+      }) : await postScopedEndpoint(forwardUrl, JSON.parse(rawBody.toString("utf8")), [canonicalizeHostname(this.targetUrl.hostname)], this.requestTimeoutMs);
 
       // Strictly block all HTTP redirects to prevent allowlist/SSRF escape
       if (upstream.status >= 300 && upstream.status < 400) {

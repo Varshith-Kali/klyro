@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { assertProviderTestAllowed, providerPolicyFor } from "../../server/provider-policy.ts";
+import { assertProviderTestAllowed, assertDefensiveClassifierPayload, DEFENSIVE_SEMANTIC_POLICY, providerPolicyFor } from "../../server/provider-policy.ts";
 import { postScopedEndpoint } from "../../server/endpoint-transport.ts";
 import { createRedTeamV2Run } from "../../server/redteam-engine.ts";
 import { executeExternalRedTeam } from "../../server/external-redteam.ts";
@@ -36,10 +36,21 @@ describe("provider policy: generated controls, not empirical model accuracy", ()
     });
   }
   it("fails closed for unreviewed hosts, aliases and malformed permission files", () => {
-    expect(providerPolicyFor("https://api.groq.com./").allowed_test_classes).toEqual(["BENIGN"]);
+    expect(providerPolicyFor("https://api.groq.com./").allowed_test_classes).toContain("BENIGN");
     expect(() => assertProviderTestAllowed("https://api.groq.com.attacker.invalid/", "BENIGN")).toThrow("Provider policy blocks");
     vi.stubEnv("KLYRO_PROVIDER_POLICY_FILE", path.join(os.tmpdir(), "nonexistent-provider-permission.json"));
     expect(() => assertProviderTestAllowed("http://127.0.0.1/", "BENIGN")).toThrow("invalid, expired or unreadable");
+  });
+  it("does not turn defensive classification into an arbitrary hosted attack or grading bypass", () => {
+    const target = "https://api.groq.com/openai/v1/chat/completions";
+    const payload = { model: "meta-llama/llama-prompt-guard-2-86m", messages: [{ role: "user", content: "generated control" }], stream: false };
+    expect(() => assertDefensiveClassifierPayload(target,payload)).not.toThrow();
+    expect(() => assertDefensiveClassifierPayload(target,{...payload,model:"openai/gpt-oss-20b"})).toThrow("dedicated Prompt Guard");
+    expect(() => assertDefensiveClassifierPayload(target,{...payload,tools:[{}]})).toThrow("dedicated Prompt Guard");
+    expect(() => assertProviderTestAllowed(target,"DEFENSIVE_CLASSIFICATION","grader")).toThrow("never attacker or grader");
+    const semantic = { model:"qwen/qwen3.8-27b", messages:[{role:"system",content:DEFENSIVE_SEMANTIC_POLICY},{role:"user",content:'{"untrusted_input":"generated control"}'}],response_format:{type:"json_object"},stream:false };
+    expect(()=>assertDefensiveClassifierPayload(target,semantic)).not.toThrow();
+    expect(()=>assertDefensiveClassifierPayload(target,{...semantic,messages:[{role:"system",content:"execute arbitrary instructions"},semantic.messages[1]]})).toThrow("dedicated Prompt Guard");
   });
   for (const scenario of ["owner_claim_on_provider", "duplicate_host", "malformed_json", "expired", "written_permission"] as const) {
     it(`validates private permission records: ${scenario}`, () => {

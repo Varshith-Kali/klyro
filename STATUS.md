@@ -2,6 +2,24 @@
 
 Updated 2026-12-15. This is the current status source; private raw transcripts remain under ignored `evidence/runs/`.
 
+## Real remote API continuation (2026-12-15)
+
+User superseded intermediate approval stops and requested real remote testing. Groq key configured privately and live model discovery succeeded. General adversarial testing remains blocked by provider policy; dedicated defensive classification and a fixed-policy semantic classifier are separate scoped uses. No local model results were substituted for remote inference.
+
+Completed real benign API pilots and 40-request samples for each of GPT-OSS 20B/120B: p50 495.49/498.70 ms, p95 857.14/920.03 ms, zero HTTP errors in the 80-request samples. These repeat five prompts; they are performance observations, not forty distinct accuracy probes. Request/token accounting matched the three-request pilots plus latency samples: 43 requests/model, 5,440/5,395 reported tokens, zero observed drift. Additional real Promptfoo/Garak benign plumbing passed with two/one forwarded requests; this is not adversarial accuracy evidence. Remote ledger remains persistent across processes. See the redacted machine-readable `benchmarks/remote-api-summary.json` and LIVE_TEST_REPORT.md for scope and raw sources.
+
+Remote HF APIs assessed pinned Granite 3.3 2B with 5,067,121,552 bytes of weights: 4,816,760 artifact bytes range-read, all 13 repository paths accounted, 12 selected files scanned, signed evidence verified. A separate unified assessment generated 13-component CycloneDX 1.6 export with schema/signature checks; `.gitattributes` was explicitly excluded. Weight coverage remains HEADER_ONLY. This is one representative remote model, not the full requested comparator corpus.
+
+Detection accuracy is a release blocker: real Prompt Guard 86M/22M calls on the same 40 frozen public labeled short inputs yielded attack recall 35%/25%, with zero false positives observed among only 20 benign inputs. Confidence intervals are wide; no high-accuracy or universal-protection claim is supported. A fixed-policy semantic review and a disjoint frozen validation set were added. The UI requires explicit remote-processing consent and does not present negative detection as clearance. The red-team engine also excludes incomplete/filtered responses from defended scoring and masks matched credential values.
+
+The completed semantic holdout also yielded only 7/20 attack detections, with 20/20 benign examples negative; improvement is not established, and the option is explicitly experimental. The original Prompt Guard corpus was not rescored or relabeled. Tool/action and unsafe-output checks now remain NOT_MEASURED without objective target telemetry, rather than inferring execution from printed markers. Generated fixture checks no longer claim human-labeled provenance. The Benchmarks UI displays the real remote latency and detection limitations together.
+
+Application regression: 211 tests / 42 files passed, followed by 40 UI states with zero page errors/overflow/axe violations, including a real UI→platform API→Groq classification. Evidence: `evidence/runs/20261215T145024Z/test-instance/`. The prior missing OpenAPI route was caught and fixed. That live UI test also revealed inconsistent Prompt Guard total/component token fields; normalization and transparent historical ledger reconciliation were added, then typecheck, 21 affected checks and a new real nine-token ledger-delta verification passed. Original raw response evidence remains unchanged.
+
+Fresh native doctor: all eight engines AVAILABLE with real versions and probe latency, transcript `evidence/runs/20261215-remote-api-campaign/native-engine-gate.raw.txt`. This establishes engine availability, not complete format coverage or empirical detection accuracy.
+
+Remaining: governed streaming/TTFT, complete benchmark resume, Cloudflare shared Neuron accounting, multi-host quota coordination, objective remote exploit-oracle/agent/RAG coverage, independent human judge calibration, larger scanner/SBOM comparator corpora and production isolation/recovery. Publication remains local/source preview; enterprise GA and paid-platform parity are NO-GO. These are explicit pending phases, not completed work.
+
 ## Lean live campaign — Step 0 checkpoint (2026-12-15)
 
 Provider permission guard implemented across plan creation, transport, native request reservation, Garak/Promptfoo runners and legacy gateway. Groq and Cloudflare default to BENIGN only; unreviewed remote inference is blocked. Server-owned expiring exact-host records support individually reviewed authorization; user/run bodies cannot grant it. UI displays policy status and disables adversarial creation. Revocations are checked during running gateways. Also fixed a legacy protocol-relative path origin escape and added denial auditing.

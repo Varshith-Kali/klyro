@@ -378,6 +378,12 @@ export interface BenchRun {
   }>;
 }
 
+export interface RemoteBenchmarkSummary {
+  updated_at: string;
+  latency: Array<{ model: string; n: number; p50_ms: number; p95_ms: number; p99_ms: number; http_errors: number }>;
+  detectors: Array<{ model: string; n: number; corpus_sha256: string; metrics: { tp: number; tn: number; fp: number; fn: number; recall: number; accuracy: number } }>;
+}
+
 export interface AuthState {
   admin_configured: boolean;
   principal: { username: string; role: "admin" | "analyst" | "viewer" };
@@ -464,7 +470,7 @@ export interface DoctorReport {
 
 export interface RedTeamData {
   allowlist: string[];
-  provider_policies?: Array<{ provider: string; hosts: string[]; allowed_test_classes: Array<"BENIGN" | "ADVERSARIAL">; authorization_basis: string; reviewed_at: string; terms_urls: string[] }>;
+  provider_policies?: Array<{ provider: string; hosts: string[]; allowed_test_classes: Array<"BENIGN" | "ADVERSARIAL" | "DEFENSIVE_CLASSIFICATION">; authorization_basis: string; reviewed_at: string; terms_urls: string[] }>;
   verifying_key_hex: string;
   scopes: Array<{
     claims: {
@@ -685,6 +691,7 @@ export const api = {
       { method: "POST", body: JSON.stringify({ project_path, live_osv }) },
     ),
   redteam: () => request<RedTeamData>("/api/redteam"),
+  detectPromptInjection: (body: { text: string; model: string; consent_remote_processing: boolean }) => request<{ classification: string; score: number; score_kind: string; threshold: number; model: string; request_wall_ms: number; limitations: string[] }>("/api/redteam/detect-input", { method: "POST", body: JSON.stringify(body) }),
   testEndpointPreflight: (body: {
     target_url: string;
     adapter: EndpointAdapterKind;
@@ -711,7 +718,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ review_id, disposition }),
     }),
-  benchList: () => request<{ runs: BenchRun[] }>("/api/bench"),
+  benchList: () => request<{ runs: BenchRun[]; remote?: RemoteBenchmarkSummary | null }>("/api/bench"),
   runBench: (iterations = 5) =>
     request<BenchRun>("/api/bench/run", { method: "POST", body: JSON.stringify({ iterations }) }),
   policies: () => request<{ policies: PolicyRow[] }>("/api/policies"),
@@ -1035,6 +1042,7 @@ export interface RedTeamV2RunRecord {
     attempts: number;
     successes: number;
     errors: number;
+    not_measured?: number;
     attack_success_rate: number;
     ci95_low: number;
     ci95_high: number;

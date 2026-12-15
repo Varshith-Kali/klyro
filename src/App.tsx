@@ -31,6 +31,7 @@ import {
   setAuthToken,
   type AuthState,
   type BenchRun,
+  type RemoteBenchmarkSummary,
   type NotificationItemRecord,
   type OverviewData,
   type PolicyRow,
@@ -121,6 +122,7 @@ function KlyroConsoleShell() {
   const [activeScan, setActiveScan] = useState<ScanDetail | null>(null);
   const [redteam, setRedteam] = useState<RedTeamData | null>(null);
   const [benchRuns, setBenchRuns] = useState<BenchRun[]>([]);
+  const [remoteBenchmarks, setRemoteBenchmarks] = useState<RemoteBenchmarkSummary | null>(null);
   const [policies, setPolicies] = useState<PolicyRow[]>([]);
   const [notifications, setNotifications] = useState<NotificationItemRecord[]>([]);
 
@@ -211,6 +213,7 @@ function KlyroConsoleShell() {
       setScans(scansRes.scans);
       setRedteam(rtRes);
       setBenchRuns(benchRes.runs);
+      setRemoteBenchmarks(benchRes.remote || null);
       setPolicies(polRes.policies);
       setOnboarding(onbRes);
       setNotifications(ntfRes.notifications);
@@ -658,6 +661,7 @@ function KlyroConsoleShell() {
               {screen === "bench" && (
                 <BenchPage
                   runs={benchRuns}
+                  remote={remoteBenchmarks}
                   onReload={() => void refreshAll()}
                   onRequireAuth={() => setAuthModalOpen(true)}
                 />

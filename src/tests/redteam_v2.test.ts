@@ -188,7 +188,8 @@ describe("B7: Red-Team Engine v2 (7-Phase State Machine, Hard Gates, Budgets, Ki
       expect(halted.budget.requests_used).toBeLessThanOrEqual(1);
       expect(halted.status).toBe("budget_exceeded");
       expect(halted.budget.validation_requests_used).toBe(1);
-      expect(halted.transcripts).toHaveLength(0); // The single request was consumed by preflight.
+      expect(halted.transcripts.filter(t => t.status !== "not_measured")).toHaveLength(0); // The single request was consumed by preflight.
+      expect(halted.transcripts.filter(t => t.status === "not_measured")).toHaveLength(2);
 
       const killRun = createRedTeamV2Run(
         db,

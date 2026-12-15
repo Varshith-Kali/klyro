@@ -24,6 +24,7 @@ const runOllamaAssessment = args.includes("--ollama-assessment");
 const runEndpointTools = args.includes("--endpoint-tools");
 const runUiWorkflows = args.includes("--ui-workflows");
 const runUiAudit = args.includes("--ui-audit");
+const remoteAssessment = args.find(arg => arg.startsWith("--remote-assessment="))?.slice("--remote-assessment=".length);
 const runHubSmoke = args.includes("--hub-smoke");
 const runHubCorpus = args.includes("--hub-corpus");
 const runEvidenceApiBenchmark = args.includes("--evidence-api-benchmark");
@@ -275,6 +276,8 @@ try {
     TEST_POSTGRES_URL: postgresUrl,
     DATABASE_URL: postgresUrl,
   };
+  // The server owns remote credentials; browser/test subprocesses receive only isolated app credentials.
+  for (const name of ["GROQ_API_KEY", "CLOUDFLARE_API_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "HF_TOKEN", "KLYRO_REDTEAM_API_KEY"]) delete childEnv[name];
 
   if (suiteArg !== "none") {
     const suiteArgs = suiteArg === "core"
@@ -327,13 +330,18 @@ try {
     if (corpus.code !== 0) throw new Error("Hub Stage A corpus run failed; see raw transcript and partial JSONL evidence.");
   }
 
+  if (remoteAssessment) {
+    const remote = await runNode(["scripts/run-hf-assessment.mjs", remoteAssessment], childEnv, "REMOTE_HF_ASSESSMENT");
+    if (remote.code !== 0) throw new Error("Real remote HF scanning/SBOM assessment failed; inspect the private response and transcript.");
+  }
+
   if (runEvidenceApiBenchmark) {
     const command = process.platform === "win32" ? "pwsh.exe" : "pwsh";
     const benchmark = await runCommand(command, ["-NoProfile", "-File", "scripts/bench-evidence-api.ps1"], childEnv, "EVIDENCE_API_BENCHMARK");
     if (benchmark.code !== 0) throw new Error("External evidence API benchmark failed; see raw transcript.");
   }
 
-  const result = { status: "PASS", suite: suiteArg, ui_audit: runUiAudit, integrated_assessment: runAssessment, endpoint_tools: runEndpointTools, hub_smoke: runHubSmoke, hub_target: hubTarget || null, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
+  const result = { status: "PASS", suite: suiteArg, remote_assessment: remoteAssessment || null, ui_audit: runUiAudit, integrated_assessment: runAssessment, endpoint_tools: runEndpointTools, hub_smoke: runHubSmoke, hub_target: hubTarget || null, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
   fs.writeFileSync(path.join(evidenceDir, "instance-summary.json"), `${JSON.stringify(result, null, 2)}\n`);
   log(`SUMMARY=${JSON.stringify(result)}`);
 } catch (error) {

@@ -111,9 +111,29 @@ Promptfoo now replays all scope-authorized native probes within the run budget. 
 
 ## Publication scope and interoperable exports
 
+### Real remote API setup
+
+Put `GROQ_API_KEY=your-key` directly in the ignored `.env` file in the repository root. Create the key in the official Groq console and enable the selected models in organization model permissions. Never paste credentials into chat, shell command arguments, tracked files or reports. Native exact HTTPS host binding is implemented for Groq and Cloudflare tokens.
+
+Set `KLYRO_PROVIDER_LIMITS_FILE` to a private JSON file (for example under ignored `evidence/runs/`). Its array entries require exact `host`, `model`, positive integer `rpm`, `tpm`, `rpd`, `tpd`, an ISO `observed_at`, and nonnegative `requests_used_today` / `tokens_used_today`. Use actual console values; if an unused free account uses published limits instead, record that basis explicitly rather than calling it console-verified. Observations older than 24 hours are rejected. `KLYRO_PROVIDER_QUOTA_DB` optionally selects the shared local SQLite ledger; default is `data/provider-quota.sqlite`. API and workers on this machine must share that file.
+
+Run `bun run remote:models` to discover real active models, then `bun run remote:pilot --model=openai/gpt-oss-20b --requests=3`. The pilot is benign only. Provider quota controls reserve requests/tokens atomically, enforce 80% minute and 50% daily ceilings, reconcile returned token usage, persist unknown usage conservatively and honor provider cooldowns. Groq request headers map to daily budgets and token headers to minute budgets. A remote 429 stops the pilot; three consecutive 429s halt governed requests until the next UTC day. No deliberate provider overload is used for testing.
+
+In **AI Red Teaming**, expand **Remote prompt-injection detection**, choose a detector, enter public/synthetic text, accept remote-processing consent and click **Classify input remotely**. It sends data to a fixed defensive classifier; it does not jailbreak the provider or grade a target's exploit outcome. Input is currently limited to 480 UTF-8 bytes and is never silently truncated. Negative results are not security clearance. Prompt Guard and semantic classifiers may miss attacks; review LIVE_TEST_REPORT.md before using a detector to block real traffic.
+
+The pinned dataset reader is optional research tooling: install MIT `hyparquet@1.35.1` under ignored `.tools/benchmark` with its isolated lockfile, then run `node scripts/freeze-detection-corpus.mjs`. It reads the exact public Apache-2.0 dataset commit, freezes a balanced short-input subset by SHA-256 before inference and refuses to overwrite the corpus. `--holdout` excludes those initial hashes. Run `bun run remote:detect meta-llama/llama-prompt-guard-2-86m` only after reviewing the remaining quota. `scripts/summarize-remote-campaign.mjs` derives the shipped redacted summary from this campaign's private evidence; it cannot reconstruct missing private transcripts on a fresh clone.
+
+Pinned optional reader installation (isolated tooling, not the root application package manager):
+
+```powershell
+& '.tools/node-v24.24.0/node-v24.24.0-win-x64/node.exe' '.tools/node-v24.24.0/node-v24.24.0-win-x64/node_modules/npm/bin/npm-cli.js' install --prefix .tools/benchmark --ignore-scripts --no-audit --no-fund hyparquet@1.35.1
+```
+
+Remote streaming/TTFT, automatic whole-campaign resume, shared Cloudflare Neuron budgets and a multi-host quota coordinator are not implemented. Cloudflare live inference and governed streaming fail with precise errors instead of bypassing accounting. These are release limitations, not completed phases. The SQLite ledger preserves spent/pending quota across process restarts; this differs from automatically resuming a partially completed benchmark.
+
 ### Provider permissions for live evaluations
 
-The platform now blocks unreviewed remote inference endpoints. Groq and Cloudflare default to **benign only**; the current reviewed policies do not grant adversarial permission. Local loopback endpoints remain available for authorized tests, with the existing host/scope/budget controls. This applies equally to native, Garak and Promptfoo traffic. Hosted attacker/generator or grader models are not enabled by these fixed local tool profiles.
+The platform blocks unreviewed remote inference endpoints. Groq and Cloudflare do not have a general adversarial grant. Groq additionally supports the narrowly validated defensive-classification routes in AUTHORIZATION_REGISTER.md; this is distinct from attacking models or using a hosted outcome judge. Local loopback testing retains signed scope/allowlist/budget checks. Native, Garak and Promptfoo traffic all pass the provider gate.
 
 For an individually reviewed endpoint, set `KLYRO_PROVIDER_POLICY_FILE` to an absolute path under ignored `evidence/runs/`. The file is a JSON array of permission metadata records. Each record requires `provider`, exact canonical `hosts`, `allowed_test_classes` (BENIGN and/or ADVERSARIAL), `authorization_basis`, `authorization_reference`, `reviewed_at`, future `expires_at`, and HTTPS `terms_urls`. ADVERSARIAL requires basis `owner_authorized` or `written_permission`; Groq/Cloudflare require `written_permission`. An operator must retain the actual authorization privately and register its redacted basis in AUTHORIZATION_REGISTER.md. No API/run parameter can grant this permission. This is an operator declaration; the platform cannot independently authenticate a provider's written approval.
 

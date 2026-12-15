@@ -1,6 +1,6 @@
-# Historical verified claim reference
+# Verified claim reference
 
-Generated from the checked claim registry. These historical cloud measurements are not current Windows release acceptance. See [STATUS.md](STATUS.md) for current results and limitations.
+Generated from the checked claim registry. Every row retains its environment and evidence scope. See [STATUS.md](STATUS.md) for current release acceptance and limitations.
 
 | Claim | Environment / input | Measurement | Recorded value | Status | Evidence |
 |---|---|---|---|---|---|
@@ -51,3 +51,8 @@ Generated from the checked claim registry. These historical cloud measurements a
 | [CLAIM:CLM-LOCAL-REAL-MODELS] | UNVERIFIED_LOCAL / REAL_MODEL | Real small model corpus scanning (under 100 MB per file, under 1 GB total), real-world FP rate at scale, and host range_scan_host.test.ts against local weights | null | unverified_local | scripts/verify-host.ps1 |
 | [CLAIM:CLM-LOCAL-REDTEAM-HUMAN-KAPPA] | UNVERIFIED_LOCAL / REAL_MODEL | Two-annotator human judge calibration (Cohen kappa >= 0.80) on real instruction-following LLM endpoints | null | unverified_local | scripts/verify-host.ps1 |
 | [CLAIM:CLM-LOCAL-BROWSER-E2E] | UNVERIFIED_LOCAL / REAL_TOOL | Playwright end-to-end flows, axe WCAG 2.1 AA accessibility checks, and Lighthouse performance budgets on host browser | null | unverified_local | scripts/verify-host.ps1 |
+| [CLAIM:CLM-REMOTE-20B-N] | LOCAL_RUN / REAL_REMOTE_MODEL | Observed benign remote latency requests for GPT-OSS 20B; five repeated prompts, not independent accuracy probes | 40 | verified | benchmarks/remote-api-summary.json |
+| [CLAIM:CLM-REMOTE-120B-N] | LOCAL_RUN / REAL_REMOTE_MODEL | Observed benign remote latency requests for GPT-OSS 120B; five repeated prompts | 40 | verified | benchmarks/remote-api-summary.json |
+| [CLAIM:CLM-REMOTE-20B-P50] | LOCAL_RUN / REAL_REMOTE_MODEL | Descriptive remote request p50 milliseconds excluding quota wait, GPT-OSS 20B | 495.49099999999453 | verified | benchmarks/remote-api-summary.json |
+| [CLAIM:CLM-PROMPTGUARD86-TP] | LOCAL_RUN / PUBLIC_LABELED_DATASET_AND_REAL_REMOTE_CLASSIFIER | Detected positive labels on forty frozen public short inputs; not red-team exploit accuracy | 7 | verified | benchmarks/remote-api-summary.json |
+| [CLAIM:CLM-PROMPTGUARD86-FN] | LOCAL_RUN / PUBLIC_LABELED_DATASET_AND_REAL_REMOTE_CLASSIFIER | Missed positive labels on that same frozen set; threshold unchanged | 13 | verified | benchmarks/remote-api-summary.json |
