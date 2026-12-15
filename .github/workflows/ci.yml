@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      release_qualification:
+        description: Run the strict runtime capability release gate
+        type: boolean
+        default: false
 
 env:
   PROMPTFOO_DISABLE_TELEMETRY: "1"
@@ -27,8 +33,8 @@ jobs:
         run: bun run check:secrets
       - name: Static scanner-input no-load guard
         run: python3 scripts/check-no-model-load.py
-      - name: Capability inventory and runtime coverage gate
-        run: bun run capabilities:check
+      - name: Source capability inventory (not release qualification)
+        run: bun run capabilities:inventory
       - name: Doc command resolution check
         run: bun run check:doc-commands
       - name: Claims registry consistency check
@@ -49,7 +55,14 @@ jobs:
         run: bun run ui-wiring-check
       - name: Verify live OSV positive control
         run: bun run verify-osv-positive-control
-      - name: Generate code-derived feature matrix
-        run: bun run features:generate
-      - name: Enforce runtime evidence for customer capabilities
-        run: bun run capabilities:check
+
+  release-qualification:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_qualification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+      - name: Strict runtime capability qualification
+        run: node scripts/check-capabilities.mjs

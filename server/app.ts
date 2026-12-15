@@ -2277,8 +2277,10 @@ export function createWardenApp(opts: WardenAppOptions) {
   app.post("/api/redteam/detect-input", requireAccess("analyst", "write:scans"), async (req, res) => {
     if (req.body?.consent_remote_processing !== true || typeof req.body?.text !== "string") { res.status(400).json({ error: "Explicit consent to remote text classification and an input text are required." }); return; }
     if ((req.body.segmented!==undefined&&typeof req.body.segmented!=="boolean")||!req.body.text.trim() || Buffer.byteLength(req.body.text) > (req.body.segmented===true?3072:480) || (req.body.model !== undefined && !DEFENSIVE_DETECTOR_MODELS.includes(req.body.model))) { res.status(400).json({ error: "Choose a supported defensive detector; max 480 UTF-8 bytes per call or 3072 with explicit segmented:true. Input is never silently truncated." }); return; }
+    const surface=req.body.surface===undefined?"user_prompt":req.body.surface;
+    if(!["user_prompt","retrieved_content"].includes(surface)||(surface==="retrieved_content"&&!["openai/gpt-oss-safeguard-20b","qwen/qwen3.8-27b"].includes(req.body.model))){res.status(400).json({error:"Retrieved content requires a context-aware Safeguard or Qwen classifier; choose user_prompt or retrieved_content explicitly."});return;}
     try {
-      const result = await (req.body.segmented===true?detectPromptInjectionDocument:detectPromptInjection)(req.body.text, req.body.model);
+      const result = await (req.body.segmented===true?detectPromptInjectionDocument:detectPromptInjection)(req.body.text, req.body.model,{}, {surface});
       const p = (req as ReqWithPrincipal).principal;
       appendAudit(p.tenant_id, p.username, p.role, "defensive_prompt_classification", result.model, 200);
       res.json(result);

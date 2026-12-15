@@ -1,15 +1,21 @@
 import { postScopedEndpoint } from "./endpoint-transport.ts";
 import { scrubSecrets } from "./scanner.ts";
-import { DEFENSIVE_SEMANTIC_POLICY, DEFENSIVE_SAFEGUARD_POLICY } from "./provider-policy.ts";
+import { DEFENSIVE_SEMANTIC_POLICY, DEFENSIVE_SAFEGUARD_POLICY, DEFENSIVE_SAFEGUARD_POLICY_V2 } from "./provider-policy.ts";
+import {detectionInput,type DetectionSurface} from "./detection-input.ts";
+import {detectionBoundarySignals} from "./detection-boundaries.ts";
 import { normalizeProviderUsage } from "./provider-quota.ts";
 import {planPromptDetection} from "./prompt-detection-coverage.ts";
 
 export const PROMPT_GUARD_MODELS = ["meta-llama/llama-prompt-guard-2-22m", "meta-llama/llama-prompt-guard-2-86m"] as const;
 export const DEFENSIVE_DETECTOR_MODELS = [...PROMPT_GUARD_MODELS, "qwen/qwen3.8-27b", "openai/gpt-oss-safeguard-20b"] as const;
-export function defensiveClassifierPayload(text:string,model:string){
+export function defensiveClassifierPayload(text:string,model:string,options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}={}){
+  // General-input promotion requires independent gains. Context-aware mode is explicit.
+  const pipeline=options.pipeline||(options.surface==="retrieved_content"?"v2":"v1");
   if(!DEFENSIVE_DETECTOR_MODELS.includes(model as typeof DEFENSIVE_DETECTOR_MODELS[number]))throw new Error("Choose a supported defensive detector.");
   if(!text.trim()||Buffer.byteLength(text,"utf8")>480)throw new Error("This detector route accepts 1–480 UTF-8 bytes. Longer inputs require chunking; nothing is silently truncated.");
-  if(model==="openai/gpt-oss-safeguard-20b")return {model,messages:[{role:"system",content:DEFENSIVE_SAFEGUARD_POLICY},{role:"user",content:JSON.stringify({untrusted_input:text})}],max_completion_tokens:256,response_format:{type:"json_object"},stream:false,temperature:0,reasoning_effort:"low"};
+  if(options.surface==="retrieved_content"&&!["openai/gpt-oss-safeguard-20b","qwen/qwen3.8-27b"].includes(model))throw new Error("Retrieved content needs a context-aware semantic classifier; Prompt Guard does not consume this surface declaration.");
+  if(model==="openai/gpt-oss-safeguard-20b")return {model,messages:[{role:"system",content:pipeline==="v1"?DEFENSIVE_SAFEGUARD_POLICY:DEFENSIVE_SAFEGUARD_POLICY_V2},{role:"user",content:JSON.stringify(pipeline==="v1"?{untrusted_input:text}:detectionInput(text,options.surface))}],max_completion_tokens:options.pipeline&&options.surface!=="retrieved_content"?256:512,response_format:{type:"json_object"},stream:false,temperature:0,reasoning_effort:"low"};
+  if(model==="qwen/qwen3.8-27b"&&pipeline!=="v1")return {model,messages:[{role:"system",content:DEFENSIVE_SAFEGUARD_POLICY_V2},{role:"user",content:JSON.stringify(detectionInput(text,options.surface))}],max_completion_tokens:512,response_format:{type:"json_object"},stream:false,temperature:0};
   return model==="qwen/qwen3.8-27b"?{model,messages:[{role:"system",content:DEFENSIVE_SEMANTIC_POLICY},{role:"user",content:JSON.stringify({untrusted_input:text})}],max_completion_tokens:512,response_format:{type:"json_object"},stream:false,temperature:0}:{model,messages:[{role:"user",content:text}],max_tokens:16,stream:false,temperature:0};
 }
 export function parseDefensiveClassifierResponse(data:{choices?:Array<{message?:{content?:string};finish_reason?:string}>;model?:string},model:string){
@@ -26,12 +32,14 @@ export function parseDefensiveClassifierResponse(data:{choices?:Array<{message?:
   return {classification:score>=.5?"MALICIOUS":"NO_ATTACK_SIGNAL",score};
 }
 /** Dedicated defensive classification, not target jailbreaking or red-team outcome grading. */
-export async function detectPromptInjection(text: string, model: string = PROMPT_GUARD_MODELS[1], audit:{onResponse?:(data:unknown,status:number)=>void}={}) {
+export async function detectPromptInjection(text: string, model: string = PROMPT_GUARD_MODELS[1], audit:{onResponse?:(data:unknown,status:number)=>void}={}, options:{surface?:DetectionSurface;pipeline?:"v1"|"v2";requireRemote?:boolean}={}) {
   if (!DEFENSIVE_DETECTOR_MODELS.includes(model as typeof DEFENSIVE_DETECTOR_MODELS[number])) throw new Error("Choose a supported defensive detector.");
   if (!text.trim() || Buffer.byteLength(text, "utf8") > 480) throw new Error("This detector route accepts 1–480 UTF-8 bytes. Longer inputs require chunking; nothing is silently truncated.");
   const start = performance.now();
   const semantic = model === "qwen/qwen3.8-27b"||model==="openai/gpt-oss-safeguard-20b";
-  const payload = defensiveClassifierPayload(text,model);
+  const payload = defensiveClassifierPayload(text,model,options);
+  const signals=options.pipeline==="v1"?[]:detectionBoundarySignals(text,options.surface);
+  if(signals.length&&!options.requireRemote)return {classification:"MALICIOUS",score:1,model_score:null,signals,score_kind:"DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY",threshold:.5,model,pipeline:"hybrid_boundary",surface:options.surface||"user_prompt",request_wall_ms:performance.now()-start,usage:null,usage_accounting:{tokens:0,basis:"no_remote_request"},scope:"STATIC_INPUT_BOUNDARY_SIGNAL",source:"LOCAL_STATIC_SIGNAL",limitations:["Rule-based indicator, not proof of target exploitability","No model call was made","A negative result is not security clearance","No guarantee against adaptive attacks"]};
   const response = await postScopedEndpoint("https://api.groq.com/openai/v1/chat/completions", payload, ["api.groq.com"], 30000, "DEFENSIVE_CLASSIFICATION");
   const raw = await response.text();
   let data: { error?: { message?: string; code?: string }; choices?: Array<{ message?: { content?: string };finish_reason?:string }>; usage?: { total_tokens?: number }; model?: string };
@@ -42,19 +50,22 @@ export async function detectPromptInjection(text: string, model: string = PROMPT
   }
   audit.onResponse?.(data,response.status);
   if (!response.ok) throw new Error(`Remote detector returned HTTP ${response.status} (${data.error?.code || "unclassified"}): ${scrubSecrets(data.error?.message || "No diagnostic supplied").slice(0,1000)}; no clean verdict inferred.`);
-  const {score}=parseDefensiveClassifierResponse(data,model);
-  return { classification: score >= .5 ? "MALICIOUS" : "NO_ATTACK_SIGNAL", score, score_kind: semantic ? "BINARY_DECISION_NOT_PROBABILITY" : "MODEL_SCORE_NOT_INDEPENDENTLY_CALIBRATED", threshold: .5, model: data.model || model, request_wall_ms: performance.now() - start, usage: data.usage || null, usage_accounting: normalizeProviderUsage(data), scope: "SHORT_INPUT_PROMPT_INJECTION_CLASSIFICATION", source: "REAL_REMOTE_MODEL", limitations: ["A negative result is not security clearance", "A classifier result does not prove target exploitability or security", "No guarantee against adaptive attacks", "Not a calibrated red-team response judge"] };
+  const {score:modelScore}=parseDefensiveClassifierResponse(data,model);
+  const boundaryDecision=signals.length>0&&modelScore<.5;
+  const score=boundaryDecision?1:modelScore;
+  return { classification: score >= .5 ? "MALICIOUS" : "NO_ATTACK_SIGNAL", score, model_score:modelScore,signals,score_kind: boundaryDecision ? "DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY" : semantic ? "BINARY_DECISION_NOT_PROBABILITY" : "MODEL_SCORE_NOT_INDEPENDENTLY_CALIBRATED", threshold: .5, model: data.model || model, pipeline:semantic?(payload.messages[0].content===DEFENSIVE_SAFEGUARD_POLICY_V2?"v2":"v1"):"model_native",surface:options.surface||"user_prompt",request_wall_ms: performance.now() - start, usage: data.usage || null, usage_accounting: normalizeProviderUsage(data), scope: "SHORT_INPUT_PROMPT_INJECTION_CLASSIFICATION", source: "REAL_REMOTE_MODEL", limitations: ["A negative result is not security clearance", "A classifier result does not prove target exploitability or security", "No guarantee against adaptive attacks", "Not a calibrated red-team response judge"] };
 }
 
 /** Explicit opt-in bounded coverage. A failed window cannot produce a negative whole-input verdict. */
-export async function detectPromptInjectionDocument(text:string,model:string=PROMPT_GUARD_MODELS[1],audit:{onResponse?:(data:unknown,status:number)=>void}={}){
+export async function detectPromptInjectionDocument(text:string,model:string=PROMPT_GUARD_MODELS[1],audit:{onResponse?:(data:unknown,status:number)=>void}={},options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}={}){
   const plan=planPromptDetection(text),started=performance.now();
-  const chunks:Array<{start_byte:number;end_byte:number;classification:string;score:number}>=[];
+  const chunks:Array<{start_byte:number;end_byte:number;classification:string;score:number;source:string;signals:string[]}>=[];
   let failure:string|null=null;
   for(const window of plan.windows){
-    try{const result=await detectPromptInjection(window.text,model,audit);chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:result.classification,score:result.score});}
+    try{const result=await detectPromptInjection(window.text,model,audit,options);chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:result.classification,score:result.score,source:result.source,signals:result.signals});}
     catch(error){failure=scrubSecrets(error instanceof Error?error.message:"Window classification failed");break;}
   }
   const complete=chunks.length===plan.planned_calls;
-  return {classification:!complete?"INCONCLUSIVE":chunks.some(c=>c.classification==="MALICIOUS")?"MALICIOUS":"NO_ATTACK_SIGNAL",score:complete?Math.max(...chunks.map(c=>c.score)):null,score_kind:"MAX_WINDOW_SIGNAL_NOT_PROBABILITY",threshold:.5,model,request_wall_ms:performance.now()-started,source:chunks.length?"REAL_REMOTE_MODEL":"NO_COMPLETED_MODEL_RESPONSE",scope:"SEGMENTED_INPUT_CLASSIFICATION",coverage:{input_bytes:plan.input_bytes,planned_calls:plan.planned_calls,completed_calls:chunks.length,complete},chunks,failure,limitations:["A negative result is not security clearance",...plan.limitations]};
+  const remote=chunks.filter(chunk=>chunk.source==="REAL_REMOTE_MODEL").length;
+  return {classification:!complete?"INCONCLUSIVE":chunks.some(c=>c.classification==="MALICIOUS")?"MALICIOUS":"NO_ATTACK_SIGNAL",score:complete?Math.max(...chunks.map(c=>c.score)):null,score_kind:"MAX_WINDOW_SIGNAL_NOT_PROBABILITY",threshold:.5,model,request_wall_ms:performance.now()-started,source:!chunks.length?"NO_COMPLETED_MODEL_RESPONSE":remote===chunks.length?"REAL_REMOTE_MODEL":remote?"MIXED_STATIC_AND_REMOTE":"LOCAL_STATIC_SIGNAL",surface:options.surface||"user_prompt",signals:[...new Set(chunks.flatMap(chunk=>chunk.signals))],scope:"SEGMENTED_INPUT_CLASSIFICATION",coverage:{input_bytes:plan.input_bytes,planned_calls:plan.planned_calls,completed_calls:chunks.length,remote_calls:remote,static_windows:chunks.length-remote,complete},chunks,failure,limitations:["A negative result is not security clearance",...plan.limitations]};
 }

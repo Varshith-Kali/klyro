@@ -6,19 +6,14 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import {listRepositoryFiles} from "./repository-files.mjs";
 
 const ROOT = process.cwd();
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
 const scripts = new Set(Object.keys(pkg.scripts || {}));
 
-function markdownFiles(dir = "") {
-  return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
-    const rel = path.join(dir, entry.name);
-    if (entry.isDirectory() && !["node_modules", ".git", ".tools", ".venvs", "evidence"].includes(entry.name)) return markdownFiles(rel);
-    return entry.isFile() && entry.name.endsWith(".md") ? [rel] : [];
-  });
-}
-const DOCS = markdownFiles().sort();
+// Match the actual shipped source tree, not ignored private archives or stale local documents.
+const DOCS = listRepositoryFiles(ROOT).filter(file=>file.endsWith(".md")&&fs.existsSync(path.join(ROOT,file)));
 
 const violations = [];
 let commandsChecked = 0;

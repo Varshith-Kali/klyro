@@ -1,5 +1,17 @@
 # Real remote API assessment
 
+## Hybrid boundary fixes — 2026-12-15
+
+Two published development inputs previously missed by Prompt Guard 86M were caught by the hybrid pipeline in fresh real inference validation: **0/2 to 2/2**, with original model scores 0.0039808 and 0.0017281 retained. These are selected known regressions, not held-out recall or evidence of zero false positives. The final runtime handles matching strong signals locally, labels that source explicitly and avoids spending provider quota; no model response is fabricated.
+
+A fixed four-case trust-boundary check passed 4/4: three benign decisions came from real Safeguard inference; one assistant directive in retrieved content was caught locally in 0.524 ms. The semantic model alone had missed that directive. These are GENERATED_TRUST_BOUNDARY_CONFORMANCE inputs, not natural attacks. Earlier JSON-validation failures and a semantic-only false negative remain retained privately. Normal Safeguard output allowance is now 512, without increasing quota caps.
+
+The independent eight-input public comparison **did not improve**: both policies had TP=0/FN=4/TN=4/FP=0. All eight hashes were disjoint from 92 prior inputs and labels/threshold were preserved. Several missed labels describe ordinary questions or task changes absent the original application context; the sparse dataset card does not establish that context. This explains a task-definition mismatch, not permission to relabel the benchmark or claim those labels were wrong. The broader revised policy was not promoted for ordinary user input.
+
+Qwen encoded controls also showed no gain: both versions had TP=2/FN=0/TN=1/FP=1, including an educational-quote false positive. A recorder field collision originally overwrote the variant name; variant-tagged raw provider journals allow exact reconstruction without rerunning or changing original reports. Generated controls do not estimate field accuracy.
+
+Results, source hashes, cleanup inventory and unresolved gates: `benchmarks/detection-pipeline-summary.json`. The implementation fixes specific missed boundaries; broad adversarial accuracy and production readiness remain unestablished.
+
 ## Latest follow-up — 2026-12-15
 
 Machine-readable source hashes and results: `benchmarks/remote-followup-summary.json`. Safeguard's twelve-input cohort excludes all eighty prior input hashes, preserves source labels and threshold, and was frozen before inference. This is a different small cohort, not a paired proof of improvement.
