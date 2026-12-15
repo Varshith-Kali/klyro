@@ -3,7 +3,7 @@ import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import { QuotaBlockedError } from "./provider-quota.ts";
 import { cloudflareStatus, cloudflareLiveModels, runCloudflareBenign } from "./cloudflare-provider.ts";
-import { planTargetProbes, parseTargetProbeProfile } from "./probe-planner.ts";
+import { planTargetProbes, planCombinedTargetProbes, parseTargetProbeProfile } from "./probe-planner.ts";
 import { canonicalizeHostname } from "./ssrf.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -2271,7 +2271,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     try{res.json(await runCloudflareBenign(String(req.body.model||""),String(req.body.case_id||"ready")));}catch(error){res.status(502).json({error:error instanceof Error?scrubSecrets(error.message):"Cloudflare test blocked"});}
   });
   app.post("/api/redteam/probe-plan", requireAccess("admin", "run:redteam"), (req,res)=>{
-    try{res.json(planTargetProbes(String(req.body.target_url||""),req.body.engine,req.body.target_profile));}catch(error){res.status(400).json({error:error instanceof Error?scrubSecrets(error.message):"Invalid target profile"});}
+    try{res.json(req.body.engine==="combined"?planCombinedTargetProbes(String(req.body.target_url||""),req.body.target_profile,req.body.garak_profile):planTargetProbes(String(req.body.target_url||""),req.body.engine,req.body.target_profile,req.body.garak_profile));}catch(error){res.status(400).json({error:error instanceof Error?scrubSecrets(error.message):"Invalid target profile"});}
   });
 
   app.post("/api/redteam/detect-input", requireAccess("analyst", "write:scans"), async (req, res) => {
@@ -2410,6 +2410,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           max_tokens: req.body?.max_tokens !== undefined ? Number(req.body.max_tokens) : undefined,
           max_usd: req.body?.max_usd !== undefined ? Number(req.body.max_usd) : undefined,
           target_profile: req.body?.target_profile !== undefined ? parseTargetProbeProfile(req.body.target_profile) : undefined,
+          garak_profile:req.body?.garak_profile,
         },
         redteamAllowlist,
       );

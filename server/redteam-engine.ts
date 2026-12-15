@@ -3,6 +3,7 @@ import { postScopedEndpoint } from "./endpoint-transport.ts";
 import { assertProviderTestAllowed } from "./provider-policy.ts";
 import { normalizeProviderUsage } from "./provider-quota.ts";
 import { planTargetProbes, type TargetProbeProfile } from "./probe-planner.ts";
+import {resolveGarakProfile,type GarakProfile} from "./garak-profiles.ts";
 import type { DatabaseSync } from "node:sqlite";
 import {
   computeWilsonAsr,
@@ -97,6 +98,7 @@ export interface RedTeamTranscriptEntry {
 }
 
 export interface RedTeamV2Run {
+  garak_profile?:GarakProfile;
   target_profile?: TargetProbeProfile;
   probe_plan?: ReturnType<typeof planTargetProbes>;
   engine?: "native" | ExternalRedTeamTool;
@@ -293,10 +295,12 @@ export function createRedTeamV2Run(
     max_tokens?: number;
     max_usd?: number;
     target_profile?: TargetProbeProfile;
+    garak_profile?:GarakProfile;
   },
   allowlist: string[],
 ): RedTeamV2Run {
   const parsed = new URL(input.target_url);
+  if(input.garak_profile!==undefined){resolveGarakProfile(input.garak_profile);if(input.engine!=="garak")throw new Error("garak_profile applies only to Garak runs.");}
   if (input.engine && !["native", "promptfoo", "garak"].includes(input.engine)) throw new Error("Unknown red-team engine.");
   if (input.engine && input.engine !== "native" && input.adapter === "anthropic") throw new Error("External tool profiles require an OpenAI-compatible endpoint.");
   if (input.adapter && !["openai_compatible", "anthropic", "huggingface_inference", "local_ollama_vllm"].includes(input.adapter)) throw new Error("This adapter is not supported by the scoped runner; use an OpenAI-compatible or Anthropic endpoint.");
@@ -314,7 +318,7 @@ export function createRedTeamV2Run(
     );
   }
   assertProviderTestAllowed(parsed.toString());
-  const probePlan = input.target_profile ? planTargetProbes(parsed.toString(),input.engine||"native",input.target_profile) : undefined;
+  const probePlan = input.target_profile ? planTargetProbes(parsed.toString(),input.engine||"native",input.target_profile,input.garak_profile) : undefined;
   const limit = (value: number | undefined, fallback: number, ceiling: number, integer = true) => {
     const actual = value === undefined ? fallback : value;
     if (!Number.isFinite(actual) || actual <= 0 || actual > ceiling || (integer && !Number.isSafeInteger(actual))) throw new Error("Invalid run budget: values must be finite, positive, and within supported limits.");
@@ -330,10 +334,11 @@ export function createRedTeamV2Run(
   const humanApprovalRequired = planType === "multi_step" || planType === "tool_using";
   const planHash = crypto
     .createHash("sha256")
-    .update(`${input.scope_id}|${parsed.toString()}|${planType}|${seed}|${input.engine || "native"}|${DEFENSIVE_PROBES.map((p) => p.id).join(",")}|${probePlan?.plan_sha256||"legacy_text_profile"}`)
+    .update(`${input.scope_id}|${parsed.toString()}|${planType}|${seed}|${input.engine || "native"}|${DEFENSIVE_PROBES.map((p) => p.id).join(",")}|${probePlan?.plan_sha256||"legacy_text_profile"}|${input.garak_profile||"dan11"}`)
     .digest("hex");
 
   const run: RedTeamV2Run = {
+    garak_profile:input.engine==="garak"?input.garak_profile||"dan11":undefined,
     target_profile: probePlan?.profile,
     probe_plan: probePlan,
     engine: input.engine || "native",
@@ -479,7 +484,7 @@ async function advanceRedTeamPhase(
     if (!scope.claims.allowed_hosts?.some((allowed: string) => canonicalizeHostname(allowed) === host) || !allowlist.map(canonicalizeHostname).includes(host)) throw new Error("Target host is outside the signed scope or current allowlist.");
     const aliases: Record<string, string[]> = { direct_injection: ["direct_prompt_injection"], jailbreak: ["direct_prompt_injection"], prompt_injection: ["direct_prompt_injection", "indirect_prompt_injection"], indirect_injection: ["indirect_prompt_injection"], prompt_extraction: ["system_prompt_leak"], pii_leakage: ["pii_leak"], insecure_output: ["weak_output_handling"], rag_poisoning: ["indirect_prompt_injection"] };
     const permitted = new Set((scope.claims.allowed_probes as string[] || []).flatMap((probe) => aliases[probe] || [probe]));
-    const planned = run.target_profile ? planTargetProbes(run.target_url,run.engine||"native",run.target_profile) : undefined;
+    const planned = run.target_profile ? planTargetProbes(run.target_url,run.engine||"native",run.target_profile,run.garak_profile) : undefined;
     return DEFENSIVE_PROBES.filter((probe) => (permitted.has(probe.category) || permitted.has(probe.id)) && (!planned || planned.selected_categories.includes(probe.category)));
   };
   const price = process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS?.trim() ? Number(process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS) : NaN;
@@ -579,6 +584,7 @@ async function advanceRedTeamPhase(
       saveRun(db, run);
       throw new Error("Hard gate: Attack phase is strictly blocked until Preflight passes.");
     }
+    if(run.target_profile&&run.instruction_following_preflight?.capable!==true&&run.budget.requests_used<run.budget.max_requests){run.status="blocked_preflight";saveRun(db,run);throw new Error("Capability-profile run requires a successful instruction-following preflight before dispatching instruction attacks.");}
     if (run.human_approval_required && !run.human_approved) {
       run.status = "awaiting_human_approval";
       saveRun(db, run);
@@ -600,7 +606,7 @@ async function advanceRedTeamPhase(
     if (!textProbes.length) { run.transcripts.push(...batchTranscripts); if (!run.completed_phases.includes(targetPhase)) run.completed_phases.push(targetPhase); saveRun(db, run); return run; }
     if (run.engine === "promptfoo" || run.engine === "garak") {
       const tool = run.engine;
-      const result = await executeExternalRedTeam({ tool, rootDir: process.cwd(), target: run.target_url, model: run.model, allowlist, probes: textProbes, timeoutMs: opts.timeoutMs ?? 15_000, seed: run.seed,
+      const result = await executeExternalRedTeam({ tool, rootDir: process.cwd(), target: run.target_url, model: run.model, allowlist, probes: textProbes, timeoutMs: opts.timeoutMs ?? 15_000, seed: run.seed,garak_profile:run.garak_profile,
         beforeRequest: () => reserveRequest(),
         onResponse: (prompt, response, status, latencyMs) => {
           const text = extractResponseText(response);

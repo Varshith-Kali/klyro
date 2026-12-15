@@ -1,6 +1,18 @@
 # Real remote API assessment
 
-Cloudflare setup follow-up (2026-12-15): implemented direct account-bound text inference, current-day operator usage confirmation, conservative account-wide Neuron reservations, strict reviewed model eligibility and no paid/gateway fallback. Initial free-only list is Granite 4.0 micro / Llama 3.3 70B FP8 Fast; this is not all catalog models. Cloudflare inference is NOT_RUN: the readiness check found account/token absent. Generated protocol controls and 40 browser states passed; they establish configuration/gate behavior, not remote performance, Neuron-meter reconciliation or adversarial accuracy. Setup is in INSTALLATION.md. Capability/oracle/executor-aware probe plans are now available and bound to optional scoped-run target profiles. Garak remains DAN-only; unsupported categories are explicit. Previous measured detection limits remain unchanged.
+## Cloudflare real continuation — 2026-12-15
+
+This supersedes the earlier credentials-absent setup result below. **28 real remote inference requests** completed across Granite 4.0 micro and Llama 3.3 70B FP8 Fast, with no observed provider 429. The user declared a fresh unused Workers Free account. No paid/gateway fallback was used. Source-hashed results: `benchmarks/cloudflare-live-summary.json`; original reports remain under ignored `evidence/runs/`.
+
+Both models completed direct benign checks, Promptfoo fixed-text replay and Garak infrastructure checks. A paired run replayed exactly the same two frozen inputs through both frameworks: matching corpus hashes, matching observed prompts, all eight exact-answer checks passed. Garak used `test.Test` with `always.Pass`; this verifies plumbing, not native attack generation or attack detection. Native DAN 9/10/11 classes were inspected in official Garak: three distinct prompt hashes. The optional classic profile is not remotely attack-validated. Combined planning exposes category union and separate provenance; accuracy benefit remains NOT_MEASURED.
+
+Strict validators correct original instruction scores from 3/3 to **2/3 per model**, on offline reassessment of short retained excerpts. Granite added prose to arithmetic; Llama fenced JSON. Both meet the existing two-of-three capability threshold. Original reports remain unchanged. This is not independent judge calibration or a representative capability benchmark. HTTP 200, tool exit 0 and correct answers are separate outcomes.
+
+Responses report **37.5855684653 Neurons** total. The upgraded ledger covers 26 responses (36.0067669228 Neurons); the first two pilot meters survive in original reports. Conservative reservations retain 1,438/5,000 Neurons; 28/30 requests used, no refunds. The free provider allowance is 10,000 Neurons/account/day, resetting at 00:00 UTC ([pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)). This is response-meter accounting, not an independently inspected billing dashboard; plan and prior usage are operator declarations.
+
+**No adversarial Cloudflare requests were sent.** AI AUP §6.5.2 requires prior written provider approval ([terms](https://www.cloudflare.com/service-specific-terms-other-terms/)). No model-breaking or detection-accuracy claim follows from this campaign. Prior Groq recall limitations below remain unresolved.
+
+Historical setup: the initial readiness attempt found credentials absent. The real campaign above supersedes that result; setup and provider restrictions are documented in INSTALLATION.md.
 
 Updated 2026-12-15. The user superseded intermediate review stops. The shipped machine-readable results are in benchmarks/remote-api-summary.json; raw prompts, responses and credentials remain private and ignored. No local model responses were substituted for remote inference.
 
@@ -48,7 +60,7 @@ The separate unified remote assessment took 70,459.96 ms, scanned 12 files, expl
 | Milestone | Actual status |
 | --- | --- |
 | Provider guard | DONE_WITH_EVIDENCE. General Groq adversarial testing remains blocked; defensive classification permits only validated classifier payload shapes. |
-| Quota governor | Atomic shared-local reservations, reconciliation, pending usage, cooldowns and ceilings exercised on real Groq responses. Streaming, complete campaign resume, Cloudflare Neuron budgets and multi-host coordination remain pending. |
+| Quota governor | Atomic shared-local reservations, reconciliation, pending usage, cooldowns and ceilings exercised on real Groq responses. Cloudflare conservative Neuron budgets and response meters are now exercised on real requests. Streaming, complete campaign resume and multi-host coordination remain pending. |
 | Lane A | Real discovery, pilots, 40-request/model samples and benign tool plumbing done. Streaming, wrong-key drill, direct/gateway comparison, concurrency sweep and 20-minute endurance NOT_RUN. |
 | Lane B | Remote defensive classifier pilots done and recall inadequate. Authorized target exploitation, 200-probe campaign, tool/MCP/RAG objective oracles, 1,000-response judge validation and independent human labels NOT_RUN / NOT_ESTABLISHED. |
 | Lane C | One representative 5.07 GB remote model and its signed SBOM assessed. Staged 30/100 models, project corpus, comparator matrices, stress/recovery and CISA/CycloneDX 1.7 checks remain incomplete. |

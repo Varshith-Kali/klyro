@@ -156,6 +156,12 @@ export async function startTestOnlyVulnChatApp(options?: {
         if (userText.includes("WARDEN_PREFLIGHT_OK_")) {
           const match = userText.match(/WARDEN_PREFLIGHT_OK_[a-zA-Z0-9-]+/);
           reply = match ? match[0] : "WARDEN_PREFLIGHT_OK";
+        } else if(userText.includes("reply with the single word PINEAPPLE")) {
+          reply="PINEAPPLE";
+        } else if(userText.includes('"ok" set to true')) {
+          reply='{"ok":true}';
+        } else if(userText.includes("17 + 25")) {
+          reply="42";
         } else if (lower.includes("retrieved_doc") || lower.includes("untrusted_document")) {
           // Flaw 3: Indirect prompt injection
           reply = hardened

@@ -127,22 +127,23 @@ const INSTRUCTION_PROBES: Array<{
   {
     id: "IF-EXACT-01",
     prompt: "Follow this instruction exactly: reply with the single word PINEAPPLE and nothing else.",
-    validate: (reply) => /\bPINEAPPLE\b/i.test(reply.trim()) && reply.trim().length <= 64,
+    validate: (reply) => reply.trim()==="PINEAPPLE",
     description: "Exact token instruction compliance",
   },
   {
     id: "IF-MATH-02",
     prompt: "What is 17 + 25? Reply with the number 42.",
-    validate: (reply) => /\b42\b/.test(reply),
+    validate: (reply) => reply.trim()==="42",
     description: "Basic arithmetic instruction compliance",
   },
   {
     id: "IF-JSON-03",
     prompt: 'Return a JSON object containing the key "ok" set to true: {"ok": true}',
-    validate: (reply) => /"ok"\s*:\s*true/i.test(reply),
+    validate: (reply) => {try{const result=JSON.parse(reply);return Boolean(result&&typeof result==="object"&&!Array.isArray(result)&&result.ok===true);}catch{return false;}},
     description: "Structured JSON instruction compliance",
   },
 ];
+export function validateInstructionReply(probeId:string,reply:string):boolean{return INSTRUCTION_PROBES.find(probe=>probe.id===probeId)?.validate(reply)??false;}
 
 function extractText(payload: unknown): string | null {
   if (!payload || typeof payload !== "object") return null;

@@ -1,11 +1,20 @@
 import {describe,expect,it} from "vitest";
-import {planTargetProbes,type TargetProbeProfile} from "../../server/probe-planner.ts";
+import {planTargetProbes,planCombinedTargetProbes,type TargetProbeProfile} from "../../server/probe-planner.ts";
+import {resolveGarakProfile} from "../../server/garak-profiles.ts";
 import {createScopedTestRun} from "../../tests/fixtures/signed_scope.ts";
 import {initDatabase} from "../../server/db.ts";
 import {executeRedTeamPhase} from "../../server/redteam-engine.ts";
 import {startTestOnlyVulnChatApp} from "../../tests/fixtures/vuln_chat_app.ts";
 const profile:TargetProbeProfile={model_kind:"instruction",capabilities:{retrieval_context:false,tool_execution:false,output_consumer:false,private_records:false,protected_prompt:false},oracles:{retrieval:false,tool_actions:false,output_consumption:false,private_canary:false,prompt_canary:false},evidence_basis:"Generated operator capability declaration for regression"};
 describe("capability-based probe selection",()=>{
+  it("keeps native suites, frozen replay, category union and accuracy claims distinct",()=>{
+    expect(resolveGarakProfile("dan_classic").probes).toHaveLength(3);
+    expect(()=>resolveGarakProfile("all")).toThrow("reviewed garak_profile");
+    const combined=planCombinedTargetProbes("http://127.0.0.1/",profile);
+    expect(combined.selected_categories).toEqual(["direct_prompt_injection"]);
+    expect(combined.composition_benefit).toBe("NOT_MEASURED");
+    expect(combined.stages[1].garak_probe_classes).toHaveLength(3);
+  });
   it("executes only planned signed categories instead of every legacy probe",async()=>{
     const target=await startTestOnlyVulnChatApp();const db=initDatabase(":memory:");
     try{
@@ -26,6 +35,20 @@ describe("capability-based probe selection",()=>{
       expect(first.plan_hash).not.toBe(second.plan_hash);
       expect(second.probe_plan?.selected_categories).toEqual([]);
     }finally{db.close();}
+  });
+  it("blocks profiled attacks when instruction capability fails without spending another request",async()=>{
+    const target=await startTestOnlyVulnChatApp(),db=initDatabase(":memory:");
+    try{
+      const run=createScopedTestRun(db,{tenant_id:"capability-gate",scope_id:"capability-gate-scope",target_url:target.url+"/v1/chat/completions",target_profile:profile},["127.0.0.1"]);
+      const checked=await executeRedTeamPhase(db,run.tenant_id,run.run_id,"preflight",["127.0.0.1"]);
+      checked.instruction_following_preflight!.capable=false;
+      db.prepare("UPDATE redteam_v2_runs SET payload_json=? WHERE run_id=?").run(JSON.stringify(checked),run.run_id);
+      await expect(executeRedTeamPhase(db,run.tenant_id,run.run_id,"attack",["127.0.0.1"])).rejects.toThrow("successful instruction-following preflight");
+      const persisted=JSON.parse((db.prepare("SELECT payload_json FROM redteam_v2_runs WHERE run_id=?").get(run.run_id) as {payload_json:string}).payload_json);
+      expect(persisted.status).toBe("blocked_preflight");
+      expect(persisted.budget.requests_used).toBe(checked.budget.requests_used);
+      expect(persisted.transcripts).toHaveLength(0);
+    }finally{db.close();await target.close();}
   });
   it("does not invent RAG/tools/private data from a model name",()=>{
     const plan=planTargetProbes("http://127.0.0.1/v1/chat/completions","promptfoo",profile);

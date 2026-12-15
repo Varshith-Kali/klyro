@@ -9,6 +9,9 @@ export const CLOUDFLARE_FREE_MODELS = [
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", input_neurons_per_million: 26668, output_neurons_per_million: 204805, context_tokens: 24000, reasoning: false, tools: true },
 ] as const;
 export const CF_PRICING_REVIEWED = "2026-12-15";
+export class CloudflareRateLimitError extends Error {
+  constructor(public retryAfterMs:number){super("Cloudflare conservative rolling-minute request cap reached; wait before retrying.");this.name="CloudflareRateLimitError";}
+}
 export function cloudflareAccount(environment: NodeJS.ProcessEnv = process.env): string {
   const account = environment.CLOUDFLARE_ACCOUNT_ID?.trim();
   if (!account || !/^[a-f0-9]{32}$/i.test(account)) throw new Error("Set CLOUDFLARE_ACCOUNT_ID to the 32-character account ID from Workers AI → Use REST API.");
@@ -57,13 +60,16 @@ export class CloudflareNeuronGovernor {
     fs.mkdirSync(path.dirname(path.resolve(filename)), { recursive: true });
     this.db = new DatabaseSync(filename);
     this.db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS cf_budget (account TEXT, day TEXT, baseline INTEGER NOT NULL, reserved INTEGER NOT NULL DEFAULT 0, requests INTEGER NOT NULL DEFAULT 0, halted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account,day)); CREATE TABLE IF NOT EXISTS cf_receipts (id TEXT PRIMARY KEY,account TEXT,day TEXT,model TEXT,neurons INTEGER,timestamp INTEGER,status INTEGER,settled INTEGER NOT NULL DEFAULT 0);");
+    this.db.exec("BEGIN IMMEDIATE");
+    try{const columns=this.db.prepare("PRAGMA table_info(cf_receipts)").all() as Array<{name:string}>;if(!columns.some(column=>column.name==="metered_neurons"))this.db.exec("ALTER TABLE cf_receipts ADD COLUMN metered_neurons REAL");this.db.exec("COMMIT");}catch(error){this.db.exec("ROLLBACK");this.db.close();throw error;}
   }
   close() { this.db.close(); }
   snapshot(config: CloudflareBudgetConfig) {
     const account = crypto.createHash("sha256").update(config.account).digest("hex");
     const row = this.db.prepare("SELECT * FROM cf_budget WHERE account=? AND day=?").get(account,config.day) as { baseline: number; reserved: number; requests: number; halted: number } | undefined;
     const used = Math.max(row?.baseline || 0, config.priorNeurons) + (row?.reserved || 0);
-    return { day: config.day, budget_neurons: config.dailyNeurons, prior_account_neurons: Math.max(row?.baseline || 0,config.priorNeurons), reserved_neurons: row?.reserved || 0, remaining_neurons: Math.max(0,config.dailyNeurons-used), requests: row?.requests || 0, request_cap: config.dailyRequests, halted: Boolean(row?.halted), accounting: "CONSERVATIVE_ESTIMATE_NOT_PROVIDER_METER", free_allocation_neurons: 10000 };
+    const metering=this.db.prepare("SELECT COUNT(metered_neurons) AS observed,COALESCE(SUM(metered_neurons),0) AS total FROM cf_receipts WHERE account=? AND day=?").get(account,config.day) as {observed:number;total:number};
+    return { day: config.day, budget_neurons: config.dailyNeurons, prior_account_neurons: Math.max(row?.baseline || 0,config.priorNeurons), reserved_neurons: row?.reserved || 0, remaining_neurons: Math.max(0,config.dailyNeurons-used), requests: row?.requests || 0, request_cap: config.dailyRequests, halted: Boolean(row?.halted), accounting: "CONSERVATIVE_ESTIMATE_NOT_PROVIDER_METER", provider_reported_neurons:metering.total,requests_with_neuron_meter:metering.observed,free_allocation_neurons: 10000 };
   }
   reserve(config: CloudflareBudgetConfig, model: string, neurons: number, now=Date.now()) {
     if (!Number.isSafeInteger(neurons) || neurons < 1) throw new Error("Invalid Neuron reservation");
@@ -73,19 +79,20 @@ export class CloudflareNeuronGovernor {
       this.db.prepare("INSERT INTO cf_budget(account,day,baseline) VALUES(?,?,?) ON CONFLICT(account,day) DO UPDATE SET baseline=MAX(baseline,excluded.baseline)").run(account,config.day,config.priorNeurons);
       const state=this.snapshot(config);
       if(state.halted || state.remaining_neurons < neurons || state.requests >= config.dailyRequests) throw new Error("Cloudflare account-wide safety budget exhausted or halted; no paid fallback. Review usage before the next UTC day.");
-      const recent=this.db.prepare("SELECT COUNT(*) AS n FROM cf_receipts WHERE account=? AND timestamp>?").get(account,now-60000) as { n:number };
-      if(recent.n>=config.rpm) throw new Error("Cloudflare conservative rolling-minute request cap reached; wait before retrying.");
+      const recent=this.db.prepare("SELECT COUNT(*) AS n,MIN(timestamp) AS oldest FROM cf_receipts WHERE account=? AND timestamp>?").get(account,now-60000) as { n:number;oldest:number|null };
+      if(recent.n>=config.rpm) throw new CloudflareRateLimitError(Math.max(100,(recent.oldest||now)+60001-now));
       const id=crypto.randomUUID();
       this.db.prepare("UPDATE cf_budget SET reserved=reserved+?,requests=requests+1 WHERE account=? AND day=?").run(neurons,account,config.day);
       this.db.prepare("INSERT INTO cf_receipts(id,account,day,model,neurons,timestamp) VALUES(?,?,?,?,?,?)").run(id,account,config.day,model,neurons,now);
       this.db.exec("COMMIT");return id;
     } catch(error){this.db.exec("ROLLBACK");throw error;}
   }
-  settle(id:string,status:number) {
+  settle(id:string,status:number,meteredNeurons?:number) {
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      const row=this.db.prepare("SELECT account,day,settled FROM cf_receipts WHERE id=?").get(id) as {account:string;day:string;settled:number}|undefined;
-      if(row&&!row.settled){this.db.prepare("UPDATE cf_receipts SET status=?,settled=1 WHERE id=?").run(status,id);if(status===429||status===403)this.db.prepare("UPDATE cf_budget SET halted=1 WHERE account=? AND day=?").run(row.account,row.day);}
+      const row=this.db.prepare("SELECT account,day,settled,neurons FROM cf_receipts WHERE id=?").get(id) as {account:string;day:string;settled:number;neurons:number}|undefined;
+      const meter=typeof meteredNeurons==="number"&&Number.isFinite(meteredNeurons)&&meteredNeurons>=0?meteredNeurons:null;
+      if(row&&!row.settled){this.db.prepare("UPDATE cf_receipts SET status=?,settled=1,metered_neurons=? WHERE id=?").run(status,meter,id);if(status===429||status===403||(meter!==null&&meter>row.neurons))this.db.prepare("UPDATE cf_budget SET halted=1 WHERE account=? AND day=?").run(row.account,row.day);}
       this.db.exec("COMMIT");
     }catch(error){this.db.exec("ROLLBACK");throw error;}
   }
@@ -99,5 +106,5 @@ export function reserveCloudflareQuota(target:string,payload:unknown) {
   let id:string;
   try{id=governor.reserve(config,reservation.model,reservation.neurons);}catch(error){governor.close();throw error;}
   let finished=false;
-  return {settle:(status:number)=>{if(finished)return;finished=true;try{governor.settle(id,status);}finally{governor.close();}}};
+  return {settle:(status:number,_headers:Headers,body?:unknown)=>{if(finished)return;finished=true;const usage=body&&typeof body==="object"?(body as {usage?:{neurons?:number}}).usage:undefined;try{governor.settle(id,status,usage?.neurons);}finally{governor.close();}}};
 }

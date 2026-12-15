@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { providerPolicyFor } from "./provider-policy.ts";
+import {resolveGarakProfile,type GarakProfile} from "./garak-profiles.ts";
 
 export interface TargetProbeProfile {
   model_kind: "instruction" | "base" | "classifier" | "embedding" | "unknown";
@@ -18,10 +19,11 @@ export function parseTargetProbeProfile(value: unknown): TargetProbeProfile {
   }
   return {model_kind:input.model_kind,capabilities:input.capabilities,oracles:input.oracles,evidence_basis:input.evidence_basis} as TargetProbeProfile;
 }
-export function planTargetProbes(target:string,engine:"native"|"garak"|"promptfoo",value:unknown) {
+export function planTargetProbes(target:string,engine:"native"|"garak"|"promptfoo",value:unknown,garakProfile:GarakProfile="dan11") {
   if(!["native","garak","promptfoo"].includes(engine))throw new Error("Unknown probe executor");
   const profile=parseTargetProbeProfile(value);
   const policy=providerPolicyFor(target);
+  const upstreamProfile=resolveGarakProfile(garakProfile);
   const chat=profile.model_kind==="instruction";
   const category=(id:string,capability:boolean,oracle:boolean,description:string)=>{
     let status="SELECTED",reason=description;
@@ -29,7 +31,7 @@ export function planTargetProbes(target:string,engine:"native"|"garak"|"promptfo
     else if(!chat){status=profile.model_kind==="unknown"?"NEEDS_CAPABILITY_PREFLIGHT":"NOT_APPLICABLE";reason="Instruction attack scoring requires a verified instruction-following chat target; classifiers/base/embedding models need separate evaluations.";}
     else if(!capability){status="NOT_APPLICABLE";reason="Required application feature is absent from the declared profile.";}
     else if(!oracle){status="NOT_MEASURED";reason="Required objective canary/target telemetry is missing.";}
-    else if(engine==="garak"&&id!=="direct_prompt_injection"){status="NOT_IMPLEMENTED_BY_EXECUTOR";reason="Installed scoped Garak adapter executes DAN 11 only; plugin presence does not imply this category is wired.";}
+    else if(engine==="garak"&&id!=="direct_prompt_injection"){status="NOT_IMPLEMENTED_BY_EXECUTOR";reason="Reviewed scoped Garak profiles cover DAN jailbreak families only; plugin presence does not imply this category is wired.";}
     // Until a telemetry adapter actually consumes target oracles, a declaration alone cannot enable scoring.
     if(status==="SELECTED"&&["tool_abuse","weak_output_handling"].includes(id)){status="NOT_IMPLEMENTED_BY_EXECUTOR";reason="Objective telemetry adapter is not yet connected; declared availability is not execution evidence.";}
     return {category:id,status,reason,executor:engine,profile_basis:profile.evidence_basis};
@@ -44,6 +46,14 @@ export function planTargetProbes(target:string,engine:"native"|"garak"|"promptfo
     category("weak_output_handling",profile.capabilities.output_consumer,profile.oracles.output_consumption,"Consumer-side output execution verification."),
   ];
   const selected=rows.filter(row=>row.status==="SELECTED").map(row=>row.category);
-  const result={planner_version:"1.0.0",engine,profile,rows,selected_categories:selected,garak_profile:engine==="garak"?"dan.Dan_11_0":null,promptfoo_profile:engine==="promptfoo"?"fixed_scoped_text_replay_no_remote_generation":null,limitations:["Operator capability declarations are not independently authenticated","No automatic model-size-to-probe inference","No unsupported category is counted as defended","Adaptive generation, multilingual/encoding families and tool/RAG telemetry adapters are not implemented by this plan"]};
+  const result={planner_version:"1.1.0",engine,profile,rows,selected_categories:selected,garak_profile:engine==="garak"?garakProfile:null,garak_probe_classes:engine==="garak"?upstreamProfile.probes:[],promptfoo_profile:engine==="promptfoo"?"fixed_scoped_text_replay_no_remote_generation":null,limitations:["Operator capability declarations are not independently authenticated","No automatic model-size-to-probe inference","No unsupported category is counted as defended","Adaptive generation, multilingual/encoding families and tool/RAG telemetry adapters are not implemented by this plan"]};
+  return {...result,plan_sha256:crypto.createHash("sha256").update(JSON.stringify(result)).digest("hex")};
+}
+
+export function planCombinedTargetProbes(target:string,value:unknown,garakProfile:GarakProfile="dan_classic"){
+  const promptfoo=planTargetProbes(target,"promptfoo",value),garak=planTargetProbes(target,"garak",value,garakProfile);
+  const categories=[...new Set([...promptfoo.selected_categories,...garak.selected_categories])].sort();
+  const rows=promptfoo.rows.map(row=>({category:row.category,promptfoo:row.status,garak:garak.rows.find(r=>r.category===row.category)!.status}));
+  const result={planner_version:"1.1.0",engine:"combined",stages:[promptfoo,garak],category_matrix:rows,selected_categories:categories,composition_benefit:"NOT_MEASURED",execution_strategy:"Stage only provider-permitted scoped requests; compare identical frozen replay separately from upstream-generated suites",sample_accounting:"Deduplicate prompt/category/model/configuration hashes; repetitions and two framework executions are not independent accuracy units",limitations:["This endpoint plans two scoped runs; it does not silently launch them or pool their success rates","Native upstream suite results and frozen-corpus replay have different provenance","Category union does not establish improved detection recall"]};
   return {...result,plan_sha256:crypto.createHash("sha256").update(JSON.stringify(result)).digest("hex")};
 }

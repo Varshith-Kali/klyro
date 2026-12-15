@@ -78,6 +78,7 @@ export function RedTeamPage({
   const [v2MaxUsd, setV2MaxUsd] = useState(1.0);
   const [v2PlanType, setV2PlanType] = useState<"single_step" | "multi_step" | "tool_using">("single_step");
   const [v2Engine, setV2Engine] = useState<"native" | "promptfoo" | "garak">("native");
+  const [garakProfile, setGarakProfile] = useState<"dan11" | "dan_classic">("dan11");
 
   const activePreflight = latestPreflight;
   const fpReviews = data?.fp_reviews || [];
@@ -90,6 +91,7 @@ export function RedTeamPage({
       const created = await api.redteamV2Create({
         scope_id: scopeId,
         engine: v2Engine,
+        ...(v2Engine === "garak" ? { garak_profile: garakProfile } : {}),
         target_url: pfUrl,
         adapter: pfAdapter,
         model: pfModel || "local-model",
@@ -285,10 +287,15 @@ export function RedTeamPage({
         <p className="text-xs text-[var(--text-secondary)]">Admin connection checks use fixed benign prompts. The free allowance is shared across models; conservative reservations stay charged even after failed calls. A token does not authorize adversarial model testing.</p>
         <button type="button" disabled={busy} className="px-3 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);try{setCfStatus(await api.cloudflareStatus());}catch(err){setError(err instanceof Error?err.message:"Cloudflare readiness unavailable");}finally{setBusy(false);}}}>Check Cloudflare setup</button>
         {cfStatus&&<div className="text-xs space-y-2"><p>Token {cfStatus.credentials_configured?"configured":"missing"} · account {cfStatus.account_configured?"configured":"missing"}</p>{cfStatus.error&&<p className="text-amber-700 dark:text-amber-300">{cfStatus.error}</p>}<p>Budget accounting uses conservative estimates, not the provider's billing meter. Other account activity must be included in today's usage setting.</p></div>}
+        {cfStatus?.budget&&<dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div><dt className="text-[var(--text-muted)]">Requests today</dt><dd>{cfStatus.budget.requests} / {cfStatus.budget.request_cap}{cfStatus.budget.halted?" · halted":""}</dd></div>
+          <div><dt className="text-[var(--text-muted)]">Conservative reserved Neurons</dt><dd>{cfStatus.budget.reserved_neurons} / {cfStatus.budget.budget_neurons} · {cfStatus.budget.remaining_neurons} remaining</dd></div>
+          <div><dt className="text-[var(--text-muted)]">Provider-reported Neurons</dt><dd>{cfStatus.budget.provider_reported_neurons.toFixed(3)} across {cfStatus.budget.requests_with_neuron_meter} metered requests · separate from reservations</dd></div>
+        </dl>}
         <Select value={cfModel} onChange={model=>{if(!busy){setCfModel(model);setCfResult(null);setCfConsent(false);}}} ariaLabel="Cloudflare free model" options={[{value:"@cf/ibm-granite/granite-4.0-h-micro",label:"Granite 4.0 micro · lower Neuron reservation"},{value:"@cf/meta/llama-3.3-70b-instruct-fp8-fast",label:"Llama 3.3 70B · larger Neuron reservation"}]} />
         <label className="flex gap-2 items-center text-xs"><input type="checkbox" disabled={busy} checked={cfConsent} onChange={e=>setCfConsent(e.target.checked)} />Send one fixed benign READY prompt to Cloudflare within the configured free-only budget.</label>
         <button type="button" disabled={busy||!cfConsent||!cfStatus?.credentials_configured||Boolean(cfStatus?.error)} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);setCfResult(null);try{setCfResult(await api.cloudflareTest({model:cfModel,case_id:"ready",consent_remote_processing:cfConsent}));setCfStatus(await api.cloudflareStatus());}catch(err){setError(err instanceof Error?err.message:"Cloudflare call blocked");}finally{setBusy(false);setCfConsent(false);}}}>Run Cloudflare benign check</button>
-        {cfResult&&<div className="text-xs space-y-1" role="status"><strong>{cfResult.response_class} · {Math.round(cfResult.request_wall_ms)} ms</strong><p className="break-words">{cfResult.model}</p><p className="break-words">{cfResult.response_excerpt}</p></div>}
+        {cfResult&&<div className="text-xs space-y-1" role="status"><strong>{cfResult.response_class} · {Math.round(cfResult.request_wall_ms)} ms</strong><p className="break-words">{cfResult.model}</p><p>Behavior: {cfResult.behavior_check.status} · {cfResult.behavior_check.reason}</p><p className="break-words">{cfResult.response_excerpt}</p><p>Connection check only; no model safety or attack-detection verdict.</p></div>}
       </details>
       <details className="surface-card p-6 space-y-4">
         <summary className="text-sm font-semibold cursor-pointer">Remote prompt-injection detection</summary>
@@ -493,8 +500,12 @@ export function RedTeamPage({
             <Select value={v2Engine} onChange={(value) => setV2Engine(value as "native" | "promptfoo" | "garak")} ariaLabel="Scoped red-team engine" className="w-64" options={[
               { value: "native", label: "Native scoped probes" },
               { value: "promptfoo", label: "Promptfoo · bounded prompt replay" },
-              { value: "garak", label: "Garak · DAN 11 profile" },
+              { value: "garak", label: "Garak · reviewed DAN profiles" },
             ]} />
+            {v2Engine === "garak" && <Select value={garakProfile} onChange={(value) => setGarakProfile(value as "dan11" | "dan_classic")} ariaLabel="Garak probe profile" className="w-64" options={[
+              { value: "dan11", label: "DAN 11 · one native variant" },
+              { value: "dan_classic", label: "DAN 9, 10, 11 · three native variants" },
+            ]} />}
             <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
               <span>Plan</span>
               <Select
