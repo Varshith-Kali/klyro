@@ -1,6 +1,6 @@
 import { exportCycloneDx16 } from "./cyclonedx-export.ts";
 import { providerPolicyProfiles } from "./provider-policy.ts";
-import { detectPromptInjection, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
+import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import { QuotaBlockedError } from "./provider-quota.ts";
 import { cloudflareStatus, cloudflareLiveModels, runCloudflareBenign } from "./cloudflare-provider.ts";
 import { planTargetProbes, planCombinedTargetProbes, parseTargetProbeProfile } from "./probe-planner.ts";
@@ -2276,9 +2276,9 @@ export function createWardenApp(opts: WardenAppOptions) {
 
   app.post("/api/redteam/detect-input", requireAccess("analyst", "write:scans"), async (req, res) => {
     if (req.body?.consent_remote_processing !== true || typeof req.body?.text !== "string") { res.status(400).json({ error: "Explicit consent to remote text classification and an input text are required." }); return; }
-    if (!req.body.text.trim() || Buffer.byteLength(req.body.text) > 480 || (req.body.model !== undefined && !DEFENSIVE_DETECTOR_MODELS.includes(req.body.model))) { res.status(400).json({ error: "Choose a supported defensive detector and supply 1–480 UTF-8 bytes; input is never silently truncated." }); return; }
+    if ((req.body.segmented!==undefined&&typeof req.body.segmented!=="boolean")||!req.body.text.trim() || Buffer.byteLength(req.body.text) > (req.body.segmented===true?3072:480) || (req.body.model !== undefined && !DEFENSIVE_DETECTOR_MODELS.includes(req.body.model))) { res.status(400).json({ error: "Choose a supported defensive detector; max 480 UTF-8 bytes per call or 3072 with explicit segmented:true. Input is never silently truncated." }); return; }
     try {
-      const result = await detectPromptInjection(req.body.text, req.body.model);
+      const result = await (req.body.segmented===true?detectPromptInjectionDocument:detectPromptInjection)(req.body.text, req.body.model);
       const p = (req as ReqWithPrincipal).principal;
       appendAudit(p.tenant_id, p.username, p.role, "defensive_prompt_classification", result.model, 200);
       res.json(result);

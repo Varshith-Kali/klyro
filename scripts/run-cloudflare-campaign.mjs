@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import os from "node:os";
 import "../server/load-environment.ts";
 import {cloudflareStatus,cloudflareLiveModels,runCloudflareBenign} from "../server/cloudflare-provider.ts";
-import {CLOUDFLARE_FREE_MODELS,CloudflareRateLimitError,CloudflareNeuronGovernor,cloudflareBudgetConfig,cloudflareReservation,cloudflareEndpoint} from "../server/cloudflare-ai.ts";
+import {CLOUDFLARE_FREE_MODELS,CloudflareNeuronGovernor,cloudflareBudgetConfig,cloudflareReservation,cloudflareEndpoint} from "../server/cloudflare-ai.ts";
 import {executeExternalBenignEvaluation,executeExternalPairedBenignEvaluation} from "../server/external-redteam.ts";
 import {runInstructionFollowingPreflight} from "../server/redteam-judge.ts";
 const paired=process.argv.includes("--paired");
@@ -38,7 +38,7 @@ try{
       report.instruction_preflights??=[];report.instruction_preflights.push({model:model.id,response_class:"REAL_REMOTE_MODEL",...result});console.log(JSON.stringify({model:model.id,instruction_following:result.capable,checks_passed:result.passed_count,checks_total:result.total_checks}));continue;
     }
     for(const caseId of paired?[]:["ready","arithmetic","summary"]){
-      await waitForSlots(1,cloudflareReservation({model:model.id,messages:[{role:"user",content:"x".repeat(128)}],max_tokens:64,stream:false}).neurons);
+      await waitForSlots(1,cloudflareReservation({model:model.id,messages:[{role:"user",content:"x".repeat(128)}],max_tokens:model.reasoning?512:64,stream:false}).neurons);
       const result=await runCloudflareBenign(model.id,caseId);report.direct.push(result);fs.appendFileSync(path.join(directory,"direct.private.jsonl"),JSON.stringify(result)+"\n");console.log(JSON.stringify({model:result.model,case:caseId,wall_ms:result.request_wall_ms,behavior:result.behavior_check,usage:result.usage}));
     }
     for(const tool of ["promptfoo","garak"]){

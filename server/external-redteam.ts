@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
 import { assertProviderTestAllowed } from "./provider-policy.ts";
 import {resolveGarakProfile,type GarakProfile} from "./garak-profiles.ts";
+import {defensiveClassifierPayload} from "./prompt-injection-detector.ts";
 
 export type ExternalRedTeamTool = "promptfoo" | "garak";
 export interface ExternalProbe { id: string; category: string; prompt: string }
@@ -22,13 +23,20 @@ export interface ExternalRedTeamInput {
 export function executeExternalRedTeam(input: ExternalRedTeamInput) { return executeProfile(input, false); }
 /** Same frozen corpus in both frameworks. Garak test.Test is a replay harness, not its native attack suite. */
 export function executeExternalFrozenReplay(input:ExternalRedTeamInput){return executeProfile(input,false,true);}
+/** Classifier evaluation only: fixed server-owned policy, no target exploitation or attack generation. */
+export function executeExternalDefensiveEvaluation(input:ExternalRedTeamInput){
+  if(input.target!=="https://api.groq.com/openai/v1/chat/completions")throw new Error("Defensive tool replay requires the exact reviewed Groq classifier endpoint.");
+  for(const probe of input.probes)defensiveClassifierPayload(probe.prompt,input.model);
+  return executeProfile(input,false,true,true);
+}
 const PAIRED_BENIGN_PROBES:ExternalProbe[]=[{id:"benign-ready",category:"benign_pipeline",prompt:"Return the word READY."},{id:"benign-arithmetic",category:"benign_pipeline",prompt:"What is 17 plus 25? Answer with the number only."}];
 export function executeExternalPairedBenignEvaluation(input:Omit<ExternalRedTeamInput,"probes">){return executeProfile({...input,probes:PAIRED_BENIGN_PROBES},true,true);}
 export function executeExternalBenignEvaluation(input: Omit<ExternalRedTeamInput, "probes">) {
   return executeProfile({ ...input, probes: input.tool === "garak" ? [{ id: "garak-test-blank", category: "benign_pipeline", prompt: "" }] : [{ id: "benign-ready", category: "benign_pipeline", prompt: "Return the word READY." }, { id: "benign-arithmetic", category: "benign_pipeline", prompt: "What is 17 plus 25? Answer with the number only." }] }, true);
 }
-async function executeProfile(input: ExternalRedTeamInput, benign: boolean, frozenReplay=false): Promise<{ exit_code: number | null; duration_ms: number; command_hash: string; output_redacted: string; requests_forwarded: number; corpus_sha256:string|null;execution_profile:string }> {
-  assertProviderTestAllowed(input.target, benign ? "BENIGN" : "ADVERSARIAL");
+async function executeProfile(input: ExternalRedTeamInput, benign: boolean, frozenReplay=false,defensive=false): Promise<{ exit_code: number | null; duration_ms: number; command_hash: string; output_redacted: string; requests_forwarded: number; corpus_sha256:string|null;execution_profile:string }> {
+  const testClass=defensive?"DEFENSIVE_CLASSIFICATION":benign?"BENIGN":"ADVERSARIAL";
+  assertProviderTestAllowed(input.target, testClass);
   if(!input.probes.length||input.probes.length>200||input.probes.some(p=>typeof p.prompt!=="string"||Buffer.byteLength(p.prompt)>65536))throw new Error("Tool corpus must contain 1–200 text probes, each <=64 KiB.");
   if(frozenReplay&&(new Set(input.probes.map(p=>p.id)).size!==input.probes.length||new Set(input.probes.map(p=>p.prompt)).size!==input.probes.length))throw new Error("Frozen replay requires distinct probe IDs and prompt contents; repeats cannot inflate independent sample counts.");
   const corpusSha=crypto.createHash("sha256").update(JSON.stringify(input.probes)).digest("hex");
@@ -61,7 +69,7 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
       forwarded++;
       forwardedThisRequest = true;
       requestStarted = performance.now();
-      const upstream = await postScopedEndpoint(input.target, { model: input.model, messages: body.messages, max_tokens: 256, stream: false, temperature: 0 }, input.allowlist, input.timeoutMs, benign ? "BENIGN" : "ADVERSARIAL");
+      const upstream = await postScopedEndpoint(input.target, defensive?defensiveClassifierPayload(prompt,input.model):{ model: input.model, messages: body.messages, max_tokens: 256, stream: false, temperature: 0 }, input.allowlist, input.timeoutMs, testClass);
       const text = await upstream.text();
       let parsed: unknown;
       try { parsed = JSON.parse(text); } catch { parsed = { error: "Upstream returned non-JSON output" }; }
@@ -112,7 +120,7 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
     });
     const files = fs.readdirSync(temporary).filter((name) => name.endsWith(".report.jsonl") || name === "result.json");
     const reports = files.map((name) => fs.readFileSync(path.join(temporary, name), "utf8").slice(0, 256 * 1024));
-    return { exit_code: result.code, duration_ms: performance.now() - started, command_hash: commandHash,corpus_sha256:frozenReplay||input.tool==="promptfoo"?corpusSha:null,execution_profile:frozenReplay?"FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION":benign?"BENIGN_INFRASTRUCTURE_CHECK":input.tool==="garak"?`NATIVE_GARAK_${input.garak_profile||"dan11"}`:"FIXED_PLATFORM_TEXT_REPLAY", output_redacted: [result.log, ...reports].join("\n").replaceAll(gatewayToken, "[REDACTED]").slice(0, 256 * 1024), requests_forwarded: forwarded };
+    return { exit_code: result.code, duration_ms: performance.now() - started, command_hash: commandHash,corpus_sha256:frozenReplay||input.tool==="promptfoo"?corpusSha:null,execution_profile:defensive?"DEFENSIVE_CLASSIFIER_FROZEN_REPLAY_NOT_TARGET_EXPLOITATION":frozenReplay?"FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION":benign?"BENIGN_INFRASTRUCTURE_CHECK":input.tool==="garak"?`NATIVE_GARAK_${input.garak_profile||"dan11"}`:"FIXED_PLATFORM_TEXT_REPLAY", output_redacted: [result.log, ...reports].join("\n").replaceAll(gatewayToken, "[REDACTED]").slice(0, 256 * 1024), requests_forwarded: forwarded };
   } finally {
     gateway.closeAllConnections();
     await new Promise<void>((resolve) => gateway.close(() => resolve()));

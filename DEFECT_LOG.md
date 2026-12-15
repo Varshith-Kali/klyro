@@ -1,5 +1,14 @@
 # Live campaign defect log
 
+## Defensive coverage continuation — 2026-12-15
+
+- Added documented GPT-OSS-Safeguard classification behind exact policy/payload validation, with no arbitrary system prompts/tools. A real 128-token request returned `json_validate_failed`; the 256-token fixed follow-up completed twelve frozen inputs. Exact original provider-generation cause is unknown; the error was not scored as safe. Provider bodies are now privately journaled before benchmark scoring/export.
+- Detector output previously accepted a numeric/JSON decision even when generation was truncated or a response-model identity changed. Strict completion markers and identity checks now reject those replies as inconclusive; generated regression controls cover missing markers, truncation and model substitution.
+- The single 480-byte route had no longer-input option. Added explicit bounded segmentation with UTF-8 code-point boundaries, overlaps and complete/partial coverage. Quota or window failure cannot yield a whole-input negative result. Real 588-byte source input covered both windows but missed the original attack label: coverage improved, accuracy not established.
+- Added real defensive replay through Garak and Promptfoo, retaining exact corpus hashes, raw response journals and separate score counts. Both missed two attack labels in the same four-input sample. Tool availability/exit success is not a passing accuracy gate. New benchmark statuses explicitly separate completion from accuracy qualification.
+- Cloudflare reasoning models needed a larger bounded output allowance for connection checks. GPT-OSS 120B/20B were reviewed and passed real calls. The UI now disables exhausted/ halted budgets rather than offering a request that the governor will refuse. No daily cap increase.
+- An ad hoc long-input evidence export failed on a Parquet BigInt label after two real requests. Those results are unavailable and remain charged/unscored. A corrected journaled rerun normalizes the label to Number. Original failure is disclosed rather than pooled into successful evidence.
+
 ## Cloudflare live continuation — 2026-12-15
 
 - Separated HTTP success from exact behavioral checks and semantic quality NOT_ESTABLISHED. Real paired tool replay verified identical corpus hashes, observed prompts and objective exact answers; exit zero is not security accuracy.

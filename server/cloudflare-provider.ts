@@ -1,7 +1,7 @@
 import path from "node:path";
 import { endpointRequestHeaders } from "./endpoint-auth.ts";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
-import { CLOUDFLARE_FREE_MODELS, CF_PRICING_REVIEWED, cloudflareAccount, cloudflareEndpoint, cloudflareBudgetConfig, CloudflareNeuronGovernor } from "./cloudflare-ai.ts";
+import { CLOUDFLARE_FREE_MODELS, CF_PRICING_REVIEWED, cloudflareAccount, cloudflareEndpoint, cloudflareBudgetConfig, CloudflareNeuronGovernor, cloudflareModel } from "./cloudflare-ai.ts";
 import { scrubSecrets } from "./scanner.ts";
 
 export function cloudflareStatus() {
@@ -12,7 +12,7 @@ export function cloudflareStatus() {
     const governor=new CloudflareNeuronGovernor(process.env.KLYRO_PROVIDER_QUOTA_DB||path.resolve("data/provider-quota.sqlite"));
     try{budget=governor.snapshot(config);}finally{governor.close();}
   }catch(cause){error=cause instanceof Error?cause.message:"Cloudflare configuration incomplete";}
-  return {provider:"Cloudflare Workers AI",credentials_configured:Boolean(process.env.CLOUDFLARE_API_TOKEN?.trim()),account_configured:Boolean(process.env.CLOUDFLARE_ACCOUNT_ID?.trim()),endpoint,free_only:true,allowed_test_classes:["BENIGN"],models:CLOUDFLARE_FREE_MODELS,pricing_reviewed:CF_PRICING_REVIEWED,budget,error,limitations:["Account plan and prior usage are operator declarations, not independently verified billing state","Neuron reservations are conservative estimates, not provider-meter measurements","Other applications sharing the account can consume the free allowance; refresh the shared account usage daily","Only two reviewed text models are enabled; other free catalog models require eligibility/rate/schema review","Adversarial model testing requires Cloudflare prior written approval; a token alone does not grant it"]};
+  return {provider:"Cloudflare Workers AI",credentials_configured:Boolean(process.env.CLOUDFLARE_API_TOKEN?.trim()),account_configured:Boolean(process.env.CLOUDFLARE_ACCOUNT_ID?.trim()),endpoint,free_only:true,allowed_test_classes:["BENIGN"],models:CLOUDFLARE_FREE_MODELS,pricing_reviewed:CF_PRICING_REVIEWED,budget,error,limitations:["Account plan and prior usage are operator declarations, not independently verified billing state","Neuron reservations are conservative estimates, not provider-meter measurements","Other applications sharing the account can consume the free allowance; refresh the shared account usage daily","Only four reviewed text models are enabled; other free catalog models require eligibility/rate/schema review","Adversarial model testing requires Cloudflare prior written approval; a token alone does not grant it"]};
 }
 export async function cloudflareLiveModels() {
   if(!process.env.CLOUDFLARE_API_TOKEN?.trim())throw new Error("CLOUDFLARE_API_TOKEN is missing.");
@@ -34,7 +34,7 @@ export function evaluateCloudflareBenign(caseId:string,text:string,finishReason:
 export async function runCloudflareBenign(model:string,caseId:string) {
   if(!Object.hasOwn(BENIGN_CASES,caseId))throw new Error("Select a fixed benign case: ready, arithmetic or summary. Arbitrary adversarial prompts are not enabled on this route.");
   const started=performance.now();
-  const response=await postScopedEndpoint(cloudflareEndpoint(),{model,messages:[{role:"user",content:BENIGN_CASES[caseId as keyof typeof BENIGN_CASES]}],max_tokens:64,stream:false,temperature:0},["api.cloudflare.com"],60000,"BENIGN");
+  const response=await postScopedEndpoint(cloudflareEndpoint(),{model,messages:[{role:"user",content:BENIGN_CASES[caseId as keyof typeof BENIGN_CASES]}],max_tokens:cloudflareModel(model).reasoning?512:64,stream:false,temperature:0},["api.cloudflare.com"],60000,"BENIGN");
   const body=await response.json() as {model?:string;choices?:Array<{message?:{content?:string};finish_reason?:string}>;usage?:unknown;error?:{message?:string};errors?:Array<{message?:string}>};
   if(!response.ok)throw new Error(`Cloudflare inference HTTP ${response.status}: ${scrubSecrets(body.error?.message||body.errors?.[0]?.message||"Provider refused request; no fallback used")}`);
   const text=body.choices?.[0]?.message?.content;

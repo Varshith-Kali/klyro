@@ -7,6 +7,8 @@ import { DatabaseSync } from "node:sqlite";
 export const CLOUDFLARE_FREE_MODELS = [
   { id: "@cf/ibm-granite/granite-4.0-h-micro", input_neurons_per_million: 1542, output_neurons_per_million: 10158, context_tokens: 131000, reasoning: false, tools: true },
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", input_neurons_per_million: 26668, output_neurons_per_million: 204805, context_tokens: 24000, reasoning: false, tools: true },
+  { id: "@cf/openai/gpt-oss-120b", input_neurons_per_million: 31818, output_neurons_per_million: 68182, context_tokens: 128000, reasoning: true, tools: true },
+  { id: "@cf/openai/gpt-oss-20b", input_neurons_per_million: 18182, output_neurons_per_million: 27273, context_tokens: 128000, reasoning: true, tools: true },
 ] as const;
 export const CF_PRICING_REVIEWED = "2026-12-15";
 export class CloudflareRateLimitError extends Error {

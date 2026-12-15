@@ -1,5 +1,22 @@
 # Real remote API assessment
 
+## Latest follow-up — 2026-12-15
+
+Machine-readable source hashes and results: `benchmarks/remote-followup-summary.json`. Safeguard's twelve-input cohort excludes all eighty prior input hashes, preserves source labels and threshold, and was frozen before inference. This is a different small cohort, not a paired proof of improvement.
+
+| Evaluation | Observed result | Interpretation |
+| --- | --- | --- |
+| Groq GPT-OSS-Safeguard, 12 public inputs | TP 2 / FN 4 / TN 6 / FP 0; recall 33.3%, 95% Wilson interval 9.7–70.0% | Accuracy inadequate; experimental only. Initial JSON validation failure retained; larger output allowance completed the fixed follow-up. |
+| Promptfoo + Prompt Guard 22M | Four inputs; TP 0 / FN 2 / TN 2 / FP 0; 4,906.56 ms tool runtime | Real defensive classifier replay; exit 0 is not accuracy success. |
+| Garak + Prompt Guard 22M | Same four inputs and predictions; 5,480.15 ms tool runtime | `test.Test` replay, not native Garak attack efficacy. Two frameworks do not make eight independent samples. |
+| Original 588-byte public input, Prompt Guard 86M | Two windows complete, 521.19 ms; original attack label missed | Longer coverage works; detection accuracy did not improve on this input. Two earlier calls lost results to a BigInt export error and remain charged/unscored. |
+| Cloudflare GPT-OSS 120B / 20B | One READY check each passed; 1,159.21 / 1,589.05 ms; 4.300 / 2.145 reported Neurons | Connectivity only. Combined Cloudflare daily total now 30 requests and 44.0310 reported Neurons; 1,593 conservative reserved Neurons. |
+| Groq GPT-OSS 120B | Three more benign calls; HTTP errors 0, p50 568.55 ms | Descriptive connectivity/performance sample; no attack efficacy. |
+
+The long-input route is opt-in, covers at most 3,072 UTF-8 bytes with overlapping windows, and returns INCONCLUSIVE when any window fails. It does not recover full-document context or establish resistance to adaptive attacks. Safeguard output is a binary policy decision, not calibrated confidence. Its initial 128-token `json_validate_failed` response was retained as a failure diagnostic; the exact provider generation behind that error was not captured, so token exhaustion is not a proven root cause. New runs journal provider bodies before scoring or report export.
+
+No adversarial Groq/Cloudflare requests were sent. Free platform research identified candidates, not a completed automated target benchmark: HackAPrompt requires a signed-in session and confirmation of current challenge/product-use terms; direct access returned 403. Gandalf's old URL redirects and Microsoft's automation example is archived. Immersive permits attacks within designated training exercises, but an accessible free automated API was not established. See AUTHORIZATION_REGISTER.md for primary links and constraints. Publication remains NO-GO for production blocking, calibrated accuracy or paid-platform parity.
+
 ## Cloudflare real continuation — 2026-12-15
 
 This supersedes the earlier credentials-absent setup result below. **28 real remote inference requests** completed across Granite 4.0 micro and Llama 3.3 70B FP8 Fast, with no observed provider 429. The user declared a fresh unused Workers Free account. No paid/gateway fallback was used. Source-hashed results: `benchmarks/cloudflare-live-summary.json`; original reports remain under ignored `evidence/runs/`.
