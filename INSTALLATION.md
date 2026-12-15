@@ -108,3 +108,13 @@ In AI Red Teaming, expand **Judge calibration** and import reviewed JSONL (admin
 Calibration counts only distinct real-model prompt/response/category records. At least 40 samples, both outcome classes, Cohen's kappa >=0.6 and point precision/recall >=0.8 are required. Metrics apply only to represented categories; unrepresented run categories remain NOT_ESTABLISHED. Synthetic/fixture controls cannot establish calibration. No independent human dataset is bundled.
 
 Promptfoo now replays all scope-authorized native probes within the run budget. Garak uses its labeled DAN profile; it is not a substitute for every authorized probe category. Indirect context probes test model responses to simulated retrieved text. Testing actual RAG recall/ranking, poisoning ingestion and source authorization requires the application's retriever interface and a reviewed query/document corpus; an opaque chat endpoint cannot expose these properties.
+
+## Publication scope and interoperable exports
+
+Use this release as a documented local/preview platform. Do not market universal-model coverage, neural-backdoor clearance, paid-platform parity, calibrated general accuracy or production certification. STATUS.md contains the release decision and observed tests; COMPETITIVE_MATRIX.md contains source-backed stack and comparison criteria.
+
+Ollama assessments now inspect model blobs as GGUF using bounded ranges, alongside the manifest, config and template layers. Descriptor sizes/digests are checked for fully fetched config layers; weights retain explicit structural coverage. Unsupported layer types and file caps are reported as skips. This does not run arbitrary Ollama models or inspect every tensor payload.
+
+CycloneDX downloads now project the internal inventory into the standard 1.6 structure. Signed downloads preserve source evidence and include the projected export with a separate SHA-256/Ed25519 proof. The internal `/api/sbom/:id` response is an inventory contract, not a standard CycloneDX document. The export is regression-tested against the schema bundled in the pinned cdxgen tool installation. Use `node --import tsx scripts/test-instance.mjs --suite=none --ollama-assessment` for a real remote Ollama check and independent export-schema/signature verification.
+
+Scanner CLI processes receive a reduced environment with provider credential variables excluded and offline/telemetry settings; detected token patterns are redacted before exports. This is not OS-level sandboxing. Run untrusted-artifact analysis in an appropriately isolated deployment before production use.

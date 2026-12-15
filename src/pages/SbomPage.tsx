@@ -240,7 +240,7 @@ export function SbomPage({ scans, initialScanId }: { scans: ScanSummary[]; initi
       {detail && !loading && (
         <>
           <div className="surface-card p-4 text-xs text-[var(--text-secondary)]">
-            The standalone CycloneDX download contains the model AISBOM. The signed evidence download preserves the original artifact payload and includes repository enrichment as a separate signed record when available.
+            The standalone CycloneDX download contains the model AISBOM. The signed evidence download preserves the original artifact evidence and includes the standards export with its own signature.
           </div>
           {/* OSV Cache Freshness & Vulnerability Summary */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -319,14 +319,13 @@ export function SbomPage({ scans, initialScanId }: { scans: ScanSummary[]; initi
                       {c.type} · License: {c.licenses.map((l) => l.id).join(", ") || "NOASSERTION"}
                     </div>
                   </div>
-                  {c.purl && <div className="text-xs font-mono text-[var(--text-muted)] break-all">{c.purl}</div>}
-                  <div className="flex flex-wrap gap-4 text-[11px] font-mono text-[var(--text-secondary)]">
-                    {c.properties.map((p) => (
-                      <span key={p.name}>
-                        {p.name}=<strong>{p.value}</strong>
-                      </span>
-                    ))}
+                  <div className="flex flex-wrap gap-2 text-[11px] text-[var(--text-secondary)]">
+                    {c.properties.filter(property => ["hub:coverage_class", "aibom:version_kind"].includes(property.name)).map(property => <span key={property.name} className="rounded-md border border-[var(--border-hairline)] px-2 py-1">{property.name === "hub:coverage_class" ? "Inspection" : "Version evidence"}: {property.value.replace(/_/g, " ").toLowerCase()}</span>)}
                   </div>
+                  <details className="text-xs text-[var(--text-muted)]"><summary className="cursor-pointer">Identity and technical evidence</summary>
+                    {c.purl && <div className="mt-2 font-mono break-all">{c.purl}</div>}
+                    <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">{c.properties.map((property, index) => <div key={`${property.name}-${index}`} className="min-w-0"><dt className="font-medium">{property.name}</dt><dd className="font-mono break-all mt-0.5">{property.value}</dd></div>)}</dl>
+                  </details>
                 </div>
               ))}
               {visibleComponents.length === 0 && <div className="py-8 text-center text-xs text-[var(--text-muted)]">No components match this search.</div>}

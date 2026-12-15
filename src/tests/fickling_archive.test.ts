@@ -10,6 +10,14 @@ const root = process.cwd();
 const python = path.join(root, ".venvs", "venv-scan", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 
 describe.skipIf(!fs.existsSync(python))("real Fickling integration on generated static archive controls", () => {
+  it("preserves a real ModelAudit high-severity non-pickle finding", async () => {
+    const health = (await probeExternalTools(root, "modelaudit"))[0];
+    expect(health.status).toBe("available");
+    const control = Buffer.from('<?xml version="1.0"?><!DOCTYPE PMML [<!ENTITY xxe SYSTEM "file:///never-open-this-generated-control">]><PMML version="4.4"><Header>&xxe;</Header></PMML>');
+    const result = await executeExternalScanner("modelaudit", health, control, "generated-xxe-control.pmml", "generated-control-digest");
+    expect(result.findings.some(finding => finding.severity === "high" || finding.severity === "critical")).toBe(true);
+  }, 30000);
+
   it("inspects pickle members consistently through CLI and worker and rejects an archive without pickles", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fickling-zip-"));
     const pool = new PersistentToolWorkerPool({ rootDir: root, pythonExecutable: python, defaultTimeoutMs: 10_000 });

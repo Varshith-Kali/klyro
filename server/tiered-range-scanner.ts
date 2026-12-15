@@ -1194,7 +1194,7 @@ export async function scanRemoteArtifactTiered(params: {
       bytes_inspected: st.bytes_inspected,
       bytes_skipped: st.bytes_skipped,
       total_bytes: st.total_bytes,
-      range_requests: 2,
+      range_requests: 2 + (payloadVerification.status === "ALL_BYTES_HASHED" ? Math.ceil(params.totalBytes / (4 * 1024 * 1024)) : 0),
       coverage_reason: st.skipped_reason,
       undetectable_classes: DEFAULT_UNDETECTABLE_HEADER,
       integrity: payloadIntegrity,

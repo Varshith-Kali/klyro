@@ -1,6 +1,20 @@
 # Validation status
 
-Updated 2026-12-14. This is the current status source; private raw transcripts remain under ignored `evidence/runs/`.
+Updated 2026-12-15. This is the current status source; private raw transcripts remain under ignored `evidence/runs/`.
+
+## Research-led stack and release assessment (2026-12-15)
+
+**Publication decision:** suitable for a documented source/local preview; **NO-GO for enterprise production/GA, universal-model coverage or paid-platform parity claims**. The current open-source stack is appropriate for its verified scope. No rewrite or extra scanner count establishes accuracy. Independent reviewed-label/held-out evaluation, real RAG/agent and multimodal conformance, OS-level scanner isolation, distributed recovery/scale validation, runtime capability instrumentation and independent security review remain release gates. Paid parity is NOT_MEASURED; no licensed commercial comparator was available. The source-backed pipeline recommendation and benchmark protocol are consolidated in COMPETITIVE_MATRIX.md.
+
+This audit fixed concrete gaps:
+
+- Ollama now attempts bounded GGUF model-layer inspection as well as manifest/config/template layers; exact manifest digest, layer size/digest checks for full config reads, a safe explicit blob-CDN host and bounded transfer accounting are retained. Unsupported/over-cap layers remain explicit skips. ModelScope/custom-manifest file caps now record omitted paths instead of silently dropping them.
+- ModelAudit high/critical non-pickle findings retain their severity. Only pickle-specialist heuristics use the existing dangerous-call confirmation filter. ModelAudit operational errors/nonzero runs without findings cannot become clean. A real installed ModelAudit scan on a generated inert XXE control verifies the severity regression; the control is not an empirical model-accuracy claim.
+- Standards export is now a separate CycloneDX 1.6 projection (metadata/tools, nested license objects, component references and vulnerability affects/ratings). Internal inventory is explicitly distinguished from standards JSON. Signed exports add a separate proof for the standards projection while retaining original artifact and repository signatures.
+- CLI scanner environments exclude provider credential variables and force offline/telemetry options; known credential patterns in findings/tool diagnostics are masked before persistence/export. This is not an OS sandbox and does not establish exhaustive secret masking.
+- AI SBOM rows now show inspection/version evidence first, with identity and raw technical properties in expandable details, preserving the existing theme.
+
+Evidence: `evidence/runs/20261215T034540Z/test-instance/` passed 179 tests across 39 files (129.29 seconds) and 40 UI states with zero page errors, overflow or axe violations. Its first real Ollama attempt caught an official registry CDN redirect refusal; that failure is retained. The corrected run `20261215T035016Z/test-instance/ollama-assessment.json` passed on smollm2:135m: 270,885,952-byte weight layer inspected HEADER_ONLY, seven artifacts, zero skips, 59,027.59 ms; real exported BOM checked against bundled CycloneDX schema/standard format validators and export signature verified. AJV reports unsupported optional IRI/IDN formats; these fields are absent from this export, so the result is not a claim of universal schema-field conformance. ModelAudit doctor observed 47/47 scanner modules loading, zero import failures; format-by-format conformance remains distinct from module availability. Root license/import-quality, typecheck/build, secrets, claims and documentation checks pass.
 
 ## Payload verification, calibration and coverage audit (2026-12-15)
 

@@ -1634,15 +1634,14 @@ export async function executeExternalScanner(
     let stdout = "";
     let stderr = "";
     let exitCode = 0;
+    const scannerEnv: NodeJS.ProcessEnv = {};
+    for (const name of ["PATH", "Path", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "LANG"]) if (process.env[name]) scannerEnv[name] = process.env[name];
+    Object.assign(scannerEnv, { PYTHONDONTWRITEBYTECODE: "1", PROMPTFOO_DISABLE_TELEMETRY: "1", HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", DO_NOT_TRACK: "1" });
     try {
       const res = await execFileAsync(executable, args, {
         timeout: 30_000,
         maxBuffer: 2 * 1024 * 1024,
-        env: {
-          ...process.env,
-          PYTHONDONTWRITEBYTECODE: "1",
-          PROMPTFOO_DISABLE_TELEMETRY: "1",
-        },
+        env: scannerEnv,
       });
       stdout = res.stdout;
       stderr = res.stderr;
@@ -1658,6 +1657,7 @@ export async function executeExternalScanner(
     const findings: Finding[] = [];
     let modelscanScannedCount: number | null = null;
     let modelscanErrorCount = 0;
+    let modelauditErrorCount = 0;
     let structuredReportParsed = false;
 
     if (toolName === "modelscan" || toolName === "modelaudit") {
@@ -1670,6 +1670,7 @@ export async function executeExternalScanner(
         } | null;
       if (parsed) {
         structuredReportParsed = true;
+        if (toolName === "modelaudit") modelauditErrorCount = parsed.errors?.length || 0;
         if (toolName === "modelscan") {
           modelscanScannedCount = Number(parsed.summary?.scanned?.total_scanned ?? 0);
           modelscanErrorCount = parsed.errors?.length ?? 0;
@@ -1758,14 +1759,15 @@ export async function executeExternalScanner(
         hasResolvedDangerousPickleCall([f.title, ...f.evidence]),
     );
     for (const finding of findings) {
-      if ((finding.severity === "high" || finding.severity === "critical") &&
+      if (toolName !== "modelaudit" && (finding.severity === "high" || finding.severity === "critical") &&
           !hasResolvedDangerousPickleCall([finding.title, ...finding.evidence])) {
-        // Preserve the tool's per-tool malicious outcome below, but do not let an
-        // unresolved tool flag trigger a blocking high-severity policy threshold.
+        // Only pickle-specialist heuristics require resolved dangerous-call evidence.
+        // ModelAudit also reports non-pickle risks; preserve its declared severity.
         finding.severity = "medium";
       }
     }
-    const diagnostic = escapeLogControlChars(
+    for (const finding of findings) { finding.title = scrubSecrets(finding.title); finding.evidence = finding.evidence.map(scrubSecrets); }
+    const diagnostic = scrubSecrets(escapeLogControlChars(
       stderr.split(/\r?\n/).find(Boolean) ||
         (toolName === "modelscan" && modelscanScannedCount === 0
           ? `ModelScan analyzed 0 inputs (exit_code=${exitCode}); no scan result is available.`
@@ -1777,8 +1779,10 @@ export async function executeExternalScanner(
               (toolName === "fickling" && exitCode !== 0 && findings.length === 0
                 ? `Fickling exited ${exitCode} without a parseable finding; result is an error, not a malicious verdict.`
                 : `exit_code=${exitCode}`)),
-    );
-    const outcome: ToolScanOutcome = toolName === "modelscan" && modelscanScannedCount === 0
+    ));
+    const outcome: ToolScanOutcome = toolName === "modelaudit" && (modelauditErrorCount > 0 || exitCode > 1 || (exitCode !== 0 && findings.length === 0))
+      ? "error"
+      : toolName === "modelscan" && modelscanScannedCount === 0
       ? "not_applicable"
       : (toolName === "modelscan" || toolName === "modelaudit") && !structuredReportParsed
         ? "error"

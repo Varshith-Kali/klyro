@@ -136,6 +136,8 @@ const DEFAULT_PUBLIC_HUB_HOSTS: string[] = [
   "ollama.com",
   "www.ollama.com",
   "registry.ollama.ai",
+  // Exact public blob CDN observed from the official registry redirect; no wildcard.
+  "dd20bb891979d25aebc8bec07b2b3bbc.r2.cloudflarestorage.com",
 ];
 
 const BIDI_OR_CONTROL_RE = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
@@ -1139,7 +1141,8 @@ export async function runUnifiedHubAssessment(
       12_000,
       { Accept: "application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json" },
     );
-    resolvedRevision = dl.sha256.slice(0, 16);
+    resolvedRevision = `sha256:${dl.sha256}`;
+    repoByteBudget.used += dl.bytes.length;
     const manifestText = dl.bytes.toString("utf8");
     pulledTextArtifacts.push({ path: "ollama-manifest.json", content: manifestText });
 
@@ -1166,22 +1169,44 @@ export async function runUnifiedHubAssessment(
       coverage_class: "FULL",
     });
 
-    // Pull lightweight template/system/license layers if referenced in the OCI manifest
+    // Inspect model blobs structurally, then pull bounded template/system/license layers.
     try {
       const manifestObj = JSON.parse(manifestText) as {
         layers?: Array<{ mediaType?: string; digest?: string; size?: number }>;
+        config?: { mediaType?: string; digest?: string; size?: number };
       };
-      for (const layer of manifestObj.layers || []) {
+      const layers = [...(manifestObj.config ? [manifestObj.config] : []), ...(manifestObj.layers || [])];
+      for (const omitted of layers.slice(64)) skippedFiles.push({ path: omitted.digest || "unnamed-layer", reason: "oci_layer_cap_64" });
+      for (const layer of layers.slice(0, 64)) {
         const media = (layer.mediaType || "").toLowerCase();
+        if (!layer.digest || !/^sha256:[a-f0-9]{64}$/i.test(layer.digest) || !Number.isSafeInteger(layer.size) || layer.size! < 0) {
+          skippedFiles.push({ path: layer.digest || "invalid-layer", reason: "invalid_oci_layer_descriptor" }); continue;
+        }
+        if (media === "application/vnd.ollama.image.model") {
+          const blobUrl = `https://registry.ollama.ai/v2/${encodeURIComponent(parsed.ollama.namespace)}/${encodeURIComponent(parsed.ollama.model)}/blobs/${encodeURIComponent(layer.digest)}`;
+          const layerName = `${layer.digest.slice(7)}.gguf`;
+          try {
+            const tiered = await scanRemoteArtifactTiered({ url: blobUrl, fileName: layerName, totalBytes: layer.size!, expectedSha256: layer.digest.slice(7), options: { allowedHosts: allowedHubHosts, timeoutMs: 15000, byteBudget: repoByteBudget } });
+            const identitySha256 = sha256Hex(`ollama-layer:${layer.digest}:${layer.size}`);
+            const record = await deps.executePipelineOnBuffer(principal.tenant_id, layerName, null, policyName, `ollama-layer://${parsed.ollama.namespace}/${parsed.ollama.model}/${layer.digest}`, projectId, principal.username, { ...tiered, identitySha256, contentSha256: tiered.integrity.computed });
+            allScanRecords.push(record);
+            scannedFiles.push({ path: layerName, priority: "critical_weight", scan_id: record.scan_id, sha256: record.artifact.sha256, sha256_kind: record.artifact.sha256_kind || "repository_identity", size_bytes: layer.size!, verdict: record.consensus.merged_verdict, policy_verdict: record.policy_result.verdict, findings_count: record.findings.length, coverage_class: tiered.coverage_class });
+          } catch (error) { skippedFiles.push({ path: layer.digest, reason: `ollama_weight_scan_failed: ${error instanceof Error ? scrubSecrets(error.message) : "unknown error"}` }); }
+          continue;
+        }
+
         if (
           layer.digest &&
           (layer.size ?? 0) <= maxConfigBytes &&
-          (media.includes("template") || media.includes("system") || media.includes("params") || media.includes("license"))
+          (media.includes("template") || media.includes("system") || media.includes("params") || media.includes("license") || media === "application/vnd.docker.container.image.v1+json")
         ) {
           const blobUrl = `https://registry.ollama.ai/v2/${encodeURIComponent(parsed.ollama.namespace)}/${encodeURIComponent(parsed.ollama.model)}/blobs/${encodeURIComponent(layer.digest)}`;
           try {
+            if (repoByteBudget.used + layer.size! > repoByteBudget.limit) throw new Error("Repository transfer budget would be exceeded.");
             const blob = await fetchBoundedHubBytes(blobUrl, allowedHubHosts, extraHubHosts, maxConfigBytes, 8_000);
-            const layerName = media.includes("template")
+            repoByteBudget.used += blob.bytes.length;
+            if (blob.bytes.length !== layer.size || blob.sha256 !== layer.digest.slice(7).toLowerCase()) throw new Error("OCI layer size/digest does not match the pinned manifest descriptor.");
+            const layerName = media === "application/vnd.docker.container.image.v1+json" ? "config.json" : media.includes("template")
               ? "chat_template.jinja"
               : media.includes("params")
                 ? "generation_config.json"
@@ -1213,6 +1238,8 @@ export async function runUnifiedHubAssessment(
           } catch (err) {
             skippedFiles.push({ path: layer.digest, reason: err instanceof Error ? scrubSecrets(err.message) : "layer pull failed" });
           }
+        } else {
+          skippedFiles.push({ path: layer.digest, reason: media.includes("template") || media.includes("system") || media.includes("params") || media.includes("license") ? "exceeds_config_cap" : "unsupported_oci_layer_type" });
         }
       }
     } catch {
@@ -1223,17 +1250,17 @@ export async function runUnifiedHubAssessment(
     const scanMs = Math.round((performance.now() - tScan) * 10) / 10;
     stages.push({
       stage: "pull",
-      label: "Ollama Registry Manifest & Template Pull",
-      status: "completed",
+      label: "Ollama Registry Manifest, Model & Template Inspection",
+      status: skippedFiles.length ? "partial" : "completed",
       duration_ms: Math.max(0.1, Math.round((totalMs - scanMs) * 10) / 10),
-      detail: `Fetched OCI manifest & lightweight prompt/config layers for ${parsed.display_name}.`,
+      detail: `Inspected GGUF model layers, OCI manifest and bounded prompt/config layers for ${parsed.display_name}.`,
     });
     stages.push({
       stage: "model_scan",
       label: "Multi-Format Static Scan & Policy Gate",
       status: "completed",
       duration_ms: scanMs,
-      detail: `Inspected ${scannedFiles.length} Ollama manifest/template artifact(s).`,
+      detail: `Inspected ${scannedFiles.length} Ollama model/manifest/template artifact(s).`,
     });
   } else if (parsed.provider === "modelscope" && parsed.modelscope) {
     // Query ModelScope public repo file tree API
@@ -1249,6 +1276,7 @@ export async function runUnifiedHubAssessment(
     );
     resolvedRevision = revision;
     const tScan = performance.now();
+    for (const omitted of targetFiles.slice(16)) skippedFiles.push({ path: omitted.Path!, reason: "assessment_file_cap_16" });
     for (const f of targetFiles.slice(0, 16)) {
       const filePath = f.Path as string;
       const fileUrl = `https://modelscope.cn/api/v1/models/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/repo?Revision=${encodeURIComponent(revision)}&FilePath=${encodeURIComponent(filePath)}`;
@@ -1306,7 +1334,8 @@ export async function runUnifiedHubAssessment(
     // Direct open-source hub artifact URL (GitHub Release/Raw or allowlisted custom hub)
     const fileName = parsed.direct_filename || "hub-artifact.bin";
     const dl = await fetchBoundedHubBytes(parsed.direct_url, allowedHubHosts, extraHubHosts, maxArtifactBytes, 15_000);
-    resolvedRevision = dl.sha256.slice(0, 16);
+    resolvedRevision = `sha256:${dl.sha256}`;
+    repoByteBudget.used += dl.bytes.length;
     if (/\.(json|jinja|jinja2|txt|md|py|ya?ml)$/i.test(fileName) || dl.contentType.includes("json") || dl.contentType.includes("text")) {
       pulledTextArtifacts.push({ path: fileName, content: dl.bytes.toString("utf8") });
     }
@@ -1337,6 +1366,7 @@ export async function runUnifiedHubAssessment(
     if (fileName.endsWith("hub-manifest.json") || fileName.endsWith("repo-manifest.json")) {
       try {
         const manifest = JSON.parse(dl.bytes.toString("utf8")) as { files?: Array<{ path: string; url: string }> };
+        for (const omitted of (manifest.files || []).slice(16)) skippedFiles.push({ path: omitted.path || "unnamed-entry", reason: "assessment_file_cap_16" });
         for (const entry of (manifest.files || []).slice(0, 16)) {
           if (!entry.path || !entry.url) continue;
           try {

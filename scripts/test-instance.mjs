@@ -20,6 +20,7 @@ if (fs.existsSync(envFile)) throw new Error("Refusing to overwrite existing .env
 
 const args = process.argv.slice(2);
 const runAssessment = args.includes("--assessment");
+const runOllamaAssessment = args.includes("--ollama-assessment");
 const runEndpointTools = args.includes("--endpoint-tools");
 const runUiWorkflows = args.includes("--ui-workflows");
 const runUiAudit = args.includes("--ui-audit");
@@ -303,6 +304,11 @@ try {
   if (runHubSmoke) {
     const smoke = await runNode(["scripts/run-hub-smoke.mjs"], childEnv, "HUB_SMOKE");
     if (smoke.code !== 0) throw new Error("Hub range-read smoke failed; see raw transcript.");
+  }
+
+  if (runOllamaAssessment) {
+    const assessment = await runNode(["scripts/run-ollama-assessment.mjs"], childEnv, "OLLAMA_ASSESSMENT");
+    if (assessment.code !== 0) throw new Error("Ollama model/standards export assessment failed.");
   }
 
   if (runEndpointTools) {

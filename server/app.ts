@@ -1,3 +1,4 @@
+import { exportCycloneDx16 } from "./cyclonedx-export.ts";
 import { canonicalizeHostname } from "./ssrf.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -469,6 +470,9 @@ export function createWardenApp(opts: WardenAppOptions) {
       }
       if (!remoteRangeScan) hashCache.set(compositeCacheKey, { consensus, findings: [...findings] });
     }
+    // Findings can contain extracted credentials. Redact before policy/export/persistence.
+    findings = findings.map(finding => ({ ...finding, title: scrubSecrets(finding.title), evidence: finding.evidence.map(scrubSecrets) }));
+    consensus = { ...consensus, per_tool: consensus.per_tool.map(verdict => ({ ...verdict, diagnostic: scrubSecrets(verdict.diagnostic), evidence: verdict.evidence?.map(scrubSecrets) })) };
     const bMs = Math.round((performance.now() - tB) * 1000) / 1000;
     obs.recordStageLatency("stage_b_scan", bMs);
     stages.push({
@@ -1730,13 +1734,18 @@ export function createWardenApp(opts: WardenAppOptions) {
     if (format === "cyclonedx") {
       res.setHeader("Content-Type", "application/vnd.cyclonedx+json");
       res.setHeader("Content-Disposition", `attachment; filename="${scan.scan_id}.cdx.json"`);
-      res.send(JSON.stringify(evidence.getHubSbom(p.tenant_id, scan.scan_id)?.bom || scan.sbom, null, 2));
+      res.send(JSON.stringify(exportCycloneDx16((evidence.getHubSbom(p.tenant_id, scan.scan_id)?.bom || scan.sbom) as CycloneDxAiSbom), null, 2));
       return;
     }
     if (format === "attestation") {
       res.setHeader("Content-Type", "application/vnd.klyro.scan-attestation+json");
       res.setHeader("Content-Disposition", `attachment; filename="${scan.scan_id}.attestation.json"`);
+      const cyclonedx = exportCycloneDx16((evidence.getHubSbom(p.tenant_id, scan.scan_id)?.bom || scan.sbom) as CycloneDxAiSbom);
+      const projectionDigest = sha256Hex(JSON.stringify(cyclonedx));
+      const projectionProof = keyring.sign(projectionDigest);
       res.send(JSON.stringify({
+        cyclonedx,
+        cyclonedx_attestation: { sha256: projectionDigest, algorithm: "Ed25519", ...projectionProof },
         format: "klyro-scan-attestation-v1",
         repository_enrichment: evidence.getHubSbomAttestation(p.tenant_id, scan.scan_id),
         sbom: scan.sbom,
@@ -2001,7 +2010,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     const scan = JSON.parse(row.payload_json) as ScanRecordFull;
     const enriched = evidence.getHubSbom(p.tenant_id, scan.scan_id);
     const sbom = enriched ? enriched.bom as CycloneDxAiSbom : scan.sbom;
-    res.json({ scan_id: scan.scan_id, sbom, valid_cyclonedx_16: validateCycloneDx16(sbom).valid, enrichment_evidence: enriched ? { record_id: enriched.record_id, record_hash: enriched.record_hash } : null });
+    res.json({ scan_id: scan.scan_id, sbom, valid_cyclonedx_16: false, validation_scope: "Internal inventory; use the CycloneDX export for standards exchange", enrichment_evidence: enriched ? { record_id: enriched.record_id, record_hash: enriched.record_hash } : null });
   });
 
   // Integrations: Download Gate, MLflow Hook, Webhooks, Schedules, Notifications (B6)

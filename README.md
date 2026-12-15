@@ -1,7 +1,7 @@
 # AI Security Assurance Platform
 
 > Historical measurement references resolve through `claims/claims.json`; current acceptance is maintained in `STATUS.md`.
-> These are cloud-evidence documents, not current local release acceptance. Current local decision: **NO-GO**; see `STATUS.md`.
+> Publication scope: documented source/local preview. Enterprise production/GA, universal-model coverage and paid-platform parity remain **NO-GO**; see `STATUS.md` and `COMPETITIVE_MATRIX.md`.
 
 Static model artifact inspection, multi-format zero-disk range scanning, AI SBOM/AIBOM generation with live OSV advisory matching, scoped LLM red teaming, policy evaluation, signed relational evidence chain, and Ed25519-signed evidence bundles.
 

@@ -66,7 +66,9 @@ try {
   assert.equal(bom.components.length, assessment.aisbom.components_count);
   const signed = await downloadJson("Export Signed Evidence");
   const enrichment = signed.repository_enrichment;
-  assert.deepEqual(JSON.parse(enrichment.canonical_json).bom, bom);
+  assert.deepEqual(signed.cyclonedx, bom);
+  assert.equal(crypto.createHash("sha256").update(JSON.stringify(bom)).digest("hex"), signed.cyclonedx_attestation.sha256);
+  assert(crypto.verify(null, Buffer.from(signed.cyclonedx_attestation.sha256), crypto.createPublicKey({ key: Buffer.from(signed.cyclonedx_attestation.verifying_key_hex, "hex"), format: "der", type: "spki" }), Buffer.from(signed.cyclonedx_attestation.signature_hex, "hex")));
   assert.equal(crypto.createHash("sha256").update(`${enrichment.previous_hash}\n${enrichment.canonical_json}`).digest("hex"), enrichment.record_hash);
   assert(crypto.verify(null, Buffer.from(enrichment.record_hash), crypto.createPublicKey({ key: Buffer.from(enrichment.verifying_key_hex, "hex"), format: "der", type: "spki" }), Buffer.from(enrichment.signature_ed25519_hex, "hex")));
   await page.getByPlaceholder("Search components…").fill("no-component-has-this-name");
