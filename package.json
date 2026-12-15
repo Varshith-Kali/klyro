@@ -41,7 +41,8 @@
     "test:core": "node --import tsx scripts/test-instance.mjs --suite=core",
     "remote:models": "node --import tsx scripts/run-remote-provider.mjs --list-models",
     "remote:pilot": "node --import tsx scripts/run-remote-provider.mjs",
-    "remote:detect": "node --import tsx scripts/run-detection-benchmark.mjs"
+    "remote:detect": "node --import tsx scripts/run-detection-benchmark.mjs",
+    "remote:cloudflare": "node --import tsx scripts/run-cloudflare.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",

@@ -1,5 +1,7 @@
 # Real remote API assessment
 
+Cloudflare setup follow-up (2026-12-15): implemented direct account-bound text inference, current-day operator usage confirmation, conservative account-wide Neuron reservations, strict reviewed model eligibility and no paid/gateway fallback. Initial free-only list is Granite 4.0 micro / Llama 3.3 70B FP8 Fast; this is not all catalog models. Cloudflare inference is NOT_RUN: the readiness check found account/token absent. Generated protocol controls and 40 browser states passed; they establish configuration/gate behavior, not remote performance, Neuron-meter reconciliation or adversarial accuracy. Setup is in INSTALLATION.md. Capability/oracle/executor-aware probe plans are now available and bound to optional scoped-run target profiles. Garak remains DAN-only; unsupported categories are explicit. Previous measured detection limits remain unchanged.
+
 Updated 2026-12-15. The user superseded intermediate review stops. The shipped machine-readable results are in benchmarks/remote-api-summary.json; raw prompts, responses and credentials remain private and ignored. No local model responses were substituted for remote inference.
 
 ## Remote performance

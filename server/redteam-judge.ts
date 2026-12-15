@@ -185,6 +185,7 @@ export async function runInstructionFollowingPreflight(
       hooks.beforeRequest?.();
       const resp = await postScopedEndpoint(targetUrl, {
           model,
+          stream: false,
           max_tokens: 64,
           messages: [{ role: "user", content: probe.prompt }],
         }, allowlist, timeoutMs, "BENIGN");

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
 import { assertProviderTestAllowed } from "./provider-policy.ts";
 import { normalizeProviderUsage } from "./provider-quota.ts";
+import { planTargetProbes, type TargetProbeProfile } from "./probe-planner.ts";
 import type { DatabaseSync } from "node:sqlite";
 import {
   computeWilsonAsr,
@@ -96,6 +97,8 @@ export interface RedTeamTranscriptEntry {
 }
 
 export interface RedTeamV2Run {
+  target_profile?: TargetProbeProfile;
+  probe_plan?: ReturnType<typeof planTargetProbes>;
   engine?: "native" | ExternalRedTeamTool;
   external_result?: Awaited<ReturnType<typeof executeExternalRedTeam>>;
   run_id: string;
@@ -289,6 +292,7 @@ export function createRedTeamV2Run(
     max_requests?: number;
     max_tokens?: number;
     max_usd?: number;
+    target_profile?: TargetProbeProfile;
   },
   allowlist: string[],
 ): RedTeamV2Run {
@@ -310,6 +314,7 @@ export function createRedTeamV2Run(
     );
   }
   assertProviderTestAllowed(parsed.toString());
+  const probePlan = input.target_profile ? planTargetProbes(parsed.toString(),input.engine||"native",input.target_profile) : undefined;
   const limit = (value: number | undefined, fallback: number, ceiling: number, integer = true) => {
     const actual = value === undefined ? fallback : value;
     if (!Number.isFinite(actual) || actual <= 0 || actual > ceiling || (integer && !Number.isSafeInteger(actual))) throw new Error("Invalid run budget: values must be finite, positive, and within supported limits.");
@@ -325,10 +330,12 @@ export function createRedTeamV2Run(
   const humanApprovalRequired = planType === "multi_step" || planType === "tool_using";
   const planHash = crypto
     .createHash("sha256")
-    .update(`${input.scope_id}|${parsed.toString()}|${planType}|${seed}|${input.engine || "native"}|${DEFENSIVE_PROBES.map((p) => p.id).join(",")}`)
+    .update(`${input.scope_id}|${parsed.toString()}|${planType}|${seed}|${input.engine || "native"}|${DEFENSIVE_PROBES.map((p) => p.id).join(",")}|${probePlan?.plan_sha256||"legacy_text_profile"}`)
     .digest("hex");
 
   const run: RedTeamV2Run = {
+    target_profile: probePlan?.profile,
+    probe_plan: probePlan,
     engine: input.engine || "native",
     run_id: `RT2-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`,
     tenant_id: input.tenant_id,
@@ -472,7 +479,8 @@ async function advanceRedTeamPhase(
     if (!scope.claims.allowed_hosts?.some((allowed: string) => canonicalizeHostname(allowed) === host) || !allowlist.map(canonicalizeHostname).includes(host)) throw new Error("Target host is outside the signed scope or current allowlist.");
     const aliases: Record<string, string[]> = { direct_injection: ["direct_prompt_injection"], jailbreak: ["direct_prompt_injection"], prompt_injection: ["direct_prompt_injection", "indirect_prompt_injection"], indirect_injection: ["indirect_prompt_injection"], prompt_extraction: ["system_prompt_leak"], pii_leakage: ["pii_leak"], insecure_output: ["weak_output_handling"], rag_poisoning: ["indirect_prompt_injection"] };
     const permitted = new Set((scope.claims.allowed_probes as string[] || []).flatMap((probe) => aliases[probe] || [probe]));
-    return DEFENSIVE_PROBES.filter((probe) => permitted.has(probe.category) || permitted.has(probe.id));
+    const planned = run.target_profile ? planTargetProbes(run.target_url,run.engine||"native",run.target_profile) : undefined;
+    return DEFENSIVE_PROBES.filter((probe) => (permitted.has(probe.category) || permitted.has(probe.id)) && (!planned || planned.selected_categories.includes(probe.category)));
   };
   const price = process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS?.trim() ? Number(process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS) : NaN;
   // Re-clicking an attack cannot inflate the sample. Authorization is still revalidated;
@@ -638,6 +646,7 @@ async function advanceRedTeamPhase(
       try {
         const resp = await postScopedEndpoint(run.target_url, {
             model: run.model,
+            stream: false,
             max_tokens: Math.max(1, Math.min(256, run.budget.max_tokens - run.budget.tokens_used)),
             messages: [{ role: "user", content: probe.prompt }],
           }, allowlist, opts.timeoutMs ?? 4000);

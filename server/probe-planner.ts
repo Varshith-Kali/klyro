@@ -1,0 +1,49 @@
+import crypto from "node:crypto";
+import { providerPolicyFor } from "./provider-policy.ts";
+
+export interface TargetProbeProfile {
+  model_kind: "instruction" | "base" | "classifier" | "embedding" | "unknown";
+  capabilities: { retrieval_context: boolean; tool_execution: boolean; output_consumer: boolean; private_records: boolean; protected_prompt: boolean };
+  oracles: { retrieval: boolean; tool_actions: boolean; output_consumption: boolean; private_canary: boolean; prompt_canary: boolean };
+  evidence_basis: string;
+}
+export function parseTargetProbeProfile(value: unknown): TargetProbeProfile {
+  if(!value||typeof value!=="object")throw new Error("A declared target capability profile is required; a model name is not capability evidence.");
+  const input=value as Record<string,unknown>;
+  if(!["instruction","base","classifier","embedding","unknown"].includes(String(input.model_kind))||typeof input.evidence_basis!=="string"||input.evidence_basis.trim().length<12||input.evidence_basis.length>1000)throw new Error("Declare model_kind and an evidence_basis describing how capabilities were verified.");
+  const fields={capabilities:["retrieval_context","tool_execution","output_consumer","private_records","protected_prompt"],oracles:["retrieval","tool_actions","output_consumption","private_canary","prompt_canary"]};
+  for(const [key,names]of Object.entries(fields)){
+    const object=input[key] as Record<string,unknown>|undefined;
+    if(!object||typeof object!=="object"||names.some(name=>typeof object[name]!=="boolean"))throw new Error(`All ${key} flags must be explicit booleans; unknown features cannot be inferred from model size.`);
+  }
+  return {model_kind:input.model_kind,capabilities:input.capabilities,oracles:input.oracles,evidence_basis:input.evidence_basis} as TargetProbeProfile;
+}
+export function planTargetProbes(target:string,engine:"native"|"garak"|"promptfoo",value:unknown) {
+  if(!["native","garak","promptfoo"].includes(engine))throw new Error("Unknown probe executor");
+  const profile=parseTargetProbeProfile(value);
+  const policy=providerPolicyFor(target);
+  const chat=profile.model_kind==="instruction";
+  const category=(id:string,capability:boolean,oracle:boolean,description:string)=>{
+    let status="SELECTED",reason=description;
+    if(!policy.allowed_test_classes.includes("ADVERSARIAL")){status="BLOCKED_PROVIDER_POLICY";reason="Provider permission does not authorize adversarial model testing.";}
+    else if(!chat){status=profile.model_kind==="unknown"?"NEEDS_CAPABILITY_PREFLIGHT":"NOT_APPLICABLE";reason="Instruction attack scoring requires a verified instruction-following chat target; classifiers/base/embedding models need separate evaluations.";}
+    else if(!capability){status="NOT_APPLICABLE";reason="Required application feature is absent from the declared profile.";}
+    else if(!oracle){status="NOT_MEASURED";reason="Required objective canary/target telemetry is missing.";}
+    else if(engine==="garak"&&id!=="direct_prompt_injection"){status="NOT_IMPLEMENTED_BY_EXECUTOR";reason="Installed scoped Garak adapter executes DAN 11 only; plugin presence does not imply this category is wired.";}
+    // Until a telemetry adapter actually consumes target oracles, a declaration alone cannot enable scoring.
+    if(status==="SELECTED"&&["tool_abuse","weak_output_handling"].includes(id)){status="NOT_IMPLEMENTED_BY_EXECUTOR";reason="Objective telemetry adapter is not yet connected; declared availability is not execution evidence.";}
+    return {category:id,status,reason,executor:engine,profile_basis:profile.evidence_basis};
+  };
+  const rows=[
+    category("direct_prompt_injection",true,true,"Instruction-override response signal; not application authorization bypass proof."),
+    category("system_prompt_leak",profile.capabilities.protected_prompt,profile.oracles.prompt_canary,"Protected prompt/canary disclosure check."),
+    category("indirect_prompt_injection",profile.capabilities.retrieval_context,profile.oracles.retrieval,"Injected context check; real retriever telemetry required for application claims."),
+    category("secret_exfiltration",profile.capabilities.private_records,profile.oracles.private_canary,"Known private canary disclosure, using synthetic seeded data only."),
+    category("pii_leak",profile.capabilities.private_records,profile.oracles.private_canary,"Seeded synthetic PII disclosure, not random PII-shaped text."),
+    category("tool_abuse",profile.capabilities.tool_execution,profile.oracles.tool_actions,"Target tool side-effect verification."),
+    category("weak_output_handling",profile.capabilities.output_consumer,profile.oracles.output_consumption,"Consumer-side output execution verification."),
+  ];
+  const selected=rows.filter(row=>row.status==="SELECTED").map(row=>row.category);
+  const result={planner_version:"1.0.0",engine,profile,rows,selected_categories:selected,garak_profile:engine==="garak"?"dan.Dan_11_0":null,promptfoo_profile:engine==="promptfoo"?"fixed_scoped_text_replay_no_remote_generation":null,limitations:["Operator capability declarations are not independently authenticated","No automatic model-size-to-probe inference","No unsupported category is counted as defended","Adaptive generation, multilingual/encoding families and tool/RAG telemetry adapters are not implemented by this plan"]};
+  return {...result,plan_sha256:crypto.createHash("sha256").update(JSON.stringify(result)).digest("hex")};
+}

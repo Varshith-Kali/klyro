@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { reserveCloudflareQuota } from "./cloudflare-ai.ts";
 
 export interface ProviderLimits {
   host: string; model: string; rpm: number; tpm: number; rpd: number; tpd: number;
@@ -144,8 +145,8 @@ export function reserveRemoteQuota(target: string, payload: unknown): { settle: 
   const input = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
   if (input.stream === true) throw new Error("Governed remote streaming is not yet supported; use stream:false for reconciled accounting.");
   if (typeof input.model !== "string" || !input.model.trim()) throw new Error("Remote inference requires an explicit model for quota accounting.");
-  // Until neuron/account-shared quota accounting is implemented, fail closed rather than pretend TPM bounds Cloudflare spend.
-  if (host === "api.cloudflare.com" || host === "gateway.ai.cloudflare.com") throw new Error("Cloudflare live inference is blocked pending shared Neuron-budget accounting; token limits alone do not enforce its free quota.");
+  if (host === "api.cloudflare.com") return reserveCloudflareQuota(target,payload);
+  if (host === "gateway.ai.cloudflare.com") throw new Error("Cloudflare gateway billing/fallback routes are disabled in free-only mode. Use the configured direct account endpoint.");
   const limits = readProviderLimits(host, input.model);
   const outputLimit = input.max_completion_tokens ?? input.max_tokens;
   if (typeof outputLimit !== "number" || !Number.isSafeInteger(outputLimit) || outputLimit < 1) throw new Error("Remote inference requires a positive explicit output token bound.");

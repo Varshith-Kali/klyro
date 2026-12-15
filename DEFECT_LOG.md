@@ -1,5 +1,7 @@
 # Live campaign defect log
 
+Cloudflare follow-up: the previous adapter deliberately blocked inference without Neuron accounting. Added conservative account-wide reservation support and precise configuration/model/billing restrictions; this remains estimated accounting rather than measured Neuron reconciliation. Exact-account token binding prevents another account's AI path from receiving the configured credential. Added a capability/oracle/executor-aware plan so selection does not infer application features from model names. Focused generated controls cover both changes; no Cloudflare live result is asserted without credentials.
+
 ## Remote API continuation
 
 | ID | Root cause | Fix / observed verification |

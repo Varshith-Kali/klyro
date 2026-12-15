@@ -173,6 +173,9 @@ function main() {
     "server/prompt-injection-detector.ts",
     "server/endpoint-transport.ts",
     "server/endpoint-auth.ts",
+    "server/cloudflare-ai.ts",
+    "server/cloudflare-provider.ts",
+    "server/probe-planner.ts",
     "src/components/Dropdowns.tsx",
   ];
   const anyViolations = auditAnyHygiene(strictAnyFiles);

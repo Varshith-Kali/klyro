@@ -2,6 +2,8 @@ import { exportCycloneDx16 } from "./cyclonedx-export.ts";
 import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import { QuotaBlockedError } from "./provider-quota.ts";
+import { cloudflareStatus, cloudflareLiveModels, runCloudflareBenign } from "./cloudflare-provider.ts";
+import { planTargetProbes, parseTargetProbeProfile } from "./probe-planner.ts";
 import { canonicalizeHostname } from "./ssrf.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -2260,6 +2262,18 @@ export function createWardenApp(opts: WardenAppOptions) {
     });
   });
 
+  app.get("/api/providers/cloudflare", requireAccess("admin", "run:redteam"), (_req,res)=>res.json(cloudflareStatus()));
+  app.post("/api/providers/cloudflare/models", requireAccess("admin", "run:redteam"), async (_req,res)=>{
+    try{res.json(await cloudflareLiveModels());}catch(error){res.status(502).json({error:error instanceof Error?scrubSecrets(error.message):"Cloudflare catalog unavailable"});}
+  });
+  app.post("/api/providers/cloudflare/test", requireAccess("admin", "run:redteam"), async (req,res)=>{
+    if(req.body?.consent_remote_processing!==true){res.status(400).json({error:"Explicit remote-processing consent required."});return;}
+    try{res.json(await runCloudflareBenign(String(req.body.model||""),String(req.body.case_id||"ready")));}catch(error){res.status(502).json({error:error instanceof Error?scrubSecrets(error.message):"Cloudflare test blocked"});}
+  });
+  app.post("/api/redteam/probe-plan", requireAccess("admin", "run:redteam"), (req,res)=>{
+    try{res.json(planTargetProbes(String(req.body.target_url||""),req.body.engine,req.body.target_profile));}catch(error){res.status(400).json({error:error instanceof Error?scrubSecrets(error.message):"Invalid target profile"});}
+  });
+
   app.post("/api/redteam/detect-input", requireAccess("analyst", "write:scans"), async (req, res) => {
     if (req.body?.consent_remote_processing !== true || typeof req.body?.text !== "string") { res.status(400).json({ error: "Explicit consent to remote text classification and an input text are required." }); return; }
     if (!req.body.text.trim() || Buffer.byteLength(req.body.text) > 480 || (req.body.model !== undefined && !DEFENSIVE_DETECTOR_MODELS.includes(req.body.model))) { res.status(400).json({ error: "Choose a supported defensive detector and supply 1–480 UTF-8 bytes; input is never silently truncated." }); return; }
@@ -2395,6 +2409,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           max_requests: req.body?.max_requests !== undefined ? Number(req.body.max_requests) : undefined,
           max_tokens: req.body?.max_tokens !== undefined ? Number(req.body.max_tokens) : undefined,
           max_usd: req.body?.max_usd !== undefined ? Number(req.body.max_usd) : undefined,
+          target_profile: req.body?.target_profile !== undefined ? parseTargetProbeProfile(req.body.target_profile) : undefined,
         },
         redteamAllowlist,
       );
@@ -2831,6 +2846,10 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/assay/remote-validate": { post: { summary: "SSRF-guarded allowlist and cap validator for remote model/dataset references" } },
         "/api/redteam/judge/calibration": { get: { summary: "Tenant-scoped reviewed judge calibration" }, post: { summary: "Import two-reviewer JSONL calibration dataset" } },
         "/api/redteam/detect-input": { post: { summary: "Consent-based remote defensive input classification; not target exploitation or security clearance", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["text", "consent_remote_processing"], properties: { text: { type: "string", description: "Public/synthetic untrusted input, 1–480 UTF-8 bytes; never silently truncated" }, model: { type: "string", enum: [...DEFENSIVE_DETECTOR_MODELS] }, consent_remote_processing: { type: "boolean", enum: [true] } } } } } }, responses: { "200": { description: "Observed classifier decision; a negative result is not security clearance" }, "400": { description: "Invalid input, model or missing consent" }, "429": { description: "Provider quota/cooldown prevents dispatch" }, "502": { description: "Remote classifier unavailable or malformed; no clean verdict inferred" } } } },
+        "/api/providers/cloudflare": { get: { summary: "Admin-only Cloudflare readiness and conservative account-wide free budget; no credentials returned" } },
+        "/api/providers/cloudflare/models": { post: { summary: "Read real Cloudflare catalog and intersect reviewed free-only eligibility; no inference" } },
+        "/api/providers/cloudflare/test": { post: { summary: "Consent-based fixed benign Cloudflare inference, shared Neuron reservations, no paid fallback" } },
+        "/api/redteam/probe-plan": { post: { summary: "Plan probes from explicit application capabilities, oracle availability, executor coverage and provider permission" } },
         "/api/scans/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report (legacy alias)" } },
         "/api/assay/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report" } },
         "/api/scans/{id}": { get: { summary: "Full Assay scan report with signed evidence-chain reference" } },

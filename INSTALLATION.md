@@ -113,6 +113,39 @@ Promptfoo now replays all scope-authorized native probes within the run budget. 
 
 ### Real remote API setup
 
+### Cloudflare Workers AI: free-only setup
+
+Use the official [Workers AI REST setup](https://developers.cloudflare.com/workers-ai/get-started/rest-api/): Workers AI → **Use REST API** → **Create a Workers AI API Token**. Scope it to your account with Workers AI Read and Edit. Copy the Account ID from the same page. Put both values directly in the repository-root ignored `.env`; never paste the token in chat.
+
+```dotenv
+CLOUDFLARE_ACCOUNT_ID=your_32_character_account_id
+CLOUDFLARE_API_TOKEN=your_private_token
+CLOUDFLARE_WORKERS_PLAN=free
+CLOUDFLARE_USAGE_DATE=YYYY-MM-DD
+CLOUDFLARE_NEURONS_USED_TODAY=0
+CLOUDFLARE_DAILY_NEURON_BUDGET=5000
+CLOUDFLARE_DAILY_REQUEST_BUDGET=30
+CLOUDFLARE_REQUESTS_PER_MINUTE=6
+```
+
+Set the date to **today in UTC**, and replace zero with the account's actual Neuron usage if anything has run today. Confirm the account is on Workers Free; this is an operator declaration, not an API-verified billing plan. Restart the platform after editing. A missing date/usage confirmation fails before inference. Usage must include other apps sharing the account. Do not assume a new key resets account usage.
+
+Run `bun run remote:cloudflare` for readiness only, `bun run remote:cloudflare --models` for a real catalog read, and `bun run remote:cloudflare --model=@cf/ibm-granite/granite-4.0-h-micro` for one fixed benign pilot. The UI has the same controls under **AI Red Teaming → Cloudflare Workers AI · free-only connection** (admin). Readiness/catalog are distinct from successful inference. The catalog response states pagination limits rather than silently claiming a complete list.
+
+The initial reviewed free-only text models are Granite 4.0 micro and Llama 3.3 70B FP8 Fast. Their [official prices](https://developers.cloudflare.com/workers-ai/platform/pricing/) and model pages were reviewed 2026-12-15. The catalog contains paid-only and deprecated models, so **not every catalog model is enabled**. Adding one requires reviewing free eligibility, model terms, deprecation, request schema and Neuron rates; inference is blocked when this review exceeds 30 days. Multimodal, embedding, streaming, gateway routing and paid fallback are not enabled by this text adapter.
+
+Cloudflare's published free pool is 10,000 Neurons per account/day, shared across models. This implementation caps itself at at most 5,000/day and 30 requests/day, reserves conservative estimated Neurons atomically across models/processes, and retains reservations after success, failure or crash. Inputs are bounded by UTF-8 bytes plus template allowance, output by max_tokens, with a 2× cost margin. These are estimates, **not measured provider Neurons**. There is no refund based on missing/delayed usage. A 403/429 halts further platform inference for that account/day; there is no automatic paid/gateway fallback. Operator misconfiguration, other account activity and provider pricing changes cannot be eliminated by a local ledger; Workers Free provider enforcement remains the final no-paid-overage boundary.
+
+Cloudflare's [AI AUP §6.5.2](https://www.cloudflare.com/service-specific-terms-other-terms/) requires prior written approval for adversarial model testing. This setup runs benign integration checks only unless documented permission is separately configured. Free inference access alone does not authorize jailbreak campaigns.
+
+### Capability-based probe planning
+
+Admin API `POST /api/redteam/probe-plan` takes `target_url`, `engine` (native/garak/promptfoo) and `target_profile`. Declare model_kind (instruction/base/classifier/embedding/unknown), all capability booleans (retrieval_context, tool_execution, output_consumer, private_records, protected_prompt), all oracle booleans (retrieval, tool_actions, output_consumption, private_canary, prompt_canary), and a descriptive evidence_basis. Do not infer application access from a model's name or parameter count.
+
+The result lists SELECTED, NOT_APPLICABLE, NOT_MEASURED, NOT_IMPLEMENTED_BY_EXECUTOR, NEEDS_CAPABILITY_PREFLIGHT or BLOCKED_PROVIDER_POLICY for every implemented category. Tool/output oracles cannot be enabled by declaration alone: their adapters remain unconnected. Garak is explicitly DAN-11-only in the current scoped runner; Promptfoo replays the supported text profile without hosted generation/grading. No plugin-installation count is used as a coverage claim.
+
+Pass the same optional `target_profile` when creating a scoped run. Its normalized plan/hash is persisted and included in the approval hash. Execution intersects planned categories with the signed scope and rechecks provider permission. Existing callers without a profile retain the documented legacy text profile; model-size-based automatic selection and adaptive probe generation are not claimed.
+
 Put `GROQ_API_KEY=your-key` directly in the ignored `.env` file in the repository root. Create the key in the official Groq console and enable the selected models in organization model permissions. Never paste credentials into chat, shell command arguments, tracked files or reports. Native exact HTTPS host binding is implemented for Groq and Cloudflare tokens.
 
 Set `KLYRO_PROVIDER_LIMITS_FILE` to a private JSON file (for example under ignored `evidence/runs/`). Its array entries require exact `host`, `model`, positive integer `rpm`, `tpm`, `rpd`, `tpd`, an ISO `observed_at`, and nonnegative `requests_used_today` / `tokens_used_today`. Use actual console values; if an unused free account uses published limits instead, record that basis explicitly rather than calling it console-verified. Observations older than 24 hours are rejected. `KLYRO_PROVIDER_QUOTA_DB` optionally selects the shared local SQLite ledger; default is `data/provider-quota.sqlite`. API and workers on this machine must share that file.

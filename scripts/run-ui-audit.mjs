@@ -90,6 +90,11 @@ try {
         await waitForScreen(page, screenName);
         await settleUiAnimations(page);
         if (screenName === "AI Red Teaming") {
+          await page.getByText("Cloudflare Workers AI · free-only connection", {exact:true}).click();
+          if(await page.getByRole("button",{name:"Run Cloudflare benign check",exact:true}).isEnabled())throw new Error("Cloudflare inference enabled without readiness and consent");
+          const readiness=page.waitForResponse(response=>response.url().endsWith("/api/providers/cloudflare")&&response.request().method()==="GET");
+          await page.getByRole("button",{name:"Check Cloudflare setup",exact:true}).click();
+          if(!(await readiness).ok())throw new Error("Authenticated Cloudflare readiness route failed");
           await page.getByText("Remote prompt-injection detection", { exact: true }).click();
           if (await page.getByRole("button", { name: "Classify input remotely", exact: true }).isEnabled()) throw new Error("Remote classification enabled without consent/input");
           await page.getByLabel("Public or synthetic input", { exact: false }).fill("你".repeat(161));

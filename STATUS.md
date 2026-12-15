@@ -2,6 +2,18 @@
 
 Updated 2026-12-15. This is the current status source; private raw transcripts remain under ignored `evidence/runs/`.
 
+## Cloudflare and probe planning follow-up
+
+Added account-bound direct Cloudflare Workers AI chat support, private `.env` configuration, readiness/catalog/benign-test admin APIs, UI controls and CLI. Free-only protection uses a shared SQLite account/day ledger with conservative Neuron reservations, <=5,000 Neurons/day, <=30 requests/day, default 6 RPM, current UTC usage confirmation, strict text/output bounds and no paid/gateway fallback. Initial reviewed model list has Granite 4.0 micro and Llama 3.3 70B FP8 Fast; paid/deprecated/unknown models remain blocked. Review older than 30 days blocks inference. This is estimated accounting and operator-confirmed free-plan/prior usage, not independent billing verification or a guarantee about other account activity.
+
+Capability-based probe planning now distinguishes application features, required oracles, executor coverage and provider permission. Optional target profiles are persisted and hashed into scoped run approvals; execution intersects them with signed categories. Model names/sizes do not imply RAG, tools or private data. Existing callers retain legacy text profiles. Garak's actual scoped adapter remains DAN-only; adaptive generation and unconnected telemetry are explicit gaps.
+
+Initial focused controls: 47 passed across seven files. Readiness attempt `evidence/runs/20261215T151738746Z-dc852699-cloudflare/` correctly reported BLOCKED_CONFIGURATION without inference because account/token were absent. No Cloudflare latency, Neuron-meter accuracy, model safety or detection improvement is established by these generated controls. Prior low-recall results and release NO-GO remain unchanged.
+
+Browser verification: 40 states passed with zero page errors, horizontal overflow or axe violations, including admin Cloudflare readiness and inference-disabled-without-consent checks. Evidence: `evidence/runs/20261215T151936Z/test-instance/`. No real Cloudflare response is substituted by this UI check.
+
+Expanded focused verification passed 54 checks across eight files, including live local API/OpenAPI contract checks; source/secret/import-quality checks passed. Transcript: `evidence/runs/20261215-cloudflare-setup/focused-checks.raw.txt`. A subsequent targeted control verifies that an explicit plain-chat capability plan actually dispatches only its selected signed category; it does not establish empirical model accuracy.
+
 ## Real remote API continuation (2026-12-15)
 
 User superseded intermediate approval stops and requested real remote testing. Groq key configured privately and live model discovery succeeded. General adversarial testing remains blocked by provider policy; dedicated defensive classification and a fixed-policy semantic classifier are separate scoped uses. No local model results were substituted for remote inference.

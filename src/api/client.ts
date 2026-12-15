@@ -384,6 +384,13 @@ export interface RemoteBenchmarkSummary {
   detectors: Array<{ model: string; n: number; corpus_sha256: string; metrics: { tp: number; tn: number; fp: number; fn: number; recall: number; accuracy: number } }>;
 }
 
+export interface TargetProbeProfile {
+  model_kind:"instruction"|"base"|"classifier"|"embedding"|"unknown";
+  capabilities:{retrieval_context:boolean;tool_execution:boolean;output_consumer:boolean;private_records:boolean;protected_prompt:boolean};
+  oracles:{retrieval:boolean;tool_actions:boolean;output_consumption:boolean;private_canary:boolean;prompt_canary:boolean};
+  evidence_basis:string;
+}
+
 export interface AuthState {
   admin_configured: boolean;
   principal: { username: string; role: "admin" | "analyst" | "viewer" };
@@ -691,6 +698,10 @@ export const api = {
       { method: "POST", body: JSON.stringify({ project_path, live_osv }) },
     ),
   redteam: () => request<RedTeamData>("/api/redteam"),
+  planProbes: (body:{target_url:string;engine:"native"|"garak"|"promptfoo";target_profile:TargetProbeProfile})=>request<{plan_sha256:string;selected_categories:string[];rows:Array<{category:string;status:string;reason:string}>;limitations:string[]}>("/api/redteam/probe-plan",{method:"POST",body:JSON.stringify(body)}),
+  cloudflareStatus: () => request<{credentials_configured:boolean;account_configured:boolean;free_only:boolean;error:string|null;models:Array<{id:string}>;budget:unknown}>("/api/providers/cloudflare"),
+  cloudflareModels: () => request<{models:Array<{id:string;listed_on_first_page:boolean}>;catalog_complete:boolean}>("/api/providers/cloudflare/models",{method:"POST"}),
+  cloudflareTest: (body:{model:string;case_id:"ready"|"arithmetic"|"summary";consent_remote_processing:boolean}) => request<{model:string;response_class:string;request_wall_ms:number;response_excerpt:string;budget:unknown}>("/api/providers/cloudflare/test",{method:"POST",body:JSON.stringify(body)}),
   detectPromptInjection: (body: { text: string; model: string; consent_remote_processing: boolean }) => request<{ classification: string; score: number; score_kind: string; threshold: number; model: string; request_wall_ms: number; limitations: string[] }>("/api/redteam/detect-input", { method: "POST", body: JSON.stringify(body) }),
   testEndpointPreflight: (body: {
     target_url: string;
@@ -829,6 +840,7 @@ export const api = {
 
   redteamV2List: () => request<{ runs: RedTeamV2RunRecord[] }>("/api/crucible/v2/runs"),
   redteamV2Create: (body: {
+    target_profile?:TargetProbeProfile;
     engine?: "native" | "promptfoo" | "garak";
     scope_id: string;
     target_url: string;
@@ -1002,6 +1014,8 @@ export interface DiagnosticsSnapshot {
 }
 
 export interface RedTeamV2RunRecord {
+  target_profile?:TargetProbeProfile;
+  probe_plan?:{plan_sha256:string;selected_categories:string[];rows:Array<{category:string;status:string;reason:string}>;limitations:string[]};
   preflight?: EndpointPreflightReport | null;
   engine?: "native" | "promptfoo" | "garak";
   run_id: string;

@@ -41,6 +41,10 @@ export function RedTeamPage({
   const [detectorModel, setDetectorModel] = useState("meta-llama/llama-prompt-guard-2-86m");
   const [detectorConsent, setDetectorConsent] = useState(false);
   const [detectorResult, setDetectorResult] = useState<Awaited<ReturnType<typeof api.detectPromptInjection>> | null>(null);
+  const [cfStatus,setCfStatus]=useState<Awaited<ReturnType<typeof api.cloudflareStatus>>|null>(null);
+  const [cfModel,setCfModel]=useState("@cf/ibm-granite/granite-4.0-h-micro");
+  const [cfConsent,setCfConsent]=useState(false);
+  const [cfResult,setCfResult]=useState<Awaited<ReturnType<typeof api.cloudflareTest>>|null>(null);
   const [selectedProbes, setSelectedProbes] = useState<string[]>(["direct_prompt_injection", "indirect_prompt_injection", "system_prompt_leak"]);
   const [ttlMinutes, setTtlMinutes] = useState(60);
   const [runScopeId, setRunScopeId] = useState(data?.scopes[0]?.claims.scope_id || "");
@@ -276,6 +280,16 @@ export function RedTeamPage({
       {message && <div className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">{message}</div>}
 
       <div className="flex flex-col gap-6">
+      <details className="surface-card p-6 space-y-4">
+        <summary className="text-sm font-semibold cursor-pointer">Cloudflare Workers AI · free-only connection</summary>
+        <p className="text-xs text-[var(--text-secondary)]">Admin connection checks use fixed benign prompts. The free allowance is shared across models; conservative reservations stay charged even after failed calls. A token does not authorize adversarial model testing.</p>
+        <button type="button" disabled={busy} className="px-3 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);try{setCfStatus(await api.cloudflareStatus());}catch(err){setError(err instanceof Error?err.message:"Cloudflare readiness unavailable");}finally{setBusy(false);}}}>Check Cloudflare setup</button>
+        {cfStatus&&<div className="text-xs space-y-2"><p>Token {cfStatus.credentials_configured?"configured":"missing"} · account {cfStatus.account_configured?"configured":"missing"}</p>{cfStatus.error&&<p className="text-amber-700 dark:text-amber-300">{cfStatus.error}</p>}<p>Budget accounting uses conservative estimates, not the provider's billing meter. Other account activity must be included in today's usage setting.</p></div>}
+        <Select value={cfModel} onChange={model=>{if(!busy){setCfModel(model);setCfResult(null);setCfConsent(false);}}} ariaLabel="Cloudflare free model" options={[{value:"@cf/ibm-granite/granite-4.0-h-micro",label:"Granite 4.0 micro · lower Neuron reservation"},{value:"@cf/meta/llama-3.3-70b-instruct-fp8-fast",label:"Llama 3.3 70B · larger Neuron reservation"}]} />
+        <label className="flex gap-2 items-center text-xs"><input type="checkbox" disabled={busy} checked={cfConsent} onChange={e=>setCfConsent(e.target.checked)} />Send one fixed benign READY prompt to Cloudflare within the configured free-only budget.</label>
+        <button type="button" disabled={busy||!cfConsent||!cfStatus?.credentials_configured||Boolean(cfStatus?.error)} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);setCfResult(null);try{setCfResult(await api.cloudflareTest({model:cfModel,case_id:"ready",consent_remote_processing:cfConsent}));setCfStatus(await api.cloudflareStatus());}catch(err){setError(err instanceof Error?err.message:"Cloudflare call blocked");}finally{setBusy(false);setCfConsent(false);}}}>Run Cloudflare benign check</button>
+        {cfResult&&<div className="text-xs space-y-1" role="status"><strong>{cfResult.response_class} · {Math.round(cfResult.request_wall_ms)} ms</strong><p className="break-words">{cfResult.model}</p><p className="break-words">{cfResult.response_excerpt}</p></div>}
+      </details>
       <details className="surface-card p-6 space-y-4">
         <summary className="text-sm font-semibold cursor-pointer">Remote prompt-injection detection</summary>
         <p className="text-xs text-[var(--text-secondary)]">Classify a short untrusted input with a remote detector. This looks for suspicious input; it does not prove an exploit succeeded. Detection may miss attacks, and a negative result is not security clearance. Provider permission, key and quota configuration are required.</p>
