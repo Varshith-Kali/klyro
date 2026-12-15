@@ -50,6 +50,12 @@ function buildGgufObject(totalBytes: number, kvEntries: Array<{ key: string; val
 }
 
 describe("Workstream 2 — Production Tiered Range Scanner & Zero-Disk Virtual Registry (CLOUD_RUN / SYNTHETIC)", () => {
+  it("does not let a same-basename shard in another folder hide a missing file", () => {
+    const result = auditSafeTensorsShardIndex(JSON.stringify({ weight_map: { weight: "a/model.safetensors" } }), ["b/model.safetensors"]);
+    expect(result.valid).toBe(false);
+    expect(result.missing_shards).toContain("a/model.safetensors");
+  });
+
   it("inspects 140 GB SafeTensors header with <20 KB transferred and audits sharded indexes", async () => {
     const total140Gb = 140 * 1024 * 1024 * 1024;
     const reg = await startMultiFormatVirtualRegistry({

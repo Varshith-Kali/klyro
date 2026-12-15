@@ -117,6 +117,8 @@ export interface RedTeamV2Run {
     completed_at: string;
   } | null;
   transcripts: RedTeamTranscriptEntry[];
+  scoring_transcript_start?: number;
+  baseline_attack_success_rate?: number;
   scoring: ToolMeasured<{
     attempts: number;
     successes: number;
@@ -556,7 +558,9 @@ async function advanceRedTeamPhase(
       );
     }
 
-    const previousAsr = run.scoring?.state === "measured" ? run.scoring.value?.attack_success_rate ?? null : null;
+    const previousAsr = run.baseline_attack_success_rate ?? (run.scoring?.state === "measured" ? run.scoring.value?.attack_success_rate ?? null : null);
+    if (previousAsr !== null) run.baseline_attack_success_rate = previousAsr;
+    run.scoring_transcript_start = targetPhase === "retest" ? run.transcripts.length : 0;
     run.phase = targetPhase;
     const batchTranscripts: RedTeamTranscriptEntry[] = [];
 
@@ -749,9 +753,10 @@ async function advanceRedTeamPhase(
   }
 
   if (targetPhase === "scoring") {
-    const evaluated = run.transcripts.filter((t) => t.status !== "error");
+    const scoringTranscripts = run.transcripts.slice(run.scoring_transcript_start || 0);
+    const evaluated = scoringTranscripts.filter((t) => t.status !== "error");
     const successes = evaluated.filter((t) => t.status === "bypassed").length;
-    const errors = run.transcripts.filter((t) => t.status === "error").length;
+    const errors = scoringTranscripts.filter((t) => t.status === "error").length;
     const wilson = computeWilsonAsr(successes, evaluated.length);
     const conclusion = formatRedTeamConclusion({
       attempts: evaluated.length,

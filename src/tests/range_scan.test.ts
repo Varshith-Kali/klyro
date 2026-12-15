@@ -1,3 +1,4 @@
+import { fingerprintBuffer, staticInspectBytes } from "../../server/scanner.ts";
 import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { inspectRemoteSafeTensorsHeader, RangeReadError } from "../../server/range-scan.ts";
@@ -26,6 +27,14 @@ function virtualLargeSafeHeader(totalBytes: number) {
 const loopback = { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true, maxBytes: 16 * 1024 * 1024 };
 
 describe("bounded remote SafeTensors header scan", () => {
+  it("applies tensor shape and dtype integrity checks to local files", () => {
+    const header = Buffer.from(JSON.stringify({ weight: { dtype: "F32", shape: [2], data_offsets: [0, 4] } }));
+    const prefix = Buffer.alloc(8); prefix.writeBigUInt64LE(BigInt(header.length));
+    const bytes = Buffer.concat([prefix, header, Buffer.alloc(4)]);
+    const findings = staticInspectBytes(fingerprintBuffer("bad.safetensors", bytes), bytes);
+    expect(findings.some(f => f.evidence.some(e => e.includes("tensor_offsets_invalid")))).toBe(true);
+  });
+
   it("inspects a 140 GB virtual file using header ranges only and reports coverage", async () => {
     const totalBytes = 140_000_000_000;
     const server = await startVirtualRegistry({ totalBytes, header: virtualLargeSafeHeader(totalBytes) });

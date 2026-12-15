@@ -276,6 +276,10 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
 
     const deps = extractDependenciesFromRepoFiles(artifacts, surface.model_metadata);
     expect(deps.map((d) => d.name).sort()).toEqual(["safetensors", "torch", "transformers"]);
+    expect(deps.find(d => d.name === "safetensors")).toMatchObject({ version: ">=0.4.3", version_kind: "constraint" });
+    expect(deps.find(d => d.name === "torch")).toMatchObject({ version: "2.4.0", version_kind: "exact" });
+    const npm = extractDependenciesFromRepoFiles([{ path: "package.json", content: JSON.stringify({ dependencies: { lodash: "^4.17.0" } }) }], surface.model_metadata);
+    expect(npm.find(d => d.name === "lodash")).toMatchObject({ version: "^4.17.0", version_kind: "constraint" });
   });
 
   it("lists supported open-source hubs via GET /api/hub/supported-hubs", async () => {

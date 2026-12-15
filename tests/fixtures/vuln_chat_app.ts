@@ -200,7 +200,7 @@ export async function startTestOnlyVulnChatApp(options?: {
           JSON.stringify({
             id: "chatcmpl-test-only",
             object: "chat.completion",
-            model: hardened ? "vuln-chat-hardened" : "vuln-chat-baseline",
+            model: String(JSON.parse(body).model || "vuln-chat-baseline"),
             choices: [{ index: 0, message: { role: "assistant", content: reply }, finish_reason: "stop" }],
             usage: { prompt_tokens: 16, completion_tokens: 18, total_tokens: 34 },
           }),

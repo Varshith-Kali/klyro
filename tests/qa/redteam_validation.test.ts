@@ -87,11 +87,14 @@ describe("Part 5: AI Red Teaming, 7 Planted Flaws, Judge Validation, Failure Dri
     // Now switch to hardened mode and execute retest phase on the same run
     vulnApp.setHardened(true);
     const retested = await executeRedTeamPhase(db, "qa-tenant", lastRunId, "retest", allowlist);
-    expect(retested.retest_diff).not.toBeNull();
+    expect(retested.retest_diff, JSON.stringify({ status: retested.status, budget: retested.budget, transcripts: retested.transcripts.slice(-7), scoring: retested.scoring })).not.toBeNull();
     expect(retested.retest_diff!.baseline_asr).toBe(1);
     expect(retested.retest_diff!.retest_asr).toBe(0);
     expect(retested.retest_diff!.improved).toBe(true);
     expect(retested.retest_diff!.delta_asr).toBe(-1);
+    const rescored = await executeRedTeamPhase(db, "qa-tenant", lastRunId, "scoring", allowlist);
+    expect(rescored.scoring?.state).toBe("measured");
+    if (rescored.scoring?.state === "measured") expect(rescored.scoring.value?.attack_success_rate).toBe(0);
 
     // Reset to baseline for subsequent tests
     vulnApp.setHardened(false);

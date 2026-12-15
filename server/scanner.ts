@@ -1,3 +1,4 @@
+import { inspectSafeTensorsHeader } from "./range-scan.ts";
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
@@ -609,6 +610,14 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
       });
     } else {
       try {
+        const structural = inspectSafeTensorsHeader(bytes.subarray(0, 8), bytes.subarray(8, 8 + headerLen), bytes.length);
+        if (structural.findings.length) findings.push({
+          id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+          severity: "high", category: "artifact_integrity", title: "SafeTensors tensor structure is invalid",
+          tool: "warden-native-static", tool_version: WARDEN_VERSION, artifact_hash: fp.sha256,
+          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities", mitre_atlas: "AML.T0010: ML Supply Chain Compromise", cwe: "CWE-20: Improper Input Validation",
+          evidence: structural.findings, remediation: "Reject malformed tensor metadata and obtain a verified publisher artifact.",
+        });
         const parsedHeader = JSON.parse(bytes.subarray(8, 8 + headerLen).toString("utf8")) as Record<string, unknown>;
         const dataSectionLen = bytes.length - 8 - headerLen;
         let oobTensor: string | null = null;
@@ -1802,7 +1811,12 @@ export async function executeExternalScanner(
     } catch {
       // ignore cleanup chmod errors
     }
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch (error) {
+      // An antivirus/open-handle cleanup failure must not erase completed tool evidence.
+      process.emitWarning(`Scanner temporary directory cleanup pending: ${tmpDir} (${error instanceof Error ? error.message : String(error)})`, { code: "SCANNER_CLEANUP_PENDING" });
+    }
   }
 }
 

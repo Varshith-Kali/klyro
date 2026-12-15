@@ -217,10 +217,10 @@ export function auditSafeTensorsShardIndex(
         evidence: [`tensor=${tensor}`, `shard=${shard}`],
       });
     }
-    referencedSet.add(path.basename(shard));
+    referencedSet.add(shard);
   }
 
-  const presentSet = new Set(presentShards.map((s) => path.basename(s)));
+  const presentSet = new Set(presentShards);
   const referenced = Array.from(referencedSet).sort();
   const missing = referenced.filter((s) => !presentSet.has(s));
   const extra = Array.from(presentSet)

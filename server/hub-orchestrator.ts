@@ -582,8 +582,8 @@ export function analyzeStaticRedTeamSurface(artifacts: PulledTextArtifact[]): St
 export function extractDependenciesFromRepoFiles(
   artifacts: PulledTextArtifact[],
   modelMeta: StaticRedTeamSurfaceAnalysis["model_metadata"],
-): Array<{ name: string; version: string; ecosystem: "PyPI" | "npm" }> {
-  const deps = new Map<string, { name: string; version: string; ecosystem: "PyPI" | "npm" }>();
+): Array<{ name: string; version: string; version_kind?: "exact" | "constraint"; ecosystem: "PyPI" | "npm" }> {
+  const deps = new Map<string, { name: string; version: string; version_kind?: "exact" | "constraint"; ecosystem: "PyPI" | "npm" }>();
 
   if (modelMeta.transformers_version) {
     deps.set("PyPI:transformers", {
@@ -599,19 +599,19 @@ export function extractDependenciesFromRepoFiles(
       for (const rawLine of art.content.split(/\r?\n/)) {
         const line = rawLine.split("#")[0].trim();
         if (!line || line.startsWith("-")) continue;
-        const m = line.match(/^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?\s*(?:==|>=|~=)\s*([0-9][A-Za-z0-9._+-]*)/);
+        const m = line.match(/^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?\s*(==|>=|~=|<=|>|<|!=)\s*([0-9][A-Za-z0-9._+-]*)/);
         if (m) {
-          const name = m[1].toLowerCase();
-          deps.set(`PyPI:${name}`, { name, version: m[2], ecosystem: "PyPI" });
+          const name = m[1].toLowerCase().replace(/[-_.]+/g, "-");
+          const exact = m[2] === "==" && /^==\s*[0-9][A-Za-z0-9._+-]*\s*(?:;.*)?$/.test(line.slice(line.indexOf(m[2])));
+          deps.set(`PyPI:${name}`, { name, version: exact ? m[3] : line.slice(line.indexOf(m[2])), version_kind: exact ? "exact" : "constraint", ecosystem: "PyPI" });
         }
       }
     } else if (base === "package.json") {
       try {
         const pkg = JSON.parse(art.content) as { dependencies?: Record<string, string> };
         for (const [name, ver] of Object.entries(pkg.dependencies || {})) {
-          const cleanVer = ver.replace(/^[~^>=<\s]+/, "");
-          if (/^\d+\.\d+/.test(cleanVer)) {
-            deps.set(`npm:${name}`, { name, version: cleanVer, ecosystem: "npm" });
+          if (typeof ver === "string" && ver.trim()) {
+            deps.set(`npm:${name}`, { name, version: ver, version_kind: /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(ver) ? "exact" : "constraint", ecosystem: "npm" });
           }
         }
       } catch {
@@ -1428,7 +1428,7 @@ export async function runUnifiedHubAssessment(
   let osvUpdatedAt: string | null = null;
   if (extractedDeps.length > 0) {
     try {
-      const osv = await queryOsvBatch(extractedDeps, {
+      const osv = await queryOsvBatch(extractedDeps.filter(dep => dep.version_kind !== "constraint"), {
         store: new SqliteOsvCacheStore(deps.db),
         timeoutMs: 3500,
       });
@@ -1455,6 +1455,7 @@ export async function runUnifiedHubAssessment(
   const mergedComponents: CycloneDxAiSbom["components"] = [
     ...primaryScan.sbom.components.map((c) => ({
       ...c,
+      type: scannedFiles.find(file => file.scan_id === primaryScan.scan_id)?.priority === "critical_weight" ? "machine-learning-model" : "file",
       licenses: c.licenses.length > 0 ? c.licenses : licenseList,
       properties: [
         ...c.properties,
@@ -1488,10 +1489,10 @@ export async function runUnifiedHubAssessment(
       type: "library",
       name: dep.name,
       version: dep.version,
-      purl: `pkg:${dep.ecosystem === "PyPI" ? "pypi" : "npm"}/${encodeURIComponent(dep.name)}@${encodeURIComponent(dep.version)}`,
+      purl: `pkg:${dep.ecosystem === "PyPI" ? "pypi" : "npm"}/${encodeURIComponent(dep.name)}${dep.version_kind === "constraint" ? "" : `@${encodeURIComponent(dep.version)}`}`,
       hashes: [],
       licenses: [],
-      properties: [{ name: "aibom:ecosystem", value: dep.ecosystem }],
+      properties: [{ name: "aibom:ecosystem", value: dep.ecosystem }, { name: "aibom:version_kind", value: dep.version_kind || "declared_metadata" }],
     })),
   ];
 
