@@ -14,6 +14,7 @@ export class RangeReadError extends Error {
 
 export interface RangeReadOptions {
   allowedHosts: string[];
+  verifyFullPayload?: boolean;
   maxBytes?: number;
   byteBudget?: { limit: number; used: number };
   timeoutMs?: number;

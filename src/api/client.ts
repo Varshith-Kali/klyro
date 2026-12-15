@@ -644,7 +644,9 @@ export const api = {
   },
   supportedHubs: () =>
     request<{ hubs: SupportedHubInfo[]; redteam_allowlist: string[] }>("/api/hub/supported-hubs"),
+  importJudgeReviews: (jsonl: string) => request<{ status: string; reason: string }>("/api/redteam/judge/calibration", { method: "POST", body: JSON.stringify({ jsonl }) }),
   hubAssess: (body: {
+    verify_payload?: boolean;
     hub_url: string;
     policy_name?: string;
     project_id?: string;

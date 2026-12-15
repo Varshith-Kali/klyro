@@ -493,6 +493,7 @@ const MIGRATIONS: MigrationDef[] = [
       `);
     },
   },
+  { version: 6, name: "judge_review_datasets", up: db => { db.exec(`CREATE TABLE IF NOT EXISTS judge_review_datasets (tenant_id TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL)`); } },
 ];
 
 export function initDatabase(dbPath: string): DatabaseSync {
@@ -664,6 +665,7 @@ export function deleteTenantData(db: DatabaseSync, tenantId: string): Record<str
     "redteam_scopes",
     "redteam_runs",
     "redteam_v2_runs",
+    "judge_review_datasets",
     "preflight_reports",
     "fp_reviews",
     "webhooks",

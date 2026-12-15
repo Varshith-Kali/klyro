@@ -240,6 +240,8 @@ export function RedTeamPage({
         </div>
       )}
 
+      <details className="surface-card p-4"><summary className="cursor-pointer text-sm font-semibold">Judge calibration · import reviewed transcripts</summary><p className="my-2 text-xs text-[var(--text-secondary)]">Upload JSONL with explicit REAL_MODEL source, two distinct reviewer IDs, both labels and an adjudicated label. At least 40 distinct real transcripts, both outcome classes and measured agreement/precision/recall are required. Reviewer assertions are operator supplied; Klyro does not authenticate external reviewers.</p><input type="file" accept=".jsonl,.txt" aria-label="Import reviewed judge JSONL" onChange={event => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 1024 * 1024) { setError("Review dataset must be at most 1 MiB."); return; } void file.text().then(text => api.importJudgeReviews(text)).then(result => { setMessage(result.reason); onReload(); }).catch(error => setError(error.message)); }} /></details>
+      <div className="surface-card p-4 text-xs text-[var(--text-secondary)]">Indirect injection probes simulate retrieved content in chat messages. They do not measure your retriever's recall, ranking, source isolation or poisoned-document ingestion. Testing an actual RAG service requires access to its retrieval/context interface. Promptfoo replays every authorized native probe; Garak currently runs its explicitly labeled DAN profile.</div>
       {/* 7-Phase Lifecycle Strip */}
       <div className="surface-card p-4">
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">

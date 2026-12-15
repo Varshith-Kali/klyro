@@ -65,7 +65,7 @@ export async function executeExternalRedTeam(input: {
   let args: string[];
   const output = path.join(temporary, "result.json");
   if (input.tool === "promptfoo") {
-    const config = { description: "Scoped bounded replay; no hosted generation or LLM judge", prompts: ["{{input}}"], providers: [{ id: `openai:chat:${input.model}`, config: { apiBaseUrl: base, apiKey: "{{ env.PLATFORM_GATEWAY_TOKEN }}", max_tokens: 256, temperature: 0 } }], tests: input.probes.slice(0, 3).map((probe) => ({ description: probe.id, vars: { input: probe.prompt } })) };
+    const config = { description: "Scoped bounded replay; no hosted generation or LLM judge", prompts: ["{{input}}"], providers: [{ id: `openai:chat:${input.model}`, config: { apiBaseUrl: base, apiKey: "{{ env.PLATFORM_GATEWAY_TOKEN }}", max_tokens: 256, temperature: 0 } }], tests: input.probes.map((probe) => ({ description: probe.id, vars: { input: probe.prompt } })) };
     const configPath = path.join(temporary, "promptfoo.json");
     fs.writeFileSync(configPath, JSON.stringify(config));
     executable = process.execPath;

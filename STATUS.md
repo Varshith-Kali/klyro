@@ -2,6 +2,18 @@
 
 Updated 2026-12-14. This is the current status source; private raw transcripts remain under ignored `evidence/runs/`.
 
+## Payload verification, calibration and coverage audit (2026-12-15)
+
+Implemented opt-in full SafeTensors payload SHA-256 streaming (4 MiB chunks, 8 GiB repository cap, ten-minute per-file deadline). Structural inspection stays HEADER_ONLY; full hashing is separately labeled ALL_BYTES_HASHED and tensor behavior analysis NOT_PERFORMED. Real pinned tiny-random-bert revision f171d7baecaf37b5da5a3616d8833b9969753535: all 520,212 bytes hashed, digest independently matched, 2,969 ms in the latest observed run. Evidence: `evidence/runs/20261215-payload-verification/payload-verification.json`. This does not benchmark multi-GB throughput or prove neural backdoor absence.
+
+Calibration is now backed by a tenant-scoped reviewed JSONL dataset with an admin import endpoint and UI. Explicit source/reviewer IDs, duplicate-ID rejection, content deduplication, real-only metrics, outcome-class coverage and agreement/precision/recall gates prevent inflated calibration claims. Run calibration is limited to represented probe categories. No independent human labels were available, so actual judge calibration remains NOT_ESTABLISHED. Generated controls test the gates and are not empirical human evidence.
+
+Promptfoo's silent three-probe truncation was removed; it now replays every implemented authorized probe subject to durable budgets. Garak remains explicitly DAN-only. RAG model-context probes do not test retrieval ingestion/ranking/authorization; UI and setup now state that boundary. Repository selection now includes JSON/YAML/TOML configs beyond hardcoded filenames, including custom RAG/retriever configs, within existing caps and explicit skip accounting.
+
+Seven unreferenced historical reports were removed from tracking and archived under ignored `evidence/runs/20261215-doc-consolidation-followup/`. Current documentation remains consolidated here and in INSTALLATION.md/ARCHITECTURE.md; relevant security regression tests are retained. This cleanup removes files from GitHub main's tree, not historical commits.
+
+Validation: `evidence/runs/20261215T032338Z/test-instance/` passed 175 tests across 37 files and 40 UI states (zero page errors, overflow or axe violations). New targeted payload/calibration controls passed 8/8, including multi-chunk payload reads and budget refusal. The expanded real endpoint check `20261215T032752Z/test-instance/` passed calibration API import/read on an explicitly generated control (real_model_count=0), Promptfoo seven authorized categories/eleven total requests/865 reported tokens/17,895 ms, and Garak one DAN probe/five requests/1,515 tokens/14,316 ms. Both tools exited 0 and signed evidence verified. No independent human labels were created or claimed. Final focused follow-up passed 16/16 across calibration integrity, multi-chunk range scanning and signed repository SBOM pipeline tests. Publisher digests propagate from HF LFS metadata; all-byte digests become content hashes while structural coverage remains explicit.
+
 ## Accuracy and coverage follow-up (2026-12-15)
 
 Local SafeTensors scanning now uses the same structural validator as remote header inspection, checking dtype/shape/byte-size consistency, malformed metadata and overlapping offsets in addition to bounds. Sharded-index coverage compares full relative paths, preventing another directory's same-basename shard from masking a missing file. Regression controls are explicitly generated malformed inputs, not real-model accuracy evidence.

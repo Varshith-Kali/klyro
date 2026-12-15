@@ -48,6 +48,7 @@ export function ScanPage({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [localPath, setLocalPath] = useState("");
+  const [verifyPayload, setVerifyPayload] = useState(false);
   const [hubUrl, setHubUrl] = useState("https://huggingface.co/hf-internal-testing/tiny-random-gpt2");
   const [redteamEndpointUrl, setRedteamEndpointUrl] = useState("");
   const [redteamAdapter, setRedteamAdapter] = useState<EndpointAdapterKind>("openai_compatible");
@@ -125,6 +126,7 @@ export function ScanPage({
         }
         const assessed = await api.hubAssess({
           hub_url: hubUrl.trim(),
+          verify_payload: verifyPayload,
           redteam_endpoint_url: showLiveRedTeam && redteamEndpointUrl.trim() ? redteamEndpointUrl.trim() : undefined,
           redteam_adapter: showLiveRedTeam ? redteamAdapter : undefined,
           redteam_model: showLiveRedTeam && redteamModel.trim() ? redteamModel.trim() : undefined,
@@ -291,6 +293,7 @@ export function ScanPage({
                 </p>
               </div>
 
+              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" checked={verifyPayload} onChange={event => setVerifyPayload(event.target.checked)} />Verify every SafeTensors payload byte (streams full large files, up to 8 GiB per repository; no disk copy). Structural coverage stays HEADER_ONLY; this adds a full-file digest, not neural backdoor detection.</label>
               {supportedHubs.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   <span className="text-[var(--text-muted)] font-medium">Supported Hubs:</span>

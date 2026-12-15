@@ -18,6 +18,7 @@ import { SigningKeyring } from "./security.ts";
 import { executeExternalRedTeam, type ExternalRedTeamTool } from "./external-redteam.ts";
 import {
   evaluateRedTeamResponse,
+  evaluateJudgeAgainstHumanLabels, parseHumanLabeledJsonl,
   formatRedTeamConclusion,
   runInstructionFollowingPreflight,
   type InstructionFollowingPreflightResult,
@@ -767,7 +768,9 @@ async function advanceRedTeamPhase(
     run.phase = "scoring";
     run.classification = conclusion.classification;
     run.conclusion_label = conclusion.conclusion_label;
-    run.judge_calibration_status = run.judge_calibration_status || "NOT_ESTABLISHED";
+    const reviewRow = db.prepare("SELECT payload_json FROM judge_review_datasets WHERE tenant_id=?").get(tenantId) as { payload_json: string } | undefined;
+    const calibration = evaluateJudgeAgainstHumanLabels(reviewRow ? parseHumanLabeledJsonl(reviewRow.payload_json) : []);
+    run.judge_calibration_status = getScopedProbes().every(probe => calibration.coverage_categories?.includes(probe.category)) ? calibration.status : "NOT_ESTABLISHED";
     run.scoring =
       evaluated.length > 0
         ? measured(

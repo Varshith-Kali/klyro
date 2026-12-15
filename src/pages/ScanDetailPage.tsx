@@ -468,7 +468,7 @@ export function ScanDetailPage({
           {scan.remote_range_scan && (
             <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 text-[11px] text-[var(--text-secondary)]">
               <div className="font-semibold text-[var(--text-primary)]">Remote range inspection</div>
-              <p className="mt-1">{scan.remote_range_scan.coverage_class}: inspected {formatBytes(scan.remote_range_scan.bytes_inspected)} of {formatBytes(scan.remote_range_scan.total_bytes)}; {formatBytes(scan.remote_range_scan.bytes_skipped)} bytes were not fetched. The digest shown above identifies the pinned repository file; it is not a full-file content hash.</p>
+              <p className="mt-1">{scan.remote_range_scan.coverage_class}: inspected {formatBytes(scan.remote_range_scan.bytes_inspected)} of {formatBytes(scan.remote_range_scan.total_bytes)}; {formatBytes(scan.remote_range_scan.bytes_skipped)} bytes remain outside structural analysis. {scan.remote_range_scan.sha256_kind === "file_content" ? "The displayed digest hashes the complete file; it does not establish tensor behavior safety." : "The displayed digest identifies the pinned repository file and is not a full-file content hash."}</p>
               <p className="mt-1">Uninspected classes: {scan.remote_range_scan.undetectable_classes.join(", ") || "none reported"}</p>
             </div>
           )}

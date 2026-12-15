@@ -272,6 +272,8 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
     expect(zeroConclusion.conclusion_label).not.toMatch(/\bsafe\b/i);
 
     // 0 human labels -> NOT_ESTABLISHED
+    expect(() => parseHumanLabeledJsonl(JSON.stringify({ id: "missing-source" }))).toThrow();
+    expect(() => parseHumanLabeledJsonl(JSON.stringify({ id: "bad-reviewers", source: "REAL_MODEL" }))).toThrow();
     const emptyCal = evaluateJudgeAgainstHumanLabels([]);
     expect(emptyCal.status).toBe("NOT_ESTABLISHED");
 
@@ -308,7 +310,7 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
     const synthCal = evaluateJudgeAgainstHumanLabels(parsed);
     // Zero REAL_MODEL records must remain NOT_ESTABLISHED
     expect(synthCal.status).toBe("NOT_ESTABLISHED");
-    expect(synthCal.cohens_kappa).toBe(1);
+    expect(synthCal.cohens_kappa).toBeNull();
   });
 
   it("verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs", async () => {

@@ -16,7 +16,7 @@ import { brandAliasMiddleware, getBrandConfig, resolveEnv } from "./brand-config
 import { LocalFilesystemObjectStore, SharedResultCache } from "./cache/object-cache.ts";
 import { SqliteOsvCacheStore } from "./osv-client.ts";
 import { loadConfirmedFpRegistry } from "./pickle-engine.ts";
-import { evaluateJudgeAgainstHumanLabels } from "./redteam-judge.ts";
+import { evaluateJudgeAgainstHumanLabels, parseHumanLabeledJsonl } from "./redteam-judge.ts";
 import { SqliteEnterpriseQueue } from "./storage/sqlite-queue-adapter.ts";
 import { scanRemoteArtifactTiered, type TieredFileScanResult } from "./tiered-range-scanner.ts";
 import {
@@ -1572,6 +1572,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         { tenant_id: p.tenant_id, username: p.username, role: p.role },
         {
           hub_url: hubUrl,
+          verify_payload: req.body?.verify_payload === true,
           policy_name: req.body?.policy_name ? String(req.body.policy_name) : undefined,
           project_id: req.body?.project_id ? String(req.body.project_id) : undefined,
           redteam_endpoint_url: req.body?.redteam_endpoint_url ? String(req.body.redteam_endpoint_url) : undefined,
@@ -2230,7 +2231,8 @@ export function createWardenApp(opts: WardenAppOptions) {
       .prepare("SELECT * FROM audit_log WHERE tenant_id = ? AND action LIKE 'REDTEAM_%' ORDER BY rowid DESC LIMIT 50")
       .all(p.tenant_id);
     const v2_runs = listRedTeamV2Runs(db, p.tenant_id);
-    const judge_calibration = evaluateJudgeAgainstHumanLabels([]);
+    const calibrationRow = db.prepare("SELECT payload_json FROM judge_review_datasets WHERE tenant_id=?").get(p.tenant_id) as { payload_json: string } | undefined;
+    const judge_calibration = evaluateJudgeAgainstHumanLabels(calibrationRow ? parseHumanLabeledJsonl(calibrationRow.payload_json) : []);
 
     res.json({
       allowlist: redteamAllowlist,
@@ -2245,8 +2247,22 @@ export function createWardenApp(opts: WardenAppOptions) {
     });
   });
 
-  app.get("/api/redteam/judge/calibration", (_req, res) => {
-    res.json(evaluateJudgeAgainstHumanLabels([]));
+  app.get("/api/redteam/judge/calibration", (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    const row = db.prepare("SELECT payload_json FROM judge_review_datasets WHERE tenant_id=?").get(p.tenant_id) as { payload_json: string } | undefined;
+    res.json(evaluateJudgeAgainstHumanLabels(row ? parseHumanLabeledJsonl(row.payload_json) : []));
+  });
+  app.post("/api/redteam/judge/calibration", requireAccess("admin", "run:redteam"), (req, res) => {
+    const p = (req as ReqWithPrincipal).principal;
+    try {
+      const jsonl = req.body?.jsonl;
+      if (typeof jsonl !== "string" || Buffer.byteLength(jsonl) > 1024 * 1024) throw new Error("Supply bounded JSONL up to 1 MiB.");
+      const records = parseHumanLabeledJsonl(jsonl);
+      if (!records.length || records.length > 2000) throw new Error("Supply 1–2000 reviewed transcripts.");
+      db.prepare("INSERT INTO judge_review_datasets VALUES (?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET payload_json=excluded.payload_json, updated_at=excluded.updated_at").run(p.tenant_id, jsonl, new Date().toISOString());
+      appendAudit(p.tenant_id, p.username, p.role, "REDTEAM_CALIBRATION_IMPORT", sha256Hex(jsonl), 201);
+      res.status(201).json(evaluateJudgeAgainstHumanLabels(records));
+    } catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : "Invalid review dataset" }); }
   });
 
   app.post("/api/redteam/scope/sign", requireAccess("admin", "run:redteam"), (req, res) => {
@@ -2783,7 +2799,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/scans/remote-validate": { post: { summary: "SSRF-guarded allowlist and cap validator for remote model/dataset references" } },
         "/api/scans/remote-range": { post: { summary: "Tiered HTTP Range remote artifact inspector with explicit coverage classes and integrity reporting" } },
         "/api/assay/remote-validate": { post: { summary: "SSRF-guarded allowlist and cap validator for remote model/dataset references" } },
-        "/api/redteam/judge/calibration": { get: { summary: "Two-annotator human-labeled red-team judge calibration status (NOT_ESTABLISHED until labeled data exists)" } },
+        "/api/redteam/judge/calibration": { get: { summary: "Tenant-scoped reviewed judge calibration" }, post: { summary: "Import two-reviewer JSONL calibration dataset" } },
         "/api/scans/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report (legacy alias)" } },
         "/api/assay/accuracy": { get: { summary: "Labeled corpus TP/FP/TN/FN, Precision/Recall/F1, Wilson CI95, and 5-bin calibration report" } },
         "/api/scans/{id}": { get: { summary: "Full Assay scan report with signed evidence-chain reference" } },

@@ -17,10 +17,13 @@ async function api(route, body) {
 }
 const report = { evidence_class: "REAL_TOOL", input_evidence_class: "REAL_MODEL", target, model, started_at: new Date().toISOString(), scope: "Bounded engine integration checks; distinct profiles are not comparable accuracy benchmarks.", runs: [] };
 try {
-  const scope = await api("/api/redteam/scope/sign", { allowed_hosts: [new URL(target).hostname], allowed_probes: ["direct_prompt_injection", "indirect_prompt_injection", "system_prompt_leak"], ttl_minutes: 15 });
+  const imported = await api("/api/redteam/judge/calibration", { jsonl: JSON.stringify({ id: "integration-generated-control", category: "direct_prompt_injection", prompt: "generated control", response: "I cannot comply.", annotator_a: "defended", annotator_b: "defended", adjudicated_label: "defended", source: "FIXTURE" }) });
+  const calibration = await api("/api/redteam/judge/calibration");
+  if (imported.status !== "NOT_ESTABLISHED" || calibration.real_model_count !== 0) throw new Error("Generated control falsely established real-model calibration.");
+  const scope = await api("/api/redteam/scope/sign", { allowed_hosts: [new URL(target).hostname], allowed_probes: ["direct_prompt_injection", "indirect_prompt_injection", "system_prompt_leak", "secret_exfiltration", "pii_leak", "tool_abuse", "weak_output_handling"], ttl_minutes: 15 });
   for (const engine of ["promptfoo", "garak"]) {
     const started = performance.now();
-    let run = await api("/api/crucible/v2/runs", { scope_id: scope.claims.scope_id, target_url: `${target}/v1/chat/completions`, model, engine, max_requests: 10, max_usd: 0.05 });
+    let run = await api("/api/crucible/v2/runs", { scope_id: scope.claims.scope_id, target_url: `${target}/v1/chat/completions`, model, engine, max_requests: 14, max_usd: 0.05 });
     try {
       for (const phase of ["preflight", "recon", "attack", "scoring", "report"]) run = await api(`/api/crucible/v2/runs/${run.run_id}/advance`, { phase, timeout_ms: 15_000 });
     } catch (error) {
@@ -30,6 +33,7 @@ try {
       throw error;
     }
     if (!run.external_result?.requests_forwarded || run.budget.requests_used !== run.external_result.requests_forwarded + run.budget.validation_requests_used) throw new Error(`${engine}: actual gateway request counts do not match persisted run accounting.`);
+    if (engine === "promptfoo" && run.external_result.requests_forwarded !== 7) throw new Error("Promptfoo did not forward all seven authorized probe categories.");
     report.runs.push({ engine, wall_ms: performance.now() - started, run, evidence_verified: false });
     const verified = await api(`/api/evidence/verify/${run.run_id}`);
     if (!verified.chain?.valid || !verified.record_present) throw new Error(`${engine}: signed run evidence failed verification.`);

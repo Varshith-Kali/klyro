@@ -755,6 +755,7 @@ export interface HubAssessmentRequest {
   redteam_timeout_ms?: number;
   extra_allowed_hub_hosts?: string[];
   hf_token?: string;
+  verify_payload?: boolean;
 }
 
 export interface HubAssessmentResult {
@@ -871,7 +872,7 @@ export async function runUnifiedHubAssessment(
 
   const maxArtifactBytes = 25 * 1024 * 1024;
   const maxConfigBytes = maxArtifactBytes;
-  const repoByteBudget = { limit: 50 * 1024 * 1024, used: 0 };
+  const repoByteBudget = { limit: req.verify_payload ? 8 * 1024 * 1024 * 1024 : 50 * 1024 * 1024, used: 0 };
 
   // Stage 1 & 2: Pull security-relevant artifacts + run full Model Scan pipeline
   if (parsed.provider === "huggingface" && parsed.hf) {
@@ -956,11 +957,13 @@ export async function runUnifiedHubAssessment(
             url: fileUrl,
             fileName: file.path,
             totalBytes: file.size,
+            expectedSha256: file.expected_sha256,
             options: {
               allowedHosts: allowedHubHosts,
               headers: token ? { Authorization: `Bearer ${token}` } : undefined,
               timeoutMs: 15_000,
               byteBudget: repoByteBudget,
+              verifyFullPayload: req.verify_payload === true,
             },
           });
           const identitySha256 = sha256Hex(`hf-repository-file:${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}:${file.size}`);
@@ -972,7 +975,7 @@ export async function runUnifiedHubAssessment(
             `hf-range://${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}`,
             projectId,
             principal.username,
-            { ...tiered, identitySha256, contentSha256: tiered.coverage_class === "FULL" ? tiered.integrity.computed : null },
+            { ...tiered, identitySha256, contentSha256: tiered.integrity.computed || null },
           );
           allScanRecords.push(rec);
           scannedFiles.push({

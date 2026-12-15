@@ -1167,6 +1167,24 @@ export async function scanRemoteArtifactTiered(params: {
         });
       }
     }
+    let payloadIntegrity = verifyArtifactIntegrity(null, { expectedSha256: params.expectedSha256 });
+    let payloadVerification: Record<string, string | number> = { status: "NOT_REQUESTED" };
+    if (params.options.verifyFullPayload) {
+      const hash = crypto.createHash("sha256");
+      let verified = 0;
+      const started = performance.now();
+      while (verified < params.totalBytes) {
+        if (performance.now() - started > 10 * 60_000) throw new Error("Full payload verification exceeded ten minutes; no full digest claimed.");
+        const end = Math.min(params.totalBytes - 1, verified + 4 * 1024 * 1024 - 1);
+        const chunk = await readHttpRange(params.url, verified, end, { ...params.options, maxBytes: 4 * 1024 * 1024 });
+        if (chunk.total_bytes !== params.totalBytes) throw new Error("Artifact length changed during payload verification.");
+        hash.update(chunk.bytes); verified += chunk.bytes.length;
+      }
+      const digest = hash.digest("hex");
+      payloadIntegrity = { status: params.expectedSha256 ? (digest === params.expectedSha256.toLowerCase() ? "matched" : "mismatched") : "not_verifiable", algorithm: "sha256", expected: params.expectedSha256 || null, computed: digest, note: params.expectedSha256 ? "Full-byte SHA-256 compared with publisher metadata." : "All bytes hashed; no authoritative publisher digest supplied." };
+      payloadVerification = { status: "ALL_BYTES_HASHED", bytes_verified: verified, sha256: digest, tensor_behavior_analysis: "NOT_PERFORMED" };
+      if (params.expectedSha256 && digest !== params.expectedSha256.toLowerCase()) findings.push({ code: "ST-PAYLOAD-HASH-MISMATCH", severity: "high", category: "artifact_integrity", title: "Full artifact digest does not match publisher digest", evidence: [digest] });
+    }
     return {
       file_name: params.fileName,
       format: "safetensors",
@@ -1179,13 +1197,9 @@ export async function scanRemoteArtifactTiered(params: {
       range_requests: 2,
       coverage_reason: st.skipped_reason,
       undetectable_classes: DEFAULT_UNDETECTABLE_HEADER,
-      integrity: verifyArtifactIntegrity(null, {
-        expectedSha256: params.expectedSha256,
-        expectedGitBlobSha1: params.expectedGitBlobSha1,
-        isXetOpaqueEtag: params.isXetOpaqueEtag,
-      }),
+      integrity: payloadIntegrity,
       findings,
-      metadata: { tensor_count: st.header ? Object.keys(st.header).filter((k) => k !== "__metadata__").length : 0 },
+      metadata: { tensor_count: st.header ? Object.keys(st.header).filter((k) => k !== "__metadata__").length : 0, payload_verification: payloadVerification },
     };
   }
 

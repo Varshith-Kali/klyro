@@ -50,6 +50,21 @@ function buildGgufObject(totalBytes: number, kvEntries: Array<{ key: string; val
 }
 
 describe("Workstream 2 — Production Tiered Range Scanner & Zero-Disk Virtual Registry (CLOUD_RUN / SYNTHETIC)", () => {
+  it("hashes all requested payload bytes and does not relabel structural coverage", async () => {
+    const total = 9 * 1024 * 1024;
+    const reg = await startMultiFormatVirtualRegistry({ "full.safetensors": buildSafeTensorsObject(total, { weight: { dtype: "F32", shape: [1], data_offsets: [0,4] } }) });
+    handles.push(reg);
+    const options = { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true, verifyFullPayload: true, byteBudget: { used: 0, limit: 2 * total } };
+    const result = await scanRemoteArtifactTiered({ url: reg.urlFor("full.safetensors"), fileName: "full.safetensors", totalBytes: total, options });
+    expect(result.metadata?.payload_verification).toMatchObject({ status: "ALL_BYTES_HASHED", bytes_verified: total });
+    expect(result.coverage_class).toBe("HEADER_ONLY");
+    expect(result.integrity.computed).toMatch(/^[a-f0-9]{64}$/);
+    const mismatch = await scanRemoteArtifactTiered({ url: reg.urlFor("full.safetensors"), fileName: "full.safetensors", totalBytes: total, expectedSha256: "0".repeat(64), options: { ...options, byteBudget: { used: 0, limit: 2 * total } } });
+    expect(mismatch.integrity.status).toBe("mismatched");
+    expect(mismatch.severity_ladder).toBe("SUSPICIOUS");
+    await expect(scanRemoteArtifactTiered({ url: reg.urlFor("full.safetensors"), fileName: "full.safetensors", totalBytes: total, options: { ...options, byteBudget: { used: 0, limit: 300 } } })).rejects.toThrow();
+  });
+
   it("does not let a same-basename shard in another folder hide a missing file", () => {
     const result = auditSafeTensorsShardIndex(JSON.stringify({ weight_map: { weight: "a/model.safetensors" } }), ["b/model.safetensors"]);
     expect(result.valid).toBe(false);

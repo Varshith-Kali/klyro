@@ -27,6 +27,7 @@ export interface HfRepoFileEntry {
 export type HfFilePriority = "critical_weight" | "custom_code" | "config_manifest" | "ignored_asset" | "rejected_malicious";
 
 export interface SelectedHfFile {
+  expected_sha256?: string;
   path: string;
   priority: HfFilePriority;
   selected: boolean;
@@ -487,6 +488,7 @@ export function selectSecurityRelevantFiles(
         priority: lowerBase.endsWith(".index.json") ? "config_manifest" : "critical_weight",
         selected: true,
         reason: lowerBase.endsWith(".index.json") ? "sharded_weight_index" : `model_weight_format(${ext})`,
+        expected_sha256: entry.lfs?.oid?.replace(/^sha256:/, "").match(/^[a-f0-9]{64}$/i)?.[0],
         size: entry.size ?? null,
       });
       continue;
@@ -552,6 +554,7 @@ export function selectSecurityRelevantFiles(
       lowerBase === "package-lock.json" ||
       lowerBase === "yarn.lock" ||
       lowerBase === "pnpm-lock.yaml" ||
+      [".json", ".yaml", ".yml", ".toml"].includes(ext) ||
       ext === ".jinja" ||
       ext === ".jinja2" ||
       ext === ".ipynb"
