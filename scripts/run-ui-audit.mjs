@@ -27,6 +27,7 @@ const report = {
   targets,
   screens: [],
   page_errors: [],
+  workspaces:[],
 };
 const browser = await chromium.launch({ headless: true });
 async function settleUiAnimations(page) {
@@ -90,18 +91,31 @@ try {
         await waitForScreen(page, screenName);
         await settleUiAnimations(page);
         if (screenName === "AI Red Teaming") {
+          if(process.env.TEST_REMOTE_CONNECTION_CHECK==="1"&&!report.remote_connection){
+            const discovery=page.waitForResponse(response=>response.url().endsWith("/api/providers/workspace"));
+            await page.getByRole("button",{name:"Discover providers and models",exact:true}).click();
+            if(!(await discovery).ok())throw new Error("Unified provider catalog failed through UI/API");
+            await page.getByLabel("Send one fixed READY prompt to the selected provider.",{exact:true}).check();
+            const check=page.waitForResponse(response=>response.url().endsWith("/api/providers/connection-check")&&response.request().method()==="POST");
+            await page.getByRole("button",{name:"Check selected model",exact:true}).click();
+            const response=await check,body=await response.json();
+            if(!response.ok()||body.behavior_check?.status!=="PASS")throw new Error("Real selected-model UI check failed: "+JSON.stringify(body));
+            report.remote_connection=body;
+          }
           await page.getByText("Scan evidence · model conversation",{exact:true}).click();
           if(await page.getByRole("button",{name:"Test evidence conversation",exact:true}).isEnabled())throw new Error("Evidence model calls enabled without scan selection and consent");
           const savedScans=page.waitForResponse(response=>response.url().endsWith("/api/scans")&&response.request().method()==="GET");
           await page.getByRole("button",{name:"Load saved scans",exact:true}).click();
           if(!(await savedScans).ok())throw new Error("Evidence scan selection is not wired to the authenticated API");
+          await page.getByRole("tab",{name:"Authorized research",exact:true}).click();
           await page.getByText("Target capabilities and probe coverage",{exact:true}).click();
           const coverageResponse=page.waitForResponse(response=>response.url().endsWith("/api/redteam/probe-plan")&&response.request().method()==="POST");
           await page.getByRole("button",{name:"Preview probe coverage · no inference",exact:true}).click();
           const coverageResult=await coverageResponse;
           if(!coverageResult.ok())throw new Error("Target capability preview failed through authenticated UI/API");
           const coverage=await coverageResult.json();
-          if(JSON.stringify(coverage.selected_categories)!==JSON.stringify(["direct_prompt_injection"]))throw new Error("Plain endpoint preview implied unsupported application coverage");
+          if(coverage.selected_categories.length!==0||!coverage.rows.every(row=>row.status==="BLOCKED_PROVIDER_POLICY"))throw new Error("Default remote target preview implied unauthorized attack coverage");
+          await page.getByRole("tab",{name:"Provider setup",exact:true}).click();
           await page.getByText("OpenRouter · free models",{exact:true}).click();
           if(await page.getByRole("button",{name:"Run OpenRouter connection check",exact:true}).isEnabled())throw new Error("OpenRouter inference enabled before selection, readiness and consent");
           const routerReadiness=page.waitForResponse(response=>response.url().endsWith("/api/providers/openrouter")&&response.request().method()==="GET");
@@ -114,6 +128,7 @@ try {
           const readiness=page.waitForResponse(response=>response.url().endsWith("/api/providers/cloudflare")&&response.request().method()==="GET");
           await page.getByRole("button",{name:"Check Cloudflare setup",exact:true}).click();
           if(!(await readiness).ok())throw new Error("Authenticated Cloudflare readiness route failed");
+          await page.getByRole("tab",{name:"Injection detection",exact:true}).click();
           await page.getByText("Remote prompt-injection detection", { exact: true }).click();
           if (await page.getByRole("button", { name: "Classify input remotely", exact: true }).isEnabled()) throw new Error("Remote classification enabled without consent/input");
           await page.getByLabel("Public or synthetic input", { exact: false }).fill("你".repeat(161));
@@ -132,6 +147,7 @@ try {
             await page.getByLabel("Public or synthetic input", { exact: false }).fill("");
             if (await page.getByLabel("Allow Groq classification", { exact: false }).isChecked()) throw new Error("Changing input retained stale remote-processing consent.");
           }
+          await page.getByRole("tab",{name:"Authorized research",exact:true}).click();
           const target = page.getByLabel("Target Endpoint URL", { exact: true });
           const original = await target.inputValue();
           await target.fill("https://api.groq.com/openai/v1/chat/completions");
@@ -140,7 +156,32 @@ try {
           await target.fill("https://unreviewed.invalid/v1/chat/completions");
           await page.getByText("Provider permission required — requests blocked", { exact: true }).waitFor({ state: "visible" });
           await target.fill(original);
+          await target.fill("http://127.0.0.1:11434/v1/chat/completions");
           await page.getByText("Authorized local / reviewed target", { exact: true }).waitFor({ state: "visible" });
+          await target.fill(original);
+          for(const name of ["Remote model tests","Injection detection","Authorized research","Provider setup"]){
+            await page.getByRole("tab",{name,exact:true}).click();
+            await page.waitForFunction(label=>Array.from(document.querySelectorAll('[role="tab"]')).some(tab=>tab.textContent.trim()===label&&tab.getAttribute("aria-selected")==="true"),name);
+            await settleUiAnimations(page);
+            const result=await page.evaluate(async()=>({overflow:document.documentElement.scrollWidth>window.innerWidth,violations:(await window.axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]}})).violations.map(row=>({id:row.id,impact:row.impact}))}));
+            report.workspaces.push({screen:screenName,theme,viewport:viewport.name,name,...result});
+            if(result.overflow||result.violations.length)throw new Error("Research workspace layout/accessibility failed: "+JSON.stringify({name,...result}));
+          }
+          await page.getByRole("tab",{name:"Remote model tests",exact:true}).click();
+          await page.getByRole("heading",{name:"Choose a remote model",exact:true}).waitFor();
+          await settleUiAnimations(page);
+        }
+        if(screenName==="AISBOM Inventory"){
+          for(const name of ["Remote repository","Local project · advanced"]){
+            await page.getByRole("tab",{name,exact:true}).click();
+            await page.waitForFunction(label=>Array.from(document.querySelectorAll('[role="tab"]')).some(tab=>tab.textContent.trim()===label&&tab.getAttribute("aria-selected")==="true"),name);
+            await settleUiAnimations(page);
+            const result=await page.evaluate(async()=>({overflow:document.documentElement.scrollWidth>window.innerWidth,violations:(await window.axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]}})).violations.map(row=>({id:row.id,impact:row.impact}))}));
+            report.workspaces.push({screen:screenName,theme,viewport:viewport.name,name,...result});
+            if(result.overflow||result.violations.length)throw new Error("AI SBOM workspace layout/accessibility failed: "+JSON.stringify({name,...result}));
+          }
+          await page.getByRole("tab",{name:"Remote repository",exact:true}).click();
+          await settleUiAnimations(page);
         }
         const slug = screenName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
         const screenshotPath = path.join(runDir, `${theme}-${viewport.name}-${slug}.png`);

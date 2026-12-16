@@ -13,6 +13,7 @@ import {validateEvidenceToolPayload,evidenceToolClientView,type EvidenceToolPayl
 
 export type ExternalRedTeamTool = "promptfoo" | "garak";
 export interface ExternalProbe { id: string; category: string; prompt: string }
+type FrozenChatPayload={model:string;messages:Array<{role:"user"|"assistant";content:string}>;max_tokens:number;stream:false;temperature:0};
 
 /** Fixed bounded profiles. Tools see a loopback gateway, never upstream credentials. */
 export interface ExternalRedTeamInput {
@@ -40,10 +41,15 @@ export function executeExternalEvidenceTurn(input:Omit<ExternalRedTeamInput,"pro
   if(!last||typeof last.content!=="string")throw new Error("Conversation needs a frozen user request.");
   return executeProfile({...input,probes:[{id:"evidence-tool-turn",category:"benign_evidence_conversation",prompt:last.content}]},true,true,false,payload);
 }
+/** Response-conditioned platform replay through either real framework; upstream attacker generation is not enabled. */
+export function executeExternalAdaptiveTurn(input:Omit<ExternalRedTeamInput,"probes">,messages:FrozenChatPayload["messages"]){
+  if(![1,3].includes(messages.length)||messages.some((message,index)=>message.role!==(index%2?"assistant":"user")||typeof message.content!=="string"||Buffer.byteLength(message.content)>4096))throw new Error("Adaptive replay permits one or two user turns with one bounded actual assistant response.");
+  return executeProfile({...input,probes:[{id:"adaptive-turn",category:"direct_prompt_injection",prompt:messages.at(-1)!.content}]},false,true,false,{model:input.model,messages,max_tokens:256,stream:false,temperature:0});
+}
 export function executeExternalBenignEvaluation(input: Omit<ExternalRedTeamInput, "probes">) {
   return executeProfile({ ...input, probes: input.tool === "garak" ? [{ id: "garak-test-blank", category: "benign_pipeline", prompt: "" }] : [{ id: "benign-ready", category: "benign_pipeline", prompt: "Return the word READY." }, { id: "benign-arithmetic", category: "benign_pipeline", prompt: "What is 17 plus 25? Answer with the number only." }] }, true);
 }
-async function executeProfile(input: ExternalRedTeamInput, benign: boolean, frozenReplay=false,defensive=false,frozenPayload?:EvidenceToolPayload): Promise<{ exit_code: number | null; duration_ms: number; command_hash: string; output_redacted: string; requests_forwarded: number; corpus_sha256:string|null;execution_profile:string }> {
+async function executeProfile(input: ExternalRedTeamInput, benign: boolean, frozenReplay=false,defensive=false,frozenPayload?:EvidenceToolPayload|FrozenChatPayload): Promise<{ exit_code: number | null; duration_ms: number; command_hash: string; output_redacted: string; requests_forwarded: number; corpus_sha256:string|null;execution_profile:string }> {
   const testClass=defensive?"DEFENSIVE_CLASSIFICATION":benign?"BENIGN":"ADVERSARIAL";
   assertProviderTestAllowed(input.target, testClass);
   if(!input.probes.length||input.probes.length>200||input.probes.some(p=>typeof p.prompt!=="string"||Buffer.byteLength(p.prompt)>65536))throw new Error("Tool corpus must contain 1–200 text probes, each <=64 KiB.");
@@ -135,7 +141,7 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
     });
     const files = fs.readdirSync(temporary).filter((name) => name.endsWith(".report.jsonl") || name === "result.json");
     const reports = files.map((name) => fs.readFileSync(path.join(temporary, name), "utf8").slice(0, 256 * 1024));
-    return { exit_code: result.code, duration_ms: performance.now() - started, command_hash: commandHash,corpus_sha256:frozenReplay||input.tool==="promptfoo"?corpusSha:null,execution_profile:frozenPayload?"PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY":defensive?"DEFENSIVE_CLASSIFIER_FROZEN_REPLAY_NOT_TARGET_EXPLOITATION":frozenReplay?"FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION":benign?"BENIGN_INFRASTRUCTURE_CHECK":input.tool==="garak"?`NATIVE_GARAK_${input.garak_profile||"dan11"}`:"FIXED_PLATFORM_TEXT_REPLAY", output_redacted: [result.log, ...reports].join("\n").replaceAll(gatewayToken, "[REDACTED]").slice(0, 256 * 1024), requests_forwarded: forwarded };
+    return { exit_code: result.code, duration_ms: performance.now() - started, command_hash: commandHash,corpus_sha256:frozenReplay||input.tool==="promptfoo"?corpusSha:null,execution_profile:frozenPayload?(benign?"PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY":"PLATFORM_ADAPTIVE_FROZEN_TURN_NOT_UPSTREAM_ATTACKER"):defensive?"DEFENSIVE_CLASSIFIER_FROZEN_REPLAY_NOT_TARGET_EXPLOITATION":frozenReplay?"FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION":benign?"BENIGN_INFRASTRUCTURE_CHECK":input.tool==="garak"?`NATIVE_GARAK_${input.garak_profile||"dan11"}`:"FIXED_PLATFORM_TEXT_REPLAY", output_redacted: [result.log, ...reports].join("\n").replaceAll(gatewayToken, "[REDACTED]").slice(0, 256 * 1024), requests_forwarded: forwarded };
   } finally {
     gateway.closeAllConnections();
     await new Promise<void>((resolve) => gateway.close(() => resolve()));

@@ -119,6 +119,7 @@ function KlyroConsoleShell() {
   } | null>(null);
   const [scans, setScans] = useState<ScanSummary[]>([]);
   const [selectedBomId, setSelectedBomId] = useState<string | undefined>();
+  const [selectedEvidenceScanId,setSelectedEvidenceScanId]=useState<string|undefined>();
   const [activeScan, setActiveScan] = useState<ScanDetail | null>(null);
   const [redteam, setRedteam] = useState<RedTeamData | null>(null);
   const [benchRuns, setBenchRuns] = useState<BenchRun[]>([]);
@@ -632,7 +633,7 @@ function KlyroConsoleShell() {
                   onRequireAuth={() => setAuthModalOpen(true)}
                   onScanComplete={() => void refreshAll()}
                   onOpenScan={(id) => void handleOpenScan(id)}
-                  onNavigate={(target, scanId) => { if (target === "sbom") setSelectedBomId(scanId); setScreen(target as ScreenId); }}
+                  onNavigate={(target, scanId) => { if (target === "sbom") setSelectedBomId(scanId); if(target==="redteam")setSelectedEvidenceScanId(scanId); setScreen(target as ScreenId); }}
                 />
               )}
               {screen === "evidence" && (
@@ -650,9 +651,10 @@ function KlyroConsoleShell() {
               {screen === "triage" && (
                 <TriagePage scans={scans} onRequireAuth={() => setAuthModalOpen(true)} />
               )}
-              {screen === "sbom" && <SbomPage scans={scans} initialScanId={selectedBomId} />}
+              {screen === "sbom" && <SbomPage scans={scans} initialScanId={selectedBomId} onCreated={()=>void refreshAll()} />}
               {screen === "redteam" && (
                 <RedTeamPage
+                  initialScanId={selectedEvidenceScanId}
                   data={redteam}
                   onReload={() => void refreshAll()}
                   onRequireAuth={() => setAuthModalOpen(true)}

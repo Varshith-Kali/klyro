@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { Download, GitCompare, Package, ShieldAlert, Database } from "lucide-react";
 import { api, formatShortTime, type ProjectMlBomRecord, type ScanDetail, type ScanSummary } from "../api/client";
 import { Select } from "../components/Dropdowns";
+import {AnimatedTabs} from "../components/ui";
 
-export function SbomPage({ scans, initialScanId }: { scans: ScanSummary[]; initialScanId?: string }) {
+export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummary[]; initialScanId?: string;onCreated?:()=>void }) {
   const [selectedId, setSelectedId] = useState<string>(initialScanId || scans[0]?.id || "");
   const [detail, setDetail] = useState<ScanDetail | null>(null);
   const [compareId, setCompareId] = useState<string>("");
@@ -20,11 +21,19 @@ export function SbomPage({ scans, initialScanId }: { scans: ScanSummary[]; initi
   const [projectOsvFreshness, setProjectOsvFreshness] = useState<string | null>(null);
   const [projectLoading, setProjectLoading] = useState(false);
   const [projectError, setProjectError] = useState<string | null>(null);
+  const [inventoryMode,setInventoryMode]=useState("remote");
+  const [repositoryUrl,setRepositoryUrl]=useState("https://huggingface.co/sshleifer/tiny-gpt2");
+  const [remoteGenerating,setRemoteGenerating]=useState(false);
+  const [createdScanId,setCreatedScanId]=useState("");
   const [componentQuery, setComponentQuery] = useState("");
 
   useEffect(() => {
+    if (initialScanId) setSelectedId(initialScanId);
+  }, [initialScanId]);
+
+  useEffect(() => {
     if (!selectedId && scans.length > 0) setSelectedId(scans[0].id);
-  }, [scans, selectedId, initialScanId]);
+  }, [scans, selectedId]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -48,11 +57,11 @@ export function SbomPage({ scans, initialScanId }: { scans: ScanSummary[]; initi
   }, [selectedId]);
 
   useEffect(() => {
-    if (selectedId && selectedId !== initialScanId && !scans.some((scan) => scan.id === selectedId)) {
+    if (selectedId && selectedId !== initialScanId && selectedId !== createdScanId && !scans.some((scan) => scan.id === selectedId)) {
       setSelectedId(scans[0]?.id || "");
       setDetail(null);
     }
-  }, [scans, selectedId, initialScanId]);
+  }, [scans, selectedId, initialScanId, createdScanId]);
 
   useEffect(() => {
     comparisonGeneration.current++;
@@ -167,7 +176,9 @@ export function SbomPage({ scans, initialScanId }: { scans: ScanSummary[]; initi
           {error}
         </div>
       )}
-      <details className="surface-card group">
+      <AnimatedTabs ariaLabel="AISBOM source" value={inventoryMode} onChange={setInventoryMode} tabs={[{id:"remote",label:"Remote repository"},{id:"local",label:"Local project · advanced"}]} />
+      {inventoryMode==="remote"&&<section className="surface-card p-5 space-y-4"><div><h2 className="text-base font-semibold">Generate a remote model inventory</h2><p className="text-xs text-[var(--text-secondary)] mt-1">Read a public repository, inspect relevant files and generate a signed AI SBOM. No model execution or inference key is required. Hosted model API URLs cannot reveal deployed files or dependencies.</p></div><form className="flex flex-col sm:flex-row gap-3" onSubmit={async event=>{event.preventDefault();setRemoteGenerating(true);setError(null);try{const result=await api.hubAssess({hub_url:repositoryUrl.trim()});setCreatedScanId(result.scan.scan_id);setSelectedId(result.scan.scan_id);onCreated?.();}catch(err){setError(err instanceof Error?err.message:"Remote inventory failed");}finally{setRemoteGenerating(false);}}}><input aria-label="Remote AISBOM repository" required value={repositoryUrl} onChange={event=>setRepositoryUrl(event.target.value)} placeholder="https://huggingface.co/owner/model" className="flex-1 min-w-0 px-3 py-2.5 text-sm rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]" /><button className="btn-maroon px-4 py-2.5 text-xs disabled:opacity-50" disabled={remoteGenerating||!repositoryUrl.trim()}>{remoteGenerating?"Inspecting repository…":"Generate remote AI SBOM"}</button></form><p className="text-xs text-[var(--text-muted)]">Already scanned this model? Choose its saved scan above to reuse the inventory without another repository read. Large weight files may have structural coverage only.</p></section>}
+      {inventoryMode==="local"&&(<details className="surface-card group">
         <summary className="cursor-pointer list-none p-5">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Generate inventory for a project folder</h2>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">Optional: scan manifests, model files, notebooks, and container definitions within the configured scan directory.</p>
@@ -225,7 +236,7 @@ export function SbomPage({ scans, initialScanId }: { scans: ScanSummary[]; initi
           </div>
         )}
         </div>
-      </details>
+      </details>)}
       {loading && (
         <div role="status" className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">
           Loading the selected scan's AISBOM…

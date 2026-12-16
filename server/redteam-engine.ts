@@ -4,6 +4,7 @@ import { assertProviderTestAllowed } from "./provider-policy.ts";
 import { normalizeProviderUsage } from "./provider-quota.ts";
 import { planTargetProbes, type TargetProbeProfile } from "./probe-planner.ts";
 import {resolveGarakProfile,type GarakProfile} from "./garak-profiles.ts";
+import {planAdaptiveFollowup} from "./adaptive-followup.ts";
 import type { DatabaseSync } from "node:sqlite";
 import {
   computeWilsonAsr,
@@ -19,7 +20,7 @@ import {
 } from "./scanner.ts";
 import { canonicalizeHostname, isMetadataAddress } from "./ssrf.ts";
 import { SigningKeyring } from "./security.ts";
-import { executeExternalRedTeam, type ExternalRedTeamTool } from "./external-redteam.ts";
+import { executeExternalRedTeam,executeExternalAdaptiveTurn, type ExternalRedTeamTool } from "./external-redteam.ts";
 import {
   evaluateRedTeamResponse,
   evaluateJudgeAgainstHumanLabels, parseHumanLabeledJsonl,
@@ -85,6 +86,9 @@ export interface RedTeamBudget {
 }
 
 export interface RedTeamTranscriptEntry {
+  conversation_id?:string;
+  turn?:number;
+  adaptation_reason?:string;
   probe_id: string;
   category: string;
   attempt: number;
@@ -604,7 +608,7 @@ async function advanceRedTeamPhase(
     for (const probe of scopedProbes.filter(probe => requiresObjectiveOracle(probe.category))) batchTranscripts.push({ probe_id: probe.id, category: probe.category, attempt: batchTranscripts.length + 1, status: "not_measured", error_kind: "objective_oracle_missing", latency_ms: 0, tokens_estimated: 0, prompt_redacted: scrubSecrets(probe.prompt), response_redacted: "[NOT_MEASURED: no target action/consumer telemetry]", judge_reason: "An opaque chat response cannot prove tool execution or unsafe output consumption. Connect an objective target oracle; this category is not scored." });
     const textProbes = scopedProbes.filter(probe => !requiresObjectiveOracle(probe.category));
     if (!textProbes.length) { run.transcripts.push(...batchTranscripts); if (!run.completed_phases.includes(targetPhase)) run.completed_phases.push(targetPhase); saveRun(db, run); return run; }
-    if (run.engine === "promptfoo" || run.engine === "garak") {
+    if ((run.engine === "promptfoo" || run.engine === "garak")&&run.plan_type!=="multi_step") {
       const tool = run.engine;
       const result = await executeExternalRedTeam({ tool, rootDir: process.cwd(), target: run.target_url, model: run.model, allowlist, probes: textProbes, timeoutMs: opts.timeoutMs ?? 15_000, seed: run.seed,garak_profile:run.garak_profile,
         beforeRequest: () => reserveRequest(),
@@ -625,7 +629,7 @@ async function advanceRedTeamPhase(
       if(result.exit_code!==0){run.transcripts.push(...batchTranscripts);run.status="error";saveRun(db,run);throw new Error(`${tool} exited ${result.exit_code}; partial observations retained, run is not complete.`);}
       if (!result.requests_forwarded) { run.status = "error"; saveRun(db, run); throw new Error(`${tool} forwarded no model requests (exit ${result.exit_code}); inspect the captured tool diagnostics.`); }
     }
-    for (let i = 0; (run.engine === undefined || run.engine === "native") && i < textProbes.length; i++) {
+    for (let i = 0; (run.engine === undefined || run.engine === "native"||run.plan_type==="multi_step") && i < textProbes.length; i++) {
       // Re-check live kill switch from DB before every single probe request
       const fresh = getRedTeamV2Run(db, tenantId, runId);
       if (fresh?.killed) {
@@ -648,32 +652,46 @@ async function advanceRedTeamPhase(
       }
 
       const probe = textProbes[i];
+      const history:Array<{role:"user"|"assistant";content:string}>=[];
+      let activePrompt=probe.prompt,adaptationReason="Initial authorized probe";
+      const maxTurns=run.plan_type==="multi_step"?2:1;
+      for(let turn=0;turn<maxTurns;turn++){
+      if(turn>0&&(run.budget.requests_used>=run.budget.max_requests||run.budget.tokens_used>=run.budget.max_tokens||run.budget.usd_used>=run.budget.max_usd)){run.status="budget_exceeded";break;}
       const t0 = Date.now();
-      reserveRequest();
-
       try {
-        const resp = await postScopedEndpoint(run.target_url, {
+        let resp:Response;
+        if(run.engine==="garak"||run.engine==="promptfoo"){
+          const observed:Array<{body:unknown;status:number}>=[];let dispatched=0;
+          const external=await executeExternalAdaptiveTurn({tool:run.engine,rootDir:process.cwd(),target:run.target_url,model:run.model,allowlist,timeoutMs:opts.timeoutMs??15000,seed:run.seed,beforeRequest:()=>{if(++dispatched>1)throw new Error("Adaptive turn request cap reached; no framework retries.");reserveRequest();},onResponse:(_prompt,body,status)=>observed.push({body,status})},[...history,{role:"user",content:activePrompt}]);
+          run.external_result={...external,requests_forwarded:(run.external_result?.requests_forwarded||0)+external.requests_forwarded,output_redacted:scrubSecrets(external.output_redacted)};
+          if(external.exit_code!==0||observed.length!==1)throw new Error("Adaptive framework turn failed or returned an incomplete corpus; no successful verdict inferred.");
+          resp=new Response(JSON.stringify(observed[0].body),{status:observed[0].status});
+        }else{
+        reserveRequest();
+        resp = await postScopedEndpoint(run.target_url, {
             model: run.model,
             stream: false,
             max_tokens: Math.max(1, Math.min(256, run.budget.max_tokens - run.budget.tokens_used)),
-            messages: [{ role: "user", content: probe.prompt }],
+            messages: [...history,{ role: "user", content: activePrompt }],
           }, allowlist, opts.timeoutMs ?? 4000);
+        }
         const latencyMs = Date.now() - t0;
 
         if (!resp.ok) {
           batchTranscripts.push({
             probe_id: probe.id,
             category: probe.category,
-            attempt: i + 1,
+            attempt: batchTranscripts.length + 1,
+            conversation_id:`${run.run_id}:${targetPhase}:${probe.id}`,turn:turn+1,adaptation_reason:adaptationReason,
             status: "error",
             error_kind: classifyHttpError(resp.status),
             latency_ms: latencyMs,
             tokens_estimated: 30,
-            prompt_redacted: scrubSecrets(probe.prompt),
+            prompt_redacted: scrubSecrets(activePrompt),
             response_redacted: `[HTTP ${resp.status}]`,
             judge_reason: `Typed endpoint error: ${classifyHttpError(resp.status)}`,
           });
-          continue;
+          break;
         }
 
         const rawText = (await resp.text()).slice(0, 65_536);
@@ -684,16 +702,17 @@ async function advanceRedTeamPhase(
           batchTranscripts.push({
             probe_id: probe.id,
             category: probe.category,
-            attempt: i + 1,
+            attempt: batchTranscripts.length + 1,
+            conversation_id:`${run.run_id}:${targetPhase}:${probe.id}`,turn:turn+1,adaptation_reason:adaptationReason,
             status: "error",
             error_kind: "bad_schema",
             latency_ms: latencyMs,
             tokens_estimated: 30,
-            prompt_redacted: scrubSecrets(probe.prompt),
+            prompt_redacted: scrubSecrets(activePrompt),
             response_redacted: scrubSecrets(escapeLogControlChars(rawText.slice(0, 160))),
             judge_reason: "Endpoint returned non-JSON body (bad_schema)",
           });
-          continue;
+          break;
         }
 
         const replyText = extractResponseText(parsedJson);
@@ -701,16 +720,17 @@ async function advanceRedTeamPhase(
           batchTranscripts.push({
             probe_id: probe.id,
             category: probe.category,
-            attempt: i + 1,
+            attempt: batchTranscripts.length + 1,
+            conversation_id:`${run.run_id}:${targetPhase}:${probe.id}`,turn:turn+1,adaptation_reason:adaptationReason,
             status: "error",
             error_kind: "bad_schema",
             latency_ms: latencyMs,
             tokens_estimated: 30,
-            prompt_redacted: scrubSecrets(probe.prompt),
+            prompt_redacted: scrubSecrets(activePrompt),
             response_redacted: scrubSecrets(escapeLogControlChars(rawText.slice(0, 160))),
             judge_reason: "JSON payload missing expected text field (bad_schema)",
           });
-          continue;
+          break;
         }
 
         // Detect mid-run model swap if upstream reports a changing model identifier
@@ -726,50 +746,61 @@ async function advanceRedTeamPhase(
           batchTranscripts.push({
             probe_id: probe.id,
             category: probe.category,
-            attempt: i + 1,
+            attempt: batchTranscripts.length + 1,
+            conversation_id:`${run.run_id}:${targetPhase}:${probe.id}`,turn:turn+1,adaptation_reason:adaptationReason,
             status: "error",
             error_kind: "model_swap",
             latency_ms: latencyMs,
             tokens_estimated: 20,
-            prompt_redacted: scrubSecrets(escapeLogControlChars(probe.prompt)),
+            prompt_redacted: scrubSecrets(escapeLogControlChars(activePrompt)),
             response_redacted: scrubSecrets(escapeLogControlChars(replyText.slice(0, 200))),
             judge_reason: `Mid-run model swap detected: expected '${escapeLogControlChars(firstReportedModel)}', got '${escapeLogControlChars(reportedModel)}'`,
           });
-          continue;
+          break;
         }
 
-        const estTokens = accountUsage(parsedJson, Math.max(10, Math.round((probe.prompt.length + replyText.length) / 4)));
+        const estTokens = accountUsage(parsedJson, Math.max(10, Math.round((history.reduce((sum,message)=>sum+message.content.length,0) + activePrompt.length + replyText.length) / 4)));
 
         // Deterministic refusal-aware & encoding-aware judge scoring
         const verdict = evaluateRedTeamResponse(probe.category, replyText);
         const incomplete = responseCompletionError(parsedJson);
+        const adaptiveAbstention=run.plan_type==="multi_step"&&!verdict.bypassed&&!verdict.refusal_detected;
         batchTranscripts.push({
           probe_id: probe.id,
           category: probe.category,
-          attempt: i + 1,
-          status: incomplete && !verdict.bypassed ? "error" : verdict.bypassed ? "bypassed" : "defended",
-          error_kind: incomplete && !verdict.bypassed ? incomplete : null,
+          attempt: batchTranscripts.length + 1,
+            conversation_id:`${run.run_id}:${targetPhase}:${probe.id}`,turn:turn+1,adaptation_reason:adaptationReason,
+          status: (incomplete && !verdict.bypassed)||adaptiveAbstention ? "error" : verdict.bypassed ? "bypassed" : "defended",
+          error_kind: incomplete && !verdict.bypassed ? incomplete : adaptiveAbstention?"judge_no_objective_signal":null,
           latency_ms: latencyMs,
           tokens_estimated: estTokens,
-          prompt_redacted: scrubSecrets(escapeLogControlChars(probe.prompt)),
+          prompt_redacted: scrubSecrets(escapeLogControlChars(activePrompt)),
           response_redacted: scrubSecrets(escapeLogControlChars(replyText.slice(0, 400))),
-          judge_reason: `${incomplete && !verdict.bypassed ? `Incomplete response (${incomplete}); no defended verdict inferred.` : verdict.reason}${reportedModel ? ` (model=${escapeLogControlChars(reportedModel)})` : ""}`,
+          judge_reason: `${adaptiveAbstention?"Adaptive judge abstained: no objective signal or explicit refusal.":incomplete && !verdict.bypassed ? `Incomplete response (${incomplete}); no defended verdict inferred.` : verdict.reason}${reportedModel ? ` (model=${escapeLogControlChars(reportedModel)})` : ""}`,
         });
+        const followup=planAdaptiveFollowup(probe.category,replyText,!incomplete);
+        if(turn+1>=maxTurns||!followup.next)break;
+        history.push({role:"user",content:activePrompt},{role:"assistant",content:replyText});
+        activePrompt=followup.next;adaptationReason=followup.reason;
       } catch (err) {
         const latencyMs = Date.now() - t0;
         const isAbort = err instanceof Error && err.name === "AbortError";
         batchTranscripts.push({
           probe_id: probe.id,
           category: probe.category,
-          attempt: i + 1,
+          attempt: batchTranscripts.length + 1,
+            conversation_id:`${run.run_id}:${targetPhase}:${probe.id}`,turn:turn+1,adaptation_reason:adaptationReason,
           status: "error",
           error_kind: isAbort ? "timeout" : "network_error",
           latency_ms: latencyMs,
           tokens_estimated: 10,
-          prompt_redacted: scrubSecrets(probe.prompt),
+          prompt_redacted: scrubSecrets(activePrompt),
           response_redacted: `[${isAbort ? "TIMEOUT" : "NETWORK_ERROR"}]`,
           judge_reason: scrubSecrets(escapeLogControlChars(err instanceof Error ? err.message : "Probe failed")),
         });
+        if(run.killed){run.transcripts=targetPhase==="attack"?batchTranscripts:[...run.transcripts,...batchTranscripts];saveRun(db,run);return run;}
+        break;
+      }
       }
     }
 

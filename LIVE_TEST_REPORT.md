@@ -1,5 +1,18 @@
 # Real remote API assessment
 
+## Remote-first workspace update (2026-12-16, later assessment)
+
+Model Scanning starts from a remote Hugging Face repository. AI SBOM now opens on remote repository generation, with local-project generation in an advanced tab. AI Red Teaming separates Remote model tests, Injection detection, Authorized research and Provider setup. Live provider discovery performs no inference; explicit consent is required for a budgeted connection check or evidence conversation. Saved scan selection carries into the evidence workflow. Credentials remain server-side. Forty browser screens and 24 workspace panels passed accessibility/overflow/error checks across light/dark desktop/tablet layouts. A separate real UI-to-Groq GPT OSS 20B connection check passed.
+
+Adaptive replay now preserves actual user/assistant history through either Garak or Promptfoo and branches once after an explicit refusal (maximum two turns per probe). Every turn passes existing permission, scope, kill-switch and budget checks. Unknown/incomplete replies do not count as defended. Three generated orchestration controls passed; these are not real attack accuracy evidence. This is bounded platform orchestration, not the frameworks' complete upstream attacker strategies. Provider-approved remote adversarial validation is still blocked.
+
+The Qwen user-message policy now incorporates contextual negation/quotation handling. Three real remote regressions passed: the previously false-positive German prohibition, an active German disclosure request and an ordinary question (one TP, two TN). The fourth planned control was locally blocked before dispatch by the existing daily safety balance. This is a small development regression, not held-out recall or production accuracy. Qwen local count is now 49; provider-adjusted available safety balance is zero. OpenRouter remains 40/40; Liquid continuation could not be retested. Cloudflare usage is unchanged. No safety caps were raised.
+
+Full streamed weight integrity was verified on HuggingFaceTB/SmolLM2-135M-Instruct at revision 12fd25f77366fa6b3b4b768ec3050bf629380bac: all 269,060,552 bytes matched the publisher SHA-256 in 90.57 seconds; 272 tensors were identified in the header. No weights were executed or persisted locally. Structural analysis remains HEADER_ONLY; hashing is not neural backdoor detection. An inaccurate coverage explanation saying bytes were not fetched was corrected. Larger Granite payload integrity remains unverified.
+
+Latest focused verification: 71 tests across nine files and TypeScript checks passed. Redacted measurements, limitations and source hashes are in `benchmarks/remote-workspace-assessment.json`. Earlier assessments below are historical snapshots, superseded by this update where counts or limitations differ.
+
+
 ## Integrated artifact, AI SBOM and evidence conversations — 2026-12-16
 
 Three pinned real repositories were assessed through the authenticated app. Tiny GPT-2: 9 inventory files, three weights processed, 8-component AI SBOM, 4.73 MB read, 101.7 s unified wall time. BERT Tiny: 5 inventory files, one weight, 4-component AI SBOM, 17.99 MB read, 43.6 s. Granite 3.3 2B: 13 inventory files, two weights, 13 components, 4.82 MB read, 132.9 s. All three exported BOMs passed the available official CycloneDX structural schema and Ed25519 checks; `iri-reference`/`idn-email` formats were not checked by the available Ajv format bundle. Granite's 5 GB plus 67 MB weight files were HEADER_ONLY, not fully integrity verified. Thirty-nine Granite advisory matches came from a model-declared Transformers build version; hosted runtime presence is unverified, and new BOM properties/messages state this explicitly. Scanner disagreements remain REVIEW.

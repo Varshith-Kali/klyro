@@ -1195,7 +1195,9 @@ export async function scanRemoteArtifactTiered(params: {
       bytes_skipped: st.bytes_skipped,
       total_bytes: st.total_bytes,
       range_requests: 2 + (payloadVerification.status === "ALL_BYTES_HASHED" ? Math.ceil(params.totalBytes / (4 * 1024 * 1024)) : 0),
-      coverage_reason: st.skipped_reason,
+      coverage_reason: payloadVerification.status === "ALL_BYTES_HASHED"
+        ? "All payload bytes were fetched for integrity hashing; structural inspection covers the header only. Tensor behavior and weight-level backdoors were not analyzed."
+        : st.skipped_reason,
       undetectable_classes: DEFAULT_UNDETECTABLE_HEADER,
       integrity: payloadIntegrity,
       findings,

@@ -6,6 +6,7 @@ import { cloudflareStatus, cloudflareLiveModels, runCloudflareBenign } from "./c
 import {openRouterStatus,openRouterCatalog,runOpenRouterBenign} from "./openrouter-provider.ts";
 import {OpenRouterQuotaError} from "./openrouter-ai.ts";
 import {assessmentEvidence,runEvidenceConversation} from "./evidence-conversation.ts";
+import {remoteWorkspace,remoteConnectionCheck} from "./remote-workspace.ts";
 import { planTargetProbes, planCombinedTargetProbes, parseTargetProbeProfile } from "./probe-planner.ts";
 import { canonicalizeHostname } from "./ssrf.ts";
 import crypto from "node:crypto";
@@ -2273,6 +2274,11 @@ export function createWardenApp(opts: WardenAppOptions) {
 
   app.get("/api/providers/cloudflare", requireAccess("admin", "run:redteam"), (_req,res)=>res.json(cloudflareStatus()));
   app.get("/api/providers/openrouter",requireAccess("admin","run:redteam"),(_req,res)=>res.json(openRouterStatus()));
+  app.get("/api/providers/workspace",requireAccess("admin","run:redteam"),async(_req,res)=>res.json(await remoteWorkspace()));
+  app.post("/api/providers/connection-check",requireAccess("admin","run:redteam"),async(req,res)=>{
+    if(req.body?.consent_remote_processing!==true||typeof req.body.model!=="string"||!["groq","cloudflare","openrouter"].includes(req.body.provider)){res.status(400).json({error:"Select a provider/model and confirm remote-processing consent."});return;}
+    try{res.json(await remoteConnectionCheck(req.body.provider,req.body.model));}catch(error){res.status(502).json({error:scrubSecrets(error instanceof Error?error.message:"Remote check failed")});}
+  });
   app.post("/api/providers/openrouter/models",requireAccess("admin","run:redteam"),async(_req,res)=>{
     try{res.json(await openRouterCatalog());}catch(error){res.status(502).json({error:scrubSecrets(error instanceof Error?error.message:"OpenRouter catalog unavailable")});}
   });

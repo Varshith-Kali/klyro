@@ -12,7 +12,16 @@ pwsh -File run-native.ps1
 
 Open `http://127.0.0.1:3000`. The launcher checks the native environment, builds the UI and starts the backend. Follow [installation and setup](INSTALLATION.md) for pinned runtimes, scanner environments, first-run credentials and ignored `.env` configuration. No WSL is required. A POSIX native launcher is available as `bash run-native.sh`.
 
-OpenRouter setup is documented in [the free-only configuration guide](INSTALLATION.md#openrouter-free-only-setup). Add `OPENROUTER_API_KEY` privately to `.env`, confirm today's prior usage, and discover eligible models from **AI Red Teaming → OpenRouter · free models**.
+OpenRouter setup is documented in [the free-only configuration guide](INSTALLATION.md#openrouter-free-only-setup). Add `OPENROUTER_API_KEY` privately to `.env`, confirm today's prior usage, and discover eligible models from **AI Red Teaming → Remote model tests → Discover providers and models**.
+
+## Start from the UI
+
+1. **Model Scanning:** keep Remote repository selected, enter `sshleifer/tiny-gpt2` and run the assessment. Open its saved details to inspect the pinned revision, file inventory, covered/skipped files and engine verdicts.
+2. **AI SBOM:** keep Remote repository selected and enter the same repository, or select its saved scan. Review components, provenance and advisories, then export CycloneDX and the signature proof.
+3. **AI Red Teaming / Remote model tests:** discover providers, select an available model, confirm remote-processing consent and run the connection check. Expand the scan-evidence conversation, select the saved assessment and run the read-only tool workflow. Discovery performs no inference; checks consume provider quota.
+4. **Injection detection** classifies user input or retrieved content. **Authorized research** contains scoped planning and bounded adaptive replay. **Provider setup** contains configuration diagnostics.
+
+Repository scanning inspects published artifacts. Inference endpoints do not expose or attest their deployed weight files; these remain separate targets.
 
 ## What the platform does
 

@@ -49,7 +49,7 @@ export function ScanPage({
   const [dragActive, setDragActive] = useState(false);
   const [localPath, setLocalPath] = useState("");
   const [verifyPayload, setVerifyPayload] = useState(false);
-  const [hubUrl, setHubUrl] = useState("https://huggingface.co/hf-internal-testing/tiny-random-gpt2");
+  const [hubUrl, setHubUrl] = useState("https://huggingface.co/sshleifer/tiny-gpt2");
   const [redteamEndpointUrl, setRedteamEndpointUrl] = useState("");
   const [redteamAdapter, setRedteamAdapter] = useState<EndpointAdapterKind>("openai_compatible");
   const [redteamModel, setRedteamModel] = useState("");
@@ -249,7 +249,7 @@ export function ScanPage({
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Scan &amp; Assess Models</h1>
         <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-          Scan one local artifact or assess a public model repository. Results show the model identity, files inspected, files skipped, findings, and AISBOM coverage. Untrusted model weights are never loaded.
+          Start with a public remote model repository, or choose another source. Results show the model identity, files inspected, files skipped, findings, and AISBOM coverage. Untrusted model weights are never loaded.
         </p>
       </div>
 
@@ -622,7 +622,7 @@ export function ScanPage({
               {onNavigate && (
                 <button
                   type="button"
-                  onClick={() => onNavigate("redteam")}
+                  onClick={() => onNavigate("redteam",hubResult.model_scan_summary.primary_scan_id)}
                   className="text-xs font-semibold text-[var(--maroon-700)] dark:text-[#F0C97C] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   Open Red Team Console <ArrowRight className="w-3.5 h-3.5" />

@@ -57,6 +57,8 @@ describe("Workstream 2 — Production Tiered Range Scanner & Zero-Disk Virtual R
     const options = { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true, verifyFullPayload: true, byteBudget: { used: 0, limit: 2 * total } };
     const result = await scanRemoteArtifactTiered({ url: reg.urlFor("full.safetensors"), fileName: "full.safetensors", totalBytes: total, options });
     expect(result.metadata?.payload_verification).toMatchObject({ status: "ALL_BYTES_HASHED", bytes_verified: total });
+    expect(result.coverage_reason).toContain("All payload bytes were fetched");
+    expect(result.coverage_reason).toContain("header only");
     expect(result.coverage_class).toBe("HEADER_ONLY");
     expect(result.integrity.computed).toMatch(/^[a-f0-9]{64}$/);
     const mismatch = await scanRemoteArtifactTiered({ url: reg.urlFor("full.safetensors"), fileName: "full.safetensors", totalBytes: total, expectedSha256: "0".repeat(64), options: { ...options, byteBudget: { used: 0, limit: 2 * total } } });

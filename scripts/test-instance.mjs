@@ -34,8 +34,9 @@ const hubTarget = hubTargets[0];
 const unifiedTargets=args.filter(arg=>arg.startsWith("--hub-unified=")).map(arg=>arg.slice("--hub-unified=".length));
 const evidenceProvider=args.find(arg=>arg.startsWith("--evidence-provider="))?.slice("--evidence-provider=".length);
 const evidenceModel=args.find(arg=>arg.startsWith("--evidence-model="))?.slice("--evidence-model=".length);
-if(evidenceProvider){
-  if(!["groq","cloudflare","openrouter"].includes(evidenceProvider)||!evidenceModel||!unifiedTargets.length)throw new Error("Evidence inference opt-in requires an explicit provider, model and pinned unified target.");
+const remoteUiChecks=args.includes("--remote-ui-checks");
+if(evidenceProvider||remoteUiChecks){
+  if(evidenceProvider&&(!["groq","cloudflare","openrouter"].includes(evidenceProvider)||!evidenceModel||!unifiedTargets.length))throw new Error("Evidence inference opt-in requires an explicit provider, model and pinned unified target.");
   const privateConfig=dotenv.parse(fs.readFileSync(path.join(root,".env")));
   for(const [name,value]of Object.entries(privateConfig))if(name==="GROQ_API_KEY"||name.startsWith("OPENROUTER_")||name.startsWith("CLOUDFLARE_")||["KLYRO_PROVIDER_LIMITS_FILE","KLYRO_PROVIDER_QUOTA_DB"].includes(name)){if(process.env[name]===undefined)process.env[name]=value;}
 }
@@ -284,6 +285,7 @@ try {
     PLATFORM_EVIDENCE_DIR: evidenceDir,
     EVIDENCE_RUN_DIR: evidenceDir,
     TEST_POSTGRES_URL: postgresUrl,
+    TEST_REMOTE_CONNECTION_CHECK:remoteUiChecks?"1":"0",
     TEST_EVIDENCE_CONVERSATION_PROVIDER:evidenceProvider||"",
     TEST_EVIDENCE_CONVERSATION_MODEL:evidenceModel||"",
     DATABASE_URL: postgresUrl,

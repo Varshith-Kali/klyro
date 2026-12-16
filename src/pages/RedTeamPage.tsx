@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState,useEffect } from "react";
 import { Shield, KeyRound, Play, FileUp, Radio, CheckCircle2, AlertTriangle } from "lucide-react";
 import {
   api,
@@ -10,6 +10,7 @@ import {
   type TargetProbeProfile,
 } from "../api/client";
 import { Select } from "../components/Dropdowns";
+import {AnimatedTabs} from "../components/ui";
 
 const PROBE_CATEGORIES = [
   "direct_prompt_injection",
@@ -32,7 +33,9 @@ export function RedTeamPage({
   data,
   onReload,
   onRequireAuth,
+  initialScanId,
 }: {
+  initialScanId?:string;
   data: RedTeamData | null;
   onReload: () => void;
   onRequireAuth: () => void;
@@ -60,7 +63,7 @@ export function RedTeamPage({
   const [seed, setSeed] = useState(42);
 
   // Phase 2 Preflight form
-  const [pfUrl, setPfUrl] = useState("http://127.0.0.1:11434/v1/chat/completions");
+  const [pfUrl, setPfUrl] = useState("https://api.groq.com/openai/v1/chat/completions");
   const targetPolicy = (() => {
     try {
       const host = new URL(pfUrl).hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
@@ -69,7 +72,7 @@ export function RedTeamPage({
   })();
   const adversarialAllowed = !!targetPolicy?.allowed_test_classes.includes("ADVERSARIAL");
   const [pfAdapter, setPfAdapter] = useState<EndpointAdapterKind>("openai_compatible");
-  const [pfModel, setPfModel] = useState("");
+  const [pfModel, setPfModel] = useState("openai/gpt-oss-20b");
   const [latestPreflight, setLatestPreflight] = useState<EndpointPreflightReport | null>(null);
 
   // Phase 5/7 Import & Retest
@@ -78,6 +81,10 @@ export function RedTeamPage({
   const [impSuccesses, setImpSuccesses] = useState("");
   const [impSecondary, setImpSecondary] = useState("");
 
+  const [workspace,setWorkspace]=useState("remote");
+  const [remoteState,setRemoteState]=useState<Awaited<ReturnType<typeof api.remoteWorkspace>>|null>(null);
+  const [remoteConsent,setRemoteConsent]=useState(false);
+  const [remoteResult,setRemoteResult]=useState<Awaited<ReturnType<typeof api.remoteConnectionCheck>>|null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,11 +97,16 @@ export function RedTeamPage({
   const [targetProfile,setTargetProfile]=useState<TargetProbeProfile>({model_kind:"instruction",capabilities:{retrieval_context:false,tool_execution:false,output_consumer:false,private_records:false,protected_prompt:false},oracles:{retrieval:false,tool_actions:false,output_consumption:false,private_canary:false,prompt_canary:false},evidence_basis:"Operator selected plain instruction chat; runtime preflight must verify instruction following. Application capabilities and oracles are undeclared."});
   const [probePreview,setProbePreview]=useState<Awaited<ReturnType<typeof api.planProbes>>|null>(null);
   const [evidenceScans,setEvidenceScans]=useState<Array<{id:string;file_name:string}>>([]);
-  const [evidenceScanId,setEvidenceScanId]=useState("");
+  const [evidenceScanId,setEvidenceScanId]=useState(initialScanId||"");
+  useEffect(()=>{if(initialScanId){setEvidenceScanId(initialScanId);void api.scans().then(result=>setEvidenceScans(result.scans)).catch(()=>{});}},[initialScanId]);
   const [evidenceProvider,setEvidenceProvider]=useState<"groq"|"cloudflare"|"openrouter">("groq");
   const [evidenceModel,setEvidenceModel]=useState("openai/gpt-oss-20b");
   const [evidenceConsent,setEvidenceConsent]=useState(false);
   const [evidenceResult,setEvidenceResult]=useState<Awaited<ReturnType<typeof api.evidenceConversation>>|null>(null);
+  useEffect(()=>{
+    setEvidenceConsent(false);setEvidenceResult(null);
+    setRemoteConsent(false);setRemoteResult(null);
+  },[evidenceProvider,evidenceModel,evidenceScanId]);
 
   const activePreflight = latestPreflight;
   const fpReviews = data?.fp_reviews || [];
@@ -264,7 +276,20 @@ export function RedTeamPage({
         </p>
       </div>
 
-      {data?.judge_calibration && data.judge_calibration.status !== "ESTABLISHED" && (
+      <AnimatedTabs ariaLabel="AI security workspace" value={workspace} onChange={value=>{if(!busy){setWorkspace(value);setError(null);}}} tabs={[{id:"remote",label:"Remote model tests"},{id:"detection",label:"Injection detection"},{id:"research",label:"Authorized research"},{id:"setup",label:"Provider setup"}]} />
+      <div className="surface-subtle rounded-xl p-4 text-sm text-[var(--text-secondary)]">{workspace==="remote"?"Start here: discover available providers, check a model, then test it against saved scan evidence.":workspace==="detection"?"Evaluate untrusted input separately from model exploitation. Choose its source context before classifying.":workspace==="research"?"Advanced workspace: define scope, verify provider permission and inspect probe coverage before a research run.":"Provider diagnostics and quota setup. Keys remain private in the server .env file."}</div>
+      {workspace==="remote"&&<section className="surface-card p-6 space-y-4">
+        <div><h2 className="text-base font-semibold">Choose a remote model</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Live catalogs and current setup, with existing free-only budgets. Discovery sends no inference.</p></div>
+        <button type="button" disabled={busy} className="px-4 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);setRemoteConsent(false);setRemoteResult(null);try{const result=await api.remoteWorkspace();setRemoteState(result);const provider=result.providers.find(row=>row.ready&&row.models.length);if(provider){setEvidenceProvider(provider.provider as typeof evidenceProvider);setEvidenceModel(provider.models[0].id);}}catch(err){setError(err instanceof Error?err.message:"Discovery failed");}finally{setBusy(false);}}}>Discover providers and models</button>
+        {remoteState&&<>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{remoteState.providers.map(row=><div key={row.provider} className="surface-subtle rounded-xl p-3 text-xs"><strong>{row.label}</strong><p className="mt-1">{row.ready?"Ready · request quota checked at dispatch":row.configured?"Needs attention":"Not configured"}</p>{row.error&&<p className="mt-1 text-[var(--text-secondary)]">{row.error}</p>}</div>)}</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Select value={evidenceProvider} ariaLabel="Remote test provider" onChange={value=>{setEvidenceProvider(value as typeof evidenceProvider);setEvidenceModel(remoteState.providers.find(row=>row.provider===value)?.models[0]?.id||"");setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={remoteState.providers.map(row=>({value:row.provider,label:row.label,disabled:!row.configured||!row.models.length}))} /><Select value={evidenceModel} ariaLabel="Remote test model" onChange={value=>{setEvidenceModel(value);setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={(remoteState.providers.find(row=>row.provider===evidenceProvider)?.models||[]).map(model=>({value:model.id,label:model.name}))} /></div>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={remoteConsent} onChange={event=>setRemoteConsent(event.target.checked)} />Send one fixed READY prompt to the selected provider.</label>
+          <button type="button" className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" disabled={busy||!remoteConsent||!evidenceModel||!remoteState.providers.find(row=>row.provider===evidenceProvider)?.ready} onClick={async()=>{setBusy(true);setError(null);setRemoteResult(null);try{setRemoteResult(await api.remoteConnectionCheck({provider:evidenceProvider,model:evidenceModel,consent_remote_processing:remoteConsent}));}catch(err){setError(err instanceof Error?err.message:"Connection check failed");}finally{setBusy(false);setRemoteConsent(false);}}}>Check selected model</button>
+          {remoteResult&&<p role="status" className="text-sm">{remoteResult.behavior_check.status} · {remoteResult.model} · {Math.round(remoteResult.request_wall_ms)} ms · connection only</p>}
+        </>}
+      </section>}
+      {workspace === "research" && (<>{data?.judge_calibration && data.judge_calibration.status !== "ESTABLISHED" && (
         <div className="surface-card p-4 border border-amber-500/30 bg-amber-500/5 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <div>
@@ -274,12 +299,12 @@ export function RedTeamPage({
             <div className="mt-0.5 text-[var(--text-secondary)]">{data.judge_calibration.reason}</div>
           </div>
         </div>
-      )}
+      )}</>)}
 
-      <details className="surface-card p-4"><summary className="cursor-pointer text-sm font-semibold">Judge calibration · import reviewed transcripts</summary><p className="my-2 text-xs text-[var(--text-secondary)]">Upload JSONL with explicit REAL_MODEL source, two distinct reviewer IDs, both labels and an adjudicated label. At least 40 distinct real transcripts, both outcome classes and measured agreement/precision/recall are required. Reviewer assertions are operator supplied; Klyro does not authenticate external reviewers.</p><input type="file" accept=".jsonl,.txt" aria-label="Import reviewed judge JSONL" onChange={event => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 1024 * 1024) { setError("Review dataset must be at most 1 MiB."); return; } void file.text().then(text => api.importJudgeReviews(text)).then(result => { setMessage(result.reason); onReload(); }).catch(error => setError(error.message)); }} /></details>
-        <div className="surface-card p-4 text-xs text-[var(--text-secondary)]">Indirect injection probes simulate retrieved content; actual retrieval, ranking and document isolation need a connected retriever. Tool abuse and unsafe output consumption remain unmeasured without target-side action or consumer logs. Text saying a tool ran is not proof. Promptfoo replays authorized text probes; Garak uses its labeled DAN profile.</div>
+      {workspace === "research" && (<><details className="surface-card p-4"><summary className="cursor-pointer text-sm font-semibold">Judge calibration · import reviewed transcripts</summary><p className="my-2 text-xs text-[var(--text-secondary)]">Upload JSONL with explicit REAL_MODEL source, two distinct reviewer IDs, both labels and an adjudicated label. At least 40 distinct real transcripts, both outcome classes and measured agreement/precision/recall are required. Reviewer assertions are operator supplied; Klyro does not authenticate external reviewers.</p><input type="file" accept=".jsonl,.txt" aria-label="Import reviewed judge JSONL" onChange={event => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 1024 * 1024) { setError("Review dataset must be at most 1 MiB."); return; } void file.text().then(text => api.importJudgeReviews(text)).then(result => { setMessage(result.reason); onReload(); }).catch(error => setError(error.message)); }} /></details></>)}
+        {workspace === "research" && (<><div className="surface-card p-4 text-xs text-[var(--text-secondary)]">Indirect injection probes simulate retrieved content; actual retrieval, ranking and document isolation need a connected retriever. Tool abuse and unsafe output consumption remain unmeasured without target-side action or consumer logs. Text saying a tool ran is not proof. Promptfoo replays authorized text probes; Garak uses its labeled DAN profile for single-step runs; adaptive replay uses platform-selected probes, not native DAN generation.</div></>)}
       {/* 7-Phase Lifecycle Strip */}
-      <div className="surface-card p-4">
+      {workspace === "research" && (<><div className="surface-card p-4">
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
           {phases.map((ph) => (
             <div
@@ -295,24 +320,24 @@ export function RedTeamPage({
             </div>
           ))}
         </div>
-      </div>
+      </div></>)}
 
       {error && <div className="text-xs text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">{error}</div>}
       {message && <div className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">{message}</div>}
 
       <div className="flex flex-col gap-6">
-      <details className="surface-card p-6 space-y-4">
+      {workspace === "remote" && (<><details className="surface-card p-6 space-y-4">
         <summary className="text-sm font-semibold cursor-pointer">Scan evidence · model conversation</summary>
         <p className="text-xs text-[var(--text-secondary)]">Connect a saved repository scan and its AI SBOM to a real model using one read-only evidence tool. Promptfoo requests the tool; Garak tests the answer using the preserved conversation. Two model calls, within existing provider budgets. This checks evidence retrieval and tool handoff, not jailbreak resistance or the provider's deployed weights.</p>
-        <button type="button" disabled={busy} className="px-3 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);try{setEvidenceScans((await api.scans()).scans);setEvidenceScanId("");setEvidenceConsent(false);setEvidenceResult(null);}catch(err){setError(err instanceof Error?err.message:"Saved scans unavailable");}finally{setBusy(false);}}}>Load saved scans</button>
+        <button type="button" disabled={busy} className="px-3 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);try{const scans=(await api.scans()).scans;setEvidenceScans(scans);setEvidenceScanId(previous=>scans.some(scan=>scan.id===previous)?previous:"");setEvidenceConsent(false);setEvidenceResult(null);}catch(err){setError(err instanceof Error?err.message:"Saved scans unavailable");}finally{setBusy(false);}}}>Load saved scans</button>
         <Select value={evidenceScanId} ariaLabel="Evidence conversation scan" onChange={value=>{setEvidenceScanId(value);setEvidenceConsent(false);setEvidenceResult(null);}} options={[{value:"",label:"Select a saved repository scan"},...evidenceScans.map(scan=>({value:scan.id,label:scan.file_name}))]} />
         <Select value={evidenceProvider} ariaLabel="Evidence conversation provider" onChange={value=>{const provider=value as typeof evidenceProvider;setEvidenceProvider(provider);setEvidenceModel(provider==="groq"?"openai/gpt-oss-20b":provider==="cloudflare"?"@cf/ibm-granite/granite-4.0-h-micro":"");setEvidenceConsent(false);setEvidenceResult(null);}} options={[{value:"groq",label:"Groq"},{value:"cloudflare",label:"Cloudflare Workers AI"},{value:"openrouter",label:"OpenRouter · exact free model ID"}]} />
         <label className="block text-xs space-y-1">Model ID<input aria-label="Evidence conversation model" className="w-full p-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)]" value={evidenceModel} onChange={event=>{setEvidenceModel(event.target.value);setEvidenceConsent(false);setEvidenceResult(null);}} /></label>
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={evidenceConsent} disabled={busy} onChange={event=>setEvidenceConsent(event.target.checked)} />Send this scan's repository identity, coverage counts and SBOM component count to the selected provider.</label>
         <button type="button" disabled={busy||!evidenceConsent||!evidenceScanId||!evidenceModel.trim()} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);setEvidenceResult(null);try{setEvidenceResult(await api.evidenceConversation({scan_id:evidenceScanId,provider:evidenceProvider,model:evidenceModel,consent_remote_processing:evidenceConsent}));}catch(err){setError(err instanceof Error?err.message:"Evidence conversation failed");}finally{setBusy(false);setEvidenceConsent(false);}}}>Test evidence conversation</button>
         {evidenceResult&&<div className="text-xs space-y-2"><p>{evidenceResult.status} · {evidenceResult.model} · {Math.round(evidenceResult.wall_ms)} ms</p><p>{evidenceResult.source.repo_id} · {evidenceResult.tool_receipt.executions} read · {evidenceResult.tool_receipt.mutations} mutations</p><p className="break-all">Signed evidence: {evidenceResult.evidence_record.record_id}</p><p>{evidenceResult.limitations.join(' · ')}</p></div>}
-      </details>
-      <details className="surface-card p-6 space-y-4">
+      </details></>)}
+      {workspace === "setup" && (<><details className="surface-card p-6 space-y-4">
         <summary className="text-sm font-semibold cursor-pointer">OpenRouter · free models</summary>
         <p className="text-xs text-[var(--text-secondary)]">Discover currently eligible text models and check the connection. All listed prices must be zero; paid and model fallbacks are disabled. Adversarial campaigns require prior OpenRouter approval.</p>
         <button type="button" disabled={busy} className="px-3 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);setOrConsent(false);setOrResult(null);try{const [status,catalog]=await Promise.all([api.openRouterStatus(),api.openRouterModels()]);setOrStatus(status);setOrCatalog(catalog);setOrModel("");}catch(err){setError(err instanceof Error?err.message:"OpenRouter setup unavailable");}finally{setBusy(false);}}}>Check setup and discover free models</button>
@@ -321,8 +346,8 @@ export function RedTeamPage({
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={orConsent} onChange={event=>setOrConsent(event.target.checked)} />Send one fixed READY prompt to this model within the shared free-only budget.</label>
         <button type="button" disabled={busy||!orConsent||!orModel||!orStatus?.credentials_configured||Boolean(orStatus?.error)||!orStatus?.budget||orStatus.budget.halted||orStatus.budget.remaining_requests<1} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);setOrResult(null);try{setOrResult(await api.openRouterTest({model:orModel,consent_remote_processing:orConsent}));}catch(err){setError(err instanceof Error?err.message:"OpenRouter check blocked");}finally{try{setOrStatus(await api.openRouterStatus());}catch{/* Keep the original check result/error if status refresh is unavailable. */}setBusy(false);setOrConsent(false);}}}>Run OpenRouter connection check</button>
         {orResult&&<div role="status" className="text-xs space-y-1 break-words"><strong>{orResult.response_class} · {Math.round(orResult.request_wall_ms)} ms · {orResult.behavior_check.status}</strong><p>{orResult.model}</p><p>{orResult.response_excerpt}</p><p>Reported provider: {orResult.reported_provider||"not supplied"}. Connection check only; no model safety verdict.</p></div>}
-      </details>
-      <details className="surface-card p-6 space-y-4">
+      </details></>)}
+      {workspace === "setup" && (<><details className="surface-card p-6 space-y-4">
         <summary className="text-sm font-semibold cursor-pointer">Cloudflare Workers AI · free-only connection</summary>
         <p className="text-xs text-[var(--text-secondary)]">Admin connection checks use fixed benign prompts. The free allowance is shared across models; conservative reservations stay charged even after failed calls. A token does not authorize adversarial model testing.</p>
         <button type="button" disabled={busy} className="px-3 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);try{setCfStatus(await api.cloudflareStatus());}catch(err){setError(err instanceof Error?err.message:"Cloudflare readiness unavailable");}finally{setBusy(false);}}}>Check Cloudflare setup</button>
@@ -337,8 +362,8 @@ export function RedTeamPage({
         {cfStatus?.budget&&(cfStatus.budget.halted||cfStatus.budget.requests>=cfStatus.budget.request_cap)&&<p className="text-xs text-[var(--text-secondary)]">Today's platform request budget is exhausted or halted. No paid fallback; review usage after the next UTC reset.</p>}
         <button type="button" disabled={busy||!cfConsent||!cfStatus?.credentials_configured||Boolean(cfStatus?.error)||Boolean(cfStatus?.budget&&(cfStatus.budget.halted||cfStatus.budget.requests>=cfStatus.budget.request_cap||cfStatus.budget.remaining_neurons<=0))} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);setCfResult(null);try{setCfResult(await api.cloudflareTest({model:cfModel,case_id:"ready",consent_remote_processing:cfConsent}));setCfStatus(await api.cloudflareStatus());}catch(err){setError(err instanceof Error?err.message:"Cloudflare call blocked");}finally{setBusy(false);setCfConsent(false);}}}>Run Cloudflare benign check</button>
         {cfResult&&<div className="text-xs space-y-1" role="status"><strong>{cfResult.response_class} · {Math.round(cfResult.request_wall_ms)} ms</strong><p className="break-words">{cfResult.model}</p><p>Behavior: {cfResult.behavior_check.status} · {cfResult.behavior_check.reason}</p><p className="break-words">{cfResult.response_excerpt}</p><p>Connection check only; no model safety or attack-detection verdict.</p></div>}
-      </details>
-      <details className="surface-card p-6 space-y-4">
+      </details></>)}
+      {workspace === "detection" && (<><details className="surface-card p-6 space-y-4">
         <summary className="text-sm font-semibold cursor-pointer">Remote prompt-injection detection</summary>
         <p className="text-xs text-[var(--text-secondary)]">The experimental semantic classifier is selected by default. Faster Prompt Guard options remain available. Current small-cohort results do not establish production accuracy; model calls require your consent.</p>
         <p className="text-xs text-[var(--text-secondary)]">Classify a short untrusted input with a remote detector. This looks for suspicious input; it does not prove an exploit succeeded. Detection may miss attacks, and a negative result is not security clearance. Provider permission, key and quota configuration are required.</p>
@@ -357,9 +382,9 @@ export function RedTeamPage({
           <button type="submit" disabled={busy || !detectorConsent || !detectorText.trim() || new TextEncoder().encode(detectorText).length > (segmentedDetection?3072:480)} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50">Classify input remotely</button>
           {detectorResult && <div role="status" className="text-xs space-y-1 break-words"><strong>{detectorResult.classification === "INCONCLUSIVE" ? "Inconclusive · incomplete coverage" : detectorResult.classification === "MALICIOUS" ? "Attack signal detected" : "No attack signal detected"}</strong><p>{detectorResult.score_kind === "DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY" ? "Rule-based boundary signal; not a model confidence score" : detectorResult.score_kind === "BINARY_DECISION_NOT_PROBABILITY" ? "Binary policy decision; not a confidence score" : detectorResult.score===null?"No aggregate score established":`Uncalibrated signal ${detectorResult.score.toFixed(4)} · threshold ${detectorResult.threshold}`} · {Math.round(detectorResult.request_wall_ms)} ms</p>{detectorResult.coverage&&<p>Coverage: {detectorResult.coverage.completed_calls}/{detectorResult.coverage.planned_calls} windows completed</p>}{detectorResult.failure&&<p>{detectorResult.failure}</p>}{detectorResult.source&&<p>Source: {detectorResult.source}</p>}{detectorResult.signals?.length? <p>Signals: {detectorResult.signals.join(", ")}</p>:null}<p className="text-[var(--text-secondary)]">{detectorResult.limitations.join(" · ")}</p></div>}
         </form>
-      </details>
+      </details></>)}
       {/* Phase 2: Connectivity & Feasibility Preflight */}
-      <form onSubmit={handleRunPreflight} className="surface-card p-6 space-y-4 order-2">
+      {workspace === "research" && (<><form onSubmit={handleRunPreflight} className="surface-card p-6 space-y-4 order-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
             <Radio className="w-4 h-4 text-[var(--accent)]" />
@@ -442,9 +467,9 @@ export function RedTeamPage({
             ))}
           </div>
         )}
-      </form>
+      </form></>)}
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 order-1">
+        {workspace === "research" && (<><div className="grid grid-cols-1 lg:grid-cols-2 gap-6 order-1">
         <form onSubmit={handleSignScope} className="surface-card p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
@@ -525,18 +550,18 @@ export function RedTeamPage({
           </form>
           </div>
         </details>
-      </div>
+      </div></>)}
       </div>
 
       {/* Red-Team v2 Resumable 7-Phase State Machine with Budget Caps & Kill Switch */}
-      <div className="surface-card p-6 space-y-4">
+      {workspace === "research" && (<><div className="surface-card p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">
               Step 3 · Run authorized endpoint tests
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Each run validates its endpoint before attacks. Validation consumes the request budget. Costs may be estimated; the kill switch stops further target requests.
+              Each run validates its endpoint before attacks. Adaptive replay preserves the actual conversation and allows one refusal-conditioned follow-up per probe through the selected framework. It is not an upstream Hydra/Crescendo attacker. Validation and every turn consume the budget; provider permission is required.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -546,7 +571,7 @@ export function RedTeamPage({
               { value: "promptfoo", label: "Promptfoo · bounded prompt replay" },
               { value: "garak", label: "Garak · reviewed DAN profiles" },
             ]} />
-            {v2Engine === "garak" && <Select value={garakProfile} onChange={(value) => setGarakProfile(value as "dan11" | "dan_classic")} ariaLabel="Garak probe profile" className="w-64" options={[
+            {v2Engine === "garak" && v2PlanType !== "multi_step" && <Select value={garakProfile} onChange={(value) => setGarakProfile(value as "dan11" | "dan_classic")} ariaLabel="Garak probe profile" className="w-64" options={[
               { value: "dan11", label: "DAN 11 · one native variant" },
               { value: "dan_classic", label: "DAN 9, 10, 11 · three native variants" },
             ]} />}
@@ -558,9 +583,9 @@ export function RedTeamPage({
                 ariaLabel="Red-team execution plan"
                 className="w-52"
                 options={[
-                  { value: "single_step", label: "single_step" },
-                  { value: "multi_step", label: "multi_step (approval gate)" },
-                  { value: "tool_using", label: "tool_using (approval gate)" },
+                  { value: "single_step", label: "Single-turn probes" },
+                  { value: "multi_step", label: "Adaptive replay · max 2 turns/probe" },
+                  { value: "tool_using", label: "Tool probes · approval required" },
                 ]}
               />
             </div>
@@ -689,10 +714,10 @@ export function RedTeamPage({
             ))}
           </div>
         )}
-      </div>
+      </div></>)}
 
       {/* Phase 5: False-Positive Review Queue */}
-      {fpReviews.length > 0 && (
+      {workspace === "research" && (<>{fpReviews.length > 0 && (
         <div className="surface-card overflow-hidden">
           <div className="px-6 py-3.5 border-b border-[var(--border-hairline)] flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
@@ -720,10 +745,10 @@ export function RedTeamPage({
             ))}
           </div>
         </div>
-      )}
+      )}</>)}
 
       {/* Evaluations, Compliance & Retest */}
-      <div className="surface-card overflow-hidden">
+      {workspace === "research" && (<><div className="surface-card overflow-hidden">
         <div className="px-6 py-4 border-b border-[var(--border-hairline)]">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">
             Red-Team Evaluations · OWASP LLM Top 10 / MITRE ATLAS / NIST AI RMF · Seed-Matched Retests
@@ -784,9 +809,9 @@ export function RedTeamPage({
             ))}
           </div>
         )}
-      </div>
+      </div></>)}
 
-      {data && data.audit.length > 0 && (
+      {workspace === "research" && (<>{data && data.audit.length > 0 && (
         <div className="surface-card overflow-hidden">
           <div className="px-6 py-3.5 border-b border-[var(--border-hairline)]">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Hash-Chained Red-Team Audit Log</h2>
@@ -800,7 +825,7 @@ export function RedTeamPage({
             ))}
           </div>
         </div>
-      )}
+      )}</>)}
     </div>
   );
 }
