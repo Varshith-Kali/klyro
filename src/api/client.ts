@@ -217,6 +217,8 @@ export interface ScanDetail {
     selected_non_weight_files_not_scanned: string[];
     rejected_file_count: number;
     metadata_warnings: string[];
+    shard_index_audits?:Array<{path:string;valid:boolean;referenced_shards:string[];missing_shards:string[];extra_shards:string[];inconsistent_paths:string[];findings:Array<{code:string;severity:string;title:string}>}>;
+    tool_execution_gaps?:Array<{path:string;tool:string;outcome:string;diagnostic:string}>;
   };
   evidence_bundle: {
     bundle_id: string;

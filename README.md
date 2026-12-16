@@ -21,6 +21,8 @@ OpenRouter setup is documented in [the free-only configuration guide](INSTALLATI
 3. **AI Red Teaming / Remote model tests:** discover providers, select an available model, confirm remote-processing consent and run the connection check. Expand the scan-evidence conversation, select the saved assessment and run the read-only tool workflow. Discovery performs no inference; checks consume provider quota.
 4. **Injection detection** classifies user input or retrieved content. **Authorized research** contains scoped planning and bounded adaptive replay. **Provider setup** contains configuration diagnostics.
 
+For a larger remote test, enter `Qwen/Qwen3.5-35B-A3B`, `mistralai/Ministral-3-14B-Instruct-2512` or `LiquidAI/LFM2-24B-A2B`. The tested 122B example is `Qwen/Qwen3.5-122B-A10B`. Keep full payload verification off to avoid transferring complete weights. Review header-only coverage and scanner execution gaps in the saved details; see [large-model measurements](benchmarks/large-remote-model-assessment.json).
+
 Repository scanning inspects published artifacts. Inference endpoints do not expose or attest their deployed weight files; these remain separate targets.
 
 ## What the platform does

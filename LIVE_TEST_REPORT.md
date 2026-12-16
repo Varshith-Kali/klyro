@@ -1,5 +1,28 @@
 # Real remote API assessment
 
+## Large remote artifact and AI SBOM assessment - 2026-12-16
+
+All calls used the real authenticated platform /api/hub/assess workflow against exact public Hugging Face revisions. No full weight files were downloaded or saved locally, and no inference quota was consumed. Small configuration, prompt, license and tokenizer bytes were read for inspection; external tools use temporary metadata files. Weights received header-only structural inspection, with no full-byte digest or neural backdoor analysis.
+
+| Repository | Published weights | Weight files inspected | Range bytes read | Assessment response | AI SBOM components |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LiquidAI/LFM2-24B-A2B | 47.69 GB | 1/1 | 5.74 MB | 30.30 s | 9 |
+| mistralai/Ministral-3-14B-Instruct-2512 | 31.45 GB | 5/5 | 34.29 MB | 131.24 s | 17 |
+| Qwen/Qwen3.5-35B-A3B | 71.90 GB | 14/14 | 23.43 MB | 136.41 s | 27 |
+| Qwen/Qwen3.5-122B-A10B | 250.17 GB | 39/39 | 23.47 MB | 173.94 s | 52 |
+
+MB/GB use decimal units. Response timing excludes the benchmark's later export/detail checks; full harness wall times are retained separately. All four independent tree inventories matched. All four official CycloneDX structural schema checks and Ed25519 signatures passed; iri-reference/idn-email formats remain unchecked. The only excluded repository file on the final runs was .gitattributes. All selected prompts/configs/licenses were read; inspection coverage is distinct from each engine's capability.
+
+Real failures drove fixes: Ministral SYSTEM_PROMPT.txt was previously omitted and now passes both native/ModelAudit inspection. LICENSE files now enter the inventory/BOM. Native parsing now covers vocabulary and Tekken JSON without interpreting passive token strings as instructions. The 122B run inspected all 39 shards beyond the former cap of 16. Repository-index audits now run and retain signed results; Mistral's separate consolidated.safetensors remains independently scanned and its coexistence is informational, not proof of index corruption. Unscanned selected artifacts remain in the BOM with NOT_INSPECTED and no fabricated hash. Tool errors are surfaced in the UI and mark the scan stage partial. Two metadata scanner executions can overlap while downloads stay sequential under the unchanged byte cap; simultaneous health probes are coalesced.
+
+ModelAudit 0.3.0 still returns errors on Qwen vocab.json and Mistral tekken.json. A separate Qwen vocabulary replay exceeded 90 seconds. The Mistral report explicitly identifies bounded JSON routing/checkpoint parsing limits. The native Tekken structure check passed on the final real follow-up; this does not replace all ModelAudit analyses. Scanner timeout/output handling now terminates owned process trees and preserves failures, with generated lifecycle regressions. These limitations are not hidden as successful ModelAudit results. ModelScan/Fickling are not applicable to partial remote SafeTensors shards; their absence is not a clean result.
+
+OSV returned 10/11/15/15 advisory matches on declared model-build dependency metadata respectively; these are not verified runtime installations or proof of compromised weights. Documentation URL notices and static template risks likewise need contextual review. This benign model set does not measure malware recall or comparison with paid scanners. Single-run timings varied and some diagnostics overlapped; no universal speedup is claimed.
+
+Reproducible runner: scripts/test-instance.mjs with pinned --hub-unified targets. Public per-file results, historical measurements, exact revisions and source hashes: benchmarks/large-remote-model-assessment.json. Raw evidence remains under ignored evidence/runs/. The 40-screen real-data browser audit passed; 31 latest focused checks passed, with a separate overlapping earlier security/evidence suite of 38 checks.
+
+Earlier assessments below are historical snapshots.
+
 ## Remote-first workspace update (2026-12-16, later assessment)
 
 Model Scanning starts from a remote Hugging Face repository. AI SBOM now opens on remote repository generation, with local-project generation in an advanced tab. AI Red Teaming separates Remote model tests, Injection detection, Authorized research and Provider setup. Live provider discovery performs no inference; explicit consent is required for a budgeted connection check or evidence conversation. Saved scan selection carries into the evidence workflow. Credentials remain server-side. Forty browser screens and 24 workspace panels passed accessibility/overflow/error checks across light/dark desktop/tablet layouts. A separate real UI-to-Groq GPT OSS 20B connection check passed.

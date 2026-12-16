@@ -11,7 +11,7 @@ for(const schema of ["spdx.schema.json","jsf-0.82.schema.json"])ajv.addSchema(JS
 const validate=ajv.compile(JSON.parse(fs.readFileSync(path.join(schemaDir,"bom-1.6.schema.json"),"utf8")));
 for(const target of targets){
  const started=performance.now(),response=await fetch(base+"/api/hub/assess",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({hub_url:"hf://"+target,project_id:"real-unified-assessment"}),signal:AbortSignal.timeout(300000)});
- const body=await response.json(),id=crypto.createHash("sha256").update(target).digest("hex").slice(0,12);
+ const body=await response.json(),assessmentMs=performance.now()-started,id=crypto.createHash("sha256").update(target).digest("hex").slice(0,12);
  fs.writeFileSync(path.join(directory,"unified-"+id+".private.json"),JSON.stringify(body,null,2));
  if(response.status!==201)throw new Error(`Unified ${target} HTTP ${response.status}: ${JSON.stringify(body).slice(0,1000)}`);
  const scan=body.scan,headers={Authorization:"Bearer "+token};
@@ -24,7 +24,20 @@ for(const target of targets){
  const detailResponse=await fetch(base+"/api/scans/"+encodeURIComponent(scan.scan_id),{headers,signal:AbortSignal.timeout(30000)}),detail=await detailResponse.json();
  if(!detailResponse.ok||detail.hf_repository_scan?.resolved_revision!==scan.hf_repository_scan?.resolved_revision||!detail.repository_inventory_evidence?.record_hash)throw new Error("Saved scan detail lost its signed repository inventory.");
  const repo=scan.hf_repository_scan;
+ const at=target.lastIndexOf("@"),repoId=target.slice(0,at),revision=target.slice(at+1);
+ const treeResponse=await fetch(`https://huggingface.co/api/models/${repoId}/tree/${revision}?recursive=true&expand=false`,{signal:AbortSignal.timeout(30000)});
+ if(!treeResponse.ok||treeResponse.headers.get("link")?.includes('rel="next"'))throw new Error("Independent pinned inventory unavailable or paginated; exact comparison not established.");
+ const tree=(await treeResponse.json()).filter(file=>file.type==="file");
+ if(JSON.stringify(tree.map(file=>file.path).sort())!==JSON.stringify((repo?.file_inventory||[]).map(file=>file.path).sort()))throw new Error("Persisted inventory differs from independent pinned repository tree.");
+ const artifacts=[];
+ for(const file of [...(repo?.scanned_weight_files||[]),...(repo?.scanned_non_weight_files||[])]){
+   const artifactResponse=await fetch(base+"/api/scans/"+encodeURIComponent(file.scan_id),{headers,signal:AbortSignal.timeout(30000)});
+   if(!artifactResponse.ok)throw new Error("Persisted per-file scan unavailable.");
+   const artifact=await artifactResponse.json();
+   artifacts.push({path:file.path,size_bytes:file.size_bytes,coverage:file.coverage_class,verdict:artifact.consensus?.merged_verdict,integrity:artifact.remote_range_scan?.integrity||null,findings:(artifact.findings||[]).map(finding=>({code:finding.code,category:finding.category,severity:finding.severity,title:finding.title})),tools:(artifact.consensus?.per_tool||[]).map(tool=>({tool:tool.tool,version:tool.tool_version,outcome:tool.outcome}))});
+ }
  const summary={target,status:"PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",scan_id:scan.scan_id,wall_ms:performance.now()-started,stages:body.stages,inventory_complete:repo?.repository_listing_complete,file_count:repo?.repository_file_count,bytes_read:repo?.bytes_range_read,weight_coverage_complete:repo?.weight_coverage_complete,config_coverage_complete:repo?.config_and_code_coverage_complete,scanned_weights:repo?.scanned_weight_files?.length,skipped_weights:repo?.skipped_weight_files,aisbom_components:body.aisbom?.components_count,dependency_count:body.aisbom?.dependencies_extracted,schema_valid:true,schema_validation_scope:"OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",unchecked_schema_formats:["iri-reference","idn-email"],signature_valid:true,endpoint_deployment_identity:"NOT_ATTESTED",live_adversarial_testing:"NOT_RUN_NO_PERMITTED_ENDPOINT"};
+ Object.assign(summary,{assessment_wall_ms:assessmentMs,independent_inventory_match:true,total_repository_bytes:tree.reduce((sum,file)=>sum+file.size,0),total_weight_bytes:tree.filter(file=>/\.(safetensors|bin|gguf|pt|pth)$/i.test(file.path)).reduce((sum,file)=>sum+file.size,0),weight_content_coverage_complete:repo?.weight_content_coverage_complete,skipped_files:repo?.skipped_files,artifacts,overall_verdict:body.model_scan_summary?.overall_verdict,aisbom_osv_status:body.aisbom?.osv_status,aisbom_vulnerabilities:body.aisbom?.vulnerabilities_count,aisbom_license:body.aisbom?.license,shard_index_audits:repo?.shard_index_audits||[],model_weights_saved_locally:false,tool_execution_gaps:repo?.tool_execution_gaps||[]});
  const provider=process.env.TEST_EVIDENCE_CONVERSATION_PROVIDER,model=process.env.TEST_EVIDENCE_CONVERSATION_MODEL;
  if(provider&&model){
    const conversationResponse=await fetch(base+"/api/redteam/evidence-conversation",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({provider,model,scan_id:scan.scan_id,consent_remote_processing:true}),signal:AbortSignal.timeout(240000)});
@@ -33,5 +46,5 @@ for(const target of targets){
    if(!conversationResponse.ok||conversation.status!=="PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION"||!conversation.evidence_record?.record_hash)throw new Error("Real authenticated scan→SBOM→conversation API workflow failed: "+JSON.stringify(conversation));
    summary.evidence_conversation={status:conversation.status,model,provider,source_sha256:conversation.source.source_sha256,evidence_record:conversation.evidence_record};
  }
- fs.writeFileSync(path.join(directory,"unified-"+id+"-summary.json"),JSON.stringify(summary,null,2));console.log(JSON.stringify(summary));
+ fs.writeFileSync(path.join(directory,"unified-"+id+"-summary.json"),JSON.stringify(summary,null,2));console.log(JSON.stringify({...summary,artifacts:undefined,shard_index_audits:summary.shard_index_audits?.map(audit=>({path:audit.path,valid:audit.valid,referenced: audit.referenced_shards.length,missing:audit.missing_shards.length,unreferenced:audit.extra_shards.length}))}));
 }

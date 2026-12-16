@@ -1,4 +1,5 @@
 import { inspectSafeTensorsHeader } from "./range-scan.ts";
+import {runBoundedProcess} from "./bounded-process.ts";
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
@@ -1619,6 +1620,7 @@ export async function executeExternalScanner(
 
   try {
     fs.writeFileSync(tmpFile, artifactBytes, { mode: 0o400 });
+    const scannerTimeoutMs=toolName==="modelaudit"&&artifactBytes.length>4*1024*1024&&/\.json$/i.test(fileName)?60_000:30_000;
     let args =
       toolName === "modelscan"
         ? ["-p", tmpFile, "-r", "json"]
@@ -1635,19 +1637,18 @@ export async function executeExternalScanner(
     let stdout = "";
     let stderr = "";
     let exitCode = 0;
+    let processFailure:string|null=null;
     const scannerEnv: NodeJS.ProcessEnv = {};
     for (const name of ["PATH", "Path", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "LANG"]) if (process.env[name]) scannerEnv[name] = process.env[name];
     Object.assign(scannerEnv, { PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1", PROMPTFOO_DISABLE_TELEMETRY: "1", HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", DO_NOT_TRACK: "1" });
     try {
-      const res = await execFileAsync(executable, args, {
-        timeout: 30_000,
-        maxBuffer: 2 * 1024 * 1024,
-        env: scannerEnv,
-      });
+      const res = await runBoundedProcess(executable,args,{timeoutMs:scannerTimeoutMs,maxBytes:2*1024*1024,env:scannerEnv});
       stdout = res.stdout;
       stderr = res.stderr;
+      exitCode=res.code;processFailure=res.failure;
     } catch (err: unknown) {
-      const e = err as { code?: number | string; stdout?: string; stderr?: string; message?: string };
+      const e = err as { code?: number | string; stdout?: string; stderr?: string; message?: string;killed?:boolean };
+      processFailure=e.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"Scanner output exceeded the 2 MiB report cap":e.killed?`Scanner process exceeded the bounded ${scannerTimeoutMs} ms execution window`:typeof e.code==="string"?`Scanner process failed (${e.code})`:null;
       stdout = typeof e.stdout === "string" ? e.stdout : "";
       stderr = typeof e.stderr === "string" ? e.stderr : e.message || "subprocess failed";
       exitCode = typeof e.code === "number" ? e.code : 1;
@@ -1659,6 +1660,7 @@ export async function executeExternalScanner(
     let modelscanScannedCount: number | null = null;
     let modelscanErrorCount = 0;
     let modelauditErrorCount = 0;
+    let structuredErrorDiagnostic = "";
     let structuredReportParsed = false;
 
     if (toolName === "modelscan" || toolName === "modelaudit") {
@@ -1671,7 +1673,10 @@ export async function executeExternalScanner(
         } | null;
       if (parsed) {
         structuredReportParsed = true;
-        if (toolName === "modelaudit") modelauditErrorCount = parsed.errors?.length || 0;
+        if (toolName === "modelaudit") {
+          modelauditErrorCount = parsed.errors?.length || 0;
+          if(modelauditErrorCount)structuredErrorDiagnostic=`ModelAudit scan error: ${JSON.stringify(parsed.errors?.slice(0,2)).slice(0,1200)}`;
+        }
         if (toolName === "modelscan") {
           modelscanScannedCount = Number(parsed.summary?.scanned?.total_scanned ?? 0);
           modelscanErrorCount = parsed.errors?.length ?? 0;
@@ -1769,7 +1774,7 @@ export async function executeExternalScanner(
     }
     for (const finding of findings) { finding.title = scrubSecrets(finding.title); finding.evidence = finding.evidence.map(scrubSecrets); }
     const diagnostic = scrubSecrets(escapeLogControlChars(
-      stderr.split(/\r?\n/).find(Boolean) ||
+      processFailure || structuredErrorDiagnostic || stderr.split(/\r?\n/).find(Boolean) ||
         (toolName === "modelscan" && modelscanScannedCount === 0
           ? `ModelScan analyzed 0 inputs (exit_code=${exitCode}); no scan result is available.`
           : toolName === "modelscan" && modelscanErrorCount > 0
@@ -1781,7 +1786,7 @@ export async function executeExternalScanner(
                 ? `Fickling exited ${exitCode} without a parseable finding; result is an error, not a malicious verdict.`
                 : `exit_code=${exitCode}`)),
     ));
-    const outcome: ToolScanOutcome = toolName === "modelaudit" && (modelauditErrorCount > 0 || exitCode > 1 || (exitCode !== 0 && findings.length === 0))
+    const outcome: ToolScanOutcome = processFailure ? "error" : toolName === "modelaudit" && (modelauditErrorCount > 0 || exitCode > 1 || (exitCode !== 0 && findings.length === 0))
       ? "error"
       : toolName === "modelscan" && modelscanScannedCount === 0
       ? "not_applicable"

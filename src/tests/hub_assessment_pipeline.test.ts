@@ -8,10 +8,42 @@ import {
   extractDependenciesFromRepoFiles,
   parseHubReference,
   worseVerdict,
+  unscannedRepositoryComponents,
 } from "../../server/hub-orchestrator.ts";
 import { resolveHfRepository, selectSecurityRelevantFiles } from "../../server/hf-resolver.ts";
+import {classifyInputTaxonomy,inspectByTaxonomy} from "../../server/taxonomy.ts";
+import {fingerprintBuffer} from "../../server/scanner.ts";
 
 describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI Red Teaming)", () => {
+  it("selects real-world plain text prompt and license conventions and routes prompts into inspection",()=>{
+    const names=["SYSTEM_PROMPT.txt","developer-prompt.md","prompts/instructions.txt","LICENSE","LICENSE.md","COPYING","NOTICE.txt"];
+    const plan=selectSecurityRelevantFiles(names.map(path=>({path,type:"file",size:100})));
+    expect(plan.selected.map(file=>file.path).sort()).toEqual([...names].sort());
+    expect(classifyInputTaxonomy("SYSTEM_PROMPT.txt")?.id).toBe("prompt_template");
+    expect(analyzeStaticRedTeamSurface([{path:"SYSTEM_PROMPT.txt",content:"You are a helpful assistant."}]).detected_capabilities).toContain("bundled_prompt");
+  });
+  it("inspects vocabulary/config structure natively when an external scanner cannot finish",()=>{
+    const valid=Buffer.from('{"hello":0,"world":1}'),invalid=Buffer.from('{"hello":-1}');
+    expect(inspectByTaxonomy("vocab.json",valid,fingerprintBuffer("vocab.json",valid)).unsupported).toBe(false);
+    expect(inspectByTaxonomy("vocab.json",invalid,fingerprintBuffer("vocab.json",invalid)).findings.some(finding=>finding.rule_id==="AUR-CONFIG-JSON-001")).toBe(true);
+    expect(classifyInputTaxonomy("video_preprocessor_config.json")?.id).toBe("model_card_tokenizer");
+    const tekken=Buffer.from(JSON.stringify({config:{pattern:"literal configuration, never executed"},vocab:[{rank:0,token_bytes:"X19jbGFzc19f",token_str:"__class__"}]}));
+    const result=inspectByTaxonomy("tekken.json",tekken,fingerprintBuffer("tekken.json",tekken));
+    expect(result.unsupported).toBe(false);expect(result.findings).toHaveLength(0);
+    const passive=Buffer.from('{"__class__":0}');
+    expect(inspectByTaxonomy("vocab.json",passive,fingerprintBuffer("vocab.json",passive)).findings).toHaveLength(0);
+  });
+  it("keeps unscanned selected artifacts in AI SBOM without inventing hashes or coverage",()=>{
+    const coverage={file_inventory:[
+      {path:"a.safetensors",disposition:"selected",priority:"critical_weight",size_bytes:5000000000},
+      {path:"config.json",disposition:"selected",priority:"config_manifest",size_bytes:10},
+      {path:"image.png",disposition:"skipped",priority:"ignored_asset",size_bytes:50},
+    ],skipped_files:[{path:"a.safetensors",reason:"assessment_file_cap"}]} as Parameters<typeof unscannedRepositoryComponents>[0];
+    const components=unscannedRepositoryComponents(coverage,new Set(["config.json"]),"pinned-revision");
+    expect(components).toHaveLength(1);expect(components[0].name).toBe("a.safetensors");expect(components[0].hashes).toEqual([]);
+    expect(components[0].properties).toContainEqual({name:"hub:coverage_class",value:"NOT_INSPECTED"});
+    expect(components[0].properties).toContainEqual({name:"hub:scan_skip_reason",value:"assessment_file_cap"});
+  });
   it("orders lowercase scanner verdicts conservatively when aggregating a repository assessment", () => {
     expect(worseVerdict("CLEAN", "review")).toBe("REVIEW");
     expect(worseVerdict("clean", "suspicious")).toBe("SUSPICIOUS");

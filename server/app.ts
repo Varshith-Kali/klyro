@@ -299,14 +299,17 @@ export function createWardenApp(opts: WardenAppOptions) {
 
   const hashCache = new Map<string, { consensus: VerdictConsensusV2; findings: ExtendedFinding[] }>();
   let cachedToolsHealth: { at: number; list: ToolHealthStatus[] } | null = null;
+  let toolsHealthProbe: Promise<ToolHealthStatus[]> | null = null;
 
   async function getToolHealth(force = false): Promise<ToolHealthStatus[]> {
     if (!force && cachedToolsHealth && Date.now() - cachedToolsHealth.at < 30_000) {
       return cachedToolsHealth.list;
     }
-    const list = await probeExternalTools(rootDir);
-    cachedToolsHealth = { at: Date.now(), list };
-    return list;
+    if (!toolsHealthProbe) toolsHealthProbe = probeExternalTools(rootDir).then(list => {
+      cachedToolsHealth = { at: Date.now(), list };
+      return list;
+    }).finally(() => { toolsHealthProbe = null; });
+    return toolsHealthProbe;
   }
 
   function getActiveSuppressedSet(tenantId: string, findings: ExtendedFinding[]): Set<string> {

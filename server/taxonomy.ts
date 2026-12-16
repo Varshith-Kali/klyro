@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
+import {isPromptAsset} from "./repository-file-kind.ts";
 import type { CoverageGap, ArtifactKind } from "./coverage-types.ts";
 import {
   escapeLogControlChars,
@@ -431,10 +432,10 @@ export function classifyInputTaxonomy(fileName: string, bytes?: Buffer): Taxonom
   if (lower.endsWith(".rag.jsonl") || lower.endsWith(".rag.json")) {
     return INPUT_TAXONOMY.find((e) => e.id === "rag_corpus")!;
   }
-  if (lower.endsWith(".prompt") || lower.endsWith(".prompt.yaml") || lower.endsWith(".prompt.md") || lower.endsWith(".prompt.txt")) {
+  if (isPromptAsset(lower) || lower.endsWith(".prompt") || lower.endsWith(".prompt.yaml") || lower.endsWith(".prompt.md") || lower.endsWith(".prompt.txt")) {
     return INPUT_TAXONOMY.find((e) => e.id === "prompt_template")!;
   }
-  if (lower === "tokenizer_config.json" || lower.endsWith("tokenizer_config.json") || lower === "config.json" || lower === "tokenizer.json") {
+  if (lower.endsWith("_config.json") || ["config.json","tokenizer.json","tekken.json","vocab.json","vocab.txt","merges.txt","preprocessor_config.json"].includes(lower)) {
     return INPUT_TAXONOMY.find((e) => e.id === "model_card_tokenizer")!;
   }
   if (
@@ -821,7 +822,27 @@ export function inspectByTaxonomy(
     }
 
     if (entry.id === "model_card_tokenizer") {
-      if (/(__class__|__subclasses__|__globals__|__builtins__|trust_remote_code["']?\s*:\s*true)/i.test(text)) {
+      let activeConfigurationText=text;
+      if(fileName.toLowerCase().endsWith(".json")){
+        try {
+          const parsed=JSON.parse(text);
+          if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Expected an object");
+          if(path.basename(fileName).toLowerCase()==="vocab.json"&&Object.values(parsed).some(value=>!Number.isSafeInteger(value)||Number(value)<0))throw new Error("Vocabulary token IDs must be nonnegative safe integers");
+          if(path.basename(fileName).toLowerCase()==="vocab.json")activeConfigurationText="";
+          if(path.basename(fileName).toLowerCase()==="tekken.json"){
+            if(!parsed.config||typeof parsed.config!=="object"||!Array.isArray(parsed.vocab)||!parsed.vocab.length)throw new Error("Expected Tekken config and vocabulary");
+            const ranks=new Set<number>();
+            for(const token of parsed.vocab){
+              if(!token||!Number.isSafeInteger(token.rank)||token.rank<0||ranks.has(token.rank)||typeof token.token_bytes!=="string")throw new Error("Invalid or duplicate Tekken token rank");
+              ranks.add(token.rank);
+            }
+            activeConfigurationText=JSON.stringify({...parsed,vocab:undefined,special_tokens:undefined});
+          }
+        }catch{
+          findings.push(makeFinding(hash,"high","artifact_integrity","Model configuration or vocabulary JSON is malformed","AUR-CONFIG-JSON-001","config_json_structure",["Expected valid object JSON; vocab.json values must be nonnegative integer token IDs"],"Repair the publisher configuration before loading the model.","LLM05: Supply Chain Vulnerabilities","AML.T0010: ML Supply Chain Compromise","CWE-20"));
+        }
+      }
+      if (/(__class__|__subclasses__|__globals__|__builtins__|trust_remote_code["']?\s*:\s*true)/i.test(activeConfigurationText)) {
         findings.push(
           makeFinding(
             hash,

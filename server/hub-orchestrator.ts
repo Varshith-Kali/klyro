@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import {isPromptAsset} from "./repository-file-kind.ts";
 import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -11,7 +12,7 @@ import {
   type ParsedHfReference,
 } from "./hf-resolver.ts";
 import type { EvidenceStore } from "./storage/evidence-store.ts";
-import { scanRemoteArtifactTiered, type TieredFileScanResult } from "./tiered-range-scanner.ts";
+import { auditSafeTensorsShardIndex, scanRemoteArtifactTiered, type TieredFileScanResult } from "./tiered-range-scanner.ts";
 import {
   approveRedTeamPlan,
   attachEvidenceMetadataToRun,
@@ -34,7 +35,7 @@ import {
 export interface HubScanRecord {
   scan_id: string;
   artifact: { sha256: string; file_name: string; sha256_kind?: "file_content" | "repository_identity" };
-  consensus: { merged_verdict: string };
+  consensus: { merged_verdict: string;per_tool?:Array<{tool:string;outcome:string;diagnostic?:string}> };
   policy_result: { verdict: string };
   findings: Array<{ severity: Severity }>;
   sbom: CycloneDxAiSbom;
@@ -61,6 +62,8 @@ export interface HubScanRecord {
     selected_non_weight_files_not_scanned: string[];
     rejected_file_count: number;
     metadata_warnings: string[];
+    shard_index_audits?: Array<{path:string} & ReturnType<typeof auditSafeTensorsShardIndex>>;
+    tool_execution_gaps?:Array<{path:string;tool:string;outcome:string;diagnostic:string}>;
   };
 }
 import type { SigningKeyring } from "./security.ts";
@@ -420,6 +423,11 @@ export function analyzeStaticRedTeamSurface(artifacts: PulledTextArtifact[]): St
   for (const art of artifacts) {
     const base = path.posix.basename(art.path).toLowerCase();
     filesInspected.push(art.path);
+    if(isPromptAsset(art.path)){
+      capabilities.add("bundled_prompt");
+      recommendedProbes.add("direct_prompt_injection");
+      recommendedProbes.add("system_prompt_leak");
+    }
 
     if (base === "config.json") {
       try {
@@ -762,6 +770,19 @@ export interface HubAssessmentRequest {
   verify_payload?: boolean;
 }
 
+/** Inventory entries remain in the BOM even when their content could not be inspected. */
+export function unscannedRepositoryComponents(coverage:HubScanRecord["hf_repository_scan"],scannedPaths:Set<string>,revision:string):CycloneDxAiSbom["components"]{
+  return (coverage?.file_inventory||[]).filter(file=>file.disposition==="selected"&&!scannedPaths.has(file.path)).map(file=>({
+    type:file.priority==="critical_weight"?"machine-learning-model":"file",name:file.path,version:revision,
+    hashes:[],licenses:[],properties:[
+      {name:"hub:coverage_class",value:"NOT_INSPECTED"},
+      {name:"hub:inventory_source",value:"publisher_repository_tree"},
+      {name:"hub:scan_skip_reason",value:coverage?.skipped_files.find(skipped=>skipped.path===file.path)?.reason||"selected_file_not_scanned"},
+      {name:"hub:size_bytes",value:String(file.size_bytes??"unknown")},
+    ],
+  }));
+}
+
 export interface HubAssessmentResult {
   assessment_id: string;
   completed_at: string;
@@ -921,8 +942,8 @@ export async function runUnifiedHubAssessment(
 
     const selectedWeightPaths = new Set(weightFiles.map((file) => file.path));
     const selectedNonWeightPaths = new Set(nonWeightFiles.map((file) => file.path));
-    const weightScanCap = 16;
-    const nonWeightScanCap = 32;
+    const weightScanCap = 128;
+    const nonWeightScanCap = 128;
     for (const file of resolved.selection_plan.skipped) {
       skippedFiles.push({ path: file.path, reason: `not_selected: ${file.reason}` });
     }
@@ -1042,6 +1063,7 @@ export async function runUnifiedHubAssessment(
     }
 
     // Pull & scan custom Python code, configs, tokenizers, chat templates, README, MCP manifests
+    const stagedConfigs:Array<{file:typeof nonWeightFiles[number];dl:{bytes:Buffer;sha256:string;size_bytes:number}}>=[];
     for (const file of nonWeightFiles.slice(0, nonWeightScanCap)) {
       if (file.size !== null && file.size > maxConfigBytes) {
         skippedFiles.push({ path: file.path, reason: `exceeds_config_cap (${file.size} B > ${maxConfigBytes} B)` });
@@ -1057,6 +1079,21 @@ export async function runUnifiedHubAssessment(
         });
         const textContent = dl.bytes.toString("utf8");
         pulledTextArtifacts.push({ path: file.path, content: textContent });
+        stagedConfigs.push({file,dl});
+      } catch (err) {
+        if (err instanceof DiskGuardError) throw new HubOrchestratorError(err.code, err.message, 507);
+        skippedFiles.push({
+          path: file.path,
+          reason: err instanceof Error ? scrubSecrets(err.message) : "config/code pull failed",
+        });
+      }
+    }
+
+    // Downloads stay sequential under the shared byte cap. Only real scanner execution overlaps.
+    // At most two artifacts run together; staged content is bounded by the repository byte budget.
+    for(let offset=0;offset<stagedConfigs.length;offset+=2){
+      const results=await Promise.allSettled(stagedConfigs.slice(offset,offset+2).map(async({file,dl})=>{
+        try {
         const rec = await deps.executePipelineOnBuffer(
           principal.tenant_id,
           `${resolved.parsed.repo_id.replace("/", "_")}/${file.path}`,
@@ -1078,15 +1115,21 @@ export async function runUnifiedHubAssessment(
           findings_count: rec.findings.length,
           coverage_class: "FULL",
         });
-      } catch (err) {
-        if (err instanceof DiskGuardError) throw new HubOrchestratorError(err.code, err.message, 507);
-        skippedFiles.push({
-          path: file.path,
-          reason: err instanceof Error ? scrubSecrets(err.message) : "config/code pull failed",
-        });
-      }
+        } catch(err) {
+          if(err instanceof DiskGuardError)throw new HubOrchestratorError(err.code,err.message,507);
+          skippedFiles.push({path:file.path,reason:err instanceof Error?scrubSecrets(err.message):"config/code scan failed"});
+        }
+      }));
+      const failed=results.find(result=>result.status==="rejected");
+      if(failed?.status==="rejected")throw failed.reason;
     }
 
+    const shardIndexAudits=pulledTextArtifacts.filter(file=>/\.safetensors\.index\.json$/i.test(file.path)).map(file=>{
+      const directory=path.posix.dirname(file.path),prefix=directory==="."?"":directory+"/";
+      const present=weightFiles.filter(weight=>weight.path.startsWith(prefix)).map(weight=>weight.path.slice(prefix.length));
+      return {path:file.path,...auditSafeTensorsShardIndex(file.content,present)};
+    });
+    const toolExecutionGaps=allScanRecords.flatMap(record=>(record.consensus.per_tool||[]).filter(tool=>["error","tool_unavailable"].includes(tool.outcome)).map(tool=>({path:scannedFiles.find(file=>file.scan_id===record.scan_id)?.path||record.artifact.file_name,tool:tool.tool,outcome:tool.outcome,diagnostic:scrubSecrets(tool.diagnostic||"No diagnostic returned")})));
     const pullAndScanMs = Math.round((performance.now() - tPull) * 10) / 10;
     const scanOnlyMs = Math.round((performance.now() - tScan) * 10) / 10;
     stages.push({
@@ -1099,7 +1142,7 @@ export async function runUnifiedHubAssessment(
     stages.push({
       stage: "model_scan",
       label: "Multi-Format Static Scan & Policy Gate",
-      status: allScanRecords.length > 0 ? "completed" : "failed",
+      status: allScanRecords.length === 0 ? "failed" : toolExecutionGaps.length||skippedFiles.some(file=>selectedWeightPaths.has(file.path)||selectedNonWeightPaths.has(file.path))||shardIndexAudits.some(audit=>!audit.valid)?"partial":"completed",
       duration_ms: scanOnlyMs,
       detail: `Scanned ${scannedFiles.length} artifact(s) across weights, custom Python, configs, and chat templates.`,
     });
@@ -1133,6 +1176,8 @@ export async function runUnifiedHubAssessment(
       selected_non_weight_files_not_scanned: skippedNonWeightFiles.map((file) => file.path),
       rejected_file_count: resolved.selection_plan.rejected.length,
       metadata_warnings: resolved.selection_plan.metadata_warnings,
+      shard_index_audits: shardIndexAudits,
+      tool_execution_gaps:toolExecutionGaps,
     };
   } else if (parsed.provider === "ollama" && parsed.ollama) {
     // Pull OCI manifest from Ollama Registry without downloading multi-GB weights
@@ -1437,7 +1482,7 @@ export async function runUnifiedHubAssessment(
   const primaryScan = [...allScanRecords].sort((a, b) => {
     const vDiff = (VERDICT_RANK[b.consensus.merged_verdict] || 0) - (VERDICT_RANK[a.consensus.merged_verdict] || 0);
     if (vDiff !== 0) return vDiff;
-    return b.findings.length - a.findings.length;
+    return b.findings.length - a.findings.length || a.artifact.file_name.localeCompare(b.artifact.file_name);
   })[0];
   if (hfCoverage) {
     primaryScan.hf_repository_scan = hfCoverage;
@@ -1455,6 +1500,11 @@ export async function runUnifiedHubAssessment(
     for (const f of rec.findings) {
       sevCounts[f.severity]++;
     }
+  }
+  for(const audit of hfCoverage?.shard_index_audits||[])for(const finding of audit.findings){
+    totalFindings++;sevCounts[finding.severity]++;
+    if(finding.severity==="high"||finding.severity==="critical")overallVerdict=worseVerdict(overallVerdict,"SUSPICIOUS");
+    else if(finding.severity!=="info")overallVerdict=worseVerdict(overallVerdict,"REVIEW");
   }
 
   // Stage 3: Static Surface Analysis + Enriched CycloneDX 1.6 AISBOM
@@ -1501,6 +1551,11 @@ export async function runUnifiedHubAssessment(
         { name: "hub:provider", value: parsed.provider },
         { name: "hub:source_url", value: parsed.canonical_url },
         { name: "hub:revision", value: resolvedRevision },
+        ...(hfCoverage?[
+          {name:"hub:repository_listing_complete",value:String(hfCoverage.repository_listing_complete)},
+          {name:"hub:weight_structural_coverage_complete",value:String(hfCoverage.weight_coverage_complete)},
+          {name:"hub:weight_content_coverage_complete",value:String(hfCoverage.weight_content_coverage_complete)},
+        ]:[]),
         ...(staticSurface.model_metadata.base_model ? [{ name: "aibom:base_model", value: staticSurface.model_metadata.base_model }] : []),
         ...(staticSurface.model_metadata.architectures.length > 0
           ? [{ name: "aibom:architectures", value: staticSurface.model_metadata.architectures.join(",") }]
@@ -1524,6 +1579,7 @@ export async function runUnifiedHubAssessment(
           ...(sf.sha256_kind === "repository_identity" ? [{ name: "hub:repository_identity_sha256", value: sf.sha256 }] : []),
         ],
       })),
+    ...unscannedRepositoryComponents(hfCoverage,new Set(scannedFiles.map(file=>file.path)),resolvedRevision),
     ...extractedDeps.map((dep) => ({
       type: "library",
       name: dep.name,

@@ -1,5 +1,15 @@
 # Current validation status
 
+## Large remote repositories (2026-12-16, latest update)
+
+Real authenticated platform API assessments covered pinned Liquid LFM2 24B, Ministral 3 14B, Qwen 3.5 35B and Qwen 3.5 122B repositories. Published weights total roughly 401 GB; bounded header/configuration reads replaced full weight downloads. All 1/5/14/39 selected weight files were structurally inspected, independent file inventories matched, and the four CycloneDX exports/signatures passed their available checks. These are not full payload or model-behavior verdicts.
+
+Fixed omissions of SYSTEM_PROMPT.txt and license assets, native vocabulary/Tekken structure coverage, the 16-weight cap, missing shard-index integration, disappearance of unscanned files from AI SBOM, hidden external-engine failures, and bounded scanner process termination. Native Mistral Tekken and system-prompt checks passed on real files. ModelAudit still fails/incompletely parses some large tokenizer JSON; these gaps remain visible and make the scan stage partial. ModelScan/Fickling are not passed synthetic partial weights. No general detection accuracy or paid-product parity is established.
+
+Latest measured responses: Liquid 30.30 s, Ministral 131.24 s, Qwen 35B 136.41 s, Qwen 122B 173.94 s. Timings are individual observations with changed coverage and some concurrent diagnostic workloads, not controlled before/after speedups. Earlier intermediate runs were faster on several targets, but that does not establish an SLO. Latest focused checks: 31 passed across five files; additional prior security/evidence checks overlap. Forty browser screens and 24 workspace panels passed with real scan data. See `benchmarks/large-remote-model-assessment.json` and LIVE_TEST_REPORT.md for measurements, provenance and limitations. Nine existing Markdown documents are retained; no new Markdown reports were added.
+
+Earlier status sections below are historical snapshots.
+
 ## Remote-first workspace update (2026-12-16, later assessment)
 
 Model Scanning starts from a remote Hugging Face repository. AI SBOM now opens on remote repository generation, with local-project generation in an advanced tab. AI Red Teaming separates Remote model tests, Injection detection, Authorized research and Provider setup. Live provider discovery performs no inference; explicit consent is required for a budgeted connection check or evidence conversation. Saved scan selection carries into the evidence workflow. Credentials remain server-side. Forty browser screens and 24 workspace panels passed accessibility/overflow/error checks across light/dark desktop/tablet layouts. A separate real UI-to-Groq GPT OSS 20B connection check passed.

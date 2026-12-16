@@ -239,15 +239,15 @@ export function auditSafeTensorsShardIndex(
   if (extra.length > 0) {
     findings.push({
       code: "ST-IDX-EXTRA-SHARDS",
-      severity: "medium",
+      severity: "info",
       category: "artifact_integrity",
-      title: `Sharded SafeTensors directory contains ${extra.length} unreferenced extra shard(s)`,
+      title: `Repository contains ${extra.length} unreferenced SafeTensors file(s); these may be alternative model variants and need separate inspection`,
       evidence: [`extra=${extra.slice(0, 10).join(",")}`],
     });
   }
 
   return {
-    valid: findings.length === 0,
+    valid: missing.length === 0 && inconsistent.length === 0,
     referenced_shards: referenced,
     missing_shards: missing,
     extra_shards: extra,

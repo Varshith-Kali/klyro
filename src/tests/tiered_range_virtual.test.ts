@@ -72,6 +72,11 @@ describe("Workstream 2 — Production Tiered Range Scanner & Zero-Disk Virtual R
     expect(result.valid).toBe(false);
     expect(result.missing_shards).toContain("a/model.safetensors");
   });
+  it("does not call a complete index corrupt because an independently scanned alternative file coexists",()=>{
+    const audit=auditSafeTensorsShardIndex(JSON.stringify({weight_map:{w:"model-00001-of-00001.safetensors"}}),["model-00001-of-00001.safetensors","consolidated.safetensors"]);
+    expect(audit.valid).toBe(true);expect(audit.extra_shards).toEqual(["consolidated.safetensors"]);
+    expect(audit.findings[0].severity).toBe("info");
+  });
 
   it("inspects 140 GB SafeTensors header with <20 KB transferred and audits sharded indexes", async () => {
     const total140Gb = 140 * 1024 * 1024 * 1024;
