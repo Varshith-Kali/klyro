@@ -6,6 +6,7 @@ import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } f
 import { endpointRequestHeaders } from "./endpoint-auth.ts";
 import { assertProviderTestAllowed, assertDefensiveClassifierPayload, type TestClass } from "./provider-policy.ts";
 import { reserveRemoteQuota } from "./provider-quota.ts";
+import {prepareOpenRouterPayload} from "./openrouter-ai.ts";
 
 /** Resolve once, validate, then pin that address for the connection. Redirects are never followed. */
 export async function postScopedEndpoint(target: string, payload: unknown, allowlist: string[], timeoutMs = 15_000, testClass: TestClass = "ADVERSARIAL"): Promise<Response> {
@@ -14,6 +15,7 @@ export async function postScopedEndpoint(target: string, payload: unknown, allow
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || isMetadataAddress(host) || !allowlist.map(canonicalizeHostname).includes(host)) throw new Error("Endpoint is outside the authorized HTTP(S) host scope.");
   assertProviderTestAllowed(target, testClass);
   if (testClass === "DEFENSIVE_CLASSIFICATION") assertDefensiveClassifierPayload(target, payload);
+  if(host==="openrouter.ai")payload=await prepareOpenRouterPayload(target,payload);
   const encoded = Buffer.from(JSON.stringify(payload));
   if (encoded.length > 1024 * 1024) throw new Error("Inference request exceeds the 1 MiB body bound.");
   const started = Date.now();

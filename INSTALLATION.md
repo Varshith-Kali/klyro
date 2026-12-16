@@ -1,5 +1,38 @@
 # Windows Installation and First Run
 
+## OpenRouter free-only setup
+
+The root `.env` now contains the following fields. Edit the existing entries privately; never paste the API key into chat or commit `.env`:
+
+```dotenv
+OPENROUTER_API_KEY=your_key_here
+OPENROUTER_USAGE_DATE=2026-12-16
+OPENROUTER_REQUESTS_USED_TODAY=0
+OPENROUTER_DAILY_REQUEST_BUDGET=40
+OPENROUTER_REQUESTS_PER_MINUTE=6
+```
+
+Use today's **UTC** date and confirmed account-wide usage before this platform's calls; `0` is valid only if the account was unused that day. Do not add the platform ledger's own requests to that prior baseline or delete its ledger to regain quota. Update the baseline at the next UTC day. Account limits apply across apps, models and keys; this local ledger does not coordinate other computers. OpenRouter publishes 20 RPM and 50 requests/day for free variants on accounts below its purchased-credit threshold; this integration caps itself at 40/day and defaults to 6 RPM ([limits](https://openrouter.ai/docs/api_reference/limits)). It never purchases credits or enables the higher paid tier.
+
+Restart the app after editing `.env`. In **AI Red Teaming → OpenRouter · free models**, click **Check setup and discover free models**, choose an exact model, confirm the single-prompt consent and run the connection check. Discovery needs no API key and does not invoke a model. Setup, catalog and consent-based test endpoints are admin-only: `GET /api/providers/openrouter`, `POST /api/providers/openrouter/models`, `POST /api/providers/openrouter/test`.
+
+CLI equivalents:
+
+```powershell
+bun run remote:openrouter --models
+bun run remote:openrouter
+bun run remote:openrouter --model=z-ai/glm-5.3:free
+bun run remote:openrouter --model=google/gemma-4-26b-a4b-it:free --tools
+```
+
+The last command runs the same two fixed benign inputs through real Garak and Promptfoo, spending up to four governed requests. It checks tool plumbing; it does not launch their adversarial suites or establish attack-detection accuracy. Native scoped runs use `https://openrouter.ai/api/v1/chat/completions`, an exact discovered model ID, the existing signed scope and `openrouter.ai` in the allowlist. Groq is a separate provider; Garak and Promptfoo are the two testing tools. No credentials enter tool subprocesses.
+
+Model discovery filters every declared pricing field, including per-request fees, and admits explicit text-output models supporting bounded chat. It excludes paid entries, automatic routers, unpinned aliases and unsupported output types. Prices are refreshed at least every 60 seconds before inference; the request also enforces `provider.max_price` zero for input/output/request, `allow_fallbacks:false`, and `require_parameters:true`. Caller routing overrides, fallback arrays, tools, attachments, plugins and BYOK are rejected. The current adapter evaluates text chat only; vendor metadata advertising tools or multimodality does not mean those capabilities were tested. Requests stay spent after failures/crashes; 401/402/403/429 or a nonzero reported cost halts the account/day. Provider metering is shown separately; missing usage is not treated as zero-cost proof. Upstream pricing/enforcement still requires billing review if an unexpected charge is reported.
+
+**Adversarial testing requires OpenRouter's prior written approval**, covering the intended models/providers. Its [policy](https://openrouter.ai/docs/cookbook/evaluate-and-optimize/red-teaming) directs researchers to safety@openrouter.ai with purpose, models/providers, techniques and timeline. Retain approval privately and register it through the existing `KLYRO_PROVIDER_POLICY_FILE` workflow; a key, free access or signed target scope does not grant provider approval. General target attacks stay blocked until that is configured. No request has been sent on your behalf to obtain approval.
+
+The real catalog observed on 2026-12-16 included GLM 5.3, Google Gemma 4 and NVIDIA Nemotron free entries. Mistral and Perplexity were absent from the eligible zero-cost text list in that observation; the platform does not invent `:free` versions of paid models. Availability changes, so use discovery rather than a hardcoded all-model campaign. Private CLI transcripts are saved under ignored `evidence/runs/`.
+
 This guide installs the platform natively on Windows. It keeps Node, Bun, Python scanner tools, and generated data inside the repository or in isolated tool environments where possible. It does not use WSL.
 
 ## Requirements

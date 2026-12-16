@@ -1,5 +1,11 @@
 # Authorization register
 
+## OpenRouter setup — reviewed 2026-12-16
+
+Official [models catalog](https://openrouter.ai/models), public `GET https://openrouter.ai/api/v1/models`, [limits](https://openrouter.ai/docs/api_reference/limits), [routing constraints](https://openrouter.ai/docs/guides/routing/provider-selection), [terms §7.11/§8](https://openrouter.ai/terms) and [red-teaming policy](https://openrouter.ai/docs/cookbook/evaluate-and-optimize/red-teaming) reviewed. Public catalog reads only during setup; no OpenRouter key supplied, model inference or target attacks performed. User authorized adding backend configuration, not provider approval on OpenRouter's behalf. BENIGN integration checks are enabled conditionally on account/model terms and confirmed quota. ADVERSARIAL remains blocked without written provider approval covering the models/providers/techniques. Private permission records require `written_permission`; an `owner_authorized` declaration cannot override this provider rule. No safety-approval email was sent.
+
+The observed public catalog had 9 eligible text models after all-price-field filtering; no paid model is automatically given a `:free` suffix. Free availability and zero token prices alone do not establish all-fee eligibility, capacity or permission. Shared local caps use the lower free tier without buying credits. Evidence is private and ignored; setup documentation contains no keys or account identifiers.
+
 This register records targets and network activity used in the local validation. It does not authorize broader third-party testing.
 
 ## Current live campaign permissions — reviewed 2026-12-15

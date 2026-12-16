@@ -13,7 +13,7 @@ import { RedTeamCountingGateway } from "../../server/redteam-gateway.ts";
 afterEach(() => vi.unstubAllEnvs());
 
 describe("provider policy: generated controls, not empirical model accuracy", () => {
-  for (const host of ["api.groq.com", "api.cloudflare.com", "gateway.ai.cloudflare.com"]) {
+  for (const host of ["api.groq.com", "api.cloudflare.com", "gateway.ai.cloudflare.com","openrouter.ai"]) {
     for (const role of ["target", "attacker", "grader"] as const) {
       it(`blocks ${host} adversarial ${role} before transport`, async () => {
         expect(() => assertProviderTestAllowed(`https://${host}/v1/chat/completions`, "ADVERSARIAL", role)).toThrow("Provider policy blocks");

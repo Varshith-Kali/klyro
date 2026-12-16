@@ -9,6 +9,7 @@ export function endpointRequestHeaders(target: string, environment: NodeJS.Proce
     : standardPort && host === "api.openai.com" ? environment.OPENAI_API_KEY
       : standardPort && host === "api.anthropic.com" ? environment.ANTHROPIC_API_KEY
         : standardPort && host === "api.groq.com" ? environment.GROQ_API_KEY
+          : standardPort && host === "openrouter.ai" && ["/api/v1/chat/completions","/api/v1/key"].includes(url.pathname) && !url.search && !url.hash ? environment.OPENROUTER_API_KEY
           : standardPort && host === "api.cloudflare.com" && /^[a-f0-9]{32}$/i.test(environment.CLOUDFLARE_ACCOUNT_ID?.trim()||"") && url.pathname.startsWith(`/client/v4/accounts/${environment.CLOUDFLARE_ACCOUNT_ID!.trim().toLowerCase()}/ai/`) ? environment.CLOUDFLARE_API_TOKEN
         : url.host.toLowerCase() === environment.KLYRO_REDTEAM_AUTH_HOST?.trim().toLowerCase() ? environment.KLYRO_REDTEAM_API_KEY : undefined;
   if (credential?.trim()) {

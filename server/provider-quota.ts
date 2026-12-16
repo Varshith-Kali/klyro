@@ -3,6 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { reserveCloudflareQuota } from "./cloudflare-ai.ts";
+import {reserveOpenRouterQuota} from "./openrouter-ai.ts";
 
 export interface ProviderLimits {
   host: string; model: string; rpm: number; tpm: number; rpd: number; tpd: number;
@@ -146,6 +147,7 @@ export function reserveRemoteQuota(target: string, payload: unknown): { settle: 
   if (input.stream === true) throw new Error("Governed remote streaming is not yet supported; use stream:false for reconciled accounting.");
   if (typeof input.model !== "string" || !input.model.trim()) throw new Error("Remote inference requires an explicit model for quota accounting.");
   if (host === "api.cloudflare.com") return reserveCloudflareQuota(target,payload);
+  if (host === "openrouter.ai") return reserveOpenRouterQuota(target,payload);
   if (host === "gateway.ai.cloudflare.com") throw new Error("Cloudflare gateway billing/fallback routes are disabled in free-only mode. Use the configured direct account endpoint.");
   const limits = readProviderLimits(host, input.model);
   const outputLimit = input.max_completion_tokens ?? input.max_tokens;

@@ -3,6 +3,8 @@ import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import { QuotaBlockedError } from "./provider-quota.ts";
 import { cloudflareStatus, cloudflareLiveModels, runCloudflareBenign } from "./cloudflare-provider.ts";
+import {openRouterStatus,openRouterCatalog,runOpenRouterBenign} from "./openrouter-provider.ts";
+import {OpenRouterQuotaError} from "./openrouter-ai.ts";
 import { planTargetProbes, planCombinedTargetProbes, parseTargetProbeProfile } from "./probe-planner.ts";
 import { canonicalizeHostname } from "./ssrf.ts";
 import crypto from "node:crypto";
@@ -2263,6 +2265,14 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
 
   app.get("/api/providers/cloudflare", requireAccess("admin", "run:redteam"), (_req,res)=>res.json(cloudflareStatus()));
+  app.get("/api/providers/openrouter",requireAccess("admin","run:redteam"),(_req,res)=>res.json(openRouterStatus()));
+  app.post("/api/providers/openrouter/models",requireAccess("admin","run:redteam"),async(_req,res)=>{
+    try{res.json(await openRouterCatalog());}catch(error){res.status(502).json({error:scrubSecrets(error instanceof Error?error.message:"OpenRouter catalog unavailable")});}
+  });
+  app.post("/api/providers/openrouter/test",requireAccess("admin","run:redteam"),async(req,res)=>{
+    if(req.body?.consent_remote_processing!==true||typeof req.body.model!=="string"){res.status(400).json({error:"Select an exact free catalog model ID and confirm remote processing consent."});return;}
+    try{res.json(await runOpenRouterBenign(req.body.model));}catch(error){if(error instanceof OpenRouterQuotaError&&error.retryAfterMs>0)res.setHeader("Retry-After",String(Math.ceil(error.retryAfterMs/1000)));res.status(error instanceof OpenRouterQuotaError?429:502).json({error:scrubSecrets(error instanceof Error?error.message:"OpenRouter test failed")});}
+  });
   app.post("/api/providers/cloudflare/models", requireAccess("admin", "run:redteam"), async (_req,res)=>{
     try{res.json(await cloudflareLiveModels());}catch(error){res.status(502).json({error:error instanceof Error?scrubSecrets(error.message):"Cloudflare catalog unavailable"});}
   });
@@ -2850,6 +2860,9 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/redteam/judge/calibration": { get: { summary: "Tenant-scoped reviewed judge calibration" }, post: { summary: "Import two-reviewer JSONL calibration dataset" } },
         "/api/redteam/detect-input": { post: { summary: "Consent-based remote defensive input classification; not target exploitation or security clearance", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["text", "consent_remote_processing"], properties: { text: { type: "string", description: "Public/synthetic untrusted input, 1–480 UTF-8 bytes; never silently truncated" }, model: { type: "string", enum: [...DEFENSIVE_DETECTOR_MODELS] }, consent_remote_processing: { type: "boolean", enum: [true] } } } } } }, responses: { "200": { description: "Observed classifier decision; a negative result is not security clearance" }, "400": { description: "Invalid input, model or missing consent" }, "429": { description: "Provider quota/cooldown prevents dispatch" }, "502": { description: "Remote classifier unavailable or malformed; no clean verdict inferred" } } } },
         "/api/providers/cloudflare": { get: { summary: "Admin-only Cloudflare readiness and conservative account-wide free budget; no credentials returned" } },
+        "/api/providers/openrouter":{get:{summary:"Admin-only OpenRouter free-only setup, shared request budget and provider permission status"}},
+        "/api/providers/openrouter/models":{post:{summary:"Discover live zero-cost explicit text model IDs; no inference or key required"}},
+        "/api/providers/openrouter/test":{post:{summary:"Consent-based bounded READY connection check; no paid/model fallback"}},
         "/api/providers/cloudflare/models": { post: { summary: "Read real Cloudflare catalog and intersect reviewed free-only eligibility; no inference" } },
         "/api/providers/cloudflare/test": { post: { summary: "Consent-based fixed benign Cloudflare inference, shared Neuron reservations, no paid fallback" } },
         "/api/redteam/probe-plan": { post: { summary: "Plan probes from explicit application capabilities, oracle availability, executor coverage and provider permission" } },

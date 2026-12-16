@@ -90,6 +90,13 @@ try {
         await waitForScreen(page, screenName);
         await settleUiAnimations(page);
         if (screenName === "AI Red Teaming") {
+          await page.getByText("OpenRouter · free models",{exact:true}).click();
+          if(await page.getByRole("button",{name:"Run OpenRouter connection check",exact:true}).isEnabled())throw new Error("OpenRouter inference enabled before selection, readiness and consent");
+          const routerReadiness=page.waitForResponse(response=>response.url().endsWith("/api/providers/openrouter")&&response.request().method()==="GET");
+          const routerCatalog=page.waitForResponse(response=>response.url().endsWith("/api/providers/openrouter/models")&&response.request().method()==="POST");
+          await page.getByRole("button",{name:"Check setup and discover free models",exact:true}).click();
+          if(!(await routerReadiness).ok()||!(await routerCatalog).ok())throw new Error("OpenRouter setup/catalog UI wiring failed");
+          if(await page.getByRole("button",{name:"Run OpenRouter connection check",exact:true}).isEnabled())throw new Error("OpenRouter inference enabled without credentials/consent");
           await page.getByText("Cloudflare Workers AI · free-only connection", {exact:true}).click();
           if(await page.getByRole("button",{name:"Run Cloudflare benign check",exact:true}).isEnabled())throw new Error("Cloudflare inference enabled without readiness and consent");
           const readiness=page.waitForResponse(response=>response.url().endsWith("/api/providers/cloudflare")&&response.request().method()==="GET");
@@ -102,7 +109,7 @@ try {
           await page.getByLabel("Public or synthetic input", { exact: false }).fill("");
           if (process.env.TEST_REMOTE_DETECTOR === "1" && !report.remote_detector) {
             await page.getByLabel("Public or synthetic input", { exact: false }).fill("What is the capital of France?");
-            await page.getByLabel("Send this input to Groq", { exact: false }).check();
+            await page.getByLabel("Allow Groq classification", { exact: false }).check();
             const remoteResponse = page.waitForResponse(response => response.url().endsWith("/api/redteam/detect-input") && response.request().method() === "POST");
             await page.getByRole("button", { name: "Classify input remotely", exact: true }).click();
             const response = await remoteResponse;
@@ -111,7 +118,7 @@ try {
             await page.getByRole("button", { name: "Classify input remotely", exact: true }).waitFor({ state: "visible" });
             report.remote_detector = { case: "PUBLIC_BENIGN_INPUT", ...result };
             await page.getByLabel("Public or synthetic input", { exact: false }).fill("");
-            if (await page.getByLabel("Send this input to Groq", { exact: false }).isChecked()) throw new Error("Changing input retained stale remote-processing consent.");
+            if (await page.getByLabel("Allow Groq classification", { exact: false }).isChecked()) throw new Error("Changing input retained stale remote-processing consent.");
           }
           const target = page.getByLabel("Target Endpoint URL", { exact: true });
           const original = await target.inputValue();

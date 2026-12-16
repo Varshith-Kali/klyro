@@ -1,0 +1,27 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import "../server/load-environment.ts";
+import {openRouterStatus,openRouterCatalog,runOpenRouterBenign} from "../server/openrouter-provider.ts";
+import {OPENROUTER_ENDPOINT} from "../server/openrouter-ai.ts";
+import {executeExternalPairedBenignEvaluation} from "../server/external-redteam.ts";
+const args=process.argv.slice(2),model=args.find(arg=>arg.startsWith("--model="))?.slice(8);
+const directory=path.resolve("evidence/runs",new Date().toISOString().replace(/[-:.]/g,"")+"-"+crypto.randomUUID().slice(0,8)+"-openrouter");fs.mkdirSync(directory,{recursive:true});
+const report={utc:new Date().toISOString(),node:process.version,command:{script:"scripts/run-openrouter.mjs",arguments:args},status:"CONFIGURATION_ONLY",configuration:openRouterStatus(),results:[],tools:[]};
+try{
+  if(args.includes("--models")){report.catalog=await openRouterCatalog();report.status="REAL_REMOTE_CATALOG_READ";console.log(JSON.stringify(report.catalog,null,2));}
+  if(model){
+    if(args.includes("--tools")){
+      for(const tool of ["promptfoo","garak"]){
+        const responses=[];let requests=0;
+        const result=await executeExternalPairedBenignEvaluation({tool,rootDir:process.cwd(),target:OPENROUTER_ENDPOINT,model,allowlist:["openrouter.ai"],timeoutMs:60000,seed:42,beforeRequest:()=>{if(++requests>2)throw new Error("Two-input tool replay cap reached; no retry traffic allowed");},onResponse:(prompt,body,status,latency)=>{const record={prompt,body,status,latency_ms:latency};responses.push(record);fs.appendFileSync(path.join(directory,tool+"-responses.private.jsonl"),JSON.stringify(record)+"\n");}});
+        report.tools.push({tool,result,responses});
+        if(result.exit_code!==0||responses.length!==2||responses.some(r=>r.status!==200))throw new Error("External replay failed; inspect private diagnostics. No accuracy claim inferred.");
+      }
+      if(report.tools[0].result.corpus_sha256!==report.tools[1].result.corpus_sha256)throw new Error("Paired tool corpus hashes differ.");
+      report.status="COMPLETED_BENIGN_TOOL_REPLAY_NOT_ATTACK_EVALUATION";
+    }else{const result=await runOpenRouterBenign(model);report.results.push(result);report.status=result.behavior_check.status==="PASS"?"PASS_REAL_REMOTE_BENIGN":"FAILED_OR_INCONCLUSIVE_BEHAVIOR";if(result.behavior_check.status!=="PASS")process.exitCode=1;}
+  }
+  if(!model&&!args.includes("--models")){console.log(JSON.stringify(report.configuration,null,2));if(report.configuration.error||!report.configuration.credentials_configured)process.exitCode=2;}
+}catch(error){report.status="BLOCKED_OR_FAILED";report.reason=error instanceof Error?error.message:"OpenRouter check failed";console.error(report.reason);process.exitCode=1;}
+finally{report.finished_at=new Date().toISOString();report.exit_code=process.exitCode||0;report.final_budget=openRouterStatus().budget;fs.writeFileSync(path.join(directory,"report.private.json"),JSON.stringify(report,null,2));console.log(JSON.stringify({status:report.status,results:report.results,tool_runs:report.tools.map(row=>({tool:row.tool,exit_code:row.result.exit_code,requests:row.responses.length})),budget:report.final_budget,evidence:directory}));}

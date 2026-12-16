@@ -12,6 +12,8 @@ pwsh -File run-native.ps1
 
 Open `http://127.0.0.1:3000`. The launcher checks the native environment, builds the UI and starts the backend. Follow [installation and setup](INSTALLATION.md) for pinned runtimes, scanner environments, first-run credentials and ignored `.env` configuration. No WSL is required. A POSIX native launcher is available as `bash run-native.sh`.
 
+OpenRouter setup is documented in [the free-only configuration guide](INSTALLATION.md#openrouter-free-only-setup). Add `OPENROUTER_API_KEY` privately to `.env`, confirm today's prior usage, and discover eligible models from **AI Red Teaming → OpenRouter · free models**.
+
 ## What the platform does
 
 - **Model Scanning:** inventories repository files, applies format-specific static inspection and external engines, and reports scanned, skipped, unsupported and header-only coverage explicitly. Hashing all bytes does not prove model behavior safe.

@@ -10,6 +10,9 @@ describe("inference credential host binding", () => {
     expect(endpointRequestHeaders("https://inference.example/v1/chat/completions", environment).Authorization).toBe("Bearer test-only-custom-marker");
     const remote = { GROQ_API_KEY: "generated-groq-control", CLOUDFLARE_API_TOKEN: "generated-cf-control", CLOUDFLARE_ACCOUNT_ID:"a".repeat(32) };
     expect(endpointRequestHeaders("https://api.groq.com/openai/v1/models", remote).Authorization).toBe("Bearer generated-groq-control");
+    const openrouter={OPENROUTER_API_KEY:"generated-openrouter-control"};
+    expect(endpointRequestHeaders("https://openrouter.ai/api/v1/chat/completions",openrouter).Authorization).toBe("Bearer generated-openrouter-control");
+    for(const url of ["http://openrouter.ai/api/v1/chat/completions","https://openrouter.ai:8443/api/v1/chat/completions","https://openrouter.ai.attacker.invalid/api/v1/chat/completions","https://openrouter.ai/api/v1/chat/completions?route=other","https://openrouter.ai/unknown"])expect(endpointRequestHeaders(url,openrouter).Authorization).toBeUndefined();
     expect(endpointRequestHeaders(`https://api.cloudflare.com/client/v4/accounts/${remote.CLOUDFLARE_ACCOUNT_ID}/ai/models/search`, remote).Authorization).toBe("Bearer generated-cf-control");
     expect(endpointRequestHeaders(`https://api.cloudflare.com/client/v4/accounts/${"b".repeat(32)}/ai/v1/chat/completions`, remote).Authorization).toBeUndefined();
     for (const url of ["http://api.groq.com/", "https://api.groq.com:8443/", "https://api.groq.com.attacker.invalid/", "https://api.cloudflare.com.attacker.invalid/"]) expect(endpointRequestHeaders(url,remote).Authorization).toBeUndefined();

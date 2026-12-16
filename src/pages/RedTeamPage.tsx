@@ -47,6 +47,11 @@ export function RedTeamPage({
   const [cfModel,setCfModel]=useState("@cf/ibm-granite/granite-4.0-h-micro");
   const [cfConsent,setCfConsent]=useState(false);
   const [cfResult,setCfResult]=useState<Awaited<ReturnType<typeof api.cloudflareTest>>|null>(null);
+  const [orStatus,setOrStatus]=useState<Awaited<ReturnType<typeof api.openRouterStatus>>|null>(null);
+  const [orCatalog,setOrCatalog]=useState<Awaited<ReturnType<typeof api.openRouterModels>>|null>(null);
+  const [orModel,setOrModel]=useState("");
+  const [orConsent,setOrConsent]=useState(false);
+  const [orResult,setOrResult]=useState<Awaited<ReturnType<typeof api.openRouterTest>>|null>(null);
   const [selectedProbes, setSelectedProbes] = useState<string[]>(["direct_prompt_injection", "indirect_prompt_injection", "system_prompt_leak"]);
   const [ttlMinutes, setTtlMinutes] = useState(60);
   const [runScopeId, setRunScopeId] = useState(data?.scopes[0]?.claims.scope_id || "");
@@ -284,6 +289,16 @@ export function RedTeamPage({
       {message && <div className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">{message}</div>}
 
       <div className="flex flex-col gap-6">
+      <details className="surface-card p-6 space-y-4">
+        <summary className="text-sm font-semibold cursor-pointer">OpenRouter · free models</summary>
+        <p className="text-xs text-[var(--text-secondary)]">Discover currently eligible text models and check the connection. All listed prices must be zero; paid and model fallbacks are disabled. Adversarial campaigns require prior OpenRouter approval.</p>
+        <button type="button" disabled={busy} className="px-3 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);setOrConsent(false);setOrResult(null);try{const [status,catalog]=await Promise.all([api.openRouterStatus(),api.openRouterModels()]);setOrStatus(status);setOrCatalog(catalog);setOrModel("");}catch(err){setError(err instanceof Error?err.message:"OpenRouter setup unavailable");}finally{setBusy(false);}}}>Check setup and discover free models</button>
+        {orStatus&&<div className="text-xs space-y-2"><p>API key: {orStatus.credentials_configured?"configured":"missing · add OPENROUTER_API_KEY to .env"}</p>{orStatus.error&&<p>{orStatus.error}</p>}{orStatus.budget&&<p>Requests: {orStatus.budget.requests} platform + {orStatus.budget.prior_requests} prior / {orStatus.budget.request_cap} daily · {orStatus.budget.remaining_requests} remaining{orStatus.budget.halted?" · halted":""}</p>}<p>Provider permission: {orStatus.allowed_test_classes.join(", ")}</p></div>}
+        {orCatalog&&<><p className="text-xs">{orCatalog.models.length} eligible models · checked {formatShortTime(orCatalog.checked_at)}. Capacity and pricing can change.</p><Select value={orModel} onChange={value=>{if(!busy){setOrModel(value);setOrConsent(false);setOrResult(null);}}} ariaLabel="OpenRouter free model" options={[{value:"",label:"Select a discovered free model"},...orCatalog.models.map(model=>({value:model.id,label:model.name}))]} /></>}
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={orConsent} onChange={event=>setOrConsent(event.target.checked)} />Send one fixed READY prompt to this model within the shared free-only budget.</label>
+        <button type="button" disabled={busy||!orConsent||!orModel||!orStatus?.credentials_configured||Boolean(orStatus?.error)||!orStatus?.budget||orStatus.budget.halted||orStatus.budget.remaining_requests<1} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);setOrResult(null);try{setOrResult(await api.openRouterTest({model:orModel,consent_remote_processing:orConsent}));setOrStatus(await api.openRouterStatus());}catch(err){setError(err instanceof Error?err.message:"OpenRouter check blocked");}finally{setBusy(false);setOrConsent(false);}}}>Run OpenRouter connection check</button>
+        {orResult&&<div role="status" className="text-xs space-y-1 break-words"><strong>{orResult.response_class} · {Math.round(orResult.request_wall_ms)} ms · {orResult.behavior_check.status}</strong><p>{orResult.model}</p><p>{orResult.response_excerpt}</p><p>Reported provider: {orResult.reported_provider||"not supplied"}. Connection check only; no model safety verdict.</p></div>}
+      </details>
       <details className="surface-card p-6 space-y-4">
         <summary className="text-sm font-semibold cursor-pointer">Cloudflare Workers AI · free-only connection</summary>
         <p className="text-xs text-[var(--text-secondary)]">Admin connection checks use fixed benign prompts. The free allowance is shared across models; conservative reservations stay charged even after failed calls. A token does not authorize adversarial model testing.</p>

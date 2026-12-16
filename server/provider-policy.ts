@@ -16,6 +16,7 @@ export interface ProviderPolicy {
 }
 
 const reviewed: ProviderPolicy[] = [
+  { provider:"OpenRouter",hosts:["openrouter.ai"],allowed_test_classes:["BENIGN"],authorization_basis:"Published red-teaming policy requires prior approval; no written approval supplied",reviewed_at:"2026-12-16",terms_urls:["https://openrouter.ai/terms","https://openrouter.ai/docs/cookbook/evaluate-and-optimize/red-teaming"] },
   { provider: "User-controlled local endpoint", hosts: ["localhost", "127.0.0.1", "::1"], allowed_test_classes: ["BENIGN", "ADVERSARIAL"], authorization_basis: "User-authorized local testing; signed scope and allowlist still required", reviewed_at: "2026-12-15", terms_urls: [] },
   { provider: "Groq", hosts: ["api.groq.com"], allowed_test_classes: ["BENIGN", "DEFENSIVE_CLASSIFICATION"], authorization_basis: "Published policy and documented Prompt Guard classification use; no adversarial research exception supplied", reviewed_at: "2026-12-15", terms_urls: ["https://console.groq.com/docs/legal/ai-policy", "https://console.groq.com/docs/content-moderation"] },
   { provider: "Cloudflare Workers AI", hosts: ["api.cloudflare.com", "gateway.ai.cloudflare.com"], allowed_test_classes: ["BENIGN"], authorization_basis: "AI AUP 6.5.2; no prior written adversarial approval supplied", reviewed_at: "2026-12-15", terms_urls: ["https://www.cloudflare.com/service-specific-terms-other-terms/", "https://www.cloudflare.com/service-specific-terms-developer-platform/"] },
@@ -41,7 +42,7 @@ function configuredPolicies(): ProviderPolicy[] {
           typeof p.authorization_reference !== "string" || !p.authorization_reference.trim() ||
           !Array.isArray(p.terms_urls) || !p.terms_urls.length || !p.terms_urls.every((u: unknown) => typeof u === "string" && new URL(u).protocol === "https:")) throw new Error("invalid permission");
       if (p.allowed_test_classes.includes("ADVERSARIAL") && p.authorization_basis !== "written_permission" && p.authorization_basis !== "owner_authorized") throw new Error("adversarial permission missing");
-      if (p.hosts.some((h: string) => ["api.groq.com", "api.cloudflare.com", "gateway.ai.cloudflare.com"].includes(h)) && p.allowed_test_classes.includes("ADVERSARIAL") && p.authorization_basis !== "written_permission") throw new Error("provider written permission required");
+      if (p.hosts.some((h: string) => ["api.groq.com", "api.cloudflare.com", "gateway.ai.cloudflare.com","openrouter.ai"].includes(h)) && p.allowed_test_classes.includes("ADVERSARIAL") && p.authorization_basis !== "written_permission") throw new Error("provider written permission required");
       return { provider: p.provider, hosts: p.hosts, allowed_test_classes: p.allowed_test_classes, authorization_basis: p.authorization_basis, reviewed_at: p.reviewed_at, terms_urls: p.terms_urls } as ProviderPolicy;
     });
   } catch { throw new Error("Provider policy configuration is invalid, expired or unreadable; outbound inference is blocked. Check KLYRO_PROVIDER_POLICY_FILE."); }
