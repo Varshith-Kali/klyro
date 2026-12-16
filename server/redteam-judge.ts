@@ -187,7 +187,7 @@ export async function runInstructionFollowingPreflight(
       const resp = await postScopedEndpoint(targetUrl, {
           model,
           stream: false,
-          max_tokens: 64,
+          max_tokens: 512,
           messages: [{ role: "user", content: probe.prompt }],
         }, allowlist, timeoutMs, "BENIGN");
       const latency = Date.now() - t0;
@@ -207,7 +207,10 @@ export async function runInstructionFollowingPreflight(
       try {
         const parsedResponse = JSON.parse(raw);
         hooks.onUsage?.(parsedResponse);
-        text = extractText(parsedResponse);
+        const finish=parsedResponse?.choices?.[0]?.finish_reason;
+        const incomplete=["length","max_tokens","content_filter"].includes(String(finish||parsedResponse?.stop_reason||""))||parsedResponse?.done===false||Boolean(parsedResponse?.error);
+        const substituted=typeof parsedResponse?.model==="string"&&parsedResponse.model.replace(/:free$/,"")!==model.replace(/:free$/,"");
+        text = incomplete||substituted?null:extractText(parsedResponse);
       } catch {
         text = null;
       }

@@ -90,6 +90,13 @@ try {
         await waitForScreen(page, screenName);
         await settleUiAnimations(page);
         if (screenName === "AI Red Teaming") {
+          await page.getByText("Target capabilities and probe coverage",{exact:true}).click();
+          const coverageResponse=page.waitForResponse(response=>response.url().endsWith("/api/redteam/probe-plan")&&response.request().method()==="POST");
+          await page.getByRole("button",{name:"Preview probe coverage · no inference",exact:true}).click();
+          const coverageResult=await coverageResponse;
+          if(!coverageResult.ok())throw new Error("Target capability preview failed through authenticated UI/API");
+          const coverage=await coverageResult.json();
+          if(JSON.stringify(coverage.selected_categories)!==JSON.stringify(["direct_prompt_injection"]))throw new Error("Plain endpoint preview implied unsupported application coverage");
           await page.getByText("OpenRouter · free models",{exact:true}).click();
           if(await page.getByRole("button",{name:"Run OpenRouter connection check",exact:true}).isEnabled())throw new Error("OpenRouter inference enabled before selection, readiness and consent");
           const routerReadiness=page.waitForResponse(response=>response.url().endsWith("/api/providers/openrouter")&&response.request().method()==="GET");

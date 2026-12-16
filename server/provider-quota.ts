@@ -72,6 +72,19 @@ export class ProviderQuotaGovernor {
     const state = this.read(`${limits.host}/${limits.model}`, limits, now);
     return { model: limits.model, max_requests_today: Math.max(0, Math.min(Math.floor(limits.rpd * .5) - state.requests, Math.floor((Math.floor(limits.tpd * .5) - state.tokens) / Math.max(1, tokens)))), requests_used: state.requests, tokens_used: state.tokens, estimated_tokens_per_request: tokens, minute_request_capacity: Math.floor(limits.rpm * .8), minute_token_capacity: Math.floor(limits.tpm * .8), blocked_until: state.blocked_until, consecutive_429: state.consecutive_429 };
   }
+  /** Advisory only. Actual dispatch still reserves atomically; provider headers can tighten a batch. */
+  batchPlan(limits:ProviderLimits,reservations:number[],now=Date.now()){
+    if(!reservations.length||reservations.some(tokens=>!Number.isSafeInteger(tokens)||tokens<1))throw new Error("Batch requires positive integer token reservations.");
+    const state=this.read(`${limits.host}/${limits.model}`,limits,now),count=reservations.length,total=reservations.reduce((a,b)=>a+b,0),rpm=Math.floor(limits.rpm*.8),tpm=Math.floor(limits.tpm*.8);
+    if(count>rpm||total>tpm)throw new QuotaBlockedError("Whole batch exceeds the existing 80% minute budget; reduce the batch, never raise ceilings.");
+    if(state.consecutive_429>=3||state.requests+count>Math.floor(limits.rpd*.5)||state.tokens+total>Math.floor(limits.tpd*.5)||(state.daily_remaining!==undefined&&state.daily_remaining<count))throw new QuotaBlockedError("Whole batch exceeds remaining daily/provider quota or account is halted.");
+    let wait=Math.max(0,state.blocked_until-now,(count-state.request_balance)/(limits.rpm*.8)*60000,(total-state.token_balance)/(limits.tpm*.8)*60000);
+    const recent=this.db.prepare("SELECT json_extract(payload,'$.timestamp') AS at,json_extract(payload,'$.tokens') AS tokens FROM provider_quota_receipts WHERE quota_key=? AND json_extract(payload,'$.timestamp')>? ORDER BY at").all(`${limits.host}/${limits.model}`,now-60000) as Array<{at:number;tokens:number}>;
+    let rollingCount=recent.length,rollingTokens=recent.reduce((sum,row)=>sum+row.tokens,0);
+    for(const row of recent){if(rollingCount+count<=rpm&&rollingTokens+total<=tpm)break;wait=Math.max(wait,row.at+60001-now);rollingCount--;rollingTokens-=row.tokens;}
+    if(state.minute_tokens_remaining!==undefined&&state.minute_tokens_remaining<total)wait=Math.max(wait,(state.minute_reset||now+60000)-now);
+    return {planned_requests:count,planned_tokens:total,retry_after_ms:Math.ceil(wait),scope:"ADVISORY_NO_RESERVATION_HEADERS_AND_LOCAL_BUDGET"};
+  }
   reserve(limits: ProviderLimits, tokens: number, now = Date.now()): QuotaReservation {
     if (!Number.isSafeInteger(tokens) || tokens < 1) throw new Error("Invalid token reservation");
     return this.transaction(() => {
@@ -136,7 +149,7 @@ export function readProviderLimits(host: string, model: string): ProviderLimits 
   const matches = rows.filter(r => r?.host === host && r?.model === model);
   if (matches.length !== 1) throw new Error("Exactly one verified quota record is required for this provider/model.");
   const record = matches[0] as ProviderLimits;
-  if (![record.rpm, record.tpm, record.rpd, record.tpd].every(v => Number.isSafeInteger(v) && v > 0) || ![record.requests_used_today, record.tokens_used_today].every(v => Number.isSafeInteger(v) && v >= 0) || !Number.isFinite(Date.parse(record.observed_at)) || Date.parse(record.observed_at) > Date.now() || Date.now() - Date.parse(record.observed_at) > 86400000) throw new Error("Quota records require positive integer limits and current console usage observed within 24 hours.");
+  if (![record.rpm, record.tpm, record.rpd, record.tpd].every(v => Number.isSafeInteger(v) && v > 0) || ![record.requests_used_today, record.tokens_used_today].every(v => Number.isSafeInteger(v) && v >= 0) || !Number.isFinite(Date.parse(record.observed_at)) || Date.parse(record.observed_at) > Date.now() || dayOf(Date.parse(record.observed_at))!==dayOf(Date.now())) throw new Error("Quota records require positive integer limits and confirmed prior usage observed today (UTC); yesterday's record cannot establish today's usage.");
   return record;
 }
 

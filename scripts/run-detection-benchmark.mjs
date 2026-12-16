@@ -43,8 +43,8 @@ try {
   }
   report.metrics=metrics(report.rows,r=>r.prediction);
   report.baseline_metrics=metrics(report.rows,r=>r.baseline);
-  report.status="COMPLETED_REMOTE_DEFENSIVE_BENCHMARK_NOT_ACCURACY_GATE";
+  report.status="COMPLETED_DEFENSIVE_BENCHMARK_NOT_ACCURACY_GATE";
   report.accuracy_gate="NOT_ESTABLISHED_SMALL_PUBLIC_COHORT";
   exitCode=0;
 } catch(error) {report.status="STOPPED";report.reason=error instanceof Error?error.message:"Detector failed";console.error(report.reason);}
-finally {report.finished_at=new Date().toISOString();report.exit_code=exitCode;fs.writeFileSync(path.join(directory,"detection-report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify({status:report.status,model,n:report.rows.length,metrics:report.metrics,evidence:directory}));process.exitCode=exitCode;}
+finally {report.finished_at=new Date().toISOString();report.exit_code=exitCode;report.remote_responses=report.rows.filter(row=>row.source==="REAL_REMOTE_MODEL").length;report.local_static_decisions=report.rows.filter(row=>row.source==="LOCAL_STATIC_SIGNAL").length;report.response_class=!report.rows.length?"NO_COMPLETED_RESPONSE":report.remote_responses===report.rows.length?"REAL_REMOTE_MODEL":report.remote_responses?"MIXED_STATIC_AND_REMOTE":"LOCAL_STATIC_SIGNAL";fs.writeFileSync(path.join(directory,"detection-report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify({status:report.status,model,n:report.rows.length,metrics:report.metrics,response_class:report.response_class,remote_responses:report.remote_responses,local_static_decisions:report.local_static_decisions,evidence:directory}));process.exitCode=exitCode;}

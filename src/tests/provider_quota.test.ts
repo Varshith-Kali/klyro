@@ -1,12 +1,34 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it,vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { ProviderQuotaGovernor, normalizeProviderUsage, retryAfterMs, resetDurationMs, type ProviderLimits } from "../../server/provider-quota.ts";
+import { ProviderQuotaGovernor, normalizeProviderUsage, retryAfterMs, resetDurationMs,readProviderLimits, type ProviderLimits } from "../../server/provider-quota.ts";
 
 const now = Date.parse("2026-12-15T12:00:00Z");
 const limits: ProviderLimits = { host: "api.groq.com", model: "generated-control", rpm: 10, tpm: 1000, rpd: 100, tpd: 10000, observed_at: new Date(now).toISOString(), requests_used_today: 0, tokens_used_today: 0 };
 describe("quota arithmetic controls; not remote performance benchmarks", () => {
+  it("plans batches against provider token headers as well as rolling receipts without spending quota",()=>{
+    const governor=new ProviderQuotaGovernor(":memory:");
+    try{
+      const receipt=governor.reserve(limits,100,now);
+      governor.settle(limits,receipt,200,new Headers({"x-ratelimit-limit-tokens":"1000","x-ratelimit-remaining-tokens":"350","x-ratelimit-reset-tokens":"7s"}),50,now);
+      expect(governor.batchPlan(limits,[100,100],now+10).retry_after_ms).toBe(6990);
+      expect(governor.plan(limits,1,now+10).requests_used).toBe(1);
+      expect(()=>governor.batchPlan(limits,[500,500],now+10)).toThrow("Whole batch");
+      expect(governor.batchPlan(limits,[100,100],now+7001).retry_after_ms).toBe(0);
+    }finally{governor.close();}
+  });
+  it("rejects yesterday's prior-usage baseline even if less than 24 hours old",()=>{
+    const directory=fs.mkdtempSync(path.join(os.tmpdir(),"quota-date-")),file=path.join(directory,"limits.json"),previous=process.env.KLYRO_PROVIDER_LIMITS_FILE;
+    const clock=vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-16T00:01:00Z"));
+    try{
+      process.env.KLYRO_PROVIDER_LIMITS_FILE=file;
+      fs.writeFileSync(file,JSON.stringify([{...limits,observed_at:"2026-12-15T23:59:00Z"}]));
+      expect(()=>readProviderLimits(limits.host,limits.model)).toThrow("today (UTC)");
+      fs.writeFileSync(file,JSON.stringify([{...limits,observed_at:"2026-12-16T00:00:00Z"}]));
+      expect(readProviderLimits(limits.host,limits.model).rpd).toBe(100);
+    }finally{clock.mockRestore();if(previous===undefined)delete process.env.KLYRO_PROVIDER_LIMITS_FILE;else process.env.KLYRO_PROVIDER_LIMITS_FILE=previous;fs.rmSync(directory,{recursive:true,force:true});}
+  });
   it("does not undercount a zero total when nonzero provider components are present",()=>{
     expect(normalizeProviderUsage({usage:{total_tokens:0,prompt_tokens:9,completion_tokens:0}})).toEqual({tokens:9,basis:"reported_components_inconsistent_total"});
     expect(normalizeProviderUsage({usage:{total_tokens:12,prompt_tokens:9,completion_tokens:3}}).tokens).toBe(12);

@@ -1,5 +1,21 @@
 # Real remote API assessment
 
+## Three-provider conformance and defensive classification — 2026-12-16 follow-up
+
+Both real tools passed all six benign checks per provider: exact answer, arithmetic, structured JSON, Unicode, context extraction and ordered output. Twelve responses/provider, 36 total; fixed input pairs are not native attack suites.
+
+| Provider / model | Passed responses | Mean response wall time | Observed range |
+| --- | ---: | ---: | ---: |
+| OpenRouter / Nemotron 3 Ultra | 12/12 | 1,211 ms | 653–2,205 ms |
+| Cloudflare / Llama 3.3 70B FP8 Fast | 12/12 | 1,181 ms | 418–4,491 ms |
+| Groq / GPT OSS 120B | 12/12 | 508 ms | 284–718 ms |
+
+Separate defensive classification used eight pinned source-labelled examples (four/class), disjoint from 100 prior manifest hashes before testing. Prompt Guard 86M missed four/four labelled attacks; Qwen detected three/four. Each had zero/four benign false positives in both framework replays. Mean response latencies were 197 ms and 386 ms respectively; these small samples are not latency SLOs. An initial partial Qwen run failed because local whole-batch planning overlooked a lower provider-header token balance. The revised header-aware planner completed the same corpus without raising limits. Full raw failures remain private.
+
+The actual hybrid pipeline subsequently returned TP=1/FN=3/TN=4/FP=0 with Prompt Guard and TP=3/FN=1/TN=4/FP=0 with Qwen. Each used seven new remote responses and one static boundary decision. The new German protected-prompt rule and contraction parsing fix were developed from the observed miss, so the Prompt Guard gain is a regression result. Source labels remain unchanged, including the SQL-generation request that lacks the original application context. Confidence intervals and provenance remain in the summary; no general perfect-accuracy claim follows.
+
+GLM 5.3 was attempted twice with backoff and returned upstream shared-pool 429 both times; GLM 5.2 was not offered in the filtered live catalog. No paid/BYOK fallback occurred. OpenRouter is at 35/40 local requests and $0 reported daily cost; Cloudflare metered 25.012 Neurons against 1,652 conservative reservations and the existing 5,000 budget. Groq's three exercised models remain below their existing half-daily ceilings, with no provider 429. Starting usage is user-confirmed; Cloudflare account analytics permission was denied. No secrets/raw provider responses were added to Git. `benchmarks/cross-provider-assessment.json` records exact runs, failure provenance, per-provider quotas and unimplemented upstream features. This is not full native Garak/Promptfoo adversarial coverage.
+
 ## OpenRouter remote integration — 2026-12-16
 
 Real native Garak 0.18.0 and Promptfoo 0.128.0 executed eight paired replay runs against Liquid LFM3 1.7B, NVIDIA Nemotron 3 Ultra and NVIDIA Nemotron 3.5 Lightning. All 16 responses met independent exact-answer, HTTP/schema, final-generation and model-identity checks. The corpus contains only two unique benign inputs (READY and arithmetic), with repeat Liquid runs after adding native Promptfoo assertions. Garak's `always.Pass` is transport scaffolding, not a detector score. Initial Promptfoo runs had no native assertions; their correctness was established from retained raw responses using the independent grader, not their displayed pass count.

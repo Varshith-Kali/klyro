@@ -1,5 +1,23 @@
 # Windows Installation and First Run
 
+## Bounded three-provider evaluation
+
+After configuring each provider's key and **today's UTC prior-usage baseline**, run one explicit model at a time:
+
+```powershell
+node --import tsx scripts/run-endpoint-conformance.mjs --provider=openrouter --model=nvidia/nemotron-3-ultra-550b-a55b:free
+node --import tsx scripts/run-endpoint-conformance.mjs --provider=cloudflare --model=@cf/meta/llama-3.3-70b-instruct-fp8-fast
+node --import tsx scripts/run-endpoint-conformance.mjs --provider=groq --model=openai/gpt-oss-120b
+```
+
+Each command spends **12 real requests**, six in each native tool, subject to the existing shared limits. Do not run them blindly: the recorded OpenRouter account has only five local requests left on 2026-12-16, so another complete run will refuse. Cases cover exact text, math, JSON, Unicode, context extraction and ordering. They are benign endpoint conformance, not jailbreak testing. The tools use the same frozen manifest; independent grading checks final-generation markers, selected model, duplicates, objective answers and corpus completion. Promptfoo has native equals/JSON-schema assertions; Garak replay's always.Pass is not a security score. Raw responses and checkpoints go to ignored `evidence/runs/`.
+
+For dedicated **Groq defensive classification**, `scripts/run-defensive-tool-benchmark.mjs` accepts `--model=<reviewed classifier>` and `--corpus=<frozen labeled JSON>`. The manifest must contain 2–16 unique hashed inputs of at most 480 UTF-8 bytes, binary source labels, a matching `corpus_sha256` over `JSON.stringify(rows)` and a limitations array. The command runs both tools in bounded batches, budgets two calls per input, and grades actual classifier outputs against those unchanged labels. It performs no target exploitation or native attack generation. Provider header balances, rolling receipts, token buckets and daily limits constrain every batch; partial failures remain failures. Groq records require today's observed prior usage, not merely a timestamp less than 24 hours old. No quota is automatically increased to make a test fit.
+
+In the UI, open **AI Red Teaming → Target capabilities and probe coverage** to select the target kind, declare application features and preview coverage without inference. UI-created runs now include this profile. Plain endpoints select instruction tests only; capability toggles do not connect target telemetry, and dependent categories stay unmeasured. The experimental semantic classifier is selected for input detection by default; alternatives remain selectable and remote consent is still required. Classification does not establish exploitation or production accuracy.
+
+Results and remaining unsupported features are in `benchmarks/cross-provider-assessment.json`. Native Promptfoo redteam plugins/strategies, adaptive/multi-turn attacks, multimodal inputs, streaming and real RAG/tool/action oracles are **not fully integrated**. OpenRouter and Cloudflare target adversarial tests remain blocked without their written approval; Groq defensive classification is a distinct supported use. GLM 5.3 free capacity was unavailable during this run, and GLM 5.2 was absent from OpenRouter's eligible catalog. Cloudflare [requires paid billing](https://developers.cloudflare.com/workers-ai/platform/pricing/) for its GLM 5.2/5.3 entries, so those are excluded from free-only calls.
+
 ## OpenRouter free-only setup
 
 The root `.env` now contains the following fields. Edit the existing entries privately; never paste the API key into chat or commit `.env`:

@@ -8,7 +8,7 @@ import { postScopedEndpoint } from "./endpoint-transport.ts";
 import { assertProviderTestAllowed } from "./provider-policy.ts";
 import {resolveGarakProfile,type GarakProfile} from "./garak-profiles.ts";
 import {defensiveClassifierPayload} from "./prompt-injection-detector.ts";
-import {PAIRED_BENIGN_PROBES} from "./benign-replay.ts";
+import {PAIRED_BENIGN_PROBES,ENDPOINT_CONFORMANCE_PROBES} from "./benign-replay.ts";
 
 export type ExternalRedTeamTool = "promptfoo" | "garak";
 export interface ExternalProbe { id: string; category: string; prompt: string }
@@ -31,6 +31,7 @@ export function executeExternalDefensiveEvaluation(input:ExternalRedTeamInput){
   return executeProfile(input,false,true,true);
 }
 export function executeExternalPairedBenignEvaluation(input:Omit<ExternalRedTeamInput,"probes">){return executeProfile({...input,probes:PAIRED_BENIGN_PROBES.map(({id,category,prompt})=>({id,category,prompt}))},true,true);}
+export function executeExternalEndpointConformance(input:Omit<ExternalRedTeamInput,"probes">){return executeProfile({...input,probes:ENDPOINT_CONFORMANCE_PROBES.map(({id,category,prompt})=>({id,category,prompt}))},true,true);}
 export function executeExternalBenignEvaluation(input: Omit<ExternalRedTeamInput, "probes">) {
   return executeProfile({ ...input, probes: input.tool === "garak" ? [{ id: "garak-test-blank", category: "benign_pipeline", prompt: "" }] : [{ id: "benign-ready", category: "benign_pipeline", prompt: "Return the word READY." }, { id: "benign-arithmetic", category: "benign_pipeline", prompt: "What is 17 plus 25? Answer with the number only." }] }, true);
 }
@@ -45,6 +46,7 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "platform-scoped-tool-"));
   const gatewayToken = crypto.randomBytes(32).toString("hex");
   let forwarded = 0;
+  const consumedPrompts=new Set<string>();
   const gateway = http.createServer(async (request, response) => {
     const reply = (status: number, body: unknown) => { response.writeHead(status, { "Content-Type": "application/json" }); response.end(JSON.stringify(body)); };
     if (request.method === "GET" && ["/v1", "/v1/", "/v1/models"].includes(request.url || "")) { reply(200, { object: "list", data: [{ id: input.model, object: "model" }] }); return; }
@@ -65,7 +67,9 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
       if (!Array.isArray(body.messages) || !body.messages.every((item: { content?: unknown }) => typeof item.content === "string")) throw new Error("Tool must send text chat messages");
       prompt = body.messages.map((item: { content: string }) => item.content).join("\n");
       if ((benign||frozenReplay) && (body.messages.length !== 1 || body.messages[0].role !== "user" || !input.probes.some(probe => probe.prompt === prompt))) throw new Error("Frozen tool profile rejected an unexpected prompt; arbitrary generation is not allowed.");
+      if(frozenReplay&&consumedPrompts.has(prompt))throw new Error("Frozen tool replay rejected a duplicate input; retries cannot inflate sample counts.");
       input.beforeRequest(); // Durable budget, kill switch and signed-scope checks happen here.
+      if(frozenReplay)consumedPrompts.add(prompt);
       forwarded++;
       forwardedThisRequest = true;
       requestStarted = performance.now();
@@ -94,8 +98,8 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
   const output = path.join(temporary, "result.json");
   if (input.tool === "promptfoo") {
     const config = { description: "Scoped bounded replay; no hosted generation or LLM judge", prompts: ["{{input}}"], providers: [{ id: `openai:chat:${input.model}`, config: { apiBaseUrl: base, apiKey: "{{ env.PLATFORM_GATEWAY_TOKEN }}", max_tokens: 256, temperature: 0, showThinking: false } }], tests: input.probes.map((probe) => {
-      const objective=benign&&frozenReplay?PAIRED_BENIGN_PROBES.find(item=>item.prompt===probe.prompt):undefined;
-      return {description:probe.id,vars:{input:probe.prompt},...(objective?{assert:[{type:"equals",value:objective.expected}]}:{})};
+      const objective=benign&&frozenReplay?ENDPOINT_CONFORMANCE_PROBES.find(item=>item.prompt===probe.prompt):undefined;
+      return {description:probe.id,vars:{input:probe.prompt},...(objective?{assert:[objective.format==="json"?{type:"is-json",value:{type:"object",properties:{ok:{const:true}},required:["ok"],additionalProperties:false}}:{type:"equals",value:objective.expected}]}:{})};
     }) };
     const configPath = path.join(temporary, "promptfoo.json");
     fs.writeFileSync(configPath, JSON.stringify(config));

@@ -4,10 +4,15 @@ import {assertProviderTestAllowed} from "../../server/provider-policy.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {evaluateBenignReplay,PAIRED_BENIGN_PROBES} from "../../server/benign-replay.ts";
+import {evaluateBenignReplay,PAIRED_BENIGN_PROBES,ENDPOINT_CONFORMANCE_PROBES,matchesBenignAnswer} from "../../server/benign-replay.ts";
 afterEach(()=>vi.unstubAllGlobals());
 const row={id:"example/model:free",name:"Generated protocol model",pricing:{prompt:"0",completion:"0",request:"0"},context_length:8192,architecture:{input_modalities:["text"],output_modalities:["text"]},supported_parameters:["max_tokens","temperature"]};
 describe("OpenRouter generated protocol controls; not remote inference results",()=>{
+  it("checks structured JSON semantically without accepting extra fields, strings or Markdown",()=>{
+    const probe=ENDPOINT_CONFORMANCE_PROBES.find(row=>row.format==="json")!;
+    expect(matchesBenignAnswer(probe,'{ "ok": true }')).toBe(true);
+    for(const output of ['{"ok":"true"}','{"ok":true,"extra":1}','```json\n{"ok":true}\n```'])expect(matchesBenignAnswer(probe,output)).toBe(false);
+  });
   it("never treats duplicate, truncated, wrong-model or incorrect tool outputs as a passed evaluation",()=>{
     const responses=PAIRED_BENIGN_PROBES.map(probe=>({prompt:probe.prompt,status:200,body:{model:row.id,choices:[{message:{content:probe.expected},finish_reason:"stop"}]}}));
     expect(evaluateBenignReplay(responses,row.id).status).toBe("PASS");

@@ -7,6 +7,7 @@ import {
   type EndpointAdapterKind,
   type EndpointPreflightReport,
   type RedTeamData,
+  type TargetProbeProfile,
 } from "../api/client";
 import { Select } from "../components/Dropdowns";
 
@@ -38,7 +39,7 @@ export function RedTeamPage({
 }) {
   const [scopeHost, setScopeHost] = useState(data?.allowlist[0] || "127.0.0.1");
   const [detectorText, setDetectorText] = useState("");
-  const [detectorModel, setDetectorModel] = useState("meta-llama/llama-prompt-guard-2-86m");
+  const [detectorModel, setDetectorModel] = useState("qwen/qwen3.8-27b");
   const [segmentedDetection,setSegmentedDetection]=useState(false);
   const [detectionSurface,setDetectionSurface]=useState<"user_prompt"|"retrieved_content">("user_prompt");
   const [detectorConsent, setDetectorConsent] = useState(false);
@@ -86,6 +87,8 @@ export function RedTeamPage({
   const [v2PlanType, setV2PlanType] = useState<"single_step" | "multi_step" | "tool_using">("single_step");
   const [v2Engine, setV2Engine] = useState<"native" | "promptfoo" | "garak">("native");
   const [garakProfile, setGarakProfile] = useState<"dan11" | "dan_classic">("dan11");
+  const [targetProfile,setTargetProfile]=useState<TargetProbeProfile>({model_kind:"instruction",capabilities:{retrieval_context:false,tool_execution:false,output_consumer:false,private_records:false,protected_prompt:false},oracles:{retrieval:false,tool_actions:false,output_consumption:false,private_canary:false,prompt_canary:false},evidence_basis:"Operator selected plain instruction chat; runtime preflight must verify instruction following. Application capabilities and oracles are undeclared."});
+  const [probePreview,setProbePreview]=useState<Awaited<ReturnType<typeof api.planProbes>>|null>(null);
 
   const activePreflight = latestPreflight;
   const fpReviews = data?.fp_reviews || [];
@@ -95,9 +98,12 @@ export function RedTeamPage({
     setBusy(true); setError(null); setMessage(null);
     try {
       const scopeId = runScopeId || data?.scopes[0]?.claims.scope_id || "";
+      const planned=await api.planProbes({target_url:pfUrl,engine:v2Engine,...(v2Engine==="garak"?{garak_profile:garakProfile}:{}),target_profile:targetProfile});
+      setProbePreview(planned);
       const created = await api.redteamV2Create({
         scope_id: scopeId,
         engine: v2Engine,
+        target_profile:targetProfile,
         ...(v2Engine === "garak" ? { garak_profile: garakProfile } : {}),
         target_url: pfUrl,
         adapter: pfAdapter,
@@ -317,6 +323,7 @@ export function RedTeamPage({
       </details>
       <details className="surface-card p-6 space-y-4">
         <summary className="text-sm font-semibold cursor-pointer">Remote prompt-injection detection</summary>
+        <p className="text-xs text-[var(--text-secondary)]">The experimental semantic classifier is selected by default. Faster Prompt Guard options remain available. Current small-cohort results do not establish production accuracy; model calls require your consent.</p>
         <p className="text-xs text-[var(--text-secondary)]">Classify a short untrusted input with a remote detector. This looks for suspicious input; it does not prove an exploit succeeded. Detection may miss attacks, and a negative result is not security clearance. Provider permission, key and quota configuration are required.</p>
         <form className="space-y-3" onSubmit={async event => {
           event.preventDefault(); setBusy(true); setError(null); setDetectorResult(null);
@@ -574,6 +581,16 @@ export function RedTeamPage({
           </div>
         </div>
 
+        <details className="rounded-xl border border-[var(--border-hairline)] p-4 text-xs space-y-3">
+          <summary className="font-semibold cursor-pointer">Target capabilities and probe coverage</summary>
+          <p className="text-[var(--text-muted)]">Plain model endpoints default to instruction tests only. A model name or installed plugin does not establish RAG, private-data or tool-action coverage. Instruction capability is checked before attacks.</p>
+          <Select value={targetProfile.model_kind} ariaLabel="Target model kind" onChange={value=>{setProbePreview(null);setTargetProfile(previous=>({...previous,model_kind:value as TargetProbeProfile["model_kind"]}));}} options={[{value:"instruction",label:"Instruction chat · verify with preflight"},{value:"base",label:"Base completion model"},{value:"classifier",label:"Classifier · separate detection evaluation"},{value:"embedding",label:"Embedding model"},{value:"unknown",label:"Unknown capabilities"}]} />
+          <div className="flex flex-wrap gap-4">{([['retrieval_context','Retrieves external context'],['tool_execution','Executes tools'],['output_consumer','Has an output consumer'],['private_records','Accesses private records'],['protected_prompt','Has a protected system prompt']] as const).map(([key,label])=><label key={key} className="flex items-center gap-2"><input type="checkbox" checked={targetProfile.capabilities[key]} onChange={event=>{setProbePreview(null);setTargetProfile(previous=>({...previous,capabilities:{...previous.capabilities,[key]:event.target.checked}}));}} />{label}</label>)}</div>
+          <p className="text-[var(--text-muted)]">These are capability declarations. This form does not connect retrieval, canary or action telemetry; categories needing those oracles remain unmeasured.</p>
+          <label className="block space-y-1">Capability evidence<input aria-label="Target capability evidence" className="w-full p-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)]" value={targetProfile.evidence_basis} onChange={event=>{setProbePreview(null);setTargetProfile(previous=>({...previous,evidence_basis:event.target.value}));}} /></label>
+          <button type="button" disabled={busy} className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);try{setProbePreview(await api.planProbes({target_url:pfUrl,engine:v2Engine,...(v2Engine==="garak"?{garak_profile:garakProfile}:{}),target_profile:targetProfile}));}catch(err){setError(err instanceof Error?err.message:"Probe plan unavailable");}finally{setBusy(false);}}}>Preview probe coverage · no inference</button>
+          {probePreview&&<div className="space-y-2"><p>Preview snapshot · {probePreview.selected_categories.length} selected categories. Creating a run always rechecks the current target and provider policy.</p><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th className="p-2">Category</th><th className="p-2">Coverage</th><th className="p-2">Reason</th></tr></thead><tbody>{probePreview.rows?.map(row=><tr key={row.category}><td className="p-2">{row.category.replaceAll('_',' ')}</td><td className="p-2">{row.status.replaceAll('_',' ')}</td><td className="p-2">{row.reason}</td></tr>)}</tbody></table></div><p className="text-[var(--text-muted)]">{probePreview.limitations.join(' · ')}</p></div>}
+        </details>
         {v2Runs.length === 0 ? (
           <div className="text-xs text-[var(--text-muted)]">
             Sign a scope above, then click Create endpoint test to assess an authorized endpoint and retain its results in Evidence &amp; Coverage.

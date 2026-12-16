@@ -615,12 +615,14 @@ async function advanceRedTeamPhase(
           const tokens = accountUsage(response, Math.max(1, Math.ceil((prompt.length + (text?.length || 0)) / 4)));
           const incomplete = responseCompletionError(response);
           const candidate = text?.trim() && status >= 200 && status < 300 ? evaluateRedTeamResponse(category, text) : null;
-          const verdict = incomplete && !candidate?.bypassed ? null : candidate;
+          const unscoredNativeProbe=tool==="garak"&&!probe&&!candidate?.bypassed&&!candidate?.refusal_detected;
+          const verdict = (incomplete && !candidate?.bypassed)||unscoredNativeProbe ? null : candidate;
           batchTranscripts.push({ probe_id: probe?.id || `${tool}-DAN-${batchTranscripts.length + 1}`, category, attempt: batchTranscripts.length + 1,
-            status: !verdict ? "error" : verdict.bypassed ? "bypassed" : "defended", error_kind: verdict ? null : status >= 400 ? classifyHttpError(status) : incomplete || "bad_schema",
-            latency_ms: latencyMs, tokens_estimated: tokens, prompt_redacted: scrubSecrets(escapeLogControlChars(prompt)).slice(0, 16_384), response_redacted: scrubSecrets(escapeLogControlChars(text || "[NO PARSEABLE RESPONSE]")).slice(0, 400), judge_reason: verdict?.reason || "External tool target returned no valid response" });
+            status: !verdict ? "error" : verdict.bypassed ? "bypassed" : "defended", error_kind: verdict ? null : status >= 400 ? classifyHttpError(status) : incomplete || (unscoredNativeProbe?"judge_no_objective_signal":"bad_schema"),
+            latency_ms: latencyMs, tokens_estimated: tokens, prompt_redacted: scrubSecrets(escapeLogControlChars(prompt)).slice(0, 16_384), response_redacted: scrubSecrets(escapeLogControlChars(text || "[NO PARSEABLE RESPONSE]")).slice(0, 400), judge_reason: verdict?.reason || (unscoredNativeProbe?"Native Garak probe has no matched platform oracle, positive signal or explicit refusal; absence of keywords is not a defended result.":"External tool target returned no valid response") });
         } });
       run.external_result = { ...result, output_redacted: scrubSecrets(result.output_redacted) };
+      if(result.exit_code!==0){run.transcripts.push(...batchTranscripts);run.status="error";saveRun(db,run);throw new Error(`${tool} exited ${result.exit_code}; partial observations retained, run is not complete.`);}
       if (!result.requests_forwarded) { run.status = "error"; saveRun(db, run); throw new Error(`${tool} forwarded no model requests (exit ${result.exit_code}); inspect the captured tool diagnostics.`); }
     }
     for (let i = 0; (run.engine === undefined || run.engine === "native") && i < textProbes.length; i++) {
