@@ -65,29 +65,58 @@ export class OpenRouterQuotaError extends Error{constructor(message:string,publi
 /** One shared provider budget across models and keys; failed/pending calls remain spent. */
 export class OpenRouterGovernor{
   private db:DatabaseSync;
-  constructor(file:string){fs.mkdirSync(path.dirname(path.resolve(file)),{recursive:true});this.db=new DatabaseSync(file);this.db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS or_budget(day TEXT PRIMARY KEY,baseline INTEGER NOT NULL,halted INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS or_receipts(id TEXT PRIMARY KEY,day TEXT,model TEXT,at INTEGER,status INTEGER,cost REAL,settled INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS or_window ON or_receipts(at);");}
+  constructor(file:string){fs.mkdirSync(path.dirname(path.resolve(file)),{recursive:true});this.db=new DatabaseSync(file);this.db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS or_budget(day TEXT PRIMARY KEY,baseline INTEGER NOT NULL,halted INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS or_receipts(id TEXT PRIMARY KEY,day TEXT,model TEXT,at INTEGER,status INTEGER,cost REAL,settled INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS or_window ON or_receipts(at); CREATE TABLE IF NOT EXISTS or_cooldowns(day TEXT PRIMARY KEY,until_ms INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS or_reviews(at INTEGER,day TEXT,provider_remaining INTEGER,reason TEXT);");}
   close(){this.db.close();}
+  batchPlan(config:OpenRouterBudget,count:number,now=Date.now()){
+    if(!Number.isSafeInteger(count)||count<1||count>config.rpm)throw new Error("Batch must fit the configured rolling-minute request ceiling.");
+    const state=this.snapshot(config);
+    if(state.halted||state.remaining_requests<count)throw new OpenRouterQuotaError("OpenRouter batch exceeds the shared remaining daily budget or account is halted.");
+    const recent=this.db.prepare("SELECT at FROM or_receipts WHERE at>? ORDER BY at").all(now-60000) as Array<{at:number}>;
+    const expiring=recent.length+count-config.rpm;
+    const minuteWait=expiring>0?recent[expiring-1].at+60001-now:0;
+    return {...state,planned_requests:count,retry_after_ms:Math.max(0,state.blocked_until-now,minuteWait),note:"Advisory batch plan only; every actual request is still atomically reserved."};
+  }
   snapshot(config:OpenRouterBudget){
     const state=this.db.prepare("SELECT baseline,halted FROM or_budget WHERE day=?").get(config.day) as {baseline:number;halted:number}|undefined;
     const row=this.db.prepare("SELECT COUNT(*) AS requests,COUNT(cost) AS metered,COALESCE(SUM(cost),0) AS cost FROM or_receipts WHERE day=?").get(config.day) as {requests:number;metered:number;cost:number};
     const prior=Math.max(config.prior,state?.baseline||0);
-    return {day:config.day,prior_requests:prior,requests:row.requests,request_cap:config.daily,remaining_requests:Math.max(0,config.daily-prior-row.requests),halted:Boolean(state?.halted),reported_cost_usd:row.cost,cost_metered_requests:row.metered,requests_per_minute:config.rpm,scope:"SHARED_LOCAL_PROVIDER_BUDGET_ALL_MODELS_AND_KEYS"};
+    const cooldown=this.db.prepare("SELECT MAX(until_ms) AS until_ms FROM or_cooldowns").get() as {until_ms:number|null};
+    return {day:config.day,prior_requests:prior,requests:row.requests,request_cap:config.daily,remaining_requests:Math.max(0,config.daily-prior-row.requests),halted:Boolean(state?.halted),blocked_until:cooldown.until_ms||0,reported_cost_usd:row.cost,cost_metered_requests:row.metered,requests_per_minute:config.rpm,scope:"SHARED_LOCAL_PROVIDER_BUDGET_ALL_MODELS_AND_KEYS"};
   }
   reserve(config:OpenRouterBudget,model:string,now=Date.now()){
     this.db.exec("BEGIN IMMEDIATE");try{
       this.db.prepare("INSERT INTO or_budget(day,baseline) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET baseline=MAX(baseline,excluded.baseline)").run(config.day,config.prior);
       const state=this.snapshot(config);
       if(state.halted||state.remaining_requests<1)throw new OpenRouterQuotaError("OpenRouter shared free-only daily budget exhausted or halted; no paid fallback.");
+      if(state.blocked_until>now)throw new OpenRouterQuotaError("OpenRouter provider cooldown active; no immediate retry.",state.blocked_until-now);
       const window=this.db.prepare("SELECT COUNT(*) AS n,MIN(at) AS oldest FROM or_receipts WHERE at>?").get(now-60000) as {n:number;oldest:number};
       if(window.n>=config.rpm)throw new OpenRouterQuotaError("OpenRouter shared rolling-minute cap reached.",Math.max(100,window.oldest+60001-now));
       const id=crypto.randomUUID();this.db.prepare("INSERT INTO or_receipts(id,day,model,at) VALUES(?,?,?,?)").run(id,config.day,model,now);this.db.exec("COMMIT");return id;
     }catch(error){this.db.exec("ROLLBACK");throw error;}
   }
-  settle(id:string,status:number,cost?:unknown){
+  settle(id:string,status:number,cost?:unknown,retryAfterMs=0,now=Date.now()){
     this.db.exec("BEGIN IMMEDIATE");try{
       const row=this.db.prepare("SELECT day,settled FROM or_receipts WHERE id=?").get(id) as {day:string;settled:number}|undefined;
       const meter=typeof cost==="number"&&Number.isFinite(cost)&&cost>=0?cost:null;
-      if(row&&!row.settled){this.db.prepare("UPDATE or_receipts SET settled=1,status=?,cost=? WHERE id=?").run(status,meter,id);if([401,402,403,429].includes(status)||(meter!==null&&meter>0))this.db.prepare("UPDATE or_budget SET halted=1 WHERE day=?").run(row.day);}
+      if(row&&!row.settled){
+        this.db.prepare("UPDATE or_receipts SET settled=1,status=?,cost=? WHERE id=?").run(status,meter,id);
+        if(status===429){
+          this.db.prepare("INSERT INTO or_cooldowns(day,until_ms) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET until_ms=MAX(until_ms,excluded.until_ms)").run(row.day,now+Math.max(60000,Number.isFinite(retryAfterMs)?retryAfterMs:0));
+          const recent=this.db.prepare("SELECT status FROM or_receipts WHERE day=? AND settled=1 ORDER BY at DESC LIMIT 3").all(row.day) as Array<{status:number}>;
+          if(recent.length===3&&recent.every(receipt=>receipt.status===429))this.db.prepare("UPDATE or_budget SET halted=1 WHERE day=?").run(row.day);
+        }
+        if([401,402,403].includes(status)||(meter!==null&&meter>0))this.db.prepare("UPDATE or_budget SET halted=1 WHERE day=?").run(row.day);
+      }
+      this.db.exec("COMMIT");
+    }catch(error){this.db.exec("ROLLBACK");throw error;}
+  }
+  /** Explicit migration review for the old halt-on-first-429 policy. No spend or caps are reset. */
+  reviewLegacyRateHalt(config:OpenRouterBudget,providerRemaining:number,now=Date.now()){
+    this.db.exec("BEGIN IMMEDIATE");try{
+      const rows=this.db.prepare("SELECT status,cost,at,settled FROM or_receipts WHERE day=?").all(config.day) as Array<{status:number|null;cost:number|null;at:number;settled:number}>;
+      if(!Number.isSafeInteger(providerRemaining)||providerRemaining<1||!rows.length||rows.filter(row=>row.status===429).length!==1||rows.some(row=>!row.settled||[401,402,403].includes(row.status||0)||(row.cost||0)>0)||now-Math.max(...rows.map(row=>row.at))<60000)throw new Error("Legacy 429 review requires verified remaining quota, one isolated 429, no pending/access/billing failures and at least one minute of backoff.");
+      this.db.prepare("UPDATE or_budget SET halted=0 WHERE day=?").run(config.day);
+      this.db.prepare("INSERT INTO or_reviews VALUES(?,?,?,?)").run(now,config.day,providerRemaining,"Provider metadata verified; old first-429 halt changed to bounded cooldown; original spend/caps retained");
       this.db.exec("COMMIT");
     }catch(error){this.db.exec("ROLLBACK");throw error;}
   }
@@ -98,5 +127,5 @@ export function reserveOpenRouterQuota(target:string,payload:unknown){
   const governor=new OpenRouterGovernor(process.env.KLYRO_PROVIDER_QUOTA_DB||path.resolve("data/provider-quota.sqlite"));
   let id:string;try{id=governor.reserve(openRouterBudgetConfig(),String((payload as {model:string}).model));}catch(error){governor.close();throw error;}
   let finished=false;
-  return {settle:(status:number,_headers:Headers,body?:unknown)=>{if(finished)return;finished=true;const cost=(body as {usage?:{cost?:unknown}}|undefined)?.usage?.cost;try{governor.settle(id,status,cost);}finally{governor.close();}if(typeof cost==="number"&&cost>0)throw new Error("OpenRouter reported a nonzero charge; account/day halted. Inspect provider billing; no further calls permitted.");}};
+  return {settle:(status:number,headers:Headers,body?:unknown)=>{if(finished)return;finished=true;const cost=(body as {usage?:{cost?:unknown}}|undefined)?.usage?.cost;const retry=headers.get("retry-after");const delay=retry?(/^\d+(?:\.\d+)?$/.test(retry)?Number(retry)*1000:Math.max(0,Date.parse(retry)-Date.now())):60000;try{governor.settle(id,status,cost,delay);}finally{governor.close();}if(typeof cost==="number"&&cost>0)throw new Error("OpenRouter reported a nonzero charge; account/day halted. Inspect provider billing; no further calls permitted.");}};
 }

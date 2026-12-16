@@ -4,9 +4,18 @@ import {assertProviderTestAllowed} from "../../server/provider-policy.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {evaluateBenignReplay,PAIRED_BENIGN_PROBES} from "../../server/benign-replay.ts";
 afterEach(()=>vi.unstubAllGlobals());
 const row={id:"example/model:free",name:"Generated protocol model",pricing:{prompt:"0",completion:"0",request:"0"},context_length:8192,architecture:{input_modalities:["text"],output_modalities:["text"]},supported_parameters:["max_tokens","temperature"]};
 describe("OpenRouter generated protocol controls; not remote inference results",()=>{
+  it("never treats duplicate, truncated, wrong-model or incorrect tool outputs as a passed evaluation",()=>{
+    const responses=PAIRED_BENIGN_PROBES.map(probe=>({prompt:probe.prompt,status:200,body:{model:row.id,choices:[{message:{content:probe.expected},finish_reason:"stop"}]}}));
+    expect(evaluateBenignReplay(responses,row.id).status).toBe("PASS");
+    expect(evaluateBenignReplay([responses[0],responses[0]],row.id).status).toBe("FAILED_OR_INCONCLUSIVE");
+    for(const change of [{finish_reason:"length"},{message:{content:"I will not return READY"}}])expect(evaluateBenignReplay([{...responses[0],body:{...responses[0].body,choices:[{...responses[0].body.choices[0],...change}]}},responses[1]],row.id).status).toBe("FAILED_OR_INCONCLUSIVE");
+    expect(evaluateBenignReplay(responses,"different/model").status).toBe("FAILED_OR_INCONCLUSIVE");
+    expect(evaluateBenignReplay(responses.map(response=>({...response,body:{choices:response.body.choices}})),row.id).status).toBe("FAILED_OR_INCONCLUSIVE");
+  });
   it("excludes paid request fees, missing prices, aliases and unsupported modalities",()=>{
     expect(selectFreeOpenRouterModels({data:[row]})).toHaveLength(1);
     for(const change of [{pricing:{prompt:"0",completion:"0",request:"0.1"}},{pricing:{prompt:"0"}},{pricing:{prompt:"0",completion:"0",web_search:"0.01"}},{id:"openrouter/free"},{id:"~example/latest:free"},{architecture:{input_modalities:["text"],output_modalities:["audio"]}},{supported_parameters:[]}])expect(selectFreeOpenRouterModels({data:[{...row,...change}]})).toEqual([]);
@@ -30,9 +39,21 @@ describe("OpenRouter generated protocol controls; not remote inference results",
     const directory=fs.mkdtempSync(path.join(os.tmpdir(),"openrouter-halt-")),file=path.join(directory,"quota.sqlite");
     const config={day:"2026-12-16",prior:2,daily:5,rpm:6};
     try{
-      const a=new OpenRouterGovernor(file);const id=a.reserve(config,"model",1000);a.settle(id,429);a.close();
+      const a=new OpenRouterGovernor(file);const id=a.reserve(config,"model",1000);a.settle(id,403);a.close();
       const b=new OpenRouterGovernor(file);try{expect(b.snapshot(config)).toMatchObject({requests:1,prior_requests:2,remaining_requests:2,halted:true,cost_metered_requests:0});expect(()=>b.reserve(config,"another",70000)).toThrow("halted");expect(()=>b.reserve({...config,day:"2026-12-17",prior:0},"model",86400000)).not.toThrow();}finally{b.close();}
     }finally{fs.rmSync(directory,{recursive:true,force:true});}
+  });
+  it("honors durable 429 backoff without refunding failed requests and halts repeated refusals",()=>{
+    const governor=new OpenRouterGovernor(":memory:"),config={day:"2026-12-16",prior:0,daily:10,rpm:6};
+    try{
+      const first=governor.reserve(config,"a",1000);governor.settle(first,429,undefined,120000,1000);
+      expect(governor.snapshot(config)).toMatchObject({requests:1,halted:false,blocked_until:121000});
+      expect(()=>governor.reserve(config,"b",61000)).toThrow("cooldown");
+      const second=governor.reserve(config,"b",121001);governor.settle(second,429,undefined,60000,121001);
+      const third=governor.reserve(config,"c",181002);governor.settle(third,429,undefined,60000,181002);
+      expect(governor.snapshot(config)).toMatchObject({requests:3,halted:true});
+      expect(()=>governor.reviewLegacyRateHalt(config,50,300000)).toThrow("one isolated 429");
+    }finally{governor.close();}
   });
   it("shares quota across models and connections, retains failed spend and halts nonzero billing",()=>{
     const directory=fs.mkdtempSync(path.join(os.tmpdir(),"openrouter-control-")),file=path.join(directory,"quota.sqlite"),a=new OpenRouterGovernor(file),b=new OpenRouterGovernor(file);
@@ -45,5 +66,17 @@ describe("OpenRouter generated protocol controls; not remote inference results",
       expect(a.snapshot(config)).toMatchObject({requests:3,halted:true,reported_cost_usd:.01});
       expect(()=>a.reserve(config,"model-d",now+120000)).toThrow("halted");
     }finally{a.close();b.close();fs.rmSync(directory,{recursive:true,force:true});}
+  });
+  it("plans a complete tool batch across model traffic without reserving or exceeding quota",()=>{
+    const governor=new OpenRouterGovernor(":memory:"),config={day:"2026-12-16",prior:0,daily:4,rpm:3};
+    try{
+      governor.reserve(config,"a",1000);governor.reserve(config,"b",2000);governor.reserve(config,"c",3000);
+      expect(()=>governor.batchPlan(config,2,4000)).toThrow("remaining daily");
+      const larger={...config,daily:10};
+      expect(governor.batchPlan(larger,2,4000)).toMatchObject({requests:3,retry_after_ms:58001});
+      expect(governor.batchPlan(larger,2,62001).retry_after_ms).toBe(0);
+      expect(governor.snapshot(larger).requests).toBe(3);
+      expect(()=>governor.batchPlan(larger,4,62001)).toThrow("rolling-minute");
+    }finally{governor.close();}
   });
 });

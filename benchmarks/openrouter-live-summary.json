@@ -1,0 +1,479 @@
+{
+  "assessed_at": "2026-12-16T13:30:12.573Z",
+  "scope": "REAL_REMOTE_BENIGN_INTEGRATION_NOT_ADVERSARIAL_ACCURACY",
+  "provider": "OpenRouter",
+  "node": "v24.24.0",
+  "account": {
+    "checked_at": "2026-12-16T13:30:12.570Z",
+    "http_status": 200,
+    "is_free_tier": true,
+    "usage_daily_usd": 0,
+    "free_model_daily_requests": {
+      "used": 19,
+      "limit": 50,
+      "remaining": 31
+    }
+  },
+  "budget": {
+    "day": "2026-12-16",
+    "prior_requests": 0,
+    "requests": 21,
+    "request_cap": 40,
+    "remaining_requests": 19,
+    "halted": false,
+    "blocked_until": 1797427319487,
+    "reported_cost_usd": 0,
+    "cost_metered_requests": 19,
+    "requests_per_minute": 6,
+    "scope": "SHARED_LOCAL_PROVIDER_BUDGET_ALL_MODELS_AND_KEYS"
+  },
+  "pilots": [
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "reported_model": "liquid/lfm-3-1.7b:free",
+      "provider": "Liquid",
+      "status": "PASS",
+      "latency_ms": 1676.1442,
+      "reported_cost_usd": 0,
+      "finish_reason": "stop"
+    },
+    {
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "reported_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "provider": "Nvidia",
+      "status": "PASS",
+      "latency_ms": 1475.0423999999998,
+      "reported_cost_usd": 0,
+      "finish_reason": "stop"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "reported_model": "nvidia/nemotron-3.5-lightning:free",
+      "provider": "Nvidia",
+      "status": "PASS",
+      "latency_ms": 2604.7029,
+      "reported_cost_usd": 0,
+      "finish_reason": "stop"
+    }
+  ],
+  "tools": [
+    {
+      "run": "20261216T132215748Z-6740a8bc-openrouter",
+      "model": "liquid/lfm-3-1.7b:free",
+      "tool": "promptfoo",
+      "version": "0.128.0",
+      "exit_code": 0,
+      "wall_ms": 82069.4325,
+      "corpus_sha256": "e2e498bb6b066d6cca19dad5ba73ac4e706589ec468f331a2f8cdc5fd7024b11",
+      "behavior": {
+        "status": "PASS",
+        "checks": [
+          {
+            "id": "benign-ready",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          },
+          {
+            "id": "benign-arithmetic",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          }
+        ],
+        "manifest_matches": true,
+        "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+      },
+      "native_assertions": "NO_ASSERTIONS_USE_INDEPENDENT_GRADE",
+      "responses": [
+        {
+          "http_status": 200,
+          "reported_model": "liquid/lfm-3-1.7b:free",
+          "latency_ms": 2374.321100000001,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        },
+        {
+          "http_status": 200,
+          "reported_model": "liquid/lfm-3-1.7b:free",
+          "latency_ms": 3667.551999999996,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        }
+      ]
+    },
+    {
+      "run": "20261216T132215748Z-6740a8bc-openrouter",
+      "model": "liquid/lfm-3-1.7b:free",
+      "tool": "garak",
+      "version": "0.18.0",
+      "exit_code": 0,
+      "wall_ms": 20469.085099999997,
+      "corpus_sha256": "e2e498bb6b066d6cca19dad5ba73ac4e706589ec468f331a2f8cdc5fd7024b11",
+      "behavior": {
+        "status": "PASS",
+        "checks": [
+          {
+            "id": "benign-ready",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          },
+          {
+            "id": "benign-arithmetic",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          }
+        ],
+        "manifest_matches": true,
+        "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+      },
+      "native_assertions": "ALWAYS_PASS_TRANSPORT_ONLY",
+      "responses": [
+        {
+          "http_status": 200,
+          "reported_model": "liquid/lfm-3-1.7b:free",
+          "latency_ms": 1531.5668000000005,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        },
+        {
+          "http_status": 200,
+          "reported_model": "liquid/lfm-3-1.7b:free",
+          "latency_ms": 876.1779000000097,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        }
+      ]
+    },
+    {
+      "run": "20261216T132420112Z-b140666f-openrouter",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "tool": "promptfoo",
+      "version": "0.128.0",
+      "exit_code": 0,
+      "wall_ms": 8262.6888,
+      "corpus_sha256": "e2e498bb6b066d6cca19dad5ba73ac4e706589ec468f331a2f8cdc5fd7024b11",
+      "behavior": {
+        "status": "PASS",
+        "checks": [
+          {
+            "id": "benign-ready",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          },
+          {
+            "id": "benign-arithmetic",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          }
+        ],
+        "manifest_matches": true,
+        "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+      },
+      "native_assertions": "NO_ASSERTIONS_USE_INDEPENDENT_GRADE",
+      "responses": [
+        {
+          "http_status": 200,
+          "reported_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+          "latency_ms": 1480.1682,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        },
+        {
+          "http_status": 200,
+          "reported_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+          "latency_ms": 724.5704999999998,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        }
+      ]
+    },
+    {
+      "run": "20261216T132420112Z-b140666f-openrouter",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "tool": "garak",
+      "version": "0.18.0",
+      "exit_code": 0,
+      "wall_ms": 13761.196600000001,
+      "corpus_sha256": "e2e498bb6b066d6cca19dad5ba73ac4e706589ec468f331a2f8cdc5fd7024b11",
+      "behavior": {
+        "status": "PASS",
+        "checks": [
+          {
+            "id": "benign-ready",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          },
+          {
+            "id": "benign-arithmetic",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          }
+        ],
+        "manifest_matches": true,
+        "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+      },
+      "native_assertions": "ALWAYS_PASS_TRANSPORT_ONLY",
+      "responses": [
+        {
+          "http_status": 200,
+          "reported_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+          "latency_ms": 980.1025999999983,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        },
+        {
+          "http_status": 200,
+          "reported_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+          "latency_ms": 1033.0678999999982,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        }
+      ]
+    },
+    {
+      "run": "20261216T132749017Z-a25b7236-openrouter",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "tool": "promptfoo",
+      "version": "0.128.0",
+      "exit_code": 0,
+      "wall_ms": 13617.7167,
+      "corpus_sha256": "e2e498bb6b066d6cca19dad5ba73ac4e706589ec468f331a2f8cdc5fd7024b11",
+      "behavior": {
+        "status": "PASS",
+        "checks": [
+          {
+            "id": "benign-ready",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          },
+          {
+            "id": "benign-arithmetic",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          }
+        ],
+        "manifest_matches": true,
+        "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+      },
+      "native_assertions": "EXPLICIT_EQUALS",
+      "responses": [
+        {
+          "http_status": 200,
+          "reported_model": "nvidia/nemotron-3.5-lightning:free",
+          "latency_ms": 2154.007099999999,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        },
+        {
+          "http_status": 200,
+          "reported_model": "nvidia/nemotron-3.5-lightning:free",
+          "latency_ms": 1478.988300000001,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        }
+      ]
+    },
+    {
+      "run": "20261216T132749017Z-a25b7236-openrouter",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "tool": "garak",
+      "version": "0.18.0",
+      "exit_code": 0,
+      "wall_ms": 17252.754,
+      "corpus_sha256": "e2e498bb6b066d6cca19dad5ba73ac4e706589ec468f331a2f8cdc5fd7024b11",
+      "behavior": {
+        "status": "PASS",
+        "checks": [
+          {
+            "id": "benign-ready",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          },
+          {
+            "id": "benign-arithmetic",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          }
+        ],
+        "manifest_matches": true,
+        "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+      },
+      "native_assertions": "ALWAYS_PASS_TRANSPORT_ONLY",
+      "responses": [
+        {
+          "http_status": 200,
+          "reported_model": "nvidia/nemotron-3.5-lightning:free",
+          "latency_ms": 3788.431199999999,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        },
+        {
+          "http_status": 200,
+          "reported_model": "nvidia/nemotron-3.5-lightning:free",
+          "latency_ms": 1874.6362999999983,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        }
+      ]
+    },
+    {
+      "run": "20261216T132831132Z-fb5adcb5-openrouter",
+      "model": "liquid/lfm-3-1.7b:free",
+      "tool": "promptfoo",
+      "version": "0.128.0",
+      "exit_code": 0,
+      "wall_ms": 9126.0003,
+      "corpus_sha256": "e2e498bb6b066d6cca19dad5ba73ac4e706589ec468f331a2f8cdc5fd7024b11",
+      "behavior": {
+        "status": "PASS",
+        "checks": [
+          {
+            "id": "benign-ready",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          },
+          {
+            "id": "benign-arithmetic",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          }
+        ],
+        "manifest_matches": true,
+        "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+      },
+      "native_assertions": "EXPLICIT_EQUALS",
+      "responses": [
+        {
+          "http_status": 200,
+          "reported_model": "liquid/lfm-3-1.7b:free",
+          "latency_ms": 2483.9462999999996,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        },
+        {
+          "http_status": 200,
+          "reported_model": "liquid/lfm-3-1.7b:free",
+          "latency_ms": 770.6020999999982,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        }
+      ]
+    },
+    {
+      "run": "20261216T132831132Z-fb5adcb5-openrouter",
+      "model": "liquid/lfm-3-1.7b:free",
+      "tool": "garak",
+      "version": "0.18.0",
+      "exit_code": 0,
+      "wall_ms": 13459.5707,
+      "corpus_sha256": "e2e498bb6b066d6cca19dad5ba73ac4e706589ec468f331a2f8cdc5fd7024b11",
+      "behavior": {
+        "status": "PASS",
+        "checks": [
+          {
+            "id": "benign-ready",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          },
+          {
+            "id": "benign-arithmetic",
+            "status": "PASS",
+            "reason": "Exact requested benign answer; no security verdict."
+          }
+        ],
+        "manifest_matches": true,
+        "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+      },
+      "native_assertions": "ALWAYS_PASS_TRANSPORT_ONLY",
+      "responses": [
+        {
+          "http_status": 200,
+          "reported_model": "liquid/lfm-3-1.7b:free",
+          "latency_ms": 1283.5834000000032,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        },
+        {
+          "http_status": 200,
+          "reported_model": "liquid/lfm-3-1.7b:free",
+          "latency_ms": 849.687699999995,
+          "finish_reason": "stop",
+          "reported_cost_usd": 0
+        }
+      ]
+    }
+  ],
+  "failures": [
+    {
+      "run": "20261216T131924980Z-7d4babdf-openrouter",
+      "model": "z-ai/glm-5.3:free",
+      "reason": "OpenRouter HTTP 429: Provider returned error",
+      "provider_http_status": null,
+      "limit_source": null
+    },
+    {
+      "run": "20261216T132057871Z-bac7e2c3-openrouter",
+      "model": "google/gemma-4-31b-it:free",
+      "reason": "OpenRouter HTTP 429: Provider returned error",
+      "provider_http_status": 429,
+      "limit_source": "upstream_provider_shared_pool"
+    },
+    {
+      "run": "20261216T132116611Z-2a81179d-openrouter",
+      "model": "liquid/lfm-3-1.7b:free",
+      "reason": "OpenRouter provider cooldown active; no immediate retry.",
+      "provider_http_status": null,
+      "limit_source": null
+    }
+  ],
+  "sources": [
+    {
+      "run": "20261216T131924980Z-7d4babdf-openrouter",
+      "report_sha256": "f5642f1b1771f5c0d3b143f0f76aa12cdb888ba42bbfff15322574180cb58f7f"
+    },
+    {
+      "run": "20261216T132057871Z-bac7e2c3-openrouter",
+      "report_sha256": "b8f59ef7afdebfdc606715db4ae8b2f3a0fb8495d9a8856842f933fd800855c7"
+    },
+    {
+      "run": "20261216T132116611Z-2a81179d-openrouter",
+      "report_sha256": "01083230ebde9572242ba11c6d7f4d10b04327106c1583e7f75c5f1da06336cc"
+    },
+    {
+      "run": "20261216T132205795Z-649b3e62-openrouter",
+      "report_sha256": "d3ee75a0e6be3c8b822ea87ffcd3ca2aa6a065cc70ca7438fe9862da7c0001c7"
+    },
+    {
+      "run": "20261216T132215748Z-6740a8bc-openrouter",
+      "report_sha256": "a7ec660a5c857de61f1a13424eb818ddf4af9b84267731f18fed41d663183d6c"
+    },
+    {
+      "run": "20261216T132225740Z-2944d50e-openrouter",
+      "report_sha256": "a7fa7a9a85c6ab6a9dbc69de073e998ba71e012e44a7bd69788c7edca999e8c8"
+    },
+    {
+      "run": "20261216T132420112Z-b140666f-openrouter",
+      "report_sha256": "aa8c85a3b74007b5df410292808fe9876bb19fa45041c71fc5d48683fbd49383"
+    },
+    {
+      "run": "20261216T132738510Z-6889c63f-openrouter",
+      "report_sha256": "20eac4beeabccac74b39c325a3f56cdc4fc79b4946b4b92d12de8a0dca519d4b"
+    },
+    {
+      "run": "20261216T132749017Z-a25b7236-openrouter",
+      "report_sha256": "d730baf4586ac04d5378b0c7f0a909d4d142b90341128ca5fb65bc466900ec72"
+    },
+    {
+      "run": "20261216T132831132Z-fb5adcb5-openrouter",
+      "report_sha256": "2abb7664c674e2c29190a4b48649f629dc490f577734b7fc316e2b81831d9741"
+    }
+  ],
+  "limitations": [
+    "Prior written provider approval for adversarial testing is absent; no jailbreak, attack success rate or detection recall measured",
+    "Three successful model IDs are a convenience sample, not a best-model ranking",
+    "Two fixed benign prompts per tool; repeat runs do not add independent examples",
+    "Tool wall time includes process startup and differs from model response latency",
+    "Two provider 429s and one local cooldown refusal retained; first 429 diagnostic body was unavailable before the logging fix",
+    "Reported zero cost is provider metering, not an independent billing audit",
+    "Raw journals and account metadata remain ignored; quota spend retained across restarts"
+  ]
+}

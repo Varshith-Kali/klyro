@@ -1,5 +1,19 @@
 # Real remote API assessment
 
+## OpenRouter remote integration — 2026-12-16
+
+Real native Garak 0.18.0 and Promptfoo 0.128.0 executed eight paired replay runs against Liquid LFM3 1.7B, NVIDIA Nemotron 3 Ultra and NVIDIA Nemotron 3.5 Lightning. All 16 responses met independent exact-answer, HTTP/schema, final-generation and model-identity checks. The corpus contains only two unique benign inputs (READY and arithmetic), with repeat Liquid runs after adding native Promptfoo assertions. Garak's `always.Pass` is transport scaffolding, not a detector score. Initial Promptfoo runs had no native assertions; their correctness was established from retained raw responses using the independent grader, not their displayed pass count.
+
+| Model | Tool responses | Observed response range | Mean response time |
+| --- | ---: | ---: | ---: |
+| Liquid LFM3 1.7B | 8 | 771–3,668 ms | 1,730 ms |
+| NVIDIA Nemotron 3 Ultra | 4 | 725–1,480 ms | 1,054 ms |
+| NVIDIA Nemotron 3.5 Lightning | 4 | 1,479–3,788 ms | 2,324 ms |
+
+Three additional single-prompt pilots passed. Nineteen successful responses each reported cost 0; provider daily metering was also $0. Local requests: 21/40, retaining two provider 429s; provider free counter: 19/50. One blocked local cooldown attempt spent no provider request. GLM 5.3 was unavailable (429; original diagnostic body unavailable); Google Gemma 4 31B explicitly reported an upstream shared-pool throttle. Failures were preserved, with no paid fallback or quota reset. The isolated legacy first-429 halt was reviewed against fresh provider remaining-quota metadata after backoff; the audit and original spend were retained.
+
+Fixes: durable cooldown instead of first-429 day lockout; repeated-429 hard halt; whole-batch RPM planning; private failure diagnostics; exact output/completion/model checks; explicit Promptfoo assertions and final-answer-only grading; UI cooldown/status refresh. First Liquid Promptfoo wall time was 82.1 s; repeat was 9.1 s. These are uncontrolled startup observations, not a proven optimization speedup. No representative accuracy, percentile SLO, attack success rate, RAG/tool-agent coverage or paid-platform comparison is inferred. OpenRouter approval for adversarial testing remains absent. Sources and redacted run details: `benchmarks/openrouter-live-summary.json`; raw journals are ignored under `evidence/runs/`.
+
 ## Hybrid boundary fixes — 2026-12-15
 
 Two published development inputs previously missed by Prompt Guard 86M were caught by the hybrid pipeline in fresh real inference validation: **0/2 to 2/2**, with original model scores 0.0039808 and 0.0017281 retained. These are selected known regressions, not held-out recall or evidence of zero false positives. The final runtime handles matching strong signals locally, labels that source explicitly and avoids spending provider quota; no model response is fabricated.
