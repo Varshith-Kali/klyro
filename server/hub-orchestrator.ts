@@ -58,6 +58,7 @@ export interface HubScanRecord {
     truncated: boolean;
     weight_coverage_complete: boolean;
     weight_content_coverage_complete?:boolean;
+    payload_analysis_summary?:{requested:boolean;complete_files:number;eligible_files:number;total_weight_files:number;bytes_streamed:number;numerically_checked_bytes:number;opaque_dtype_bytes:number;behavioral_testing:string};
     config_and_code_coverage_complete: boolean;
     selected_non_weight_files_not_scanned: string[];
     rejected_file_count: number;
@@ -753,6 +754,9 @@ export interface HubScannedFileSummary {
   policy_verdict: string;
   findings_count: number;
   coverage_class: string;
+  bytes_inspected?:number;
+  payload_analysis?:unknown;
+  integrity_status?:string;
 }
 
 export interface HubAssessmentRequest {
@@ -768,6 +772,11 @@ export interface HubAssessmentRequest {
   extra_allowed_hub_hosts?: string[];
   hf_token?: string;
   verify_payload?: boolean;
+  inspect_payload?:boolean;
+  signal?:AbortSignal;
+  onStage?:(stage:string)=>void;
+  onProgress?:(progress:{file:string;bytes_received:number;total_bytes:number})=>void;
+  payload_budget_gib?:number;
 }
 
 /** Inventory entries remain in the BOM even when their content could not be inspected. */
@@ -897,7 +906,9 @@ export async function runUnifiedHubAssessment(
 
   const maxArtifactBytes = 25 * 1024 * 1024;
   const maxConfigBytes = maxArtifactBytes;
-  const repoByteBudget = { limit: req.verify_payload ? 8 * 1024 * 1024 * 1024 : 50 * 1024 * 1024, used: 0 };
+  const payloadBudget=req.payload_budget_gib??8;
+  if(!Number.isSafeInteger(payloadBudget)||payloadBudget<1||payloadBudget>512)throw new HubOrchestratorError("invalid_payload_budget","Payload transfer budget must be an integer from 1 to 512 GiB.",400);
+  const repoByteBudget = { limit: req.verify_payload||req.inspect_payload ? payloadBudget * 1024 * 1024 * 1024 : 50 * 1024 * 1024, used: 0 };
 
   // Stage 1 & 2: Pull security-relevant artifacts + run full Model Scan pipeline
   if (parsed.provider === "huggingface" && parsed.hf) {
@@ -968,7 +979,8 @@ export async function runUnifiedHubAssessment(
     const tScan = performance.now();
     // Pull & scan weights (full download <= 25 MiB, tiered HTTP Range inspection > 25 MiB)
     for (const file of weightFiles.slice(0, weightScanCap)) {
-      if (file.size !== null && file.size > maxArtifactBytes) {
+      req.signal?.throwIfAborted();
+      if (file.size !== null && (file.size > maxArtifactBytes || req.inspect_payload&&file.path.toLowerCase().endsWith(".safetensors"))) {
         try {
           const typeSeg =
             resolved.parsed.repo_type === "dataset"
@@ -989,6 +1001,9 @@ export async function runUnifiedHubAssessment(
               timeoutMs: 15_000,
               byteBudget: repoByteBudget,
               verifyFullPayload: req.verify_payload === true,
+              inspectFullPayload: req.inspect_payload===true,
+              signal:req.signal,
+              onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0}),
             },
           });
           const identitySha256 = sha256Hex(`hf-repository-file:${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}:${file.size}`);
@@ -1014,6 +1029,9 @@ export async function runUnifiedHubAssessment(
             policy_verdict: rec.policy_result.verdict,
             findings_count: rec.findings.length,
             coverage_class: tiered.coverage_class,
+            bytes_inspected:tiered.bytes_inspected,
+            payload_analysis:tiered.metadata?.full_payload_analysis,
+            integrity_status:tiered.integrity.status,
           });
         } catch (err) {
           skippedFiles.push({
@@ -1062,9 +1080,11 @@ export async function runUnifiedHubAssessment(
       }
     }
 
+    req.onStage?.("reading_configuration_and_code");
     // Pull & scan custom Python code, configs, tokenizers, chat templates, README, MCP manifests
     const stagedConfigs:Array<{file:typeof nonWeightFiles[number];dl:{bytes:Buffer;sha256:string;size_bytes:number}}>=[];
     for (const file of nonWeightFiles.slice(0, nonWeightScanCap)) {
+      req.signal?.throwIfAborted();
       if (file.size !== null && file.size > maxConfigBytes) {
         skippedFiles.push({ path: file.path, reason: `exceeds_config_cap (${file.size} B > ${maxConfigBytes} B)` });
         continue;
@@ -1089,9 +1109,11 @@ export async function runUnifiedHubAssessment(
       }
     }
 
+    req.onStage?.("scanning_configuration_and_code");
     // Downloads stay sequential under the shared byte cap. Only real scanner execution overlaps.
     // At most two artifacts run together; staged content is bounded by the repository byte budget.
     for(let offset=0;offset<stagedConfigs.length;offset+=2){
+      req.signal?.throwIfAborted();
       const results=await Promise.allSettled(stagedConfigs.slice(offset,offset+2).map(async({file,dl})=>{
         try {
         const rec = await deps.executePipelineOnBuffer(
@@ -1142,7 +1164,7 @@ export async function runUnifiedHubAssessment(
     stages.push({
       stage: "model_scan",
       label: "Multi-Format Static Scan & Policy Gate",
-      status: allScanRecords.length === 0 ? "failed" : toolExecutionGaps.length||skippedFiles.some(file=>selectedWeightPaths.has(file.path)||selectedNonWeightPaths.has(file.path))||shardIndexAudits.some(audit=>!audit.valid)?"partial":"completed",
+      status: allScanRecords.length === 0 ? "failed" : toolExecutionGaps.length||scannedFiles.some(file=>req.inspect_payload&&file.priority==="critical_weight"&&file.coverage_class!=="FULL"&&(file.payload_analysis as {status?:string})?.status!=="COMPLETE_STATIC_PAYLOAD_CHECKS")||skippedFiles.some(file=>selectedWeightPaths.has(file.path)||selectedNonWeightPaths.has(file.path))||shardIndexAudits.some(audit=>!audit.valid)?"partial":"completed",
       duration_ms: scanOnlyMs,
       detail: `Scanned ${scannedFiles.length} artifact(s) across weights, custom Python, configs, and chat templates.`,
     });
@@ -1172,6 +1194,7 @@ export async function runUnifiedHubAssessment(
       truncated: weightFiles.length > weightScanCap || nonWeightFiles.length > nonWeightScanCap || resolved.selection_plan.truncated_listing,
       weight_coverage_complete: skippedWeightFiles.length === 0 && weightFiles.length <= weightScanCap,
       weight_content_coverage_complete:skippedWeightFiles.length===0&&weightFiles.length<=weightScanCap&&scannedWeightFiles.every(file=>file.coverage_class==="FULL"),
+      payload_analysis_summary:{requested:req.inspect_payload===true,complete_files:scannedWeightFiles.filter(file=>(file.payload_analysis as {status?:string})?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS").length,eligible_files:weightFiles.filter(file=>file.path.toLowerCase().endsWith(".safetensors")).length,total_weight_files:weightFiles.length,bytes_streamed:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {bytes_read?:number})?.bytes_read||0),0),numerically_checked_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {numerically_checked_bytes?:number})?.numerically_checked_bytes||0),0),opaque_dtype_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {opaque_dtype_bytes?:number})?.opaque_dtype_bytes||0),0),behavioral_testing:"NOT_PERFORMED"},
       config_and_code_coverage_complete: skippedNonWeightFiles.length === 0 && nonWeightFiles.length <= nonWeightScanCap,
       selected_non_weight_files_not_scanned: skippedNonWeightFiles.map((file) => file.path),
       rejected_file_count: resolved.selection_plan.rejected.length,
@@ -1507,6 +1530,7 @@ export async function runUnifiedHubAssessment(
     else if(finding.severity!=="info")overallVerdict=worseVerdict(overallVerdict,"REVIEW");
   }
 
+  req.onStage?.("generating_signed_aisbom");
   // Stage 3: Static Surface Analysis + Enriched CycloneDX 1.6 AISBOM
   const tSbom = performance.now();
   const staticSurface = analyzeStaticRedTeamSurface(pulledTextArtifacts);
@@ -1541,6 +1565,7 @@ export async function runUnifiedHubAssessment(
 
   const licenseList = staticSurface.model_metadata.license ? [{ id: staticSurface.model_metadata.license }] : [];
 
+  const primaryFile=scannedFiles.find(file=>file.scan_id===primaryScan.scan_id);
   const mergedComponents: CycloneDxAiSbom["components"] = [
     ...primaryScan.sbom.components.map((c) => ({
       ...c,
@@ -1548,6 +1573,8 @@ export async function runUnifiedHubAssessment(
       licenses: c.licenses.length > 0 ? c.licenses : licenseList,
       properties: [
         ...c.properties,
+        ...(primaryFile?.payload_analysis?[{name:"hub:full_payload_analysis",value:JSON.stringify(primaryFile.payload_analysis)}]:[]),
+        ...(primaryFile?.integrity_status?[{name:"hub:integrity_status",value:primaryFile.integrity_status}]:[]),
         { name: "hub:provider", value: parsed.provider },
         { name: "hub:source_url", value: parsed.canonical_url },
         { name: "hub:revision", value: resolvedRevision },
@@ -1575,6 +1602,8 @@ export async function runUnifiedHubAssessment(
           { name: "hub:priority", value: sf.priority },
           { name: "hub:scan_id", value: sf.scan_id },
           { name: "hub:coverage_class", value: sf.coverage_class },
+          ...(sf.payload_analysis?[{name:"hub:full_payload_analysis",value:JSON.stringify(sf.payload_analysis)}]:[]),
+          ...(sf.integrity_status?[{name:"hub:integrity_status",value:sf.integrity_status}]:[]),
           { name: "warden:artifact:sha256_kind", value: sf.sha256_kind || "file_content" },
           ...(sf.sha256_kind === "repository_identity" ? [{ name: "hub:repository_identity_sha256", value: sf.sha256 }] : []),
         ],
@@ -1593,6 +1622,7 @@ export async function runUnifiedHubAssessment(
 
   const enrichedBom: CycloneDxAiSbom = {
     ...primaryScan.sbom,
+    model_subject:{name:parsed.display_name,revision:resolvedRevision,source_url:parsed.canonical_url,architectures:staticSurface.model_metadata.architectures,task:staticSurface.model_metadata.pipeline_tag,base_model:staticSurface.model_metadata.base_model,metadata_source:"publisher_model_card_and_repository_configs_not_independently_verified"},
     serialNumber: `urn:uuid:${crypto.randomUUID()}`,
     timestamp: new Date().toISOString(),
     components: mergedComponents,

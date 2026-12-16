@@ -684,6 +684,20 @@ export function createWardenApp(opts: WardenAppOptions) {
     return { scan_id: result.scan_id, verdict: result.consensus.merged_verdict, policy_verdict: result.policy_result.verdict };
   });
 
+  jobQueue.registerHandler("hub_assessment",async(job,ctx)=>{
+    const payload=job.payload;
+    ctx.saveCheckpoint({stage:"resolving",weight_files_persisted:false});
+    const result=await runUnifiedHubAssessment({db,keyring,evidence,redteamAllowlist,executePipelineOnBuffer,appendAudit},{tenant_id:job.tenant_id,username:"hub-job-worker",role:"analyst"},{
+      hub_url:String(payload.hub_url||""),project_id:String(payload.project_id||"remote-assessment"),policy_name:typeof payload.policy_name==="string"?payload.policy_name:undefined,
+      inspect_payload:payload.inspect_payload===true,verify_payload:payload.verify_payload===true,payload_budget_gib:payload.payload_budget_gib===undefined?undefined:Number(payload.payload_budget_gib),signal:ctx.signal,
+      onProgress:progress=>ctx.saveCheckpoint({stage:"streaming_payload",...progress,weight_files_persisted:false}),
+      onStage:stage=>ctx.saveCheckpoint({stage,weight_files_persisted:false}),
+    });
+    ctx.signal.throwIfAborted();ctx.saveCheckpoint({stage:"completed",scan_id:result.scan.scan_id});return result;
+  });
+  const hubJobPump=setInterval(()=>{void jobQueue.processNext(Date.now(),"hub_assessment").catch(error=>process.emitWarning(scrubSecrets(error instanceof Error?error.message:"Hub worker failed")));},1000);
+  hubJobPump.unref();
+
   const app = express();
   app.disable("x-powered-by");
   app.use(securityHeadersMiddleware);
@@ -1569,6 +1583,20 @@ export function createWardenApp(opts: WardenAppOptions) {
     });
   });
 
+  app.post("/api/hub/assessments",requireAccess("analyst","write:scans"),(req,res)=>{
+    const principal=(req as ReqWithPrincipal).principal;
+    if(typeof req.body?.hub_url!=="string"||!req.body.hub_url.trim()){res.status(400).json({error:"hub_url is required"});return;}
+    if(req.body?.redteam_endpoint_url){res.status(400).json({error:"Queue artifact inspection separately from inference tests."});return;}
+    const {job}=jobQueue.enqueue({tenant_id:principal.tenant_id,kind:"hub_assessment",max_attempts:1,timeout_ms:1800000,payload:{hub_url:req.body.hub_url,project_id:req.body.project_id,policy_name:req.body.policy_name,inspect_payload:req.body.inspect_payload===true,verify_payload:req.body.verify_payload===true,payload_budget_gib:req.body.payload_budget_gib}});
+    appendAudit(principal.tenant_id,principal.username,principal.role,"HUB_ASSESSMENT_ENQUEUE",job.job_id,202);
+    res.status(202).json({job_id:job.job_id,status_url:"/api/hub/assessments/"+job.job_id});
+  });
+  app.get("/api/hub/assessments/:id",requireAccess("analyst","write:scans"),(req,res)=>{
+    const principal=(req as ReqWithPrincipal).principal,job=jobQueue.getJob(String(req.params.id),principal.tenant_id);
+    if(!job||job.kind!=="hub_assessment"){res.status(404).json({error:"Assessment job not found"});return;}
+    res.json({job_id:job.job_id,state:job.state,checkpoint:job.checkpoint,result:job.result,error:job.error_message});
+  });
+
   app.post("/api/hub/assess", requireAccess("analyst", "write:scans"), async (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const hubUrl = String(req.body?.hub_url || "").trim();
@@ -1593,6 +1621,8 @@ export function createWardenApp(opts: WardenAppOptions) {
         {
           hub_url: hubUrl,
           verify_payload: req.body?.verify_payload === true,
+          inspect_payload:req.body?.inspect_payload===true,
+          payload_budget_gib:req.body?.payload_budget_gib,
           policy_name: req.body?.policy_name ? String(req.body.policy_name) : undefined,
           project_id: req.body?.project_id ? String(req.body.project_id) : undefined,
           redteam_endpoint_url: req.body?.redteam_endpoint_url ? String(req.body.redteam_endpoint_url) : undefined,
@@ -2970,6 +3000,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     jobQueue,
     obs,
     close: async () => {
+      clearInterval(hubJobPump);
       await jobQueue.shutdown(2000);
       db.close();
     },

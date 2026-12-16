@@ -20,5 +20,10 @@ describe.skipIf(!fs.existsSync(path.join(schemaDirectory, "bom-1.6.schema.json")
     expect(validate(exported), JSON.stringify(validate.errors)).toBe(true);
     expect(exported.vulnerabilities[0].affects[0].ref).toBe(exported.components[0]["bom-ref"]);
     expect(internal).toHaveProperty("generatorTools");
+    const model=exportCycloneDx16({...internal,model_subject:{name:"generated/model",revision:"pinned-control",source_url:"https://huggingface.co/generated/model",architectures:["GeneratedControlArchitecture"],task:"text-generation",base_model:null,metadata_source:"generated_schema_control"}});
+    expect(validate(model),JSON.stringify(validate.errors)).toBe(true);
+    expect(model.metadata.component?.type).toBe("machine-learning-model");
+    expect(model.dependencies?.[0].dependsOn).toContain(model.components[0]["bom-ref"]);
+    expect(model.metadata.component?.properties).toContainEqual({name:"klyro:training_data_completeness",value:"NOT_ESTABLISHED"});
   });
 });

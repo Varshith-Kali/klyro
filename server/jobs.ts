@@ -150,7 +150,7 @@ export class DurableJobQueue {
     const now = new Date().toISOString();
     const jobId = `JOB-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
     const maxAttempts = Math.max(1, Math.min(10, input.max_attempts ?? 3));
-    const timeoutMs = Math.max(100, Math.min(600_000, input.timeout_ms ?? 60_000));
+    const timeoutMs = Math.max(100, Math.min(input.kind==="hub_assessment"?1800_000:600_000, input.timeout_ms ?? 60_000));
 
     this.db
       .prepare(
@@ -274,7 +274,7 @@ export class DurableJobQueue {
   /**
    * Fair round-robin dequeue across tenants respecting per-tenant and global concurrency limits.
    */
-  dequeueNext(nowMs = Date.now()): JobRecord | null {
+  dequeueNext(nowMs = Date.now(),kind?:string): JobRecord | null {
     if (this.shuttingDown) return null;
     const runningCounts = this.db
       .prepare("SELECT tenant_id, COUNT(*) AS cnt FROM jobs WHERE state IN ('running', 'cancelling') GROUP BY tenant_id")
@@ -286,8 +286,8 @@ export class DurableJobQueue {
     const runningByTenant = new Map(runningCounts.map((r) => [r.tenant_id, r.cnt]));
     const readyTenants = (
       this.db
-        .prepare("SELECT DISTINCT tenant_id FROM jobs WHERE state = 'queued' AND next_run_at <= ? ORDER BY tenant_id ASC")
-        .all(nowMs) as Array<{ tenant_id: string }>
+        .prepare("SELECT DISTINCT tenant_id FROM jobs WHERE state = 'queued' AND next_run_at <= ? AND (? IS NULL OR kind = ?) ORDER BY tenant_id ASC")
+        .all(nowMs,kind??null,kind??null) as Array<{ tenant_id: string }>
     )
       .map((r) => r.tenant_id)
       .filter((t) => (runningByTenant.get(t) ?? 0) < this.maxConcurrentPerTenant);
@@ -299,9 +299,9 @@ export class DurableJobQueue {
 
     const row = this.db
       .prepare(
-        "SELECT * FROM jobs WHERE tenant_id = ? AND state = 'queued' AND next_run_at <= ? ORDER BY next_run_at ASC, created_at ASC LIMIT 1",
+        "SELECT * FROM jobs WHERE tenant_id = ? AND state = 'queued' AND next_run_at <= ? AND (? IS NULL OR kind = ?) ORDER BY next_run_at ASC, created_at ASC LIMIT 1",
       )
-      .get(pickedTenant, nowMs) as RawJobRow | undefined;
+      .get(pickedTenant, nowMs,kind??null,kind??null) as RawJobRow | undefined;
     if (!row) return null;
 
     return this.transitionState(row.job_id, "running", { increment_attempts: true });
@@ -326,8 +326,8 @@ export class DurableJobQueue {
       );
   }
 
-  async processNext(nowMs = Date.now()): Promise<JobRecord | null> {
-    const job = this.dequeueNext(nowMs);
+  async processNext(nowMs = Date.now(),kind?:string): Promise<JobRecord | null> {
+    const job = this.dequeueNext(nowMs,kind);
     if (!job) return null;
 
     const handler = this.handlers.get(job.kind);

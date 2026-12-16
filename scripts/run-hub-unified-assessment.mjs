@@ -10,8 +10,24 @@ require(path.resolve(".venvs/npm-tools/node_modules/ajv-formats/dist/index.js"))
 for(const schema of ["spdx.schema.json","jsf-0.82.schema.json"])ajv.addSchema(JSON.parse(fs.readFileSync(path.join(schemaDir,schema),"utf8")));
 const validate=ajv.compile(JSON.parse(fs.readFileSync(path.join(schemaDir,"bom-1.6.schema.json"),"utf8")));
 for(const target of targets){
- const started=performance.now(),response=await fetch(base+"/api/hub/assess",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({hub_url:"hf://"+target,project_id:"real-unified-assessment"}),signal:AbortSignal.timeout(300000)});
- const body=await response.json(),assessmentMs=performance.now()-started,id=crypto.createHash("sha256").update(target).digest("hex").slice(0,12);
+ const started=performance.now(),full=process.env.TEST_FULL_REMOTE_PAYLOAD==="1",payload={hub_url:"hf://"+target,project_id:"real-unified-assessment",inspect_payload:full};
+ let response,body,jobId=null;
+ if(full){
+   const queued=await fetch(base+"/api/hub/assessments",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(30000)});
+   const created=await queued.json();if(queued.status!==202)throw new Error("Async assessment enqueue failed: "+JSON.stringify(created));jobId=created.job_id;
+   for(let poll=0;poll<1900;poll++){
+     const statusResponse=await fetch(base+created.status_url,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(30000)}),job=await statusResponse.json();
+     if(!statusResponse.ok)throw new Error("Assessment polling failed");
+     if(poll%15===0)console.log(JSON.stringify({job_id:jobId,state:job.state,checkpoint:job.checkpoint}));
+     if(job.state==="done"){body=job.result;response={status:201};break;}
+     if(["failed","timed_out"].includes(job.state))throw new Error("Assessment failed: "+job.error);
+     await new Promise(resolve=>setTimeout(resolve,1000));
+   }
+   if(!body)throw new Error("Assessment polling exceeded its bound");
+ }else{
+   response=await fetch(base+"/api/hub/assess",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(300000)});body=await response.json();
+ }
+ const assessmentMs=performance.now()-started,id=crypto.createHash("sha256").update(target).digest("hex").slice(0,12);
  fs.writeFileSync(path.join(directory,"unified-"+id+".private.json"),JSON.stringify(body,null,2));
  if(response.status!==201)throw new Error(`Unified ${target} HTTP ${response.status}: ${JSON.stringify(body).slice(0,1000)}`);
  const scan=body.scan,headers={Authorization:"Bearer "+token};
@@ -34,10 +50,10 @@ for(const target of targets){
    const artifactResponse=await fetch(base+"/api/scans/"+encodeURIComponent(file.scan_id),{headers,signal:AbortSignal.timeout(30000)});
    if(!artifactResponse.ok)throw new Error("Persisted per-file scan unavailable.");
    const artifact=await artifactResponse.json();
-   artifacts.push({path:file.path,size_bytes:file.size_bytes,coverage:file.coverage_class,verdict:artifact.consensus?.merged_verdict,integrity:artifact.remote_range_scan?.integrity||null,findings:(artifact.findings||[]).map(finding=>({code:finding.code,category:finding.category,severity:finding.severity,title:finding.title})),tools:(artifact.consensus?.per_tool||[]).map(tool=>({tool:tool.tool,version:tool.tool_version,outcome:tool.outcome}))});
+   artifacts.push({path:file.path,size_bytes:file.size_bytes,coverage:file.coverage_class,verdict:artifact.consensus?.merged_verdict,integrity:artifact.remote_range_scan?.integrity||null,payload_analysis:artifact.remote_range_scan?.metadata?.full_payload_analysis||null,payload_verification:artifact.remote_range_scan?.metadata?.payload_verification||null,findings:(artifact.findings||[]).map(finding=>({code:finding.code,category:finding.category,severity:finding.severity,title:finding.title})),tools:(artifact.consensus?.per_tool||[]).map(tool=>({tool:tool.tool,version:tool.tool_version,outcome:tool.outcome}))});
  }
  const summary={target,status:"PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",scan_id:scan.scan_id,wall_ms:performance.now()-started,stages:body.stages,inventory_complete:repo?.repository_listing_complete,file_count:repo?.repository_file_count,bytes_read:repo?.bytes_range_read,weight_coverage_complete:repo?.weight_coverage_complete,config_coverage_complete:repo?.config_and_code_coverage_complete,scanned_weights:repo?.scanned_weight_files?.length,skipped_weights:repo?.skipped_weight_files,aisbom_components:body.aisbom?.components_count,dependency_count:body.aisbom?.dependencies_extracted,schema_valid:true,schema_validation_scope:"OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",unchecked_schema_formats:["iri-reference","idn-email"],signature_valid:true,endpoint_deployment_identity:"NOT_ATTESTED",live_adversarial_testing:"NOT_RUN_NO_PERMITTED_ENDPOINT"};
- Object.assign(summary,{assessment_wall_ms:assessmentMs,independent_inventory_match:true,total_repository_bytes:tree.reduce((sum,file)=>sum+file.size,0),total_weight_bytes:tree.filter(file=>/\.(safetensors|bin|gguf|pt|pth)$/i.test(file.path)).reduce((sum,file)=>sum+file.size,0),weight_content_coverage_complete:repo?.weight_content_coverage_complete,skipped_files:repo?.skipped_files,artifacts,overall_verdict:body.model_scan_summary?.overall_verdict,aisbom_osv_status:body.aisbom?.osv_status,aisbom_vulnerabilities:body.aisbom?.vulnerabilities_count,aisbom_license:body.aisbom?.license,shard_index_audits:repo?.shard_index_audits||[],model_weights_saved_locally:false,tool_execution_gaps:repo?.tool_execution_gaps||[]});
+ Object.assign(summary,{assessment_wall_ms:assessmentMs,independent_inventory_match:true,total_repository_bytes:tree.reduce((sum,file)=>sum+file.size,0),total_weight_bytes:tree.filter(file=>/\.(safetensors|bin|gguf|pt|pth)$/i.test(file.path)).reduce((sum,file)=>sum+file.size,0),weight_content_coverage_complete:repo?.weight_content_coverage_complete,full_payload_requested:process.env.TEST_FULL_REMOTE_PAYLOAD==="1",job_id:jobId,payload_analysis_summary:repo?.payload_analysis_summary,skipped_files:repo?.skipped_files,artifacts,overall_verdict:body.model_scan_summary?.overall_verdict,aisbom_osv_status:body.aisbom?.osv_status,aisbom_vulnerabilities:body.aisbom?.vulnerabilities_count,aisbom_license:body.aisbom?.license,shard_index_audits:repo?.shard_index_audits||[],model_weights_saved_locally:false,tool_execution_gaps:repo?.tool_execution_gaps||[]});
  const provider=process.env.TEST_EVIDENCE_CONVERSATION_PROVIDER,model=process.env.TEST_EVIDENCE_CONVERSATION_MODEL;
  if(provider&&model){
    const conversationResponse=await fetch(base+"/api/redteam/evidence-conversation",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({provider,model,scan_id:scan.scan_id,consent_remote_processing:true}),signal:AbortSignal.timeout(240000)});

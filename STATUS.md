@@ -1,5 +1,20 @@
 # Current validation status
 
+## Complete streamed SafeTensors inspection (latest, 2026-12-16 UTC)
+
+The platform now supports complete SafeTensors byte transfer without saving weight files: strict layout/duplicate-key/gap validation, full SHA-256 against publisher metadata, and numerical checks over every F16/BF16/F32/F64 scalar. Other dtypes are streamed/hashed and explicitly opaque. This is static/numerical analysis, not learned-backdoor detection. Structural coverage remains a separate dimension. Full mode is the Model Scanning UI default; users can select structural-only inspection. Complete hashing alone is not called full security analysis.
+
+Real pinned API runs completed SmolLM2-135M (269,060,552-byte SafeTensors file; 134,515,008 values; 143.13 s assessment) and Qwen3-0.6B (1,503,300,328 bytes; 751,632,384 values; 393.21 s assessment). Both content hashes matched and no NaN/Infinity values were observed. Official CycloneDX structural schema checks and Ed25519 verification passed for both exports, retaining the iri-reference/idn-email format-validation exclusion. A real browser workflow also completed paraphrase-MiniLM-L3-v2's 69,569,488-byte file, including 69,559,296 numerically checked bytes and 4,096 opaque dtype bytes, then exported and verified its signed AI SBOM (25 components; 166.43 s UI scan duration). No inference quota was consumed. Full weights were never persisted locally.
+
+The scans remain partial where appropriate: SmolLM2's ONNX alternatives are header-only; Qwen's ModelAudit vocabulary-file error remains separate from its successful native checks and weight payload. Training/event assets and .gitattributes exclusions are listed. These runs do not establish universal-format coverage, learned-backdoor recall or paid-product parity. ModelScan/Fickling are not claimed to have analyzed synthetic partial weights. Single observed timings are not SLOs or a controlled before/after benchmark.
+
+The initial long synchronous Qwen request failed at the client's response-header timeout. Full transfers now use durable asynchronous assessment jobs with polling, progress, cancellation and tenant isolation. Two operator-cancelled development runs are retained, not counted as successes. Eight parallel 4 MiB ranges bound the payload window to 32 MiB plus application/HTTP/header state. The default transfer budget is 8 GiB, explicitly adjustable to 512 GiB; job/per-file time bounds are 30/15 minutes. Ordinary queue job limits are unchanged. Stream state does not resume across process restarts. Incomplete budgets/transfers never produce a complete digest.
+
+AI SBOM exports now identify the repository model as the top-level CycloneDX subject, include declared architecture/task and component dependency links, and label training-data completeness as NOT_ESTABLISHED. The UI shows model subject/provenance and separates structural, streamed, numerical, opaque and behavioral coverage. Signing attests the platform observation, not every publisher assertion or the provider's deployed environment.
+
+Verification: 47 focused checks across seven files passed; subsequent 19 range/tensor checks overlap those counts. The 40-screen/24-panel browser audit passed with zero page errors, overflow or axe violations. The additional real UI workflow passed Model Scanning and AI SBOM export. Typecheck/build/quality checks passed. Exact revisions, hashes, counters, failed attempts and limitations: benchmarks/full-payload-assessment.json. Architecture and upstream research are documented in ARCHITECTURE.md. Earlier sections below are historical snapshots.
+
+
 ## Large remote repositories (2026-12-16, latest update)
 
 Real authenticated platform API assessments covered pinned Liquid LFM2 24B, Ministral 3 14B, Qwen 3.5 35B and Qwen 3.5 122B repositories. Published weights total roughly 401 GB; bounded header/configuration reads replaced full weight downloads. All 1/5/14/39 selected weight files were structurally inspected, independent file inventories matched, and the four CycloneDX exports/signatures passed their available checks. These are not full payload or model-behavior verdicts.

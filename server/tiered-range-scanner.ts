@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import {TensorStreamAnalyzer} from "./tensor-stream-analysis.ts";
 import path from "node:path";
 import zlib from "node:zlib";
 import { analyzePickleBytesStatic, type SeverityLadderLevel } from "./pickle-engine.ts";
@@ -1154,6 +1155,7 @@ export async function scanRemoteArtifactTiered(params: {
       title: `SafeTensors header integrity issue: ${code}`,
       evidence: [code, `bytes_inspected=${st.bytes_inspected}`, `total_bytes=${st.total_bytes}`],
     }));
+    if(st.total_bytes!==params.totalBytes)findings.push({code:"ST-FILE-SIZE-METADATA-MISMATCH",severity:"high",category:"artifact_integrity",title:"Remote artifact length differs from pinned repository metadata",evidence:[`expected=${params.totalBytes}`,`observed=${st.total_bytes}`]});
     // Also inspect __metadata__ for template injection
     if (st.header && st.header.__metadata__) {
       const metaStr = JSON.stringify(st.header.__metadata__);
@@ -1169,21 +1171,52 @@ export async function scanRemoteArtifactTiered(params: {
     }
     let payloadIntegrity = verifyArtifactIntegrity(null, { expectedSha256: params.expectedSha256 });
     let payloadVerification: Record<string, string | number> = { status: "NOT_REQUESTED" };
-    if (params.options.verifyFullPayload) {
-      const hash = crypto.createHash("sha256");
-      let verified = 0;
-      const started = performance.now();
-      while (verified < params.totalBytes) {
-        if (performance.now() - started > 10 * 60_000) throw new Error("Full payload verification exceeded ten minutes; no full digest claimed.");
-        const end = Math.min(params.totalBytes - 1, verified + 4 * 1024 * 1024 - 1);
-        const chunk = await readHttpRange(params.url, verified, end, { ...params.options, maxBytes: 4 * 1024 * 1024 });
-        if (chunk.total_bytes !== params.totalBytes) throw new Error("Artifact length changed during payload verification.");
-        hash.update(chunk.bytes); verified += chunk.bytes.length;
+    let fullAnalysis:Record<string,unknown>|undefined;
+    if (params.options.verifyFullPayload||params.options.inspectFullPayload) {
+      const hash=crypto.createHash("sha256"),headerHash=crypto.createHash("sha256");
+      const analyze=params.options.inspectFullPayload===true;
+      const analyzer=analyze&&st.header&&!st.findings.length&&st.total_bytes===params.totalBytes?new TensorStreamAnalyzer(st.header,st.bytes_inspected):null;
+      const timer=AbortSignal.timeout(15*60_000);
+      const signal=params.options.signal?AbortSignal.any([timer,params.options.signal]):timer;
+      let verified=0,lastReported=0;
+      params.options.onPayloadProgress?.(0);
+      try{
+        const windowBytes=4*1024*1024,parallelRanges=8;
+        for(let batchStart=0;batchStart<params.totalBytes;batchStart+=windowBytes*parallelRanges){
+          signal.throwIfAborted();
+          const windows=Array.from({length:Math.min(parallelRanges,Math.ceil((params.totalBytes-batchStart)/windowBytes))},(_,index)=>({start:batchStart+index*windowBytes,end:Math.min(params.totalBytes-1,batchStart+(index+1)*windowBytes-1)}));
+          const reserved=windows.reduce((sum,range)=>sum+range.end-range.start+1,0),budget=params.options.byteBudget;
+          if(budget&&budget.used+reserved>budget.limit)throw new Error(`Cumulative range-read budget of ${budget.limit} bytes would be exceeded.`);
+          if(budget)budget.used+=reserved;
+          const counters=windows.map(range=>({used:0,limit:range.end-range.start+1}));
+          const transfers=await Promise.allSettled(windows.map((range,index)=>readHttpRange(params.url,range.start,range.end,{...params.options,signal,maxBytes:windowBytes,byteBudget:counters[index]})));
+          if(budget)budget.used+=counters.reduce((sum,counter)=>sum+counter.used,0)-reserved;
+          for(let index=0;index<transfers.length;index++){
+            const transfer=transfers[index];
+            if(transfer.status!=="fulfilled")throw transfer.reason;
+            if(transfer.value.total_bytes!==params.totalBytes)throw new Error("Artifact length changed during payload analysis");
+            const bytes=transfer.value.bytes,offset=windows[index].start;
+            hash.update(bytes);
+            if(offset<st.bytes_inspected)headerHash.update(bytes.subarray(0,Math.min(bytes.length,st.bytes_inspected-offset)));
+            analyzer?.consume(bytes,offset);verified+=bytes.length;
+            if(verified-lastReported>=1024*1024||verified===params.totalBytes){params.options.onPayloadProgress?.(verified);lastReported=verified;}
+          }
+        }
+        if(st.header_sha256&&headerHash.digest("hex")!==st.header_sha256)throw new Error("Header changed between validation and full stream; no complete analysis claimed");
+        const digest=hash.digest("hex");
+        payloadIntegrity={status:params.expectedSha256?(digest===params.expectedSha256.toLowerCase()?"matched":"mismatched"):"not_verifiable",algorithm:"sha256",expected:params.expectedSha256||null,computed:digest,note:params.expectedSha256?"Full-byte SHA-256 compared with publisher metadata.":"All bytes hashed; no authoritative publisher digest supplied."};
+        payloadVerification={status:"ALL_BYTES_HASHED",bytes_verified:verified,sha256:digest,tensor_behavior_analysis:"NOT_PERFORMED"};
+        if(analyzer){
+          const stats=analyzer.result();
+          fullAnalysis={status:"COMPLETE_STATIC_PAYLOAD_CHECKS",bytes_read:verified,...stats,format_layout_valid:true,weight_file_persisted:false,maximum_buffered_payload_window_bytes:32*1024*1024,parallel_ranges:8};
+          if(stats.nan_values||stats.infinite_values)findings.push({code:"ST-NONFINITE-TENSOR-VALUES",severity:"medium",category:"numerical_integrity",title:"Tensor payload contains NaN or infinite values; review numerical health (not proof of malware)",evidence:[`nan=${stats.nan_values}`,`infinite=${stats.infinite_values}`]});
+        }else if(analyze)fullAnalysis={status:"NUMERICAL_ANALYSIS_REFUSED_INVALID_LAYOUT",bytes_read:verified,format_layout_valid:false,weight_file_persisted:false};
+        if(params.expectedSha256&&digest!==params.expectedSha256.toLowerCase())findings.push({code:"ST-PAYLOAD-HASH-MISMATCH",severity:"high",category:"artifact_integrity",title:"Full artifact digest does not match publisher digest",evidence:[digest]});
+      }catch(error){
+        payloadVerification={status:"INCOMPLETE",bytes_verified:verified,tensor_behavior_analysis:"NOT_PERFORMED"};
+        if(analyze)fullAnalysis={status:"INCOMPLETE",bytes_read:verified,reason:error instanceof Error?error.message:"Stream failed",weight_file_persisted:false};
+        findings.push({code:"ST-PAYLOAD-INCOMPLETE",severity:"medium",category:"coverage_gap",title:"Full remote payload analysis did not complete; no complete digest or verdict claimed",evidence:[error instanceof Error?error.message:"Stream failed",`bytes_received=${verified}`]});
       }
-      const digest = hash.digest("hex");
-      payloadIntegrity = { status: params.expectedSha256 ? (digest === params.expectedSha256.toLowerCase() ? "matched" : "mismatched") : "not_verifiable", algorithm: "sha256", expected: params.expectedSha256 || null, computed: digest, note: params.expectedSha256 ? "Full-byte SHA-256 compared with publisher metadata." : "All bytes hashed; no authoritative publisher digest supplied." };
-      payloadVerification = { status: "ALL_BYTES_HASHED", bytes_verified: verified, sha256: digest, tensor_behavior_analysis: "NOT_PERFORMED" };
-      if (params.expectedSha256 && digest !== params.expectedSha256.toLowerCase()) findings.push({ code: "ST-PAYLOAD-HASH-MISMATCH", severity: "high", category: "artifact_integrity", title: "Full artifact digest does not match publisher digest", evidence: [digest] });
     }
     return {
       file_name: params.fileName,
@@ -1194,14 +1227,16 @@ export async function scanRemoteArtifactTiered(params: {
       bytes_inspected: st.bytes_inspected,
       bytes_skipped: st.bytes_skipped,
       total_bytes: st.total_bytes,
-      range_requests: 2 + (payloadVerification.status === "ALL_BYTES_HASHED" ? Math.ceil(params.totalBytes / (4 * 1024 * 1024)) : 0),
-      coverage_reason: payloadVerification.status === "ALL_BYTES_HASHED"
+      range_requests: 2 + (params.options.verifyFullPayload||params.options.inspectFullPayload?Math.ceil(params.totalBytes/(4*1024*1024)):0),
+      coverage_reason: fullAnalysis?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"
+        ? "All bytes streamed and hashed; complete F16/BF16/F32/F64 numerical checks and format layout validation performed. Other dtypes are opaque. Neural backdoor behavior not tested."
+        : payloadVerification.status === "ALL_BYTES_HASHED"
         ? "All payload bytes were fetched for integrity hashing; structural inspection covers the header only. Tensor behavior and weight-level backdoors were not analyzed."
         : st.skipped_reason,
-      undetectable_classes: DEFAULT_UNDETECTABLE_HEADER,
+      undetectable_classes: fullAnalysis?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"?["weight_level_neural_backdoors","training_data_poisoning","steganographic_meaning_in_tensor_values","numerical_interpretation_of_opaque_dtypes"]:DEFAULT_UNDETECTABLE_HEADER,
       integrity: payloadIntegrity,
       findings,
-      metadata: { tensor_count: st.header ? Object.keys(st.header).filter((k) => k !== "__metadata__").length : 0, payload_verification: payloadVerification },
+      metadata: { tensor_count: st.header ? Object.keys(st.header).filter((k) => k !== "__metadata__").length : 0, payload_verification: payloadVerification,...(fullAnalysis?{full_payload_analysis:fullAnalysis}:{}) },
     };
   }
 

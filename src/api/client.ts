@@ -1,3 +1,4 @@
+export interface PayloadAnalysis {status:string;bytes_read:number;tensor_bytes_observed?:number;numerically_checked_bytes?:number;opaque_dtype_bytes?:number;values_checked?:number;nan_values?:number;infinite_values?:number;reason?:string;}
 export type Severity = "info" | "low" | "medium" | "high" | "critical";
 export interface CloudflareBudget {
   requests:number; request_cap:number; reserved_neurons:number; budget_neurons:number;
@@ -83,6 +84,7 @@ export interface CycloneDxAiSbom {
   version: number;
   timestamp: string;
   generatorTools: string[];
+  model_subject?:{name:string;revision:string;source_url:string;architectures:string[];task:string|null;base_model:string|null;metadata_source:string};
   components: Array<{
     type: string;
     name: string;
@@ -147,6 +149,8 @@ export interface ScanDetail {
     bytes_skipped: number;
     total_bytes: number;
     coverage_reason: string;
+    metadata?:{full_payload_analysis?:PayloadAnalysis};
+    integrity?:{status:string;computed:string|null;expected:string|null};
     undetectable_classes: string[];
     sha256_kind: "file_content" | "repository_identity";
   };
@@ -187,6 +191,8 @@ export interface ScanDetail {
       size_bytes: number;
       checksum_status?: string;
       coverage_class?: string;
+      payload_analysis?:PayloadAnalysis;
+      integrity_status?:string;
       bytes_inspected?: number;
       bytes_skipped?: number;
       verdict?: ToolScanOutcome;
@@ -202,6 +208,8 @@ export interface ScanDetail {
       size_bytes: number;
       checksum_status?: string;
       coverage_class?: string;
+      payload_analysis?:PayloadAnalysis;
+      integrity_status?:string;
       bytes_inspected?: number;
       bytes_skipped?: number;
       verdict?: ToolScanOutcome;
@@ -213,6 +221,7 @@ export interface ScanDetail {
     truncated: boolean;
     weight_coverage_complete: boolean;
     weight_content_coverage_complete?:boolean;
+    payload_analysis_summary?:{requested:boolean;complete_files:number;eligible_files:number;total_weight_files:number;bytes_streamed:number;numerically_checked_bytes:number;opaque_dtype_bytes:number;behavioral_testing:string};
     config_and_code_coverage_complete?: boolean;
     selected_non_weight_files_not_scanned: string[];
     rejected_file_count: number;
@@ -272,6 +281,8 @@ export interface HubAssessmentResult {
       policy_verdict: string;
       findings_count: number;
       coverage_class: string;
+      payload_analysis?:PayloadAnalysis;
+      integrity_status?:string;
     }>;
     skipped_files: Array<{ path: string; reason: string }>;
     evidence_record_hash: string;
@@ -666,8 +677,10 @@ export const api = {
   supportedHubs: () =>
     request<{ hubs: SupportedHubInfo[]; redteam_allowlist: string[] }>("/api/hub/supported-hubs"),
   importJudgeReviews: (jsonl: string) => request<{ status: string; reason: string }>("/api/redteam/judge/calibration", { method: "POST", body: JSON.stringify({ jsonl }) }),
-  hubAssess: (body: {
+  hubAssess: async (body: {
     verify_payload?: boolean;
+    inspect_payload?:boolean;
+    payload_budget_gib?:number;
     hub_url: string;
     policy_name?: string;
     project_id?: string;
@@ -676,11 +689,18 @@ export const api = {
     redteam_model?: string;
     redteam_max_requests?: number;
     redteam_max_usd?: number;
-  }) =>
-    request<HubAssessmentResult>("/api/hub/assess", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
+  },onProgress?:(job:{job_id:string;state:string;checkpoint:Record<string,unknown>|null})=>void) => {
+    if(!body.inspect_payload&&!body.verify_payload)return request<HubAssessmentResult>("/api/hub/assess",{method:"POST",body:JSON.stringify(body)});
+    const created=await request<{job_id:string;status_url:string}>("/api/hub/assessments",{method:"POST",body:JSON.stringify(body)});
+    for(let attempt=0;attempt<1800;attempt++){
+      const job=await request<{job_id:string;state:string;checkpoint:Record<string,unknown>|null;result:HubAssessmentResult|null;error:string|null}>(created.status_url);
+      onProgress?.(job);
+      if(job.state==="done"&&job.result)return job.result;
+      if(["failed","timed_out"].includes(job.state))throw new Error(job.error||"Assessment did not complete");
+      await new Promise(resolve=>setTimeout(resolve,1500));
+    }
+    throw new Error("Assessment status wait exceeded; inspect the persisted job in Diagnostics");
+  },
   verifyBundle: (chain_sha256: string, signature_ed25519_hex: string) =>
     request<{ valid: boolean; verified_at: string; verifying_key_hex: string }>(
       "/api/bundles/verify",

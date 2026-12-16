@@ -192,6 +192,7 @@ export interface CycloneDxAiSbom {
   version: number;
   timestamp: string;
   generatorTools: string[];
+  model_subject?:{name:string;revision:string;source_url:string;architectures:string[];task:string|null;base_model:string|null;metadata_source:string};
   components: SbomComponent[];
   vulnerabilities: Array<{
     id: string;

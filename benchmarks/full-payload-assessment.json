@@ -1,0 +1,317 @@
+{
+  "assessed_at": "2026-12-16T18:36:33.541650+00:00",
+  "evidence_class": "REAL_REMOTE_ARTIFACTS_AND_REAL_BROWSER_PLATFORM_WORKFLOW",
+  "scope": "COMPLETE_SAFETENSORS_FILE_TRANSFER_DIGEST_LAYOUT_AND_NUMERICAL_HEALTH_NOT_BEHAVIORAL_BACKDOOR_DETECTION",
+  "models": [
+    {
+      "target": "HuggingFaceTB/SmolLM2-135M-Instruct@12fd25f77366fa6b3b4b768ec3050bf629380bac",
+      "source_summary_sha256": "dc9b22ae235c3e19221dd4f2d149022013b3ba38e6bf1d068ba488d1e31708ba",
+      "assessment_wall_ms": 143128.4611,
+      "total_repository_bytes": 1969841187,
+      "repository_bytes_received": 276735392,
+      "independent_inventory_match": true,
+      "scan_stage_status": "partial",
+      "payload_files": [
+        {
+          "path": "model.safetensors",
+          "size_bytes": 269060552,
+          "analysis": {
+            "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+            "bytes_read": 269060552,
+            "tensor_bytes_observed": 269030016,
+            "numerically_checked_bytes": 269030016,
+            "opaque_dtype_bytes": 0,
+            "values_checked": 134515008,
+            "nan_values": 0,
+            "infinite_values": 0,
+            "tensors": 272,
+            "numerical_dtypes": [
+              "F16",
+              "BF16",
+              "F32",
+              "F64"
+            ],
+            "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+            "behavioral_backdoor_analysis": "NOT_PERFORMED",
+            "format_layout_valid": true,
+            "weight_file_persisted": false,
+            "maximum_buffered_payload_window_bytes": 33554432,
+            "parallel_ranges": 8
+          },
+          "integrity": {
+            "status": "matched",
+            "algorithm": "sha256",
+            "expected": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c",
+            "computed": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c",
+            "note": "Full-byte SHA-256 compared with publisher metadata."
+          }
+        }
+      ],
+      "other_partial_files": [
+        {
+          "path": "onnx/model_bnb4.onnx",
+          "coverage": "HEADER_ONLY"
+        },
+        {
+          "path": "onnx/model_fp16.onnx",
+          "coverage": "HEADER_ONLY"
+        },
+        {
+          "path": "onnx/model_int8.onnx",
+          "coverage": "HEADER_ONLY"
+        },
+        {
+          "path": "onnx/model_q4.onnx",
+          "coverage": "HEADER_ONLY"
+        },
+        {
+          "path": "onnx/model_q4f16.onnx",
+          "coverage": "HEADER_ONLY"
+        },
+        {
+          "path": "onnx/model_quantized.onnx",
+          "coverage": "HEADER_ONLY"
+        },
+        {
+          "path": "onnx/model_uint8.onnx",
+          "coverage": "HEADER_ONLY"
+        },
+        {
+          "path": "onnx/model.onnx",
+          "coverage": "HEADER_ONLY"
+        }
+      ],
+      "tool_execution_gaps": [],
+      "excluded_files": [
+        {
+          "path": ".gitattributes",
+          "reason": "not_selected: non_security_asset_or_doc"
+        },
+        {
+          "path": "runs/Oct31_10-14-22_ip-26-0-174-36/events.out.tfevents.1730370128.ip-26-0-174-36.3239327.0",
+          "reason": "not_selected: unprioritized_auxiliary_file"
+        },
+        {
+          "path": "runs/Oct31_10-14-22_ip-26-0-174-36/events.out.tfevents.1730376056.ip-26-0-174-36.3239327.1",
+          "reason": "not_selected: unprioritized_auxiliary_file"
+        }
+      ],
+      "sbom": {
+        "components": 23,
+        "schema_valid": true,
+        "signature_valid": true,
+        "unchecked_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "model_subject_and_dependencies_exported": true,
+        "deployed_runtime_attested": false
+      }
+    },
+    {
+      "target": "Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca",
+      "source_summary_sha256": "8e3e5c449f024f4f1ac0fb2ed153def0e5e08cac2f81b438549226bf6bc5a2a2",
+      "assessment_wall_ms": 393213.7984999999,
+      "total_repository_bytes": 1519209243,
+      "repository_bytes_received": 1519243959,
+      "independent_inventory_match": true,
+      "scan_stage_status": "partial",
+      "payload_files": [
+        {
+          "path": "model.safetensors",
+          "size_bytes": 1503300328,
+          "analysis": {
+            "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+            "bytes_read": 1503300328,
+            "tensor_bytes_observed": 1503264768,
+            "numerically_checked_bytes": 1503264768,
+            "opaque_dtype_bytes": 0,
+            "values_checked": 751632384,
+            "nan_values": 0,
+            "infinite_values": 0,
+            "tensors": 311,
+            "numerical_dtypes": [
+              "F16",
+              "BF16",
+              "F32",
+              "F64"
+            ],
+            "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+            "behavioral_backdoor_analysis": "NOT_PERFORMED",
+            "format_layout_valid": true,
+            "weight_file_persisted": false,
+            "maximum_buffered_payload_window_bytes": 33554432,
+            "parallel_ranges": 8
+          },
+          "integrity": {
+            "status": "matched",
+            "algorithm": "sha256",
+            "expected": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+            "computed": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+            "note": "Full-byte SHA-256 compared with publisher metadata."
+          }
+        }
+      ],
+      "other_partial_files": [],
+      "tool_execution_gaps": [
+        {
+          "path": "vocab.json",
+          "tool": "modelaudit",
+          "outcome": "error",
+          "diagnostic": "exit_code=1"
+        }
+      ],
+      "excluded_files": [
+        {
+          "path": ".gitattributes",
+          "reason": "not_selected: non_security_asset_or_doc"
+        }
+      ],
+      "sbom": {
+        "components": 10,
+        "schema_valid": true,
+        "signature_valid": true,
+        "unchecked_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "model_subject_and_dependencies_exported": true,
+        "deployed_runtime_attested": false
+      }
+    }
+  ],
+  "real_browser_workflow": {
+    "target": "sentence-transformers/paraphrase-MiniLM-L3-v2@4ca70771034acceecb2e72475f72050fcdde4ddc",
+    "status": "PASS_REAL_UI_FULL_PAYLOAD_SCAN_AND_SIGNED_AISBOM_EXPORT",
+    "duration_ms": 166431.1787,
+    "payload_files": [
+      {
+        "path": "model.safetensors",
+        "priority": "critical_weight",
+        "scan_id": "SCN-8BD77486FB0A",
+        "sha256": "cf1e4e2d420c664973037c3c73125d7a8fc69952495093ef8f50596f8943a433",
+        "sha256_kind": "file_content",
+        "size_bytes": 69569488,
+        "verdict": "unknown",
+        "policy_verdict": "WARN",
+        "findings_count": 0,
+        "coverage_class": "HEADER_ONLY",
+        "bytes_inspected": 6096,
+        "payload_analysis": {
+          "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+          "bytes_read": 69569488,
+          "tensor_bytes_observed": 69563392,
+          "numerically_checked_bytes": 69559296,
+          "opaque_dtype_bytes": 4096,
+          "values_checked": 17389824,
+          "nan_values": 0,
+          "infinite_values": 0,
+          "tensors": 56,
+          "numerical_dtypes": [
+            "F16",
+            "BF16",
+            "F32",
+            "F64"
+          ],
+          "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+          "behavioral_backdoor_analysis": "NOT_PERFORMED",
+          "format_layout_valid": true,
+          "weight_file_persisted": false,
+          "maximum_buffered_payload_window_bytes": 33554432,
+          "parallel_ranges": 8
+        },
+        "integrity_status": "matched"
+      }
+    ],
+    "sbom_components": 25,
+    "signed_export_verified": true,
+    "errors": [],
+    "source_report_sha256": "ec5d9c1774cbb5120f89508be3d52be19bb7ac18ede19d819beccd5d71ec9d7d"
+  },
+  "incomplete_attempts": [
+    {
+      "run": "20261216T180713Z",
+      "target": "Qwen/Qwen3-0.6B",
+      "status": "FAILED_CLIENT_HEADERS_TIMEOUT_BEFORE_RESULT",
+      "source_transcript_sha256": "512d90ff64f2549e092ef4af883e6ad9386d3aad85fe67fff51d4759a1db03cf",
+      "fix": "Persisted asynchronous assessment jobs with short status requests"
+    },
+    {
+      "run": "20261216T181859Z",
+      "status": "OPERATOR_CANCELLED_SLOW_SINGLE_STREAM",
+      "last_logged_bytes": 83901657,
+      "complete_file_digest_claimed": false,
+      "fix": "Bounded eight-range transfer windows"
+    },
+    {
+      "run": "20261216T182327Z",
+      "status": "OPERATOR_CANCELLED_TO_RETEST_WITH_LONG_TRANSFER_JOB_BOUND",
+      "last_logged_bytes": 369098752,
+      "complete_file_digest_claimed": false,
+      "fix": "Hub assessment jobs receive 30-minute bound; ordinary queue jobs retain ten minutes"
+    }
+  ],
+  "operational_bounds": {
+    "parallel_ranges": 8,
+    "range_bytes": 4194304,
+    "payload_window_bytes": 33554432,
+    "resident_memory_note": "HTTP copies, validated headers, analyzer state, metadata and normal application memory are additional; this is not a measured RSS bound",
+    "default_transfer_budget_gib": 8,
+    "selectable_budget_gib": [
+      1,
+      512
+    ],
+    "job_timeout_ms": 1800000,
+    "file_timeout_ms": 900000,
+    "full_weight_files_written_to_disk": false,
+    "inference_requests": 0
+  },
+  "verification": {
+    "focused_tests": 47,
+    "test_files": 7,
+    "generated_controls_separate_from_model_evidence": true,
+    "subsequent_range_tensor_regression_tests": 19,
+    "counts_overlap": true,
+    "browser_screens": 40,
+    "workspace_panels": 24,
+    "page_errors": 0,
+    "browser_audit_sha256": "bf71297c60018729b6f9da426bffe514083c69acdcd58c60dff37a3f50d9669f",
+    "typecheck": "PASS",
+    "build": "PASS",
+    "quality_secret_claim_doc_checks": "PASS",
+    "source_provenance_note": "Real model executions used the release implementation before final UI wording, progress-stage labels, size-mismatch hardening and header-deadline refinements. The subsequent focused checks cover the range refinements; no new remote accuracy claim is derived from them."
+  },
+  "limitations": [
+    "Only SafeTensors has the new complete numerical payload path. Other formats retain their separately reported structural/partial coverage.",
+    "F16/BF16/F32/F64 receive numerical-health checks; other dtypes are transferred and hashed but remain numerically opaque.",
+    "A matching SHA-256 authenticates byte identity against the publisher digest, not publisher trust or neural behavior.",
+    "No behavioral backdoor, training-data-poisoning or steganographic-meaning detection is established.",
+    "The complete repository is not automatically fully security-analyzed when its SafeTensors payload is complete. Exclusions and tool errors remain.",
+    "No independent paid-product parity, malware recall or zero-risk claim is established.",
+    "Individual observed timings include real network and scanner variability; UI and diagnostic work overlapped some runs. No controlled throughput ranking.",
+    "Partial/cancelled file streams do not resume their hash state after process restart.",
+    "Publisher model metadata and dependency declarations are not deployed-environment attestations."
+  ],
+  "research_sources": [
+    "https://docs.jfrog.com/security/docs/scan-your-ml-models",
+    "https://docs.jfrog.com/security/docs/xray-ml-models",
+    "https://github.com/protectai/modelscan",
+    "https://github.com/protectai/modelscan/blob/main/modelscan/model.py",
+    "https://github.com/promptfoo/modelaudit/blob/main/docs/user/security-model.md",
+    "https://github.com/huggingface/safetensors#format",
+    "https://cyclonedx.org/capabilities/mlbom/"
+  ],
+  "source_sha256": {
+    "server/tensor-stream-analysis.ts": "65ab568f1ab841aa11f8254a47631956458443e315b296695360c48dd9107e94",
+    "server/tiered-range-scanner.ts": "8cf781f09a4273f0501143a3be662d57f05fd41bab16615a5cead122d5990b69",
+    "server/range-scan.ts": "bdbf63a397e88967a7c94d5a40ec953d45e95cc220ebf2a08037d258ec1398bf",
+    "server/hub-orchestrator.ts": "86d630c6e721e366555bd95af84c75299e8bc6fb8ff21bd1772f5a51456f4701",
+    "server/app.ts": "e8d0417af4a6b0a7b1e1ea19e17fe18694455bc75ee829dd09aab8b7d53f01e1",
+    "server/jobs.ts": "d5d496665781238166e866edf4511260ecfbef60cf4121ff095f504c0bd30167",
+    "server/cyclonedx-export.ts": "1faf699858d5f4ba928715ed11bb7287f03abf1a3a02bbf5dea51059880be92a",
+    "src/pages/ScanPage.tsx": "bf73728e7b82b343c6ee46c4d7126d70f444e2a1a67df8d7a615167b744e1250",
+    "src/pages/ScanDetailPage.tsx": "884987d8758a3fa6e0e3dd3e3af5c04e289ccebe33db44ece07446d5b585630d",
+    "src/pages/SbomPage.tsx": "6ea1e872aab3ffc16a86f6db4dcc7e9588ab9ab72de8d8277767a3a5658f01fd",
+    "scripts/run-ui-workflows.mjs": "e9039c23a66e11d62b4061de5f86f917084abdcdb474e4935ff4595d070a82f3"
+  }
+}

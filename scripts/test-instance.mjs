@@ -286,6 +286,7 @@ try {
     EVIDENCE_RUN_DIR: evidenceDir,
     TEST_POSTGRES_URL: postgresUrl,
     TEST_REMOTE_CONNECTION_CHECK:remoteUiChecks?"1":"0",
+    TEST_FULL_REMOTE_PAYLOAD:args.includes("--hub-full-payload")?"1":"0",
     TEST_EVIDENCE_CONVERSATION_PROVIDER:evidenceProvider||"",
     TEST_EVIDENCE_CONVERSATION_MODEL:evidenceModel||"",
     DATABASE_URL: postgresUrl,

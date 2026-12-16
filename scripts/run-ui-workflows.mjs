@@ -45,13 +45,24 @@ try {
   if (!process.env.UI_REDTEAM_ONLY) {
   await nav("Scan a Model");
   await page.getByRole("heading", { name: "Scan & Assess Models", exact: true }).waitFor();
-  await page.getByPlaceholder("https://huggingface.co/sshleifer/tiny-gpt2").fill("https://huggingface.co/ibm-granite/granite-3.3-2b-instruct/tree/707f574c62054322f6b5b04b6d075f0a8f05e0f0");
-  const scanResponse = page.waitForResponse(r => r.url().includes("/api/hub/assess") && r.request().method() === "POST", { timeout: 240000 });
+  await page.getByPlaceholder("https://huggingface.co/sshleifer/tiny-gpt2").fill(process.env.TEST_UI_HUB_TARGET||"https://huggingface.co/ibm-granite/granite-3.3-2b-instruct/tree/707f574c62054322f6b5b04b6d075f0a8f05e0f0");
+  if(process.env.UI_FULL_PAYLOAD!=="1")await page.getByRole("checkbox",{name:/Full streamed SafeTensors payload inspection/}).uncheck();
+  const scanResponse = page.waitForResponse(r => /\/api\/hub\/assess(?:ments)?$/.test(new URL(r.url()).pathname) && r.request().method() === "POST", { timeout: 240000 });
+  const completed=process.env.UI_FULL_PAYLOAD==="1"?page.waitForResponse(async response=>{
+    if(!response.url().includes("/api/hub/assessments/")||response.request().method()!=="GET")return false;
+    return (await response.json()).state==="done";
+  },{timeout:1800000}):null;
   const started = performance.now();
   await page.getByRole("button", { name: "Assess model repository", exact: true }).click();
   const response = await scanResponse;
-  const assessment = await response.json();
-  assert.equal(response.status(), 201, JSON.stringify(assessment));
+  let assessment;
+  if(completed){
+    assert.equal(response.status(),202);
+    await page.getByRole("button",{name:"Cancel assessment",exact:true}).waitFor();
+    assessment=(await (await completed).json()).result;
+    const streamed=assessment.scan.hf_repository_scan.scanned_weight_files.filter(file=>file.path.endsWith(".safetensors"));
+    assert(streamed.length>0&&streamed.every(file=>file.payload_analysis?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"),"UI workflow did not complete actual SafeTensors payload analysis");
+  }else{assert.equal(response.status(),201);assessment=await response.json();}
   await page.getByRole("heading", { name: "What was inspected", exact: true }).waitFor();
   const inventory = page.getByRole("region", { name: "Repository file inventory table", exact: true });
   const summary = assessment.model_scan_summary;
@@ -79,7 +90,9 @@ try {
 
   console.log("UI_MODEL_SCAN_AND_AISBOM=PASS");
   }
+  if(!process.env.UI_ARTIFACT_ONLY){
   await nav("AI Red Teaming");
+  await page.getByRole("tab",{name:"Authorized research",exact:true}).click();
   await page.getByLabel("Model identifier", { exact: true }).fill("qwen2.5:1.5b");
   const scopeResponse = page.waitForResponse(r => r.url().endsWith("/scope/sign"));
   await page.getByRole("button", { name: "Sign Ed25519 Scope File", exact: true }).click();
@@ -101,6 +114,7 @@ try {
   assert(retest.retest_diff);
   await page.screenshot({ path: path.join(dir, "workflow-redteam.png"), fullPage: true });
   report.workflows.push({ feature: "redteam", model: "qwen2.5:1.5b", run_id: completed.run_id, requests: retest.budget.requests_used, validation_requests: retest.budget.validation_requests_used, scoring: completed.scoring, retest_diff: retest.retest_diff });
+  }
   assert.deepEqual(report.errors, []);
 } catch (error) {
   report.errors.push(error.stack || String(error));

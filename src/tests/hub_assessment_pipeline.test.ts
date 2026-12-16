@@ -265,6 +265,18 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     await new Promise<void>((resolve) => hubServer.close(() => resolve()));
     await new Promise<void>((resolve) => chatServer.close(() => resolve()));
   });
+  it("queues remote assessments without an open long response and protects their status",async()=>{
+    const created=await fetch(apiBaseUrl+"/api/hub/assessments",{method:"POST",headers:{Authorization:"Bearer "+authToken,"Content-Type":"application/json"},body:JSON.stringify({hub_url:"file:///blocked-control.safetensors",inspect_payload:true})});
+    expect(created.status).toBe(202);const receipt=await created.json() as {status_url:string};
+    expect((await fetch(apiBaseUrl+receipt.status_url)).status).toBe(401);
+    let state="";
+    for(let i=0;i<40;i++){
+      const response=await fetch(apiBaseUrl+receipt.status_url,{headers:{Authorization:"Bearer "+authToken}}),job=await response.json() as {state:string;error?:string};state=job.state;
+      if(state==="failed"){expect(job.error).toBeTruthy();break;}
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    expect(state).toBe("failed");
+  });
 
   it("parses Hugging Face, ModelScope, GitHub, and Ollama references while blocking SSRF/metadata/unallowlisted URLs", () => {
     const hfUrl = parseHubReference("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/tree/main");

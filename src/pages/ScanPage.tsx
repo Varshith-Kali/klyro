@@ -48,6 +48,8 @@ export function ScanPage({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [localPath, setLocalPath] = useState("");
+  const [inspectPayload,setInspectPayload]=useState(true);
+  const [payloadBudget,setPayloadBudget]=useState(8);
   const [verifyPayload, setVerifyPayload] = useState(false);
   const [hubUrl, setHubUrl] = useState("https://huggingface.co/sshleifer/tiny-gpt2");
   const [redteamEndpointUrl, setRedteamEndpointUrl] = useState("");
@@ -62,6 +64,7 @@ export function ScanPage({
   >([]);
   const [selectedFixture, setSelectedFixture] = useState("malicious_posix_reduce.pkl");
   const [running, setRunning] = useState(false);
+  const [assessmentJob,setAssessmentJob]=useState<{job_id:string;state:string;checkpoint:Record<string,unknown>|null}|null>(null);
   const [error, setError] = useState<string | null>(null);
   const [liveStages, setLiveStages] = useState<StageProgressRecord[]>([]);
   const [completedScan, setCompletedScan] = useState<ScanDetail | null>(null);
@@ -114,6 +117,7 @@ export function ScanPage({
     e.preventDefault();
     setError(null);
     setRunning(true);
+    setAssessmentJob(null);
     setLiveStages([]);
     setCompletedScan(null);
     setHubResult(null);
@@ -127,11 +131,13 @@ export function ScanPage({
         const assessed = await api.hubAssess({
           hub_url: hubUrl.trim(),
           verify_payload: verifyPayload,
-          redteam_endpoint_url: showLiveRedTeam && redteamEndpointUrl.trim() ? redteamEndpointUrl.trim() : undefined,
+          inspect_payload:inspectPayload,
+          payload_budget_gib:payloadBudget,
+          redteam_endpoint_url: !inspectPayload&&!verifyPayload&&showLiveRedTeam && redteamEndpointUrl.trim() ? redteamEndpointUrl.trim() : undefined,
           redteam_adapter: showLiveRedTeam ? redteamAdapter : undefined,
           redteam_model: showLiveRedTeam && redteamModel.trim() ? redteamModel.trim() : undefined,
           redteam_max_requests: showLiveRedTeam ? Number(redteamMaxRequests) || 14 : undefined,
-        });
+        },setAssessmentJob);
         setHubResult(assessed);
         setCompletedScan(assessed.scan);
         setLiveStages(assessed.scan.stages);
@@ -293,7 +299,11 @@ export function ScanPage({
                 </p>
               </div>
 
-              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" checked={verifyPayload} onChange={event => setVerifyPayload(event.target.checked)} />Verify every SafeTensors payload byte (streams full large files, up to 8 GiB per repository; no disk copy). Structural coverage stays HEADER_ONLY; this adds a full-file digest, not neural backdoor detection.</label>
+              {running&&assessmentJob&&<div role="status" className="surface-subtle rounded-xl p-3 text-xs"><strong>Assessment {assessmentJob.state}</strong><p className="break-all">Job {assessmentJob.job_id} · {String(assessmentJob.checkpoint?.stage||"queued")} · {String(assessmentJob.checkpoint?.file||"")}</p>{Boolean(assessmentJob.checkpoint?.total_bytes)&&<p>{formatBytes(Number(assessmentJob.checkpoint?.bytes_received||0))} / {formatBytes(Number(assessmentJob.checkpoint?.total_bytes))} received for this file</p>}<button type="button" onClick={()=>{void api.cancelJob(assessmentJob.job_id).catch(error=>setError(error.message));}} className="mt-2 underline">Cancel assessment</button></div>}
+              {(inspectPayload||verifyPayload)&&<p className="text-xs text-[var(--text-secondary)]">Full transfers run as persisted background jobs with status polling. Run inference tests separately from AI Red Teaming after artifact assessment completes.</p>}
+              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" checked={inspectPayload} onChange={event=>setInspectPayload(event.target.checked)} />Full streamed SafeTensors payload inspection: transfer every byte without saving weight files, verify SHA-256 and layout, inspect every F16/BF16/F32/F64 value for NaN/Infinity. Other dtypes remain opaque. Uses the transfer budget below, a 30-minute assessment limit and 15 minutes per file; incomplete runs stay explicit. This is not behavioral backdoor testing. Leave off for structural inspection only.</label>
+              {(inspectPayload||verifyPayload)&&<label className="block text-xs space-y-1">Maximum model data transfer (GiB)<input aria-label="Payload transfer budget in GiB" type="number" min={1} max={512} step={1} value={payloadBudget} onChange={event=>setPayloadBudget(Number(event.target.value))} className="ml-2 w-24 rounded-lg p-2 border border-[var(--border-hairline)]" /><span className="block text-[var(--text-muted)]">Every model byte must cross the network. Set enough for the repository plus metadata; insufficient budgets produce incomplete results. Weight files are not saved locally.</span></label>}
+              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" checked={verifyPayload} onChange={event => setVerifyPayload(event.target.checked)} />Verify every SafeTensors payload byte (streams full large files, within the transfer budget below; no disk copy). Structural coverage stays HEADER_ONLY; this adds a full-file digest, not neural backdoor detection.</label>
               {supportedHubs.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   <span className="text-[var(--text-muted)] font-medium">Supported Hubs:</span>
@@ -327,14 +337,15 @@ export function ScanPage({
                   </div>
                   <button
                     type="button"
+                    disabled={inspectPayload||verifyPayload}
                     onClick={() => setShowLiveRedTeam((prev) => !prev)}
-                    className="btn-neutral px-3 py-1.5 text-xs shrink-0 cursor-pointer"
+                    className="btn-neutral px-3 py-1.5 text-xs shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     {showLiveRedTeam ? "Disable Live Probes" : "Attach Inference Endpoint"}
                   </button>
                 </div>
 
-                {showLiveRedTeam && (
+                {showLiveRedTeam&&!inspectPayload&&!verifyPayload && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[var(--border-hairline)]">
                     <div className="space-y-1 md:col-span-2">
                       <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
@@ -656,7 +667,7 @@ export function ScanPage({
                   {hubResult.model_scan_summary.scanned_files.map((file) => (
                     <tr key={`${file.path}:${file.scan_id}`}>
                       <td className="px-5 py-3 font-mono text-[var(--text-primary)] break-all"><button type="button" onClick={() => onOpenScan(file.scan_id)} className="text-left underline underline-offset-2 hover:text-[var(--accent)]" aria-label={`Inspect ${file.path}`}>{file.path}</button></td>
-                      <td className="px-3 py-3 text-[var(--text-secondary)]">{file.priority.replace(/_/g, " ")} · {file.coverage_class}</td>
+                      <td className="px-3 py-3 text-[var(--text-secondary)]">{file.priority.replace(/_/g, " ")} · structural {file.coverage_class}{file.payload_analysis&&<p className="mt-1">Payload {file.payload_analysis.status} · {formatBytes(file.payload_analysis.bytes_read)} streamed · {formatBytes(file.payload_analysis.numerically_checked_bytes||0)} numerical · integrity {file.integrity_status||"not verified"}</p>}</td>
                       <td className="px-3 py-3 font-mono text-[var(--text-secondary)]">{formatBytes(file.size_bytes)}</td>
                       <td className="px-3 py-3">
                         <span className="font-semibold text-[var(--text-primary)]">{file.verdict}</span>

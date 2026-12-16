@@ -1,4 +1,5 @@
 import dns from "node:dns/promises";
+import crypto from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 import { isLoopbackAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
@@ -15,6 +16,8 @@ export class RangeReadError extends Error {
 export interface RangeReadOptions {
   allowedHosts: string[];
   verifyFullPayload?: boolean;
+  inspectFullPayload?:boolean;
+  onPayloadProgress?:(bytes:number)=>void;
   maxBytes?: number;
   byteBudget?: { limit: number; used: number };
   timeoutMs?: number;
@@ -156,7 +159,7 @@ export async function readHttpRange(
         }
         settled = true;
         // Strip Authorization header when redirecting to a different host (CDN)
-        const nextOptions = redirectHost !== host && options.headers
+        const nextOptions = redirected.origin !== url.origin && options.headers
           ? { ...options, headers: Object.fromEntries(Object.entries(options.headers).filter(([k]) => k.toLowerCase() !== "authorization")) }
           : options;
         readHttpRange(redirected.toString(), start, end, nextOptions, redirectCount + 1, attempt).then(resolve, reject);
@@ -175,19 +178,23 @@ export async function readHttpRange(
       res.on("data", (chunk: Buffer) => {
         bytes += chunk.length;
         if (bytes > requestedBytes || bytes > maxBytes) { res.destroy(); finishError(new RangeReadError("RANGE_TOO_LARGE", "Registry sent more bytes than the requested range.")); return; }
+        if(options.byteBudget)options.byteBudget.used+=chunk.length;
         chunks.push(Buffer.from(chunk));
       });
       res.on("end", () => {
         if (settled) return;
         if (bytes !== requestedBytes) { finishError(new RangeReadError("CONTENT_RANGE_MISMATCH", `Registry returned ${bytes} bytes for a ${requestedBytes}-byte range.`)); return; }
-        if (options.byteBudget) options.byteBudget.used += bytes;
         settled = true;
         resolve({ bytes: Buffer.concat(chunks), total_bytes: total, range_start: start, range_end: end, response_url: url.toString() });
       });
       res.on("error", (error) => finishError(new RangeReadError("NETWORK_ERROR", error.message)));
+      res.on("aborted",()=>finishError(new RangeReadError("NETWORK_ERROR","Registry response ended before the requested byte range completed.")));
     });
     req.on("timeout", () => { req.destroy(new Error("Range request timed out")); });
     req.on("error", (error) => finishError(new RangeReadError("NETWORK_ERROR", error.message)));
+    const headersTimer=setTimeout(()=>req.destroy(new Error("Registry response headers timed out")),options.timeoutMs??10000);
+    req.once("response",()=>clearTimeout(headersTimer));
+    req.once("close",()=>clearTimeout(headersTimer));
     const abort = () => req.destroy(new Error("Range request cancelled"));
     options.signal?.addEventListener("abort", abort, { once: true });
     req.on("close", () => options.signal?.removeEventListener("abort", abort));
@@ -197,7 +204,7 @@ export async function readHttpRange(
 }
 
 const DTYPE_BYTES: Record<string, number> = {
-  BOOL: 1, U8: 1, I8: 1, F8_E4M3: 1, F8_E5M2: 1,
+  BOOL: 1, U8: 1, I8: 1, F8_E4M3: 1, F8_E5M2: 1, F8_E4M3FN:1,F8_E4M3FNUZ:1,F8_E5M2FNUZ:1,
   I16: 2, U16: 2, F16: 2, BF16: 2,
   I32: 4, U32: 4, F32: 4,
   I64: 8, U64: 8, F64: 8,
@@ -211,6 +218,7 @@ export interface SafeTensorsHeaderInspection {
   total_bytes: number;
   findings: string[];
   header: Record<string, unknown> | null;
+  header_sha256?:string;
   skipped_reason: string;
 }
 
@@ -227,12 +235,25 @@ export function inspectSafeTensorsHeader(prefix: Buffer, headerBytes: Buffer, to
   const headerLen = Number(headerLenBig);
   if (Number.isSafeInteger(headerLen) && headerLen !== headerBytes.length) findings.push("header_range_length_mismatch");
   if (8 + headerLen > totalBytes) findings.push("header_exceeds_file_length");
+  if(headerBytes[0]!==0x7b)findings.push("header_must_start_with_object");
   let header: Record<string, unknown> | null = null;
   if (findings.length === 0) {
     try {
-      const parsed: unknown = JSON.parse(headerBytes.toString("utf8"));
+      const parsed: unknown = JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(headerBytes));
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) findings.push("header_not_object");
-      else header = parsed as Record<string, unknown>;
+      else {
+        header = parsed as Record<string, unknown>;
+        const jsonText=headerBytes.toString("utf8");
+        const stack:Array<Set<string>|null>=[];
+        for(const match of jsonText.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\]]/g)){
+          const token=match[0];
+          if(token==="{")stack.push(new Set());else if(token==="[")stack.push(null);else if(token==="}"||token==="]")stack.pop();
+          else if(/^\s*:/.test(jsonText.slice((match.index||0)+token.length))){
+            const key=JSON.parse(token) as string,keys=stack.at(-1);
+            if(keys?.has(key)&&findings.length<100)findings.push("duplicate_header_key:"+key);keys?.add(key);
+          }
+        }
+      }
     } catch { findings.push("invalid_header_json"); }
   }
   if (header) {
@@ -257,7 +278,13 @@ export function inspectSafeTensorsHeader(prefix: Buffer, headerBytes: Buffer, to
       tensors.push({ name, start, end });
     }
     tensors.sort((a, b) => a.start - b.start || a.end - b.end);
-    for (let i = 1; i < tensors.length; i++) if (tensors[i].start < tensors[i - 1].end) findings.push(`tensor_offsets_overlap:${tensors[i - 1].name}:${tensors[i].name}`);
+    let cursor=0;
+    for(const tensor of tensors){
+      if(tensor.start<cursor)findings.push(`tensor_offsets_overlap:${tensor.name}`);
+      if(tensor.start>cursor)findings.push(`tensor_payload_hole:${tensor.name}`);
+      cursor=Math.max(cursor,tensor.end);
+    }
+    if(cursor!==totalBytes-8-headerLen)findings.push("tensor_payload_trailing_or_unassigned_bytes");
   }
   const inspected = Math.min(totalBytes, 8 + headerBytes.length);
   return {
@@ -268,6 +295,7 @@ export function inspectSafeTensorsHeader(prefix: Buffer, headerBytes: Buffer, to
     total_bytes: totalBytes,
     findings,
     header,
+    header_sha256: crypto.createHash("sha256").update(prefix).update(headerBytes).digest("hex"),
     skipped_reason: "tensor payload bytes were not fetched; weight-level backdoors are outside header inspection coverage",
   };
 }

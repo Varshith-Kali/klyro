@@ -15,13 +15,19 @@ afterAll(async () => {
 });
 
 function buildSafeTensorsObject(totalBytes: number, headerObj: Record<string, unknown>) {
-  const headerJson = Buffer.from(JSON.stringify(headerObj), "utf8");
-  const prefix = Buffer.alloc(8);
-  prefix.writeBigUInt64LE(BigInt(headerJson.length));
-  return {
-    totalBytes,
-    regions: [{ offset: 0, data: Buffer.concat([prefix, headerJson]) }],
-  };
+  const header={...headerObj};
+  const end=Math.max(0,...Object.entries(header).filter(([name])=>name!=="__metadata__").map(([,raw])=>(raw as {data_offsets:number[]}).data_offsets[1]));
+  let headerJson=Buffer.from(JSON.stringify(header));
+  for(let i=0;i<16;i++){
+    const padding=totalBytes-8-headerJson.length-end;
+    if(padding<0)throw new Error("Generated control too small");
+    header.padding={dtype:"U8",shape:[padding],data_offsets:[end,end+padding]};
+    const updated=Buffer.from(JSON.stringify(header));
+    if(updated.length===headerJson.length){headerJson=updated;break;}
+    headerJson=updated;
+  }
+  const prefix=Buffer.alloc(8);prefix.writeBigUInt64LE(BigInt(headerJson.length));
+  return {totalBytes,regions:[{offset:0,data:Buffer.concat([prefix,headerJson])}]};
 }
 
 function buildGgufObject(totalBytes: number, kvEntries: Array<{ key: string; value: string }>) {
@@ -64,7 +70,9 @@ describe("Workstream 2 — Production Tiered Range Scanner & Zero-Disk Virtual R
     const mismatch = await scanRemoteArtifactTiered({ url: reg.urlFor("full.safetensors"), fileName: "full.safetensors", totalBytes: total, expectedSha256: "0".repeat(64), options: { ...options, byteBudget: { used: 0, limit: 2 * total } } });
     expect(mismatch.integrity.status).toBe("mismatched");
     expect(mismatch.severity_ladder).toBe("SUSPICIOUS");
-    await expect(scanRemoteArtifactTiered({ url: reg.urlFor("full.safetensors"), fileName: "full.safetensors", totalBytes: total, options: { ...options, byteBudget: { used: 0, limit: 300 } } })).rejects.toThrow();
+    const partial=await scanRemoteArtifactTiered({ url: reg.urlFor("full.safetensors"), fileName: "full.safetensors", totalBytes: total, options: { ...options, byteBudget: { used: 0, limit: 300 } } });
+    expect(partial.metadata?.payload_verification).toMatchObject({status:"INCOMPLETE"});
+    expect(partial.integrity.computed).toBeNull();
   });
 
   it("does not let a same-basename shard in another folder hide a missing file", () => {

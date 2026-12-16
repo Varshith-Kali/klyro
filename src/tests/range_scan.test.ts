@@ -80,7 +80,8 @@ describe("bounded remote SafeTensors header scan", () => {
       const bytes = fs.readFileSync(localRealModelFile);
       const headerLength = Number(bytes.readBigUInt64LE(0));
       const modelHeader = JSON.parse(bytes.subarray(8, 8 + headerLength).toString("utf8")) as Record<string, unknown>;
-      const server = await startVirtualRegistry({ totalBytes: bytes.length, header: modelHeader });
+      const reserializedLength=Buffer.byteLength(JSON.stringify(modelHeader));
+      const server = await startVirtualRegistry({ totalBytes: bytes.length+reserializedLength-headerLength, header: modelHeader });
       servers.push(server);
       const range = await inspectRemoteSafeTensorsHeader(server.url, loopback);
       const full = inspectByTaxonomy("model.safetensors", bytes);

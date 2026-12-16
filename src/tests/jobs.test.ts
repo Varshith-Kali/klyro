@@ -29,6 +29,17 @@ function makeTempDb(name: string) {
 }
 
 describe("B2: Durable SQLite Job Queue & State Machine Property Tests", () => {
+  it("filters a background worker by kind without consuming unrelated queued work",async()=>{
+    const fixture=makeTempDb("kind-isolation"),queue=new DurableJobQueue(fixture.db);
+    try{
+      queue.registerHandler("hub_assessment",async()=>({generated_control:true}));
+      const unrelated=queue.enqueue({tenant_id:"tenant-a",kind:"unrelated",payload:{}}).job;
+      const hub=queue.enqueue({tenant_id:"tenant-b",kind:"hub_assessment",payload:{}}).job;
+      const processed=await queue.processNext(Date.now(),"hub_assessment");
+      expect(processed?.job_id).toBe(hub.job_id);expect(processed?.state).toBe("done");
+      expect(queue.getJob(unrelated.job_id,"tenant-a")?.state).toBe("queued");
+    }finally{await queue.shutdown();fixture.cleanup();}
+  });
   const ALL_STATES: JobState[] = ["queued", "running", "cancelling", "done", "failed", "timed_out"];
 
   it("enforces exhaustive valid and invalid state transition matrix (no escape from terminal states)", () => {

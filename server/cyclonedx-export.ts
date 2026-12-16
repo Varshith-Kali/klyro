@@ -12,14 +12,33 @@ export function exportCycloneDx16(inventory: CycloneDxAiSbom) {
     licenses: component.licenses.filter(license => license.id && license.id !== "NOASSERTION").map(license => ({ license: { name: license.id } })),
     properties: component.properties,
   }));
+  const subject=inventory.model_subject;
+  const modelComponent=subject?{
+    "bom-ref":"repository-model",type:"machine-learning-model",name:subject.name,version:subject.revision,
+    externalReferences:[{type:"distribution",url:subject.source_url.startsWith("hf://")?`https://huggingface.co/${subject.name.split("@")[0]}`:subject.source_url}],
+    properties:[
+      {name:"klyro:model_metadata_source",value:subject.metadata_source},
+      {name:"klyro:training_data_completeness",value:"NOT_ESTABLISHED"},
+      ...(subject.base_model?[{name:"klyro:declared_base_model",value:subject.base_model}]:[]),
+    ],
+    modelCard:{modelParameters:{
+      ...(subject.task?{task:subject.task}:{}),
+      ...(subject.architectures.length?{modelArchitecture:subject.architectures.join(", ")}:{})
+    }},
+  }:undefined;
   return {
     $schema: "http://cyclonedx.org/schema/bom-1.6.schema.json",
     bomFormat: "CycloneDX",
     specVersion: "1.6",
     serialNumber: inventory.serialNumber,
     version: inventory.version,
-    metadata: { timestamp: inventory.timestamp, tools: { components: inventory.generatorTools.map(name => ({ type: "application", name })) } },
+    metadata: {
+      timestamp:inventory.timestamp,
+      tools:{components:inventory.generatorTools.map(name=>({type:"application",name}))},
+      ...(modelComponent?{component:modelComponent}:{}),
+    },
     components,
+    ...(inventory.model_subject?{dependencies:[{ref:"repository-model",dependsOn:components.map(component=>component["bom-ref"])}]}:{}),
     vulnerabilities: inventory.vulnerabilities.map(vulnerability => ({
       id: vulnerability.id,
       source: { name: vulnerability.source },
