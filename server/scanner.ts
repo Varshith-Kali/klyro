@@ -1629,6 +1629,10 @@ export async function executeExternalScanner(
           ? ["--check-safety", "--print-results", "--json-output", ficklingJsonFile, tmpFile]
           : ["scan", tmpFile, "--format", "json"];
     let executable = toolStatus.executable;
+    if(toolName==="modelaudit"&&["vocab.json","tekken.json"].includes(path.basename(fileName).toLowerCase())){
+      executable=path.join(path.dirname(toolStatus.executable),process.platform==="win32"?"python.exe":"python");
+      args=[fileURLToPath(new URL("../tools/modelaudit_vocab_scan.py",import.meta.url)),tmpFile];
+    }
     if (toolName === "fickling" && artifactBytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) {
       executable = path.join(path.dirname(toolStatus.executable), process.platform === "win32" ? "python.exe" : "python");
       args = [fileURLToPath(new URL("../tools/fickling_archive_scan.py", import.meta.url)), "--json-output", ficklingJsonFile, tmpFile];
@@ -1671,12 +1675,14 @@ export async function executeExternalScanner(
           issues?: Array<Record<string, unknown>>;
           errors?: Array<Record<string, unknown>>;
           summary?: { scanned?: { total_scanned?: number } };
+          metadata?:{execution_profile?:string;token_observations_examined?:number;source_sha256?:string};
         } | null;
       if (parsed) {
         structuredReportParsed = true;
         if (toolName === "modelaudit") {
           modelauditErrorCount = parsed.errors?.length || 0;
           if(modelauditErrorCount)structuredErrorDiagnostic=`ModelAudit scan error: ${JSON.stringify(parsed.errors?.slice(0,2)).slice(0,1200)}`;
+          else if(parsed.metadata?.execution_profile)structuredErrorDiagnostic=`${parsed.metadata.execution_profile}; token_observations=${parsed.metadata.token_observations_examined}; source_sha256=${parsed.metadata.source_sha256}`;
         }
         if (toolName === "modelscan") {
           modelscanScannedCount = Number(parsed.summary?.scanned?.total_scanned ?? 0);
@@ -1799,9 +1805,9 @@ export async function executeExternalScanner(
           ? "error"
           : toolReportedHighSeverity
             ? "malicious"
-            : findings.length > 0
+            : findings.some(finding=>toolName!=="modelaudit"||finding.severity!=="info")
               ? "suspicious"
-              : "clean";
+              : exitCode!==0 ? "unknown" : "clean";
 
     return {
       verdict: {

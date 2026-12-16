@@ -995,6 +995,9 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
   }
 
   const selectionPlan = selectSecurityRelevantFiles(entries, configJson);
+  const digestByPath=new Map(entries.map(entry=>[entry.path,entry.lfs?.oid?.replace(/^sha256:/, "").match(/^[a-f0-9]{64}$/i)?.[0]]));
+  for(const file of [...selectionPlan.selected,...selectionPlan.skipped])if(digestByPath.get(file.path))file.expected_sha256=digestByPath.get(file.path);
+
   if (treeListingTruncated) {
     selectionPlan.truncated_listing = true;
     selectionPlan.metadata_warnings.push(`tree_listing_capped_at_${HF_MAX_REPO_FILES}_files`);

@@ -1,0 +1,38 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import assert from "node:assert/strict";
+import {chromium} from "../.tools/ui-qa/node_modules/playwright/index.mjs";
+const base=process.env.TEST_INSTANCE_URL,dir=process.env.EVIDENCE_RUN_DIR;
+if(!base||!/^http:\/\/127\.0\.0\.1:\d+$/.test(base)||!dir)throw Error("Use the isolated test harness");
+const summaries=process.argv.slice(2).map(file=>JSON.parse(fs.readFileSync(file,"utf8")));
+assert(summaries.length,"A real completed scan summary is required");
+const browser=await chromium.launch({headless:true}),page=await browser.newPage({viewport:{width:1440,height:1100},acceptDownloads:true}),errors=[],observations=[];
+page.on("pageerror",error=>errors.push(error.message));
+try{
+ await page.goto(base);await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.locator('input[type="text"]').fill(process.env.TEST_INSTANCE_USERNAME);await page.locator('input[type="password"]').fill(process.env.TEST_INSTANCE_PASSWORD);await page.getByRole("button",{name:"Sign In",exact:true}).last().click();await page.getByText(`${process.env.TEST_INSTANCE_USERNAME} · admin`,{exact:true}).waitFor();
+ for(const summary of summaries){
+  await page.locator('nav[aria-label="Primary navigation"]').getByRole("button",{name:"Scan Results",exact:true}).click();
+  await page.getByLabel("Search saved scans",{exact:true}).waitFor();
+  await page.getByLabel("Search saved scans",{exact:true}).fill(summary.scan_id);await page.getByRole("region",{name:"Repository scan inventory table",exact:true}).getByRole("button").click();
+  const coverage=page.getByLabel("Full payload analysis coverage",{exact:true});await coverage.waitFor();const text=await coverage.innerText(),expected=summary.payload_analysis_summary;
+  assert(text.includes(`${expected.complete_files} / ${expected.eligible_files}`));
+  if(summary.artifacts.some(artifact=>artifact.path.endsWith(".onnx_data"))){const external=page.getByLabel("ONNX external tensor coverage",{exact:true});await external.waitFor();await external.locator("summary").click();assert(!await external.innerText().then(text=>text.includes("NOT_INSPECTED")));}
+  for(const artifact of summary.artifacts.filter(artifact=>artifact.payload_analysis?.nodes_inspected!==undefined))assert(await page.getByText(new RegExp(`ONNX:.*${artifact.payload_analysis.nodes_inspected} nodes`)).count()>0,"ONNX graph counters missing from UI");
+  for(const artifact of summary.artifacts.filter(artifact=>artifact.payload_analysis)){
+    const label=page.locator("[data-payload-file]").filter({hasText:artifact.path}).first();const bounds=await label.boundingBox();assert(bounds&&bounds.width>=160,"Payload filename column collapsed");
+  }
+  await page.screenshot({path:path.join(dir,summary.scan_id+"-saved-coverage.png"),fullPage:true});
+  await page.locator('nav[aria-label="Primary navigation"]').getByRole("button",{name:"AISBOM Inventory",exact:true}).click();
+  await page.getByRole("combobox",{name:"Select AISBOM",exact:true}).click();await page.getByRole("option").filter({hasText:summary.scan_id.slice(-6)}).click();
+  await page.getByPlaceholder("Search components…").waitFor();
+  const download=page.waitForEvent("download");await page.getByRole("link",{name:"Export Signed Evidence",exact:true}).click();const file=await download,bundle=JSON.parse(fs.readFileSync(await file.path(),"utf8"));
+  const proof=bundle.cyclonedx_attestation,digest=crypto.createHash("sha256").update(JSON.stringify(bundle.cyclonedx)).digest("hex");assert.equal(proof.sha256,digest);assert(crypto.verify(null,Buffer.from(digest),crypto.createPublicKey({key:Buffer.from(proof.verifying_key_hex,"hex"),format:"der",type:"spki"}),Buffer.from(proof.signature_hex,"hex")));
+  assert.equal(bundle.cyclonedx.components.length,summary.aisbom_components);assert(bundle.cyclonedx.metadata.component.name.includes(summary.target.split("@")[0]));
+  await page.screenshot({path:path.join(dir,summary.scan_id+"-saved-aisbom.png"),fullPage:true});
+  await page.locator('nav[aria-label="Primary navigation"]').getByRole("button",{name:"Scan Results",exact:true}).click();await page.getByLabel("Search saved scans",{exact:true}).waitFor();
+  observations.push({scan_id:summary.scan_id,target:summary.target,coverage_text:text,components:bundle.cyclonedx.components.length,signature_verified:true});
+ }
+ assert.deepEqual(errors,[]);
+}catch(error){errors.push(error.message);await page.screenshot({path:path.join(dir,"saved-scan-ui-failure.png"),fullPage:true}).catch(()=>{});throw error;}finally{await browser.close();fs.writeFileSync(path.join(dir,"saved-scan-ui.json"),JSON.stringify({evidence_class:"REAL_UI_SAVED_REMOTE_SCAN",observations,errors},null,2));}
+console.log(JSON.stringify({status:"PASS_REAL_UI_COVERAGE_AND_AISBOM",scans:observations.length,errors}));

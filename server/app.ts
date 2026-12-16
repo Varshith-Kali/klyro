@@ -347,7 +347,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           sha256: remoteRangeScan.contentSha256 || remoteRangeScan.identitySha256,
           sha256_kind: remoteRangeScan.contentSha256 ? "file_content" as const : "repository_identity" as const,
           size_bytes: remoteRangeScan.total_bytes,
-          format: (({ pytorch_zip: "pytorch", keras_zip: "keras_h5", keras_h5: "keras_h5", tf_savedmodel: "unknown", legacy_pickle: "pickle", config_code: "unknown", unknown: "unknown" } as Record<string, ModelFormat>)[remoteRangeScan.format] || remoteRangeScan.format) as ModelFormat,
+          format: (({ pytorch_zip: "pytorch", keras_zip: "keras_h5", keras_h5: "keras_h5", tf_savedmodel: "unknown", legacy_pickle: "pickle", config_code: "unknown", onnx_external_data: "unknown", unknown: "unknown" } as Record<string, ModelFormat>)[remoteRangeScan.format] || remoteRangeScan.format) as ModelFormat,
           shannon_entropy: null,
           entropy_anomaly: null,
           cache_hit: false,
@@ -427,7 +427,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         duration_ms: nativeMs,
         command_hash: sha256Hex(`aurelion-assay-static:${fp.sha256}`),
         diagnostic: remoteRangeScan
-          ? `Tiered static HTTP Range inspection (${remoteRangeScan.coverage_class}; ${remoteRangeScan.bytes_inspected}/${remoteRangeScan.total_bytes} bytes; original file was not downloaded or loaded)`
+          ? `Tiered static HTTP Range inspection (${remoteRangeScan.coverage_class}; ${remoteRangeScan.bytes_inspected}/${remoteRangeScan.total_bytes} bytes; original file was not stored or loaded)`
           : taxRes.unsupported
           ? `UNSUPPORTED (${taxRes.support_tier}): not analyzed; see Lattice coverage gap`
           : `Assay static inspection (${taxRes.support_tier} · ${taxRes.taxonomy_entry?.label || fp.format}, rules ${rules.rules_version}, zero execution)`,
@@ -444,7 +444,7 @@ export function createWardenApp(opts: WardenAppOptions) {
               finding_count: 0,
               duration_ms: 0,
               command_hash: sha256Hex(`${toolName}|remote-range-not-full-artifact`),
-              diagnostic: "Not run: this tool requires the original full local artifact; only bounded remote ranges were inspected.",
+              diagnostic: remoteRangeScan.metadata?.full_payload_analysis ? "Not run: this CLI requires an original local artifact. Native streamed analysis is reported separately; this external engine did not inspect the remote weights." : "Not run: this tool requires the original full local artifact; only bounded remote ranges were inspected.",
             },
             findings: [],
           }))
@@ -534,7 +534,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     if (taxRes.unsupported && policy_result.verdict === "PASS") {
       policy_result.verdict = "WARN";
       policy_result.reasons = [
-        `Honesty gate: artifact '${fp.file_name}' is ${taxRes.support_tier} (unsupported/not analyzed) and cannot receive PASS.`,
+        remoteRangeScan ? `Coverage gate: artifact '${fp.file_name}' received ${remoteRangeScan.coverage_class} static inspection; broader model safety remains unverified and cannot receive PASS.` : `Honesty gate: artifact '${fp.file_name}' is ${taxRes.support_tier} (unsupported/not analyzed) and cannot receive PASS.`,
         ...policy_result.reasons,
       ];
     }
@@ -1587,7 +1587,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     const principal=(req as ReqWithPrincipal).principal;
     if(typeof req.body?.hub_url!=="string"||!req.body.hub_url.trim()){res.status(400).json({error:"hub_url is required"});return;}
     if(req.body?.redteam_endpoint_url){res.status(400).json({error:"Queue artifact inspection separately from inference tests."});return;}
-    const {job}=jobQueue.enqueue({tenant_id:principal.tenant_id,kind:"hub_assessment",max_attempts:1,timeout_ms:1800000,payload:{hub_url:req.body.hub_url,project_id:req.body.project_id,policy_name:req.body.policy_name,inspect_payload:req.body.inspect_payload===true,verify_payload:req.body.verify_payload===true,payload_budget_gib:req.body.payload_budget_gib}});
+    const {job}=jobQueue.enqueue({tenant_id:principal.tenant_id,kind:"hub_assessment",max_attempts:1,timeout_ms:3600000,payload:{hub_url:req.body.hub_url,project_id:req.body.project_id,policy_name:req.body.policy_name,inspect_payload:req.body.inspect_payload===true,verify_payload:req.body.verify_payload===true,payload_budget_gib:req.body.payload_budget_gib}});
     appendAudit(principal.tenant_id,principal.username,principal.role,"HUB_ASSESSMENT_ENQUEUE",job.job_id,202);
     res.status(202).json({job_id:job.job_id,status_url:"/api/hub/assessments/"+job.job_id});
   });

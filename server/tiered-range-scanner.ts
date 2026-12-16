@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import {inspectRemotePayload} from "./remote-payload.ts";
+import {OnnxStreamAnalyzer} from "./onnx-stream-analysis.ts";
 import {TensorStreamAnalyzer} from "./tensor-stream-analysis.ts";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -44,6 +46,7 @@ export interface TieredFileScanResult {
     | "pytorch_zip"
     | "gguf"
     | "onnx"
+    | "onnx_external_data"
     | "keras_zip"
     | "keras_h5"
     | "tf_savedmodel"
@@ -879,7 +882,21 @@ export async function scanRemoteOnnx(
   fileName: string,
   totalBytes: number,
   options: RangeReadOptions,
+  expectedSha256?:string|null,
 ): Promise<TieredFileScanResult> {
+  if(options.inspectFullPayload){
+    const analyzer=new OnnxStreamAnalyzer(totalBytes),hash=crypto.createHash("sha256");
+    const deadline=AbortSignal.timeout(30*60_000),signal=options.signal?AbortSignal.any([deadline,options.signal]):deadline;
+    let bytesRead=0;
+    try{
+      await inspectRemotePayload(url,totalBytes,{...options,signal},(bytes,offset)=>{hash.update(bytes);analyzer.consume(bytes,offset);bytesRead+=bytes.length;});
+      const {external_tensors,...stats}=analyzer.finish(),digest=hash.digest("hex"),findings=[...analyzer.findings];
+      if(expectedSha256&&digest!==expectedSha256.toLowerCase())findings.push({code:"ONNX-CONTENT-HASH-MISMATCH",severity:"high",category:"artifact_integrity",title:"ONNX full-file digest differs from publisher metadata",evidence:[digest]});
+      return {file_name:fileName,format:"onnx",tier_used:2,coverage_class:"STRUCTURAL",severity_ladder:ladderFromFindings(findings),bytes_inspected:totalBytes,bytes_skipped:0,total_bytes:totalBytes,range_requests:Math.ceil(totalBytes/(4*1024*1024)),coverage_reason:"All ONNX bytes streamed; protobuf wire bounds, nested graphs/functions/training graphs, operator declarations and tensor external-data attributes inspected. Numerical checks cover supported embedded floating-point encodings; external blobs are separate required artifacts. ONNX semantic checker and model execution were not performed.",undetectable_classes:["runtime_only_backdoors","unverified_external_tensor_blobs","full_onnx_schema_and_shape_semantics"],integrity:{status:expectedSha256?(digest===expectedSha256.toLowerCase()?"matched":"mismatched"):"not_verifiable",algorithm:"sha256",expected:expectedSha256||null,computed:digest,note:"Complete ONNX file SHA-256; external tensor blobs require their own analysis."},findings,metadata:{full_payload_analysis:{status:"COMPLETE_STATIC_PAYLOAD_CHECKS",bytes_read:bytesRead,...stats,weight_file_persisted:false,maximum_buffered_payload_window_bytes:32*1024*1024},payload_verification:{status:"ALL_BYTES_HASHED",bytes_verified:bytesRead,sha256:digest},onnx_external_tensors:external_tensors}};
+    }catch(error){
+      return {file_name:fileName,format:"onnx",tier_used:2,coverage_class:"PARTIAL",severity_ladder:ladderFromFindings([...analyzer.findings,{severity:"medium"} as TieredScanFinding]),bytes_inspected:bytesRead,bytes_skipped:Math.max(0,totalBytes-bytesRead),total_bytes:totalBytes,range_requests:Math.ceil(bytesRead/(4*1024*1024)),coverage_reason:"Full ONNX inspection did not complete; no complete digest or clean verdict inferred.",undetectable_classes:["unread_graph_or_tensor_regions","unverified_external_tensor_blobs","runtime_only_backdoors"],integrity:verifyArtifactIntegrity(null,{expectedSha256}),findings:[...analyzer.findings,{code:"ONNX-FULL-SCAN-INCOMPLETE",severity:"medium",category:"coverage_gap",title:"ONNX full graph/payload inspection incomplete",evidence:[error instanceof Error?error.message:"Unknown stream error"]}],metadata:{full_payload_analysis:{status:"INCOMPLETE",bytes_read:bytesRead,reason:error instanceof Error?error.message:"Unknown stream error",weight_file_persisted:false}}};
+    }
+  }
   const findings: TieredScanFinding[] = [];
   const windowSize = Math.min(totalBytes, 512 * 1024);
   const res = await readHttpRange(url, 0, windowSize - 1, options);
@@ -1176,32 +1193,16 @@ export async function scanRemoteArtifactTiered(params: {
       const hash=crypto.createHash("sha256"),headerHash=crypto.createHash("sha256");
       const analyze=params.options.inspectFullPayload===true;
       const analyzer=analyze&&st.header&&!st.findings.length&&st.total_bytes===params.totalBytes?new TensorStreamAnalyzer(st.header,st.bytes_inspected):null;
-      const timer=AbortSignal.timeout(15*60_000);
+      const timer=AbortSignal.timeout(30*60_000);
       const signal=params.options.signal?AbortSignal.any([timer,params.options.signal]):timer;
-      let verified=0,lastReported=0;
+      let verified=0;
       params.options.onPayloadProgress?.(0);
       try{
-        const windowBytes=4*1024*1024,parallelRanges=8;
-        for(let batchStart=0;batchStart<params.totalBytes;batchStart+=windowBytes*parallelRanges){
-          signal.throwIfAborted();
-          const windows=Array.from({length:Math.min(parallelRanges,Math.ceil((params.totalBytes-batchStart)/windowBytes))},(_,index)=>({start:batchStart+index*windowBytes,end:Math.min(params.totalBytes-1,batchStart+(index+1)*windowBytes-1)}));
-          const reserved=windows.reduce((sum,range)=>sum+range.end-range.start+1,0),budget=params.options.byteBudget;
-          if(budget&&budget.used+reserved>budget.limit)throw new Error(`Cumulative range-read budget of ${budget.limit} bytes would be exceeded.`);
-          if(budget)budget.used+=reserved;
-          const counters=windows.map(range=>({used:0,limit:range.end-range.start+1}));
-          const transfers=await Promise.allSettled(windows.map((range,index)=>readHttpRange(params.url,range.start,range.end,{...params.options,signal,maxBytes:windowBytes,byteBudget:counters[index]})));
-          if(budget)budget.used+=counters.reduce((sum,counter)=>sum+counter.used,0)-reserved;
-          for(let index=0;index<transfers.length;index++){
-            const transfer=transfers[index];
-            if(transfer.status!=="fulfilled")throw transfer.reason;
-            if(transfer.value.total_bytes!==params.totalBytes)throw new Error("Artifact length changed during payload analysis");
-            const bytes=transfer.value.bytes,offset=windows[index].start;
-            hash.update(bytes);
-            if(offset<st.bytes_inspected)headerHash.update(bytes.subarray(0,Math.min(bytes.length,st.bytes_inspected-offset)));
-            analyzer?.consume(bytes,offset);verified+=bytes.length;
-            if(verified-lastReported>=1024*1024||verified===params.totalBytes){params.options.onPayloadProgress?.(verified);lastReported=verified;}
-          }
-        }
+        await inspectRemotePayload(params.url,params.totalBytes,{...params.options,signal},(bytes,offset)=>{
+          hash.update(bytes);
+          if(offset<st.bytes_inspected)headerHash.update(bytes.subarray(0,Math.min(bytes.length,st.bytes_inspected-offset)));
+          analyzer?.consume(bytes,offset);verified+=bytes.length;
+        });
         if(st.header_sha256&&headerHash.digest("hex")!==st.header_sha256)throw new Error("Header changed between validation and full stream; no complete analysis claimed");
         const digest=hash.digest("hex");
         payloadIntegrity={status:params.expectedSha256?(digest===params.expectedSha256.toLowerCase()?"matched":"mismatched"):"not_verifiable",algorithm:"sha256",expected:params.expectedSha256||null,computed:digest,note:params.expectedSha256?"Full-byte SHA-256 compared with publisher metadata.":"All bytes hashed; no authoritative publisher digest supplied."};
@@ -1262,7 +1263,7 @@ export async function scanRemoteArtifactTiered(params: {
   }
 
   if (low.endsWith(".onnx")) {
-    return scanRemoteOnnx(params.url, params.fileName, params.totalBytes, params.options);
+    return scanRemoteOnnx(params.url, params.fileName, params.totalBytes, params.options,params.expectedSha256);
   }
 
   if (low.endsWith(".h5") || low.endsWith(".hdf5")) {

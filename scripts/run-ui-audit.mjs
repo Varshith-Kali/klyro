@@ -91,7 +91,7 @@ try {
         await waitForScreen(page, screenName);
         await settleUiAnimations(page);
         if(screenName==="Scan a Model"){
-          const payload=page.getByRole("checkbox",{name:/Full streamed SafeTensors payload inspection/});
+          const payload=page.getByRole("checkbox",{name:/Full streamed model inspection/});
           if(!await payload.isChecked())throw new Error("Full streamed SafeTensors option should be the scanning default");
           const budget=page.getByRole("spinbutton",{name:"Payload transfer budget in GiB",exact:true});
           if(await budget.inputValue()!=="8")throw new Error("Unexpected initial transfer budget");

@@ -286,7 +286,7 @@ function KlyroConsoleShell() {
       id: `nav-${item.id}`,
       label: item.label,
       section: "Navigation",
-      onSelect: () => setScreen(item.id),
+      onSelect: () => { if(item.id==="detail")setActiveScan(null);setScreen(item.id); },
     }));
     const scanCmds: CommandItem[] = scans.slice(0, 6).map((s) => ({
       id: `scan-${s.id}`,
@@ -375,7 +375,7 @@ function KlyroConsoleShell() {
                   )}
                   <button
                     type="button"
-                    onClick={() => setScreen(item.id)}
+                    onClick={() => { if(item.id==="detail")setActiveScan(null);setScreen(item.id); }}
                     aria-current={active ? "page" : undefined}
                     aria-label={item.label}
                     title={!railExpanded ? item.label : undefined}
@@ -752,6 +752,7 @@ function KlyroConsoleShell() {
                       key={item.id}
                       type="button"
                       onClick={() => {
+                        if(item.id==="detail")setActiveScan(null);
                         setScreen(item.id);
                         setMobileDrawerOpen(false);
                       }}

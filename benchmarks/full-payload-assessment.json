@@ -313,5 +313,949 @@
     "src/pages/ScanDetailPage.tsx": "884987d8758a3fa6e0e3dd3e3af5c04e289ccebe33db44ece07446d5b585630d",
     "src/pages/SbomPage.tsx": "6ea1e872aab3ffc16a86f6db4dcc7e9588ab9ab72de8d8277767a3a5658f01fd",
     "scripts/run-ui-workflows.mjs": "e9039c23a66e11d62b4061de5f86f917084abdcdb474e4935ff4595d070a82f3"
+  },
+  "onnx_vocabulary_followup": {
+    "assessed_at": "2026-12-16T19:31:04.021736+00:00",
+    "models": [
+      {
+        "target": "Qwen/Qwen3-1.7B@70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+        "assessment_wall_ms": 1057252.8273,
+        "inventory_complete": true,
+        "independent_inventory_match": true,
+        "file_count": 12,
+        "bytes_read": 4079485050,
+        "payload_analysis_summary": {
+          "requested": true,
+          "complete_files": 2,
+          "eligible_files": 2,
+          "total_weight_files": 2,
+          "bytes_streamed": 4063515592,
+          "numerically_checked_bytes": 4063479808,
+          "opaque_dtype_bytes": 0,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "aisbom_components": 12,
+        "schema_valid": true,
+        "signature_valid": true,
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "tool_execution_gaps": [
+          {
+            "path": "vocab.json",
+            "tool": "modelaudit",
+            "outcome": "error",
+            "diagnostic": "exit_code=1"
+          }
+        ],
+        "overall_verdict": "SUSPICIOUS",
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "model_weights_saved_locally": false,
+        "source_run": "evidence/runs/20261216T184805Z/test-instance/unified-850ea0bbd032-summary.json",
+        "source_summary_sha256": "ddcb10942d9eacd91fd71687be9b851c6010a854fe3c4b50d9f94d9c6e324dbe",
+        "payloads": [
+          {
+            "path": "model-00001-of-00002.safetensors",
+            "size_bytes": 3441185608,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "169ad53ec313c3a34b06c0809216e4fc072cce444a5d4ff2b59690d064130ed5",
+              "computed": "169ad53ec313c3a34b06c0809216e4fc072cce444a5d4ff2b59690d064130ed5",
+              "note": "Full-byte SHA-256 compared with publisher metadata."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 3441185608,
+              "tensor_bytes_observed": 3441149952,
+              "numerically_checked_bytes": 3441149952,
+              "opaque_dtype_bytes": 0,
+              "values_checked": 1720574976,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 310,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "format_layout_valid": true,
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432,
+              "parallel_ranges": 8
+            },
+            "findings": []
+          },
+          {
+            "path": "model-00002-of-00002.safetensors",
+            "size_bytes": 622329984,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "912becff8d60672aa8628ef08c05898d9adf17c2ad4ae3caf99b065622fdeff9",
+              "computed": "912becff8d60672aa8628ef08c05898d9adf17c2ad4ae3caf99b065622fdeff9",
+              "note": "Full-byte SHA-256 compared with publisher metadata."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 622329984,
+              "tensor_bytes_observed": 622329856,
+              "numerically_checked_bytes": 622329856,
+              "opaque_dtype_bytes": 0,
+              "values_checked": 311164928,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 1,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "format_layout_valid": true,
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432,
+              "parallel_ranges": 8
+            },
+            "findings": []
+          }
+        ],
+        "interpretation": "Workflow success is not model safety clearance. Potential OSV matches are model-declared build dependencies, not confirmed deployed runtime vulnerabilities."
+      },
+      {
+        "target": "LiquidAI/LFM2-2.6B@36ed799f7024ef169ba92ffe184821835e15cc66",
+        "assessment_wall_ms": 1202276.3329999999,
+        "inventory_complete": true,
+        "independent_inventory_match": true,
+        "file_count": 10,
+        "bytes_read": 5143458698,
+        "payload_analysis_summary": {
+          "requested": true,
+          "complete_files": 1,
+          "eligible_files": 1,
+          "total_weight_files": 1,
+          "bytes_streamed": 5138574880,
+          "numerically_checked_bytes": 5138544640,
+          "opaque_dtype_bytes": 0,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "aisbom_components": 10,
+        "schema_valid": true,
+        "signature_valid": true,
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "tool_execution_gaps": [],
+        "overall_verdict": "SUSPICIOUS",
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "model_weights_saved_locally": false,
+        "source_run": "evidence/runs/20261216T184805Z/test-instance/unified-f8bf3b7eb6f9-summary.json",
+        "source_summary_sha256": "c02947aecd9635efdce6f3473d99e91d66182d6c0a0385de026c9d66c421b125",
+        "payloads": [
+          {
+            "path": "model.safetensors",
+            "size_bytes": 5138574880,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "15ee648709c5d878c254882ae9539ea8c7b2ea8b863a686b60a7feb76a117b5b",
+              "computed": "15ee648709c5d878c254882ae9539ea8c7b2ea8b863a686b60a7feb76a117b5b",
+              "note": "Full-byte SHA-256 compared with publisher metadata."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 5138574880,
+              "tensor_bytes_observed": 5138544640,
+              "numerically_checked_bytes": 5138544640,
+              "opaque_dtype_bytes": 0,
+              "values_checked": 2569272320,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 266,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "format_layout_valid": true,
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432,
+              "parallel_ranges": 8
+            },
+            "findings": []
+          }
+        ],
+        "interpretation": "Workflow success is not model safety clearance. Potential OSV matches are model-declared build dependencies, not confirmed deployed runtime vulnerabilities."
+      },
+      {
+        "target": "onnx-community/LFM2-350M-ONNX@ecc51d35a7edbc8f9ef6d23b59a5f036dcfc7ee8",
+        "assessment_wall_ms": 628227.7024,
+        "inventory_complete": true,
+        "independent_inventory_match": true,
+        "file_count": 19,
+        "bytes_read": 3238827979,
+        "payload_analysis_summary": {
+          "requested": true,
+          "complete_files": 10,
+          "eligible_files": 10,
+          "total_weight_files": 10,
+          "bytes_streamed": 3235411913,
+          "numerically_checked_bytes": 2369384480,
+          "opaque_dtype_bytes": 865207232,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "aisbom_components": 19,
+        "schema_valid": true,
+        "signature_valid": true,
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "tool_execution_gaps": [],
+        "overall_verdict": "REVIEW",
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "model_weights_saved_locally": false,
+        "source_run": "evidence/runs/20261216T190110Z/test-instance/unified-66a5d1e9df09-summary.json",
+        "source_summary_sha256": "5bbe46e8d322745331d292c78db466683a745ada0f8cbacc0c9100fad52683a8",
+        "payloads": [
+          {
+            "path": "onnx/model_fp16.onnx",
+            "size_bytes": 140155,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "c8c4c04faba4cab5fc95bad5f5d43dca53f788b51c96ef4e21059627511799ba",
+              "computed": "c8c4c04faba4cab5fc95bad5f5d43dca53f788b51c96ef4e21059627511799ba",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 140155,
+              "tensor_bytes_observed": 1732,
+              "numerically_checked_bytes": 1540,
+              "opaque_dtype_bytes": 192,
+              "values_checked": 770,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 378,
+              "tensors_inspected": 167,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Conv",
+                "Expand",
+                "Gather",
+                "GroupQueryAttention",
+                "MatMul",
+                "Mul",
+                "Neg",
+                "Reshape",
+                "Shape",
+                "Sigmoid",
+                "SimplifiedLayerNormalization",
+                "SkipSimplifiedLayerNormalization",
+                "Slice",
+                "Split",
+                "Sub",
+                "Transpose",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 138,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "findings": []
+          },
+          {
+            "path": "onnx/model_q4.onnx",
+            "size_bytes": 183442,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "325ea0c2f36ddd257fb3cfee855a085fc664fc34bcd201f9b15b16ebed3ce33b",
+              "computed": "325ea0c2f36ddd257fb3cfee855a085fc664fc34bcd201f9b15b16ebed3ce33b",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 183442,
+              "tensor_bytes_observed": 3272,
+              "numerically_checked_bytes": 3080,
+              "opaque_dtype_bytes": 192,
+              "values_checked": 770,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 377,
+              "tensors_inspected": 354,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Conv",
+                "Expand",
+                "Gather",
+                "GatherBlockQuantized",
+                "GroupQueryAttention",
+                "MatMulNBits",
+                "Mul",
+                "Neg",
+                "Reshape",
+                "Shape",
+                "Sigmoid",
+                "SimplifiedLayerNormalization",
+                "SkipSimplifiedLayerNormalization",
+                "Slice",
+                "Split",
+                "Sub",
+                "Transpose",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 325,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "findings": []
+          },
+          {
+            "path": "onnx/model_q4f16.onnx",
+            "size_bytes": 182827,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "3227fd58d43811630dd918b58d25ff8c5ef3d16b13e7efc5496205079990a82c",
+              "computed": "3227fd58d43811630dd918b58d25ff8c5ef3d16b13e7efc5496205079990a82c",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 182827,
+              "tensor_bytes_observed": 1732,
+              "numerically_checked_bytes": 1540,
+              "opaque_dtype_bytes": 192,
+              "values_checked": 770,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 377,
+              "tensors_inspected": 354,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Conv",
+                "Expand",
+                "Gather",
+                "GatherBlockQuantized",
+                "GroupQueryAttention",
+                "MatMulNBits",
+                "Mul",
+                "Neg",
+                "Reshape",
+                "Shape",
+                "Sigmoid",
+                "SimplifiedLayerNormalization",
+                "SkipSimplifiedLayerNormalization",
+                "Slice",
+                "Split",
+                "Sub",
+                "Transpose",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 325,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "findings": []
+          },
+          {
+            "path": "onnx/model_quantized.onnx",
+            "size_bytes": 185941,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "05415ed893f4e892630b9243126c2df6ad9db2ace19a13d4cbe40e28a05611f8",
+              "computed": "05415ed893f4e892630b9243126c2df6ad9db2ace19a13d4cbe40e28a05611f8",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 185941,
+              "tensor_bytes_observed": 3272,
+              "numerically_checked_bytes": 3080,
+              "opaque_dtype_bytes": 192,
+              "values_checked": 770,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 377,
+              "tensors_inspected": 354,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Conv",
+                "Expand",
+                "Gather",
+                "GatherBlockQuantized",
+                "GroupQueryAttention",
+                "MatMulNBits",
+                "Mul",
+                "Neg",
+                "Reshape",
+                "Shape",
+                "Sigmoid",
+                "SimplifiedLayerNormalization",
+                "SkipSimplifiedLayerNormalization",
+                "Slice",
+                "Split",
+                "Sub",
+                "Transpose",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 325,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "findings": []
+          },
+          {
+            "path": "onnx/model.onnx",
+            "size_bytes": 141116,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "cfcfc8049ebc7dc76007a9c9a12c8464fb62d2259f11c46bd93345f21be9cc78",
+              "computed": "cfcfc8049ebc7dc76007a9c9a12c8464fb62d2259f11c46bd93345f21be9cc78",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 141116,
+              "tensor_bytes_observed": 3272,
+              "numerically_checked_bytes": 3080,
+              "opaque_dtype_bytes": 192,
+              "values_checked": 770,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 378,
+              "tensors_inspected": 167,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Conv",
+                "Expand",
+                "Gather",
+                "GroupQueryAttention",
+                "MatMul",
+                "Mul",
+                "Neg",
+                "Reshape",
+                "Shape",
+                "Sigmoid",
+                "SimplifiedLayerNormalization",
+                "SkipSimplifiedLayerNormalization",
+                "Slice",
+                "Split",
+                "Sub",
+                "Transpose",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 138,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "findings": []
+          },
+          {
+            "path": "onnx/model_fp16.onnx_data",
+            "size_bytes": 725350400,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "08bc3480b5f5e52d73de603b40a0cb8f94574b6efbe268479b88eabdcdd8db21",
+              "computed": "08bc3480b5f5e52d73de603b40a0cb8f94574b6efbe268479b88eabdcdd8db21",
+              "note": "Full external blob SHA-256 compared with pinned publisher metadata when available."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 725350400,
+              "tensor_bytes_observed": 725350400,
+              "numerically_checked_bytes": 725350400,
+              "opaque_dtype_bytes": 0,
+              "values_checked": 362675200,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 138,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "non_tensor_or_padding_bytes": 0,
+              "external_tensor_references": 138,
+              "weight_file_persisted": false
+            },
+            "findings": []
+          },
+          {
+            "path": "onnx/model_q4.onnx_data",
+            "size_bytes": 293629952,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "bcde3684697b8df4557ed62f420fddbfc2846334e341d6f807a8b799838c2d89",
+              "computed": "bcde3684697b8df4557ed62f420fddbfc2846334e341d6f807a8b799838c2d89",
+              "note": "Full external blob SHA-256 compared with pinned publisher metadata when available."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 293629952,
+              "tensor_bytes_observed": 293629952,
+              "numerically_checked_bytes": 77328384,
+              "opaque_dtype_bytes": 216301568,
+              "values_checked": 19332096,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 325,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "non_tensor_or_padding_bytes": 0,
+              "external_tensor_references": 325,
+              "weight_file_persisted": false
+            },
+            "findings": []
+          },
+          {
+            "path": "onnx/model_q4f16.onnx_data",
+            "size_bytes": 254965760,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "16297d38c1b93159495c978142baa2542cda873537392235573360238eb0aeb1",
+              "computed": "16297d38c1b93159495c978142baa2542cda873537392235573360238eb0aeb1",
+              "note": "Full external blob SHA-256 compared with pinned publisher metadata when available."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 254965760,
+              "tensor_bytes_observed": 254965760,
+              "numerically_checked_bytes": 38664192,
+              "opaque_dtype_bytes": 216301568,
+              "values_checked": 19332096,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 325,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "non_tensor_or_padding_bytes": 0,
+              "external_tensor_references": 325,
+              "weight_file_persisted": false
+            },
+            "findings": []
+          },
+          {
+            "path": "onnx/model_quantized.onnx_data",
+            "size_bytes": 509931520,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "bba0b2bb41f11bc5dc3a8422258c582831f1f7927abcd5c2ef3dc0c99bf03d8e",
+              "computed": "bba0b2bb41f11bc5dc3a8422258c582831f1f7927abcd5c2ef3dc0c99bf03d8e",
+              "note": "Full external blob SHA-256 compared with pinned publisher metadata when available."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 509931520,
+              "tensor_bytes_observed": 509931520,
+              "numerically_checked_bytes": 77328384,
+              "opaque_dtype_bytes": 432603136,
+              "values_checked": 19332096,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 325,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "non_tensor_or_padding_bytes": 0,
+              "external_tensor_references": 325,
+              "weight_file_persisted": false
+            },
+            "findings": []
+          },
+          {
+            "path": "onnx/model.onnx_data",
+            "size_bytes": 1450700800,
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "680a8908696734b38b214043ca559279feeef344fb4edb6fb640b7a30d2a504e",
+              "computed": "680a8908696734b38b214043ca559279feeef344fb4edb6fb640b7a30d2a504e",
+              "note": "Full external blob SHA-256 compared with pinned publisher metadata when available."
+            },
+            "analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 1450700800,
+              "tensor_bytes_observed": 1450700800,
+              "numerically_checked_bytes": 1450700800,
+              "opaque_dtype_bytes": 0,
+              "values_checked": 362675200,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 138,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "non_tensor_or_padding_bytes": 0,
+              "external_tensor_references": 138,
+              "weight_file_persisted": false
+            },
+            "findings": []
+          }
+        ],
+        "interpretation": "Workflow success is not model safety clearance. Potential OSV matches are model-declared build dependencies, not confirmed deployed runtime vulnerabilities."
+      },
+      {
+        "target": "onnx-community/LFM2-350M-ONNX@ecc51d35a7edbc8f9ef6d23b59a5f036dcfc7ee8",
+        "assessment_wall_ms": 465472.84369999997,
+        "inventory_complete": true,
+        "independent_inventory_match": true,
+        "file_count": 19,
+        "bytes_read": 3238827979,
+        "payload_analysis_summary": {
+          "requested": true,
+          "complete_files": 10,
+          "eligible_files": 10,
+          "total_weight_files": 10,
+          "bytes_streamed": 3235411913,
+          "numerically_checked_bytes": 2369384480,
+          "opaque_dtype_bytes": 865207232,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "aisbom_components": 19,
+        "schema_valid": true,
+        "signature_valid": true,
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "tool_execution_gaps": [],
+        "overall_verdict": "REVIEW",
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "model_weights_saved_locally": false,
+        "source_run": "evidence/runs/20261216T191302Z/test-instance/unified-66a5d1e9df09-summary.json",
+        "source_summary_sha256": "e7bf97a1f5bf1eaefcd08cf050e4640ada9ba3629c081dfa62dc7234d323c40c",
+        "repeat_of_prior_target": true,
+        "publisher_hashes_matched": 10,
+        "payload_file_count": 10
+      },
+      {
+        "target": "onnx-community/all-MiniLM-L6-v2-ONNX@aff7a1dc4e8a1ea593e6ea21e95c22ef0a25966f",
+        "assessment_wall_ms": 50457.634699999995,
+        "inventory_complete": true,
+        "independent_inventory_match": true,
+        "file_count": 15,
+        "bytes_read": 220708077,
+        "payload_analysis_summary": {
+          "requested": true,
+          "complete_files": 8,
+          "eligible_files": 8,
+          "total_weight_files": 8,
+          "bytes_streamed": 219937043,
+          "numerically_checked_bytes": 209074200,
+          "opaque_dtype_bytes": 10617024,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "aisbom_components": 15,
+        "schema_valid": true,
+        "signature_valid": true,
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "tool_execution_gaps": [],
+        "overall_verdict": "REVIEW",
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "model_weights_saved_locally": false,
+        "source_run": "evidence/runs/20261216T192215Z/test-instance/unified-5b9e01dad087-summary.json",
+        "source_summary_sha256": "a8dbe749ca9045460848ea3a11011ec3d48610257156c998648337146d303f1e",
+        "repeat_of_prior_target": false,
+        "publisher_hashes_matched": 8,
+        "payload_file_count": 8
+      }
+    ],
+    "original_vocabulary_api_uploads": [
+      {
+        "repo": "Qwen/Qwen3-1.7B",
+        "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+        "file": "vocab.json",
+        "bytes": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "wall_ms": 7550.691,
+        "modelaudit": {
+          "tool": "modelaudit",
+          "tool_version": "modelaudit, version 0.3.0",
+          "outcome": "clean",
+          "finding_count": 0,
+          "duration_ms": 1897.291,
+          "command_hash": "f948c54cf8cbe123fad93be0f872f02bca54d7f5c7ce721bb1b697bce57b5358",
+          "diagnostic": "ORIGINAL_VOCABULARY_NATIVE_MODELAUDIT_PRIVACY_ADAPTER; token_observations=151643; source_sha256=ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+          "evidence": [],
+          "weight": 1.2
+        },
+        "scan_id": "SCN-18E7DDD36D05",
+        "findings": 0
+      },
+      {
+        "repo": "mistralai/Ministral-3-14B-Instruct-2512",
+        "revision": "d5c22c88d8d86ab6a1eb7a0a804720a111810dee",
+        "file": "tekken.json",
+        "bytes": 16753784,
+        "sha256": "600bb27946565481ecf51ba8aee252e49b9a68507866080ac9c30185bb312843",
+        "wall_ms": 7817.400100000001,
+        "modelaudit": {
+          "tool": "modelaudit",
+          "tool_version": "modelaudit, version 0.3.0",
+          "outcome": "clean",
+          "finding_count": 0,
+          "duration_ms": 2196.017,
+          "command_hash": "4bf0cd41d273d4d9db46bc044d3eeee960f0e016033755876d82bf83d7ece717",
+          "diagnostic": "ORIGINAL_VOCABULARY_NATIVE_MODELAUDIT_PRIVACY_ADAPTER; token_observations=258274; source_sha256=600bb27946565481ecf51ba8aee252e49b9a68507866080ac9c30185bb312843",
+          "evidence": [],
+          "weight": 1.2
+        },
+        "scan_id": "SCN-C7AD365868CB",
+        "findings": 0
+      }
+    ],
+    "qwen_saved_coverage_ui": {
+      "status": "PASS_REAL_SAVED_SCAN_UI",
+      "scan_id": "SCN-0E31681ACB92",
+      "coverage_text": "Full streamed payload inspection requested\n\n2 / 2 supported model files completed streamed static checks \u00b7 3875.27 MiB payload stream received\n\n3875.24 MiB numerically checked \u00b7 0 B opaque dtype bytes. Behavioral/backdoor tests: not performed.\n\nLayout/header inspection, full-byte hashing, numerical checks and model behavior are separate coverage dimensions. File verdicts and engine failures below remain authoritative.",
+      "errors": []
+    },
+    "engine_gate": {
+      "available": 8,
+      "total": 8,
+      "versions": {
+        "native": "0.1.0",
+        "modelscan": "0.8.8",
+        "fickling": "0.1.13",
+        "modelaudit": "0.3.0",
+        "cdxgen": "13.9.0",
+        "owasp-aibom": "1.0.2",
+        "garak": "0.18.0",
+        "promptfoo": "0.128.0"
+      },
+      "scope": "Real version/latency probes; not every detector executed on every format."
+    },
+    "checks": {
+      "focused_tests": 51,
+      "test_files": 9,
+      "ui_screens": 40,
+      "ui_page_errors": 0,
+      "ui_overflow_cases": 0,
+      "ui_axe_violations": 0
+    },
+    "failures_retained": [
+      "Qwen initial full scan vocabulary error: short temporary path cache mismatch. Real original vocabulary retested through API after fix; original signed record unchanged.",
+      "First Tekken API upload rejected the real v13 image metadata schema. Schema support added and original file retested successfully.",
+      "First UI audit used the previous checkbox label. Selector updated and full 40-screen audit rerun successfully.",
+      "Large ONNX repeat completed remote artifact and AI SBOM API verification; browser script raced route loading and failed its fallback. Replaced immediate count with an explicit readiness wait. Real MiniLM ONNX graph/external-blob coverage and signed AI SBOM browser workflow then passed.",
+      "Focused regression caught an overbroad severity mapping change affecting pickle specialists. Final mapping keeps their verdict behavior and only prevents successful ModelAudit info-only findings from becoming suspicious."
+    ],
+    "limitations": [
+      "No official ONNX semantic/shape checker or runtime model execution.",
+      "No learned-backdoor, poisoning or behavioral safety guarantee; paid-tool parity and general attack recall are unestablished.",
+      "Quantized/non-floating encodings and ambiguous external aliases remain numerically opaque; all transferred bytes still hashed.",
+      "ModelAudit adapter runs the installed upstream privacy detector on validated original vocabulary files, not every ModelAudit scanner.",
+      "All payload bytes cross the network; no persistent weights, but metadata temporary files exist. Jobs 60 min, files 30 min, finite byte/file/depth bounds, no restart byte resumption.",
+      "No new target adversarial inference: permitted endpoint authorization remains absent.",
+      "CycloneDX iri-reference/idn-email format checks excluded; publisher claims/training data/deployed runtime not independently verified."
+    ],
+    "research_sources": [
+      "https://onnx.ai/onnx/repo-docs/ExternalDataSecurity.html",
+      "https://onnx.ai/onnx/repo-docs/ExternalData.html",
+      "https://www.promptfoo.dev/docs/model-audit/scanners/"
+    ],
+    "source_sha256": {
+      "server/onnx-stream-analysis.ts": "76f80c0dda87d4c32f66aec831a7e42c46cebe898647d0dffe7552531ce4c53e",
+      "server/onnx-external-data.ts": "70e6784a8339d5079c7fd1a584f3632b3e1f002d6263fd79d285318a5914ecd1",
+      "server/remote-payload.ts": "e9c8bfcb00ce2114b4bb86b2ccdca32eb0c1ef9b978b701eb9ee27cd9a5bdb0f",
+      "server/hub-orchestrator.ts": "a52d3617f8b357ca3a02689d42fe8d92f873e078bd4d82f1db44113c1e6db29e",
+      "tools/modelaudit_vocab_scan.py": "f66d8eaa2d246b544de02a79e80f38ef8f328ed4b31dded91fc3f1b17b915fd3",
+      "server/scanner.ts": "50e58a75dce47aef95ffc8052e659e631fdd386213376e3fc113936551f40056",
+      "src/pages/ScanDetailPage.tsx": "81cb02f5bd197219d435e880a23941b854583484562ec347aa89faa3744b619b",
+      "src/pages/SbomPage.tsx": "73daeb0acb0e8cd0d4f5eae47fba22c1a6c5dc14c690ea0bc7d3a8784f2993ba",
+      "scripts/check-saved-scan-ui.mjs": "be627462b7fcc01ccbdb4a04e8e6910bc3c8cd629325256725fe593bcd1a03b7",
+      "src/App.tsx": "624cd36eb3a3598dc4456b7704dc937819edd53b359d61ad93d40b90cd5b33ab",
+      "server/app.ts": "1310f2bbacb7d8340558e0fc55a0fadc69f6f4e5f43cd6515c88fdffb3a7d0e9"
+    },
+    "saved_onnx_scan_and_aisbom_ui": {
+      "evidence_class": "REAL_UI_SAVED_REMOTE_SCAN",
+      "observations": [
+        {
+          "scan_id": "SCN-D3B757A3070D",
+          "target": "onnx-community/all-MiniLM-L6-v2-ONNX@aff7a1dc4e8a1ea593e6ea21e95c22ef0a25966f",
+          "coverage_text": "Full streamed payload inspection requested\n\n8 / 8 supported model files completed streamed static checks \u00b7 209.75 MiB payload stream received\n\n199.39 MiB numerically checked \u00b7 10.13 MiB opaque dtype bytes. Behavioral/backdoor tests: not performed.\n\nLayout/header inspection, full-byte hashing, numerical checks and model behavior are separate coverage dimensions. File verdicts and engine failures below remain authoritative.",
+          "components": 15,
+          "signature_verified": true
+        }
+      ],
+      "errors": []
+    },
+    "real_readme_severity_followup": {
+      "target": "Qwen/Qwen3-1.7B@70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/README.md",
+      "outcome": "clean",
+      "duration_ms": 3253.954,
+      "preserved_info_findings": [
+        {
+          "severity": "info",
+          "title": "modelaudit: URL detected in documentation: http://localhost:8000/v1"
+        },
+        {
+          "severity": "info",
+          "title": "modelaudit: URL detected in documentation: https://qwenlm.github.io/blog/"
+        }
+      ],
+      "earlier_saved_records": "Unchanged; no retrospective relabelling"
+    },
+    "final_saved_onnx_scan_and_aisbom_ui": {
+      "evidence_class": "REAL_UI_SAVED_REMOTE_SCAN",
+      "observations": [
+        {
+          "scan_id": "SCN-9FB726363F26",
+          "target": "onnx-community/all-MiniLM-L6-v2-ONNX@aff7a1dc4e8a1ea593e6ea21e95c22ef0a25966f",
+          "coverage_text": "Full streamed payload inspection requested\n\n8 / 8 supported model files completed streamed static checks \u00b7 209.75 MiB payload stream received\n\n199.39 MiB numerically checked \u00b7 10.13 MiB opaque dtype bytes. Behavioral/backdoor tests: not performed.\n\nLayout/header inspection, full-byte hashing, numerical checks and model behavior are separate coverage dimensions. File verdicts and engine failures below remain authoritative.",
+          "components": 15,
+          "signature_verified": true
+        }
+      ],
+      "errors": []
+    },
+    "final_minilm_repeat": {
+      "target": "onnx-community/all-MiniLM-L6-v2-ONNX@aff7a1dc4e8a1ea593e6ea21e95c22ef0a25966f",
+      "assessment_wall_ms": 38501.3466,
+      "payload_analysis_summary": {
+        "requested": true,
+        "complete_files": 8,
+        "eligible_files": 8,
+        "total_weight_files": 8,
+        "bytes_streamed": 219937043,
+        "numerically_checked_bytes": 209074200,
+        "opaque_dtype_bytes": 10617024,
+        "behavioral_testing": "NOT_PERFORMED"
+      },
+      "schema_valid": true,
+      "signature_valid": true,
+      "aisbom_components": 15,
+      "tool_execution_gaps": [],
+      "overall_verdict": "UNKNOWN"
+    },
+    "final_ui_notes": [
+      "Visually inspected real saved scan screenshot. Fixed collapsing filename columns with bounded grid columns; browser now asserts filename width >=160px on the desktop viewport.",
+      "Grouped repeated external graph/blob references, retained original tensor-reference counts, showed repository identity/weight totals separately from representative artifact hash.",
+      "A follow-up width assertion initially selected a matching graph name in the reference panel; changed to an explicit filename element. Latest real browser workflow passed.",
+      "Coverage-gate copy now distinguishes completed structural inspection from unverified broader model safety; no safety gate bypassed."
+    ]
   }
 }

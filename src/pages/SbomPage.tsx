@@ -144,7 +144,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
               className="min-w-[220px]"
               options={scans.map((s) => ({
                 value: s.id,
-                label: `${s.file_name} (${formatShortTime(s.created_at)})`,
+                label: `${s.file_name} (${formatShortTime(s.created_at)}) · ${s.id.slice(-6)}`,
               }))}
             />
           ) : (
@@ -363,7 +363,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
                     .filter((s) => s.id !== selectedId)
                     .map((s) => ({
                       value: s.id,
-                      label: `${s.file_name} (${formatShortTime(s.created_at)})`,
+                      label: `${s.file_name} (${formatShortTime(s.created_at)}) · ${s.id.slice(-6)}`,
                     })),
                 ]}
               />

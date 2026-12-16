@@ -150,7 +150,7 @@ export class DurableJobQueue {
     const now = new Date().toISOString();
     const jobId = `JOB-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
     const maxAttempts = Math.max(1, Math.min(10, input.max_attempts ?? 3));
-    const timeoutMs = Math.max(100, Math.min(input.kind==="hub_assessment"?1800_000:600_000, input.timeout_ms ?? 60_000));
+    const timeoutMs = Math.max(100, Math.min(input.kind==="hub_assessment"?3600_000:600_000, input.timeout_ms ?? 60_000));
 
     this.db
       .prepare(

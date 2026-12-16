@@ -16,10 +16,11 @@ const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
 if (nodeMajor !== 24 || nodeMinor < 15) {
   throw new Error(`Node ${process.version} is outside the package's supported range (>=24.15.0 <25).`);
 }
-const envFile = path.join(root, ".env.test");
-if (fs.existsSync(envFile)) throw new Error("Refusing to overwrite existing .env.test. Move it aside and retry.");
-
 const args = process.argv.slice(2);
+const credentialSlot=args.find(arg=>arg.startsWith("--credential-slot="))?.slice("--credential-slot=".length);
+if(credentialSlot&&!/^[a-z0-9-]{1,20}$/.test(credentialSlot))throw new Error("Invalid isolated credential slot");
+const envFile = path.join(root, credentialSlot?`.env.test-${credentialSlot}`:".env.test");
+if (fs.existsSync(envFile)) throw new Error("Refusing to overwrite existing isolated test credentials.");
 const runAssessment = args.includes("--assessment");
 const runOllamaAssessment = args.includes("--ollama-assessment");
 const runEndpointTools = args.includes("--endpoint-tools");
@@ -264,7 +265,7 @@ try {
   fs.writeFileSync(envFile, Object.entries(credentials).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join("\n") + "\n", { flag: "wx", mode: 0o600 });
   log(`ADMIN_BOOTSTRAP=PASS VIA=/api/auth/claim USERNAME=${username} TOKEN=REDACTED`);
   try {
-    execFileSync("git", ["check-ignore", "-q", ".env.test"], { cwd: root, stdio: "ignore" });
+    execFileSync("git", ["check-ignore", "-q", path.basename(envFile)], { cwd: root, stdio: "ignore" });
   } catch {
     throw new Error("Generated credentials file .env.test is not ignored by Git.");
   }
@@ -287,6 +288,7 @@ try {
     TEST_POSTGRES_URL: postgresUrl,
     TEST_REMOTE_CONNECTION_CHECK:remoteUiChecks?"1":"0",
     TEST_FULL_REMOTE_PAYLOAD:args.includes("--hub-full-payload")?"1":"0",
+    TEST_PARALLEL_HUB:args.includes("--hub-parallel")?"1":"0",
     TEST_EVIDENCE_CONVERSATION_PROVIDER:evidenceProvider||"",
     TEST_EVIDENCE_CONVERSATION_MODEL:evidenceModel||"",
     DATABASE_URL: postgresUrl,
@@ -341,6 +343,12 @@ try {
   if(unifiedTargets.length){
     const unified=await runNode(["scripts/run-hub-unified-assessment.mjs",...unifiedTargets],childEnv,"HUB_UNIFIED");
     if(unified.code!==0)throw new Error("Unified real model/AI SBOM assessment failed; retained diagnostics identify the stage.");
+    if(args.includes("--ui-saved-scans")){
+      const files=unifiedTargets.map(target=>path.join(evidenceDir,"unified-"+crypto.createHash("sha256").update(target).digest("hex").slice(0,12)+"-summary.json"));
+      const ui=await runNode(["scripts/check-saved-scan-ui.mjs",...files],childEnv,"SAVED_SCAN_UI");
+      if(ui.code!==0)throw new Error("Real saved coverage/AI SBOM browser verification failed.");
+    }
+
   }
 
   if (runHubCorpus) {

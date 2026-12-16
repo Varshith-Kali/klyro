@@ -1,4 +1,4 @@
-export interface PayloadAnalysis {status:string;bytes_read:number;tensor_bytes_observed?:number;numerically_checked_bytes?:number;opaque_dtype_bytes?:number;values_checked?:number;nan_values?:number;infinite_values?:number;reason?:string;}
+export interface PayloadAnalysis {graphs_inspected?:number;nodes_inspected?:number;tensors_inspected?:number;operators?:string[];domains?:string[];external_tensors_declared?:number;semantic_onnx_checker?:string;non_tensor_or_padding_bytes?:number;status:string;bytes_read:number;tensor_bytes_observed?:number;numerically_checked_bytes?:number;opaque_dtype_bytes?:number;values_checked?:number;nan_values?:number;infinite_values?:number;reason?:string;}
 export type Severity = "info" | "low" | "medium" | "high" | "critical";
 export interface CloudflareBudget {
   requests:number; request_cap:number; reserved_neurons:number; budget_neurons:number;
@@ -221,6 +221,7 @@ export interface ScanDetail {
     truncated: boolean;
     weight_coverage_complete: boolean;
     weight_content_coverage_complete?:boolean;
+    onnx_external_data?:Array<{graph:string;location:string;resolved_path:string;status:string;reason?:string}>;
     payload_analysis_summary?:{requested:boolean;complete_files:number;eligible_files:number;total_weight_files:number;bytes_streamed:number;numerically_checked_bytes:number;opaque_dtype_bytes:number;behavioral_testing:string};
     config_and_code_coverage_complete?: boolean;
     selected_non_weight_files_not_scanned: string[];

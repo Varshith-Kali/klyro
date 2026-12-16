@@ -103,6 +103,15 @@ export function ScanDetailPage({
   const [savingView, setSavingView] = useState(false);
   const [scanSearch, setScanSearch] = useState("");
 
+  const onnxReferenceGroups=useMemo(()=>{
+    const groups=new Map<string,{graph:string;resolved_path:string;status:string;reason?:string;count:number}>();
+    for(const link of scan?.hf_repository_scan?.onnx_external_data||[]){
+      const key=JSON.stringify([link.graph,link.resolved_path,link.status,link.reason]);
+      const group=groups.get(key);if(group)group.count++;else groups.set(key,{...link,count:1});
+    }
+    return [...groups.values()];
+  },[scan]);
+
   const visibleScans = useMemo(() => {
     const q = scanSearch.trim().toLowerCase();
     return [...allScans]
@@ -261,7 +270,7 @@ export function ScanDetailPage({
               Scan run · {formatShortTime(scan.timestamp)}
             </div>
             <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-              {scan.artifact.file_name}
+              {scan.hf_repository_scan?.repo_id||scan.artifact.file_name}
             </h1>
           </div>
         </div>
@@ -299,7 +308,7 @@ export function ScanDetailPage({
       <div className={`surface-card p-6 border ${verdictAccent} space-y-4`}>
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="text-xs font-medium text-[var(--text-muted)]">Model scan outcome · {scan.artifact.format} · {formatBytes(scan.artifact.size_bytes)}</div>
+            <div className="text-xs font-medium text-[var(--text-muted)]">{scan.hf_repository_scan ? `Repository assessment · ${scan.hf_repository_scan.scanned_weight_files.length} weight files inspected` : `Model scan outcome · ${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
             <div className="text-2xl font-semibold uppercase tracking-tight text-[var(--text-primary)]">
               {scan.consensus.merged_verdict.replace(/_/g, " ")} <span className="text-base font-medium">· Policy {scan.policy_result.verdict}</span>
             </div>
@@ -312,7 +321,7 @@ export function ScanDetailPage({
             )}
           </div>
           <div className="text-xs font-mono text-[var(--text-muted)] sm:text-right">
-            <div>{scan.artifact.sha256_kind === "repository_identity" ? "Repository identity digest" : "File-content SHA-256"}: {scan.artifact.sha256.slice(0, 24)}…</div>
+            <div>{scan.hf_repository_scan&&<span>Representative artifact ({scan.artifact.file_name}) · </span>}{scan.artifact.sha256_kind === "repository_identity" ? "Repository identity digest" : "File-content SHA-256"}: {scan.artifact.sha256.slice(0, 24)}…</div>
             <div className="mt-1">Cache: {scan.artifact.cache_hit ? "HIT (tool-version keyed)" : "COLD"}</div>
           </div>
         </div>
@@ -337,8 +346,8 @@ export function ScanDetailPage({
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <div className="surface-card p-4 min-w-0">
             <div className="text-[11px] font-medium text-[var(--text-muted)]">Model / artifact</div>
-            <div className="mt-1 truncate text-sm font-semibold text-[var(--text-primary)]" title={scan.artifact.file_name}>{scan.artifact.file_name}</div>
-            <div className="mt-1 text-[11px] text-[var(--text-secondary)]">{scan.artifact.format} · {formatBytes(scan.artifact.size_bytes)}</div>
+            <div className="mt-1 truncate text-sm font-semibold text-[var(--text-primary)]" title={scan.hf_repository_scan?.repo_id||scan.artifact.file_name}>{scan.hf_repository_scan?.repo_id||scan.artifact.file_name}</div>
+            <div className="mt-1 text-[11px] text-[var(--text-secondary)]">{scan.hf_repository_scan ? `Inspected weights: ${formatBytes(scan.hf_repository_scan.scanned_weight_files.reduce((sum,file)=>sum+(file.size_bytes||0),0))}` : `${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
             <div className="mt-1 truncate font-mono text-[10px] text-[var(--text-muted)]" title={scan.artifact.source_ref || scan.artifact.sha256}>
               {scan.artifact.source_ref || `${scan.artifact.sha256_kind === "repository_identity" ? "Identity" : "SHA-256"} ${scan.artifact.sha256.slice(0, 16)}…`}
             </div>
@@ -389,7 +398,8 @@ export function ScanDetailPage({
               {(scan.hf_repository_scan.weight_content_coverage_complete ?? scan.hf_repository_scan.scanned_weight_files.every(file=>file.coverage_class==="FULL")) && scan.hf_repository_scan.weight_coverage_complete && (scan.hf_repository_scan.config_and_code_coverage_complete ?? true) && scan.hf_repository_scan.repository_listing_complete !== false && !scan.hf_repository_scan.truncated ? "Selected scope fully inspected" : scan.hf_repository_scan.payload_analysis_summary?.requested ? "Structural and payload coverage shown separately" : "Coverage is partial or structural only"}
             </span>
           </div>
-          {scan.hf_repository_scan.payload_analysis_summary&&<div className="surface-subtle rounded-xl p-4 space-y-2" aria-label="Full payload analysis coverage"><strong>{scan.hf_repository_scan.payload_analysis_summary.requested?"Full streamed payload inspection requested":"Structural inspection only"}</strong><p>{scan.hf_repository_scan.payload_analysis_summary.complete_files} / {scan.hf_repository_scan.payload_analysis_summary.eligible_files} SafeTensors files completed streamed static checks · {formatBytes(scan.hf_repository_scan.payload_analysis_summary.bytes_streamed)} payload stream received</p><p>{formatBytes(scan.hf_repository_scan.payload_analysis_summary.numerically_checked_bytes)} numerically checked · {formatBytes(scan.hf_repository_scan.payload_analysis_summary.opaque_dtype_bytes)} opaque dtype bytes. Behavioral/backdoor tests: not performed.</p><p className="text-[var(--text-muted)]">Layout/header inspection, full-byte hashing, numerical checks and model behavior are separate coverage dimensions. File verdicts and engine failures below remain authoritative.</p></div>}
+          {!!scan.hf_repository_scan.onnx_external_data?.length&&<details className="surface-subtle rounded-xl p-4" aria-label="ONNX external tensor coverage"><summary className="cursor-pointer font-medium">ONNX external tensor coverage: {scan.hf_repository_scan.onnx_external_data.filter(link=>link.status==="COMPLETE").length} / {scan.hf_repository_scan.onnx_external_data.length} references inspected</summary><p className="text-xs text-[var(--text-muted)] my-2">Only safe paths in the pinned repository are followed. Missing or budget-limited blobs remain explicit gaps. Runtime and full shape validation are not performed.</p><div className="max-h-72 overflow-auto space-y-2">{onnxReferenceGroups.map((link,index)=><div key={index} className="text-xs border-t border-[var(--border)] py-2 break-all"><strong>{link.graph}</strong> to {link.resolved_path}: {link.status} ({link.count} tensor references){link.reason&&<p>{link.reason}</p>}</div>)}</div></details>}
+          {scan.hf_repository_scan.payload_analysis_summary&&<div className="surface-subtle rounded-xl p-4 space-y-2" aria-label="Full payload analysis coverage"><strong>{scan.hf_repository_scan.payload_analysis_summary.requested?"Full streamed payload inspection requested":"Structural inspection only"}</strong><p>{scan.hf_repository_scan.payload_analysis_summary.complete_files} / {scan.hf_repository_scan.payload_analysis_summary.eligible_files} supported model files completed streamed static checks · {formatBytes(scan.hf_repository_scan.payload_analysis_summary.bytes_streamed)} payload stream received</p><p>{formatBytes(scan.hf_repository_scan.payload_analysis_summary.numerically_checked_bytes)} numerically checked · {formatBytes(scan.hf_repository_scan.payload_analysis_summary.opaque_dtype_bytes)} opaque dtype bytes. Behavioral/backdoor tests: not performed.</p><p className="text-[var(--text-muted)]">Layout/header inspection, full-byte hashing, numerical checks and model behavior are separate coverage dimensions. File verdicts and engine failures below remain authoritative.</p></div>}
           {!!scan.hf_repository_scan.tool_execution_gaps?.length&&<div role="status" className="surface-subtle rounded-xl p-3"><strong>Scanner execution gaps</strong><p className="mt-1">Files may have native inspection while an external engine failed. These are not clean engine results.</p>{scan.hf_repository_scan.tool_execution_gaps.map((gap,index)=><p key={index} className="mt-1 break-words">{gap.path} · {gap.tool} · {gap.outcome} · {gap.diagnostic}</p>)}</div>}
           {!!scan.hf_repository_scan.shard_index_audits?.length&&<div className="surface-subtle rounded-xl p-3 space-y-2" aria-label="Weight shard index consistency">{scan.hf_repository_scan.shard_index_audits.map(audit=><div key={audit.path}><strong>{audit.valid?"Index consistent":"Index needs review"}</strong> · {audit.path} · {audit.referenced_shards.length} referenced shards · {audit.missing_shards.length} missing · {audit.extra_shards.length} extra{!audit.valid&&<p className="mt-1">{audit.findings.map(finding=>finding.title).join("; ")}</p>}<p className="text-[var(--text-muted)]">Publisher tree consistency; full weight digests and tensor behavior are separate checks.</p></div>)}</div>}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
@@ -400,21 +410,22 @@ export function ScanDetailPage({
             <div className="surface-subtle rounded-xl p-3"><div className="text-[10px] text-[var(--text-muted)]">Repository limits</div><div className="mt-1 font-mono font-semibold">{scan.hf_repository_scan.truncated ? "File selection capped" : "No file-count cap reached"}</div></div>
           </div>
           <div className="overflow-hidden rounded-xl border border-[var(--border-hairline)]">
-            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] gap-3 bg-[var(--bg-subtle)] px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]"><span>File</span><span>Inspection coverage</span><span>Result</span></div>
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(180px,1fr)_minmax(0,2fr)_minmax(120px,0.65fr)] gap-3 bg-[var(--bg-subtle)] px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]"><span>File</span><span>Inspection coverage</span><span>Result</span></div>
             <div className="divide-y divide-[var(--border-hairline)] font-mono">
             {[...scan.hf_repository_scan.scanned_weight_files, ...(scan.hf_repository_scan.scanned_non_weight_files || [])].map((wf) => {
               const cov = wf.coverage_class || "FULL";
               const isPartial = cov !== "FULL";
               return (
-                <div key={wf.path} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] items-start sm:items-center gap-2 px-4 py-2.5 bg-[var(--bg-surface)]">
-                  <span className="break-all text-[var(--text-primary)]">{wf.path}</span>
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] sm:justify-end">
+                <div key={wf.path} className="grid grid-cols-1 lg:grid-cols-[minmax(180px,1fr)_minmax(0,2fr)_minmax(120px,0.65fr)] items-start sm:items-center gap-2 px-4 py-2.5 bg-[var(--bg-surface)]">
+                  <span data-payload-file={wf.path} className="min-w-0 break-all text-[var(--text-primary)]">{wf.path}</span>
+                  <div className="min-w-0 flex flex-wrap items-start gap-2 text-[11px]">
                     <span className={isPartial ? "text-amber-600 dark:text-amber-400 font-semibold" : "text-emerald-600 dark:text-emerald-400 font-semibold"}>
                       {cov}
                     </span>
-                    <span className="text-[var(--text-muted)]">{wf.checksum_status ? `Integrity ${wf.checksum_status}` : "Integrity not reported"}</span>
+                    {!wf.integrity_status&&<span className="text-[var(--text-muted)]">{wf.checksum_status ? `Integrity ${wf.checksum_status}` : "Publisher digest comparison not reported"}</span>}
                     {wf.integrity_status&&<span>Full digest: {wf.integrity_status}</span>}
                     {wf.payload_analysis&&<span className="max-w-sm break-words">Payload: {wf.payload_analysis.status} · {formatBytes(wf.payload_analysis.bytes_read)} streamed · {formatBytes(wf.payload_analysis.numerically_checked_bytes||0)} numerical · {formatBytes(wf.payload_analysis.opaque_dtype_bytes||0)} opaque · NaN {wf.payload_analysis.nan_values??"not measured"}, Infinity {wf.payload_analysis.infinite_values??"not measured"}{wf.payload_analysis.reason?` · ${wf.payload_analysis.reason}`:""}</span>}
+                    {wf.payload_analysis?.nodes_inspected!==undefined&&<details className="max-w-sm text-[var(--text-secondary)]"><summary className="cursor-pointer">ONNX: {wf.payload_analysis.graphs_inspected} graphs · {wf.payload_analysis.nodes_inspected} nodes · {wf.payload_analysis.tensors_inspected} tensors · {wf.payload_analysis.external_tensors_declared} external references</summary><p className="break-words mt-1">Operators: {wf.payload_analysis.operators?.join(", ")||"none"}. Domains: {wf.payload_analysis.domains?.map(domain=>domain||"ONNX default").join(", ")}. Semantic/shape checker: {wf.payload_analysis.semantic_onnx_checker||"NOT_RUN"}.</p></details>}
                     {wf.bytes_inspected !== undefined && (
                       <span className="text-[var(--text-muted)]">
                         {formatBytes(wf.bytes_inspected)} / {formatBytes(wf.size_bytes)} structurally inspected
@@ -429,7 +440,7 @@ export function ScanDetailPage({
               );
             })}
             {(scan.hf_repository_scan.skipped_files || [...scan.hf_repository_scan.skipped_weight_files, ...(scan.hf_repository_scan.skipped_non_weight_files || [])]).map((file) => (
-              <div key={`skipped:${file.path}`} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 px-4 py-2.5 bg-[var(--sem-warning-bg)]/40">
+              <div key={`skipped:${file.path}`} className="grid grid-cols-1 lg:grid-cols-[minmax(180px,1fr)_minmax(0,2fr)_minmax(120px,0.65fr)] items-start gap-2 px-4 py-2.5 bg-[var(--sem-warning-bg)]/40">
                 <span className="break-all text-[var(--text-primary)]">{file.path}</span>
                 <span className="text-[11px] font-semibold text-[var(--sem-warning-text)]">Not scanned</span><span className="text-[11px] text-[var(--sem-warning-text)] sm:text-right">{file.reason}</span>
               </div>
@@ -475,7 +486,7 @@ export function ScanDetailPage({
               <div className="font-semibold text-[var(--text-primary)]">Remote range inspection</div>
               {scan.remote_range_scan.metadata?.full_payload_analysis&&<p className="mt-1">Payload: {scan.remote_range_scan.metadata.full_payload_analysis.status} · {formatBytes(scan.remote_range_scan.metadata.full_payload_analysis.bytes_read)} streamed · {formatBytes(scan.remote_range_scan.metadata.full_payload_analysis.numerically_checked_bytes||0)} numerical checks · {formatBytes(scan.remote_range_scan.metadata.full_payload_analysis.opaque_dtype_bytes||0)} opaque dtype bytes. {scan.remote_range_scan.metadata.full_payload_analysis.reason||"Behavioral backdoors not tested."}</p>}
               <p className="mt-1">{scan.remote_range_scan.coverage_class}: inspected {formatBytes(scan.remote_range_scan.bytes_inspected)} of {formatBytes(scan.remote_range_scan.total_bytes)}; {formatBytes(scan.remote_range_scan.bytes_skipped)} bytes remain outside structural analysis. {scan.remote_range_scan.sha256_kind === "file_content" ? "The displayed digest hashes the complete file; it does not establish tensor behavior safety." : "The displayed digest identifies the pinned repository file and is not a full-file content hash."}</p>
-              <p className="mt-1">Uninspected classes: {scan.remote_range_scan.undetectable_classes.join(", ") || "none reported"}</p>
+              <p className="mt-1">Per-artifact limits (external tensor checks are reported separately above): {scan.remote_range_scan.undetectable_classes.join(", ") || "none reported"}</p>
             </div>
           )}
           {scan.hf_repository_scan.metadata_warnings.length > 0 && (

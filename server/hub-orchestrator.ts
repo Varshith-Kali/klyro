@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import {scanOnnxExternalData} from "./onnx-external-data.ts";
+import {safeOnnxExternalPath,type OnnxExternalTensor} from "./onnx-stream-analysis.ts";
 import {isPromptAsset} from "./repository-file-kind.ts";
 import os from "node:os";
 import path from "node:path";
@@ -64,6 +66,7 @@ export interface HubScanRecord {
     rejected_file_count: number;
     metadata_warnings: string[];
     shard_index_audits?: Array<{path:string} & ReturnType<typeof auditSafeTensorsShardIndex>>;
+    onnx_external_data?:Array<{graph:string;location:string;resolved_path:string;status:string;reason?:string}>;
     tool_execution_gaps?:Array<{path:string;tool:string;outcome:string;diagnostic:string}>;
   };
 }
@@ -947,6 +950,10 @@ export async function runUnifiedHubAssessment(
     const weightFiles = resolved.selection_plan.selected.filter(
       (f) => f.priority === "critical_weight" && !/\.index\.json$/i.test(f.path),
     );
+    weightFiles.sort((a,b)=>Number(b.path.toLowerCase().endsWith(".onnx"))-Number(a.path.toLowerCase().endsWith(".onnx"))||a.path.localeCompare(b.path));
+    const externalTensorsByPath=new Map<string,OnnxExternalTensor[]>();
+    const externalLinks:NonNullable<HubScanRecord["hf_repository_scan"]>["onnx_external_data"]=[];
+    const repositoryFiles=new Map([...resolved.selection_plan.selected,...resolved.selection_plan.skipped].map(file=>[file.path,file]));
     const nonWeightFiles = resolved.selection_plan.selected.filter(
       (f) => f.priority === "custom_code" || f.priority === "config_manifest",
     );
@@ -978,9 +985,10 @@ export async function runUnifiedHubAssessment(
 
     const tScan = performance.now();
     // Pull & scan weights (full download <= 25 MiB, tiered HTTP Range inspection > 25 MiB)
-    for (const file of weightFiles.slice(0, weightScanCap)) {
+    for (let fileIndex=0;fileIndex<Math.min(weightFiles.length,weightScanCap);fileIndex++) {
+      const file=weightFiles[fileIndex];
       req.signal?.throwIfAborted();
-      if (file.size !== null && (file.size > maxArtifactBytes || req.inspect_payload&&file.path.toLowerCase().endsWith(".safetensors"))) {
+      if (file.size !== null && (file.size > maxArtifactBytes || req.inspect_payload&&(/\.(safetensors|onnx)$/i.test(file.path)||externalTensorsByPath.has(file.path)))) {
         try {
           const typeSeg =
             resolved.parsed.repo_type === "dataset"
@@ -990,7 +998,7 @@ export async function runUnifiedHubAssessment(
                 : "";
           const encodedPath = file.path.split("/").map(encodeURIComponent).join("/");
           const fileUrl = `https://huggingface.co/${typeSeg}${resolved.parsed.repo_id}/resolve/${encodeURIComponent(resolved.resolved_sha)}/${encodedPath}`;
-          const tiered = await scanRemoteArtifactTiered({
+          const tiered = externalTensorsByPath.has(file.path)?await scanOnnxExternalData({url:fileUrl,fileName:file.path,totalBytes:file.size,expectedSha256:file.expected_sha256,tensors:externalTensorsByPath.get(file.path)!,options:{allowedHosts:allowedHubHosts,timeoutMs:15000,byteBudget:repoByteBudget,signal:req.signal,onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0})}}):await scanRemoteArtifactTiered({
             url: fileUrl,
             fileName: file.path,
             totalBytes: file.size,
@@ -1006,6 +1014,25 @@ export async function runUnifiedHubAssessment(
               onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0}),
             },
           });
+          if(req.inspect_payload&&file.path.toLowerCase().endsWith(".onnx")){
+            const references=(tiered.metadata?.onnx_external_tensors||[]) as OnnxExternalTensor[];
+            for(const tensor of references){
+              const safe=safeOnnxExternalPath(tensor.location);
+              if(!safe)continue;
+              const resolvedPath=path.posix.join(path.posix.dirname(file.path),safe),candidate=repositoryFiles.get(resolvedPath);
+              const link={graph:file.path,location:tensor.location,resolved_path:resolvedPath,status:"PENDING"};externalLinks.push(link);
+              if(!candidate||candidate.size===null||!candidate.size||candidate.priority==="config_manifest"||candidate.priority==="custom_code"){
+                Object.assign(link,{status:"NOT_INSPECTED",reason:!candidate?"Not present in the pinned safe repository inventory":"Unknown size or non-weight configuration target"});continue;
+              }
+              const declared=externalTensorsByPath.get(resolvedPath)||[];declared.push(tensor);externalTensorsByPath.set(resolvedPath,declared);
+              if(!selectedWeightPaths.has(resolvedPath)){
+                const promoted={...candidate,priority:"critical_weight" as const,selected:true,reason:"validated_onnx_external_data_reference"};
+                weightFiles.push(promoted);selectedWeightPaths.add(resolvedPath);resolved.selection_plan.selected.push(promoted);
+                resolved.selection_plan.skipped=resolved.selection_plan.skipped.filter(skipped=>skipped.path!==resolvedPath);
+                const skipIndex=skippedFiles.findIndex(skipped=>skipped.path===resolvedPath);if(skipIndex>=0)skippedFiles.splice(skipIndex,1);
+              }
+            }
+          }
           const identitySha256 = sha256Hex(`hf-repository-file:${resolved.parsed.repo_id}@${resolved.resolved_sha}/${file.path}:${file.size}`);
           const rec = await deps.executePipelineOnBuffer(
             principal.tenant_id,
@@ -1020,7 +1047,7 @@ export async function runUnifiedHubAssessment(
           allScanRecords.push(rec);
           scannedFiles.push({
             path: file.path,
-            priority: file.priority,
+            priority: externalTensorsByPath.has(file.path)?"external_tensor_data":file.priority,
             scan_id: rec.scan_id,
             sha256: tiered.integrity.computed || rec.artifact.sha256,
             sha256_kind: rec.artifact.sha256_kind || "repository_identity",
@@ -1146,6 +1173,15 @@ export async function runUnifiedHubAssessment(
       if(failed?.status==="rejected")throw failed.reason;
     }
 
+    for(const weight of weightFiles.slice(weightScanCap)){
+      if(!skippedFiles.some(file=>file.path===weight.path))skippedFiles.push({path:weight.path,reason:"weight_file_scan_cap"});
+    }
+    for(const link of externalLinks){
+      if(link.status!=="PENDING")continue;
+      const result=scannedFiles.find(file=>file.path===link.resolved_path);
+      link.status=(result?.payload_analysis as {status?:string})?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"?"COMPLETE":"NOT_INSPECTED";
+      if(link.status!=="COMPLETE")Object.assign(link,{reason:skippedFiles.find(file=>file.path===link.resolved_path)?.reason||"Referenced blob inspection incomplete"});
+    }
     const shardIndexAudits=pulledTextArtifacts.filter(file=>/\.safetensors\.index\.json$/i.test(file.path)).map(file=>{
       const directory=path.posix.dirname(file.path),prefix=directory==="."?"":directory+"/";
       const present=weightFiles.filter(weight=>weight.path.startsWith(prefix)).map(weight=>weight.path.slice(prefix.length));
@@ -1164,7 +1200,7 @@ export async function runUnifiedHubAssessment(
     stages.push({
       stage: "model_scan",
       label: "Multi-Format Static Scan & Policy Gate",
-      status: allScanRecords.length === 0 ? "failed" : toolExecutionGaps.length||scannedFiles.some(file=>req.inspect_payload&&file.priority==="critical_weight"&&file.coverage_class!=="FULL"&&(file.payload_analysis as {status?:string})?.status!=="COMPLETE_STATIC_PAYLOAD_CHECKS")||skippedFiles.some(file=>selectedWeightPaths.has(file.path)||selectedNonWeightPaths.has(file.path))||shardIndexAudits.some(audit=>!audit.valid)?"partial":"completed",
+      status: allScanRecords.length === 0 ? "failed" : externalLinks.some(link=>link.status!=="COMPLETE")||toolExecutionGaps.length||scannedFiles.some(file=>req.inspect_payload&&["critical_weight","external_tensor_data"].includes(file.priority)&&file.coverage_class!=="FULL"&&(file.payload_analysis as {status?:string})?.status!=="COMPLETE_STATIC_PAYLOAD_CHECKS")||skippedFiles.some(file=>selectedWeightPaths.has(file.path)||selectedNonWeightPaths.has(file.path))||shardIndexAudits.some(audit=>!audit.valid)?"partial":"completed",
       duration_ms: scanOnlyMs,
       detail: `Scanned ${scannedFiles.length} artifact(s) across weights, custom Python, configs, and chat templates.`,
     });
@@ -1194,13 +1230,14 @@ export async function runUnifiedHubAssessment(
       truncated: weightFiles.length > weightScanCap || nonWeightFiles.length > nonWeightScanCap || resolved.selection_plan.truncated_listing,
       weight_coverage_complete: skippedWeightFiles.length === 0 && weightFiles.length <= weightScanCap,
       weight_content_coverage_complete:skippedWeightFiles.length===0&&weightFiles.length<=weightScanCap&&scannedWeightFiles.every(file=>file.coverage_class==="FULL"),
-      payload_analysis_summary:{requested:req.inspect_payload===true,complete_files:scannedWeightFiles.filter(file=>(file.payload_analysis as {status?:string})?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS").length,eligible_files:weightFiles.filter(file=>file.path.toLowerCase().endsWith(".safetensors")).length,total_weight_files:weightFiles.length,bytes_streamed:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {bytes_read?:number})?.bytes_read||0),0),numerically_checked_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {numerically_checked_bytes?:number})?.numerically_checked_bytes||0),0),opaque_dtype_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {opaque_dtype_bytes?:number})?.opaque_dtype_bytes||0),0),behavioral_testing:"NOT_PERFORMED"},
+      payload_analysis_summary:{requested:req.inspect_payload===true,complete_files:scannedWeightFiles.filter(file=>(file.payload_analysis as {status?:string})?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS").length,eligible_files:weightFiles.filter(file=>(/\.(safetensors|onnx)$/i.test(file.path)||externalTensorsByPath.has(file.path))).length,total_weight_files:weightFiles.length,bytes_streamed:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {bytes_read?:number})?.bytes_read||0),0),numerically_checked_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {numerically_checked_bytes?:number})?.numerically_checked_bytes||0),0),opaque_dtype_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {opaque_dtype_bytes?:number})?.opaque_dtype_bytes||0),0),behavioral_testing:"NOT_PERFORMED"},
       config_and_code_coverage_complete: skippedNonWeightFiles.length === 0 && nonWeightFiles.length <= nonWeightScanCap,
       selected_non_weight_files_not_scanned: skippedNonWeightFiles.map((file) => file.path),
       rejected_file_count: resolved.selection_plan.rejected.length,
       metadata_warnings: resolved.selection_plan.metadata_warnings,
       shard_index_audits: shardIndexAudits,
       tool_execution_gaps:toolExecutionGaps,
+      onnx_external_data:externalLinks,
     };
   } else if (parsed.provider === "ollama" && parsed.ollama) {
     // Pull OCI manifest from Ollama Registry without downloading multi-GB weights
