@@ -367,6 +367,20 @@ export class EvidenceStore {
     if (!row) return null;
     return { bom: JSON.parse(row.canonical_json).bom, record_id: row.record_id, record_hash: row.record_hash };
   }
+  recordEvidenceConversation(tenantId:string,scanId:string,result:unknown):EvidenceRecordResult{
+    this.db.exec("BEGIN IMMEDIATE");
+    try{const record=this.appendRecord(tenantId,"evidence_conversation",scanId,result);this.db.exec("COMMIT");return record;}
+    catch(error){this.db.exec("ROLLBACK");throw error;}
+  }
+  recordRepositoryInventory(tenantId:string,scanId:string,coverage:unknown):EvidenceRecordResult{
+    this.db.exec("BEGIN IMMEDIATE");
+    try{if(!this.getScan(tenantId,scanId))throw new Error("Repository inventory parent scan is absent from this tenant.");const record=this.appendRecord(tenantId,"repository_inventory",scanId,{coverage});this.db.exec("COMMIT");return record;}
+    catch(error){this.db.exec("ROLLBACK");throw error;}
+  }
+  getRepositoryInventory(tenantId:string,scanId:string):{coverage:Obj;record_id:string;record_hash:string}|null{
+    const row=this.db.prepare("SELECT canonical_json,record_id,record_hash FROM evidence_records WHERE tenant_id=? AND subject_id=? AND record_type='repository_inventory' ORDER BY sequence DESC LIMIT 1").get(tenantId,scanId) as {canonical_json:string;record_id:string;record_hash:string}|undefined;
+    return row?{coverage:JSON.parse(row.canonical_json).coverage,record_id:row.record_id,record_hash:row.record_hash}:null;
+  }
 
   getHubSbomAttestation(tenantId: string, scanId: string): Obj | null {
     const record = this.db.prepare("SELECT * FROM evidence_records WHERE tenant_id=? AND subject_id=? AND record_type='hub_aisbom' ORDER BY sequence DESC LIMIT 1").get(tenantId, scanId) as Obj | undefined;

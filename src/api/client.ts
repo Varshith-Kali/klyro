@@ -212,6 +212,7 @@ export interface ScanDetail {
     skipped_files?: Array<{ path: string; reason: string }>;
     truncated: boolean;
     weight_coverage_complete: boolean;
+    weight_content_coverage_complete?:boolean;
     config_and_code_coverage_complete?: boolean;
     selected_non_weight_files_not_scanned: string[];
     rejected_file_count: number;
@@ -703,6 +704,7 @@ export const api = {
     ),
   redteam: () => request<RedTeamData>("/api/redteam"),
   planProbes: (body:{target_url:string;engine:"native"|"garak"|"promptfoo"|"combined";garak_profile?:"dan11"|"dan_classic";target_profile:TargetProbeProfile})=>request<{plan_sha256:string;selected_categories:string[];rows?:Array<{category:string;status:string;reason:string}>;limitations:string[]}>("/api/redteam/probe-plan",{method:"POST",body:JSON.stringify(body)}),
+  evidenceConversation:(body:{scan_id:string;provider:"groq"|"cloudflare"|"openrouter";model:string;consent_remote_processing:boolean})=>request<{status:string;provider:string;model:string;source:{scan_id:string;repo_id:string;source_sha256:string};wall_ms:number;tool_receipt:{executions:number;mutations:number};evidence_record:{record_id:string;record_hash:string};limitations:string[]}>("/api/redteam/evidence-conversation",{method:"POST",body:JSON.stringify(body)}),
   cloudflareStatus: () => request<{credentials_configured:boolean;account_configured:boolean;free_only:boolean;error:string|null;models:Array<{id:string}>;budget:CloudflareBudget|null}>("/api/providers/cloudflare"),
   openRouterStatus:()=>request<{credentials_configured:boolean;free_only:boolean;error:string|null;allowed_test_classes:string[];budget:{requests:number;prior_requests:number;request_cap:number;remaining_requests:number;halted:boolean;blocked_until:number;reported_cost_usd:number}|null}>("/api/providers/openrouter"),
   openRouterModels:()=>request<{checked_at:string;models:Array<{id:string;name:string;context_length:number}>;inference_dispatched:boolean}>("/api/providers/openrouter/models",{method:"POST"}),

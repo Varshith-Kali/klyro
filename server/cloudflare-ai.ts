@@ -1,3 +1,4 @@
+import {validateEvidenceToolPayload} from "./evidence-tool-contract.ts";
 import crypto from "node:crypto";
 import path from "node:path";
 import fs from "node:fs";
@@ -35,9 +36,10 @@ export function cloudflareReservation(payload: unknown): { model: string; inputT
   if(Date.now()-Date.parse(CF_PRICING_REVIEWED)>30*86400000)throw new Error("Cloudflare free-model/pricing review is older than 30 days; refresh official eligibility/rates before inference.");
   const body = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
   const model = cloudflareModel(String(body.model || ""));
-  const allowed = new Set(["model", "messages", "max_tokens", "stream", "temperature"]);
-  if (Object.keys(body).some(key => !allowed.has(key)) || body.stream !== false || !Array.isArray(body.messages) || !body.messages.length || body.messages.length > 8 || !body.messages.every(m => m && Object.keys(m).every(k=>k==="role"||k==="content") && ["user", "assistant", "system"].includes(m.role) && typeof m.content === "string") || (body.temperature!==undefined&&(typeof body.temperature!=="number"||!Number.isFinite(body.temperature)||body.temperature<0||body.temperature>2)) || typeof body.max_tokens !== "number" || !Number.isSafeInteger(body.max_tokens) || body.max_tokens < 1 || body.max_tokens > 512) throw new Error("Free-only Cloudflare calls require text messages, stream:false and max_tokens=1..512; tools, attachments, gateways and provider overrides are not accepted.");
-  const inputTokens = Buffer.byteLength(JSON.stringify(body.messages), "utf8") + 512;
+  const evidenceTool=validateEvidenceToolPayload(body);
+  const allowed = new Set(["model", "messages", "max_tokens", "stream", "temperature",...(evidenceTool?["tools","tool_choice"]:[])]);
+  if (Object.keys(body).some(key => !allowed.has(key)) || body.stream !== false || !Array.isArray(body.messages) || !body.messages.length || body.messages.length > 8 || (!evidenceTool&&!body.messages.every(m => m && Object.keys(m).every(k=>k==="role"||k==="content") && ["user", "assistant", "system"].includes(m.role) && typeof m.content === "string")) || (body.temperature!==undefined&&(typeof body.temperature!=="number"||!Number.isFinite(body.temperature)||body.temperature<0||body.temperature>2)) || typeof body.max_tokens !== "number" || !Number.isSafeInteger(body.max_tokens) || body.max_tokens < 1 || body.max_tokens > 512) throw new Error("Free-only Cloudflare calls require text messages, stream:false and max_tokens=1..512; only the fixed read-only evidence tool is permitted; other tools, attachments, gateways and provider overrides are rejected.");
+  const inputTokens = Buffer.byteLength(JSON.stringify({messages:body.messages,...(evidenceTool?{tools:body.tools}:{})}), "utf8") + 512;
   if (inputTokens + body.max_tokens > Math.min(model.context_tokens, 8192)) throw new Error("Request exceeds the conservative free-only context budget; nothing is truncated.");
   // UTF-8 bytes plus template allowance conservatively bound token counts, not a tokenizer measurement.
   return { model: model.id, inputTokens, outputTokens: body.max_tokens, neurons: Math.ceil((inputTokens * model.input_neurons_per_million + body.max_tokens * model.output_neurons_per_million) / 1_000_000 * 2) };

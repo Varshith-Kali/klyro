@@ -36,6 +36,18 @@ afterEach(() => {
 });
 
 describe("relational evidence store", () => {
+  it("retains signed repository inventory independently of the original artifact and isolates tenants",()=>{
+    const db=initDatabase(":memory:"),store=new EvidenceStore(db,new SigningKeyring(db));
+    try{
+      store.ingestScan(fixture("repository-parent",[]));
+      const coverage={repo_id:"generated/control",resolved_revision:"a".repeat(40),repository_file_count:3};
+      const record=store.recordRepositoryInventory("tenant-evidence-test","repository-parent",coverage);
+      expect(store.getRepositoryInventory("tenant-evidence-test","repository-parent")).toMatchObject({coverage,record_hash:record.record_hash});
+      expect(store.getRepositoryInventory("other-tenant","repository-parent")).toBeNull();
+      expect(()=>store.recordRepositoryInventory("other-tenant","repository-parent",coverage)).toThrow("absent from this tenant");
+      expect(store.verifyChain("tenant-evidence-test").valid).toBe(true);
+    }finally{db.close();}
+  });
   it("ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "evidence-store-"));
     tempDirs.push(dir);

@@ -275,6 +275,7 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     expect(surface.risks.some((r) => r.category === "template_ssti" && r.severity === "critical")).toBe(true);
 
     const deps = extractDependenciesFromRepoFiles(artifacts, surface.model_metadata);
+    expect(deps.find(dep=>dep.name==="transformers")?.version_kind).toBe("declared_metadata");
     expect(deps.map((d) => d.name).sort()).toEqual(["safetensors", "torch", "transformers"]);
     expect(deps.find(d => d.name === "safetensors")).toMatchObject({ version: ">=0.4.3", version_kind: "constraint" });
     expect(deps.find(d => d.name === "torch")).toMatchObject({ version: "2.4.0", version_kind: "exact" });
@@ -293,6 +294,15 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
       "github",
       "ollama",
     ]);
+  });
+  it("requires admin consent and a tenant-owned repository before evidence conversation dispatch",async()=>{
+    const url=`${apiBaseUrl}/api/redteam/evidence-conversation`,body={scan_id:"missing-repository",provider:"groq",model:"openai/gpt-oss-20b",consent_remote_processing:true};
+    const unauthenticated=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    expect(unauthenticated.status).toBe(401);
+    const noConsent=await fetch(url,{method:"POST",headers:{Authorization:`Bearer ${authToken}`,"Content-Type":"application/json"},body:JSON.stringify({...body,consent_remote_processing:false})});
+    expect(noConsent.status).toBe(400);
+    const absent=await fetch(url,{method:"POST",headers:{Authorization:`Bearer ${authToken}`,"Content-Type":"application/json"},body:JSON.stringify(body)});
+    expect(absent.status).toBe(404);
   });
 
   it("runs unified Model Scan + CycloneDX 1.6 AISBOM + Static Red-Team surface assessment without an inference endpoint", async () => {

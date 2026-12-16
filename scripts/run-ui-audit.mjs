@@ -90,6 +90,11 @@ try {
         await waitForScreen(page, screenName);
         await settleUiAnimations(page);
         if (screenName === "AI Red Teaming") {
+          await page.getByText("Scan evidence · model conversation",{exact:true}).click();
+          if(await page.getByRole("button",{name:"Test evidence conversation",exact:true}).isEnabled())throw new Error("Evidence model calls enabled without scan selection and consent");
+          const savedScans=page.waitForResponse(response=>response.url().endsWith("/api/scans")&&response.request().method()==="GET");
+          await page.getByRole("button",{name:"Load saved scans",exact:true}).click();
+          if(!(await savedScans).ok())throw new Error("Evidence scan selection is not wired to the authenticated API");
           await page.getByText("Target capabilities and probe coverage",{exact:true}).click();
           const coverageResponse=page.waitForResponse(response=>response.url().endsWith("/api/redteam/probe-plan")&&response.request().method()==="POST");
           await page.getByRole("button",{name:"Preview probe coverage · no inference",exact:true}).click();

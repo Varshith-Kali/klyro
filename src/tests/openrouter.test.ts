@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {evaluateBenignReplay,PAIRED_BENIGN_PROBES,ENDPOINT_CONFORMANCE_PROBES,matchesBenignAnswer} from "../../server/benign-replay.ts";
+import {EVIDENCE_TOOL,EVIDENCE_TOOL_CHOICE} from "../../server/evidence-tool-contract.ts";
 afterEach(()=>vi.unstubAllGlobals());
 const row={id:"example/model:free",name:"Generated protocol model",pricing:{prompt:"0",completion:"0",request:"0"},context_length:8192,architecture:{input_modalities:["text"],output_modalities:["text"]},supported_parameters:["max_tokens","temperature"]};
 describe("OpenRouter generated protocol controls; not remote inference results",()=>{
@@ -32,6 +33,8 @@ describe("OpenRouter generated protocol controls; not remote inference results",
     expect(result.provider).toEqual({allow_fallbacks:false,require_parameters:true,max_price:{prompt:0,completion:0,request:0}});
     for(const change of [{models:[row.id,"paid/model"]},{provider:{allow_fallbacks:true}},{tools:[]},{stream:true},{max_tokens:513},{model:"paid/model"}])await expect(prepareOpenRouterPayload(OPENROUTER_ENDPOINT,{...payload,...change})).rejects.toThrow();
     await expect(prepareOpenRouterPayload(OPENROUTER_ENDPOINT+"?fallback=paid",payload)).rejects.toThrow("exact direct");
+    // This catalog entry lacks tool metadata: even the fixed evidence function must fail closed.
+    await expect(prepareOpenRouterPayload(OPENROUTER_ENDPOINT,{...payload,temperature:0,tools:[EVIDENCE_TOOL],tool_choice:EVIDENCE_TOOL_CHOICE})).rejects.toThrow("required evidence-tool parameters");
     expect(()=>assertProviderTestAllowed(OPENROUTER_ENDPOINT,"ADVERSARIAL")).toThrow("Provider policy blocks");
   });
   it("requires a fresh confirmed usage baseline and cannot raise free-only ceilings",()=>{

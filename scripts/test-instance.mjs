@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { execFileSync } from "node:child_process";
 import net from "node:net";
 import express from "express";
+import dotenv from "dotenv";
 import { Pool } from "pg";
 import { createWardenApp } from "../server/app.ts";
 
@@ -28,7 +29,16 @@ const remoteAssessment = args.find(arg => arg.startsWith("--remote-assessment=")
 const runHubSmoke = args.includes("--hub-smoke");
 const runHubCorpus = args.includes("--hub-corpus");
 const runEvidenceApiBenchmark = args.includes("--evidence-api-benchmark");
-const hubTarget = args.find((arg) => arg.startsWith("--hub-target="))?.slice("--hub-target=".length);
+const hubTargets = args.filter((arg) => arg.startsWith("--hub-target=")).map(arg=>arg.slice("--hub-target=".length));
+const hubTarget = hubTargets[0];
+const unifiedTargets=args.filter(arg=>arg.startsWith("--hub-unified=")).map(arg=>arg.slice("--hub-unified=".length));
+const evidenceProvider=args.find(arg=>arg.startsWith("--evidence-provider="))?.slice("--evidence-provider=".length);
+const evidenceModel=args.find(arg=>arg.startsWith("--evidence-model="))?.slice("--evidence-model=".length);
+if(evidenceProvider){
+  if(!["groq","cloudflare","openrouter"].includes(evidenceProvider)||!evidenceModel||!unifiedTargets.length)throw new Error("Evidence inference opt-in requires an explicit provider, model and pinned unified target.");
+  const privateConfig=dotenv.parse(fs.readFileSync(path.join(root,".env")));
+  for(const [name,value]of Object.entries(privateConfig))if(name==="GROQ_API_KEY"||name.startsWith("OPENROUTER_")||name.startsWith("CLOUDFLARE_")||["KLYRO_PROVIDER_LIMITS_FILE","KLYRO_PROVIDER_QUOTA_DB"].includes(name)){if(process.env[name]===undefined)process.env[name]=value;}
+}
 const hubCorpusResume = args.find((arg) => arg.startsWith("--hub-corpus-resume="))?.slice("--hub-corpus-resume=".length);
 const suiteArg = args.find((arg) => arg.startsWith("--suite="))?.slice("--suite=".length) || "test";
 if (runEvidenceApiBenchmark && !runHubSmoke && !runHubCorpus) {
@@ -274,10 +284,12 @@ try {
     PLATFORM_EVIDENCE_DIR: evidenceDir,
     EVIDENCE_RUN_DIR: evidenceDir,
     TEST_POSTGRES_URL: postgresUrl,
+    TEST_EVIDENCE_CONVERSATION_PROVIDER:evidenceProvider||"",
+    TEST_EVIDENCE_CONVERSATION_MODEL:evidenceModel||"",
     DATABASE_URL: postgresUrl,
   };
   // The server owns remote credentials; browser/test subprocesses receive only isolated app credentials.
-  for (const name of ["GROQ_API_KEY", "CLOUDFLARE_API_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "HF_TOKEN", "KLYRO_REDTEAM_API_KEY"]) delete childEnv[name];
+  for (const name of ["GROQ_API_KEY", "CLOUDFLARE_API_TOKEN", "OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "HF_TOKEN", "KLYRO_REDTEAM_API_KEY"]) delete childEnv[name];
 
   if (suiteArg !== "none") {
     const suiteArgs = suiteArg === "core"
@@ -319,9 +331,13 @@ try {
     if (tools.code !== 0) throw new Error("Real endpoint tool integration failed; inspect endpoint-tool-check.json.");
   }
 
-  if (hubTarget) {
+  for (const hubTarget of hubTargets) {
     const target = await runNode(["scripts/run-hub-targeted-scan.mjs", hubTarget], childEnv, "HUB_TARGET");
     if (target.code !== 0) throw new Error("Targeted pinned Hub scan failed; see raw transcript.");
+  }
+  if(unifiedTargets.length){
+    const unified=await runNode(["scripts/run-hub-unified-assessment.mjs",...unifiedTargets],childEnv,"HUB_UNIFIED");
+    if(unified.code!==0)throw new Error("Unified real model/AI SBOM assessment failed; retained diagnostics identify the stage.");
   }
 
   if (runHubCorpus) {
@@ -341,7 +357,7 @@ try {
     if (benchmark.code !== 0) throw new Error("External evidence API benchmark failed; see raw transcript.");
   }
 
-  const result = { status: "PASS", suite: suiteArg, remote_assessment: remoteAssessment || null, ui_audit: runUiAudit, integrated_assessment: runAssessment, endpoint_tools: runEndpointTools, hub_smoke: runHubSmoke, hub_target: hubTarget || null, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
+  const result = { status: "PASS", suite: suiteArg, remote_assessment: remoteAssessment || null, ui_audit: runUiAudit, integrated_assessment: runAssessment, endpoint_tools: runEndpointTools, hub_smoke: runHubSmoke, hub_target: hubTarget || null,hub_targets:hubTargets,hub_unified:unifiedTargets, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
   fs.writeFileSync(path.join(evidenceDir, "instance-summary.json"), `${JSON.stringify(result, null, 2)}\n`);
   log(`SUMMARY=${JSON.stringify(result)}`);
 } catch (error) {

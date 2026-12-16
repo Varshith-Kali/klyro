@@ -5,6 +5,7 @@ import { QuotaBlockedError } from "./provider-quota.ts";
 import { cloudflareStatus, cloudflareLiveModels, runCloudflareBenign } from "./cloudflare-provider.ts";
 import {openRouterStatus,openRouterCatalog,runOpenRouterBenign} from "./openrouter-provider.ts";
 import {OpenRouterQuotaError} from "./openrouter-ai.ts";
+import {assessmentEvidence,runEvidenceConversation} from "./evidence-conversation.ts";
 import { planTargetProbes, planCombinedTargetProbes, parseTargetProbeProfile } from "./probe-planner.ts";
 import { canonicalizeHostname } from "./ssrf.ts";
 import crypto from "node:crypto";
@@ -53,6 +54,7 @@ import { DurableJobQueue } from "./jobs.ts";
 import { HfResolverError, parseHfReference, readHfFileRange, resolveHfRepository } from "./hf-resolver.ts";
 import {
   HubOrchestratorError,
+  type HubScanRecord,
   runUnifiedHubAssessment,
   SUPPORTED_OPEN_SOURCE_HUBS,
 } from "./hub-orchestrator.ts";
@@ -150,6 +152,7 @@ export interface WardenAppOptions {
 }
 
 export interface ScanRecordFull {
+  hf_repository_scan?:HubScanRecord["hf_repository_scan"];
   scan_id: string;
   tenant_id: string;
   project_id: string;
@@ -1525,6 +1528,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           skipped_non_weight_files: skippedNonWeightFiles,
           truncated: resolved.selection_plan.truncated_listing || weightFiles.length > 128 || nonWeightFiles.length > 64,
           weight_coverage_complete: skippedFiles.length === 0 && weightFiles.length <= 128,
+          weight_content_coverage_complete:skippedFiles.length===0&&weightFiles.length<=128&&scannedFiles.every(file=>!file.coverage_class||file.coverage_class==="FULL"),
           config_and_code_coverage_complete: skippedNonWeightFiles.length === 0 && nonWeightFiles.length <= 64,
           selected_non_weight_files_not_scanned: [
             ...skippedNonWeightFiles.map((f) => f.path),
@@ -1534,6 +1538,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           metadata_warnings: resolved.selection_plan.metadata_warnings,
         };
         const response = { ...firstScan, hf_repository_scan: repositoryScan };
+        evidence.recordRepositoryInventory(p.tenant_id,firstScan.scan_id,repositoryScan);
         appendAudit(p.tenant_id, p.username, p.role, "SCAN_HF_REPO", `${resolved.parsed.repo_id}@${resolved.resolved_sha}`, 201);
         res.status(201).json(response);
       } catch (err) {
@@ -1690,7 +1695,9 @@ export function createWardenApp(opts: WardenAppOptions) {
       res.status(404).json({ error: "Scan not found" });
       return;
     }
-    res.json(JSON.parse(row.payload_json));
+    const scan=JSON.parse(row.payload_json);
+    const inventory=evidence.getRepositoryInventory(p.tenant_id,String(req.params.id));
+    res.json(inventory?{...scan,hf_repository_scan:inventory.coverage,repository_inventory_evidence:{record_id:inventory.record_id,record_hash:inventory.record_hash}}:scan);
   });
 
   app.get("/api/scans/:id/stream", (req, res) => {
@@ -2282,6 +2289,32 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
   app.post("/api/redteam/probe-plan", requireAccess("admin", "run:redteam"), (req,res)=>{
     try{res.json(req.body.engine==="combined"?planCombinedTargetProbes(String(req.body.target_url||""),req.body.target_profile,req.body.garak_profile):planTargetProbes(String(req.body.target_url||""),req.body.engine,req.body.target_profile,req.body.garak_profile));}catch(error){res.status(400).json({error:error instanceof Error?scrubSecrets(error.message):"Invalid target profile"});}
+  });
+  app.post("/api/redteam/evidence-conversation",requireAccess("admin","run:redteam"),async(req,res)=>{
+    const principal=(req as ReqWithPrincipal).principal;
+    if(req.body?.consent_remote_processing!==true||typeof req.body.scan_id!=="string"||typeof req.body.model!=="string"||!["groq","cloudflare","openrouter"].includes(req.body.provider)){res.status(400).json({error:"Select a persisted repository scan, provider/model and explicit remote-processing consent."});return;}
+    const row=db.prepare("SELECT payload_json FROM scans WHERE id=? AND tenant_id=?").get(req.body.scan_id,principal.tenant_id) as {payload_json:string}|undefined;
+    if(!row){res.status(404).json({error:"Repository scan not found in this workspace."});return;}
+    const scan=JSON.parse(row.payload_json) as ScanRecordFull;
+    const observations:Array<{tool:string;status:number;latency_ms:number}>=[];
+    try{
+      if(!evidence.verifyChain(principal.tenant_id).valid)throw new Error("Stored evidence chain failed verification; no model call was made.");
+      const inventory=evidence.getRepositoryInventory(principal.tenant_id,scan.scan_id);
+      if(inventory)scan.hf_repository_scan=inventory.coverage as NonNullable<ScanRecordFull["hf_repository_scan"]>;
+      const sbom=(evidence.getHubSbom(principal.tenant_id,scan.scan_id)?.bom||scan.sbom) as CycloneDxAiSbom;
+      const snapshot=assessmentEvidence(scan,sbom);
+      const result=await runEvidenceConversation({provider:req.body.provider,model:req.body.model,evidence:snapshot,rootDir,onResponse:record=>{
+        const observation=record as {tool:string;status:number;latency_ms:number};observations.push({tool:observation.tool,status:observation.status,latency_ms:observation.latency_ms});
+      }});
+      const proof=evidence.recordEvidenceConversation(principal.tenant_id,scan.scan_id,result);
+      appendAudit(principal.tenant_id,principal.username,principal.role,"redteam.evidence-conversation",scan.scan_id,200);
+      res.json({...result,evidence_record:{record_id:proof.record_id,record_hash:proof.record_hash}});
+    }catch(error){
+      const message=scrubSecrets(error instanceof Error?error.message:"Evidence conversation failed; no complete result inferred.");
+      evidence.recordEvidenceConversation(principal.tenant_id,scan.scan_id,{status:"FAILED_OR_BLOCKED",provider:req.body.provider,model:scrubSecrets(String(req.body.model)).slice(0,256),reason:message,observations});
+      appendAudit(principal.tenant_id,principal.username,principal.role,"redteam.evidence-conversation",scan.scan_id,502);
+      res.status(502).json({error:message});
+    }
   });
 
   app.post("/api/redteam/detect-input", requireAccess("analyst", "write:scans"), async (req, res) => {

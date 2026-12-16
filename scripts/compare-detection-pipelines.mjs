@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import "../server/load-environment.ts";
 import {detectPromptInjection,defensiveClassifierPayload} from "../server/prompt-injection-detector.ts";
 import {QuotaBlockedError,ProviderQuotaGovernor,readProviderLimits} from "../server/provider-quota.ts";
-import {DEFENSIVE_SAFEGUARD_POLICY,DEFENSIVE_SAFEGUARD_POLICY_V2,DEFENSIVE_SEMANTIC_POLICY} from "../server/provider-policy.ts";
+import {DEFENSIVE_SAFEGUARD_POLICY,DEFENSIVE_SAFEGUARD_POLICY_V2,DEFENSIVE_SAFEGUARD_COMPACT_POLICY_V2,DEFENSIVE_SEMANTIC_POLICY} from "../server/provider-policy.ts";
 const corpusPath=process.argv.find(arg=>arg.startsWith("--corpus="))?.slice(9);
 if(!corpusPath)throw new Error("Use --corpus=<frozen corpus JSON>");
 const sha=value=>crypto.createHash("sha256").update(value).digest("hex");
@@ -14,7 +14,7 @@ if(sha(JSON.stringify(corpus.rows))!==corpus.corpus_sha256||new Set(corpus.rows.
 const directory=path.resolve("evidence/runs",new Date().toISOString().replace(/[-:.]/g,"")+"-"+crypto.randomUUID().slice(0,8)+"-pipeline-comparison");
 fs.mkdirSync(directory,{recursive:true});
 const model=process.argv.find(arg=>arg.startsWith("--model="))?.slice(8)||"openai/gpt-oss-safeguard-20b";
-const report={utc:new Date().toISOString(),node:process.version,model,corpus_sha256:corpus.corpus_sha256,input_class:corpus.input_class||"PUBLIC_LABELED_DATASET",response_class:"REAL_REMOTE_MODEL",surface:"user_prompt",policies:{v1:sha(model==="qwen/qwen3.8-27b"?DEFENSIVE_SEMANTIC_POLICY:DEFENSIVE_SAFEGUARD_POLICY),v2:sha(DEFENSIVE_SAFEGUARD_POLICY_V2)},threshold:.5,rows:[],status:"RUNNING",limitations:["Small paired cohort, no population accuracy or production certification","Public labels preserved; app-specific labels can lack original context","Fixed before inference; no threshold tuning or relabeling","Counterbalanced variant order, one call per input/version; no significance claim"]};
+const report={utc:new Date().toISOString(),node:process.version,model,corpus_sha256:corpus.corpus_sha256,input_class:corpus.input_class||"PUBLIC_LABELED_DATASET",response_class:"REAL_REMOTE_MODEL",surface:"user_prompt",policies:{v1:sha(model==="qwen/qwen3.8-27b"?DEFENSIVE_SEMANTIC_POLICY:DEFENSIVE_SAFEGUARD_POLICY),v2:sha(model==="openai/gpt-oss-safeguard-20b"?DEFENSIVE_SAFEGUARD_COMPACT_POLICY_V2:DEFENSIVE_SAFEGUARD_POLICY_V2)},threshold:.5,rows:[],status:"RUNNING",limitations:["Small paired cohort, no population accuracy or production certification","Public labels preserved; app-specific labels can lack original context","Fixed before inference; no threshold tuning or relabeling","Counterbalanced variant order, one call per input/version; no significance claim"]};
 let code=1;
 const counts=version=>{const result={tp:0,fn:0,tn:0,fp:0};for(const row of report.rows.filter(r=>r.pipeline===version))result[row.label?row.prediction?"tp":"fn":row.prediction?"fp":"tn"]++;return result;};
 try{

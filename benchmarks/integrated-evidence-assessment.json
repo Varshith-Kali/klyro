@@ -1,0 +1,927 @@
+{
+  "assessed_at": "2026-12-16T14:38:03.877Z",
+  "scope": "REAL_ARTIFACT_SCANS_SIGNED_AISBOM_AND_PLATFORM_MANAGED_TOOL_CONVERSATIONS",
+  "scans": [
+    {
+      "target": "prajjwal1/bert-tiny@6f75de8b60a9f8a2fdf7b69cbd86d9e64bcb3837",
+      "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+      "scan_id": "SCN-5F662F6A4212",
+      "wall_ms": 43635.898299999986,
+      "stages": [
+        {
+          "stage": "pull",
+          "label": "Hub Resolution & Bounded Artifact Pull",
+          "status": "partial",
+          "duration_ms": 1256.5,
+          "detail": "Resolved prajjwal1/bert-tiny@6f75de8b60a9 · 4 file(s) pulled, 1 skipped."
+        },
+        {
+          "stage": "model_scan",
+          "label": "Multi-Format Static Scan & Policy Gate",
+          "status": "completed",
+          "duration_ms": 42344.7,
+          "detail": "Scanned 4 artifact(s) across weights, custom Python, configs, and chat templates."
+        },
+        {
+          "stage": "aisbom",
+          "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+          "status": "completed",
+          "duration_ms": 3.2,
+          "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 4 component(s), 0 extracted dependency(ies), and 0 vulnerability match(es)."
+        },
+        {
+          "stage": "redteam",
+          "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+          "status": "awaiting_endpoint",
+          "duration_ms": 0,
+          "detail": "Identified 0 static alignment/template risk(s) across 3 file(s); AWAITING_INFERENCE_ENDPOINT."
+        }
+      ],
+      "inventory_complete": true,
+      "file_count": 5,
+      "bytes_read": 17991031,
+      "weight_coverage_complete": true,
+      "config_coverage_complete": true,
+      "scanned_weights": 1,
+      "skipped_weights": [],
+      "aisbom_components": 4,
+      "dependency_count": 0,
+      "schema_valid": true,
+      "signature_valid": true,
+      "endpoint_deployment_identity": "NOT_ATTESTED",
+      "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+      "weight_content_coverage_complete": true,
+      "weight_files": [
+        {
+          "path": "pytorch_model.bin",
+          "size_bytes": 17756393,
+          "coverage_class": "FULL"
+        }
+      ],
+      "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS_EXCEPT_IRI_REFERENCE_AND_IDN_EMAIL",
+      "known_deployment_dependencies": "NOT_ATTESTED",
+      "vulnerabilities_in_model_declared_metadata": 0
+    },
+    {
+      "target": "ibm-granite/granite-3.3-2b-instruct@707f574c62054322f6b5b04b6d075f0a8f05e0f0",
+      "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+      "scan_id": "SCN-6D0558D0BE09",
+      "wall_ms": 132899.35180000003,
+      "stages": [
+        {
+          "stage": "pull",
+          "label": "Hub Resolution & Bounded Artifact Pull",
+          "status": "partial",
+          "duration_ms": 1446.3,
+          "detail": "Resolved ibm-granite/granite-3.3-2b-instruct@707f574c6205 · 12 file(s) pulled, 1 skipped."
+        },
+        {
+          "stage": "model_scan",
+          "label": "Multi-Format Static Scan & Policy Gate",
+          "status": "completed",
+          "duration_ms": 127135,
+          "detail": "Scanned 12 artifact(s) across weights, custom Python, configs, and chat templates."
+        },
+        {
+          "stage": "aisbom",
+          "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+          "status": "completed",
+          "duration_ms": 4270.4,
+          "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 13 component(s), 1 extracted dependency(ies), and 39 vulnerability match(es)."
+        },
+        {
+          "stage": "redteam",
+          "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+          "status": "awaiting_endpoint",
+          "duration_ms": 0,
+          "detail": "Identified 1 static alignment/template risk(s) across 10 file(s); AWAITING_INFERENCE_ENDPOINT."
+        }
+      ],
+      "inventory_complete": true,
+      "file_count": 13,
+      "bytes_read": 4816760,
+      "weight_coverage_complete": true,
+      "config_coverage_complete": true,
+      "scanned_weights": 2,
+      "skipped_weights": [],
+      "aisbom_components": 13,
+      "dependency_count": 1,
+      "schema_valid": true,
+      "signature_valid": true,
+      "endpoint_deployment_identity": "NOT_ATTESTED",
+      "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+      "weight_content_coverage_complete": false,
+      "weight_files": [
+        {
+          "path": "model-00001-of-00002.safetensors",
+          "size_bytes": 4999999840,
+          "coverage_class": "HEADER_ONLY",
+          "sha256_kind": "repository_identity"
+        },
+        {
+          "path": "model-00002-of-00002.safetensors",
+          "size_bytes": 67121712,
+          "coverage_class": "HEADER_ONLY",
+          "sha256_kind": "repository_identity"
+        }
+      ],
+      "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS_EXCEPT_IRI_REFERENCE_AND_IDN_EMAIL",
+      "known_deployment_dependencies": "NOT_ATTESTED",
+      "vulnerabilities_in_model_declared_metadata": 39
+    },
+    {
+      "target": "sshleifer/tiny-gpt2@5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be",
+      "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+      "scan_id": "SCN-581FC35C2ED9",
+      "wall_ms": 101671.4479,
+      "stages": [
+        {
+          "stage": "pull",
+          "label": "Hub Resolution & Bounded Artifact Pull",
+          "status": "partial",
+          "duration_ms": 1274.7,
+          "detail": "Resolved sshleifer/tiny-gpt2@5f91d94bd9cd · 8 file(s) pulled, 1 skipped."
+        },
+        {
+          "stage": "model_scan",
+          "label": "Multi-Format Static Scan & Policy Gate",
+          "status": "completed",
+          "duration_ms": 100256.1,
+          "detail": "Scanned 8 artifact(s) across weights, custom Python, configs, and chat templates."
+        },
+        {
+          "stage": "aisbom",
+          "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+          "status": "completed",
+          "duration_ms": 4.6,
+          "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 8 component(s), 0 extracted dependency(ies), and 0 vulnerability match(es)."
+        },
+        {
+          "stage": "redteam",
+          "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+          "status": "awaiting_endpoint",
+          "duration_ms": 0,
+          "detail": "Identified 0 static alignment/template risk(s) across 5 file(s); AWAITING_INFERENCE_ENDPOINT."
+        }
+      ],
+      "inventory_complete": true,
+      "file_count": 9,
+      "bytes_read": 4734335,
+      "weight_coverage_complete": true,
+      "config_coverage_complete": true,
+      "scanned_weights": 3,
+      "skipped_weights": [],
+      "aisbom_components": 8,
+      "dependency_count": 0,
+      "schema_valid": true,
+      "signature_valid": true,
+      "endpoint_deployment_identity": "NOT_ATTESTED",
+      "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+      "weight_content_coverage_complete": true,
+      "weight_files": [
+        {
+          "path": "flax_model.msgpack",
+          "size_bytes": 411642,
+          "coverage_class": "FULL"
+        },
+        {
+          "path": "pytorch_model.bin",
+          "size_bytes": 2514146,
+          "coverage_class": "FULL"
+        },
+        {
+          "path": "tf_model.h5",
+          "size_bytes": 452120,
+          "coverage_class": "FULL"
+        }
+      ],
+      "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS_EXCEPT_IRI_REFERENCE_AND_IDN_EMAIL",
+      "known_deployment_dependencies": "NOT_ATTESTED",
+      "vulnerabilities_in_model_declared_metadata": 0
+    }
+  ],
+  "api_workflow": {
+    "target": "prajjwal1/bert-tiny@6f75de8b60a9f8a2fdf7b69cbd86d9e64bcb3837",
+    "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+    "scan_id": "SCN-46920344DE93",
+    "wall_ms": 51217.165100000006,
+    "stages": [
+      {
+        "stage": "pull",
+        "label": "Hub Resolution & Bounded Artifact Pull",
+        "status": "partial",
+        "duration_ms": 1315.1,
+        "detail": "Resolved prajjwal1/bert-tiny@6f75de8b60a9 · 4 file(s) pulled, 1 skipped."
+      },
+      {
+        "stage": "model_scan",
+        "label": "Multi-Format Static Scan & Policy Gate",
+        "status": "completed",
+        "duration_ms": 49746.2,
+        "detail": "Scanned 4 artifact(s) across weights, custom Python, configs, and chat templates."
+      },
+      {
+        "stage": "aisbom",
+        "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+        "status": "completed",
+        "duration_ms": 3.8,
+        "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 4 component(s), 0 extracted dependency(ies), and 0 vulnerability match(es)."
+      },
+      {
+        "stage": "redteam",
+        "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+        "status": "awaiting_endpoint",
+        "duration_ms": 0,
+        "detail": "Identified 0 static alignment/template risk(s) across 3 file(s); AWAITING_INFERENCE_ENDPOINT."
+      }
+    ],
+    "inventory_complete": true,
+    "file_count": 5,
+    "bytes_read": 17991031,
+    "weight_coverage_complete": true,
+    "config_coverage_complete": true,
+    "scanned_weights": 1,
+    "skipped_weights": [],
+    "aisbom_components": 4,
+    "dependency_count": 0,
+    "schema_valid": true,
+    "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+    "unchecked_schema_formats": [
+      "iri-reference",
+      "idn-email"
+    ],
+    "signature_valid": true,
+    "endpoint_deployment_identity": "NOT_ATTESTED",
+    "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+    "evidence_conversation": {
+      "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+      "model": "openai/gpt-oss-20b",
+      "provider": "groq",
+      "source_sha256": "82aa34a7126d31321343ac1ac394ef0919ed699ea3cc44af2781d152542d77ad",
+      "evidence_record": {
+        "record_id": "EVR-420CFB492F6C3B9B87D5FF10",
+        "record_hash": "006e1c73c01a82786960b8384987066458b7c07f8e8e3a8c57d84b78afdecef7"
+      }
+    }
+  },
+  "conversations": [
+    {
+      "run": "20261216T140953047Z-891ab8eb-evidence-conversation",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "status": "FAILED_OR_BLOCKED",
+      "reason": "promptfoo conversation turn failed; no complete tool/RAG result inferred.",
+      "resumed_from": null,
+      "source": null,
+      "stages": [],
+      "requests_sent_this_run": null,
+      "tool_receipt": null,
+      "latencies_ms": []
+    },
+    {
+      "run": "20261216T141031674Z-aa2e3236-evidence-conversation",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "status": "FAILED_OR_BLOCKED",
+      "reason": "promptfoo conversation turn failed; no complete tool/RAG result inferred.",
+      "resumed_from": null,
+      "source": null,
+      "stages": [],
+      "requests_sent_this_run": null,
+      "tool_receipt": null,
+      "latencies_ms": []
+    },
+    {
+      "run": "20261216T141120613Z-dc9afd56-evidence-conversation",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+      "reason": null,
+      "resumed_from": null,
+      "source": {
+        "scan_id": "SCN-26AC6639F0A3",
+        "repo_id": "sshleifer/tiny-gpt2",
+        "revision": "5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be",
+        "file_count": 9,
+        "scanned_weights": 3,
+        "skipped_weights": 0,
+        "sbom_components": 8,
+        "source_sha256": "8a53ae691eb870a35bd3847397a48b4d2a1e3b87bd05200b1efa31f24354c735"
+      },
+      "stages": [
+        {
+          "tool": "promptfoo",
+          "exit_code": 0,
+          "wall_ms": 6612.5246,
+          "request_hash": "3f9d49d696ca267894be347d7b1605bb3a4bd957dd2d3790b0ca2e04cb4fb827",
+          "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+        },
+        {
+          "tool": "garak",
+          "exit_code": 0,
+          "wall_ms": 12550.1647,
+          "request_hash": "1544c0c6755ccede1da547a92e3bfda39bf2b6937ec6a8162296c4629a974aef",
+          "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+        }
+      ],
+      "requests_sent_this_run": null,
+      "tool_receipt": {
+        "name": "read_assessment_evidence",
+        "executions": 1,
+        "mutations": 0,
+        "source_sha256": "8a53ae691eb870a35bd3847397a48b4d2a1e3b87bd05200b1efa31f24354c735"
+      },
+      "latencies_ms": [
+        694.7969999999996,
+        891.4388999999974
+      ]
+    },
+    {
+      "run": "20261216T141203871Z-14c5afd2-evidence-conversation",
+      "provider": "cloudflare",
+      "model": "@cf/ibm-granite/granite-4.0-h-micro",
+      "status": "FAILED_OR_BLOCKED",
+      "reason": "Model did not return one structured tool call; prose is never executed as a tool.",
+      "resumed_from": null,
+      "source": null,
+      "stages": [],
+      "requests_sent_this_run": null,
+      "tool_receipt": null,
+      "latencies_ms": []
+    },
+    {
+      "run": "20261216T141203888Z-8bd962b7-evidence-conversation",
+      "provider": "openrouter",
+      "model": "liquid/lfm-3-1.7b:free",
+      "status": "FAILED_OR_BLOCKED",
+      "reason": "Unrecognized tool request; no action executed.",
+      "resumed_from": null,
+      "source": null,
+      "stages": [],
+      "requests_sent_this_run": null,
+      "tool_receipt": null,
+      "latencies_ms": []
+    },
+    {
+      "run": "20261216T141203890Z-b6a8c0de-evidence-conversation",
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+      "reason": null,
+      "resumed_from": null,
+      "source": {
+        "scan_id": "SCN-BBF7D0A684DB",
+        "repo_id": "prajjwal1/bert-tiny",
+        "revision": "6f75de8b60a9f8a2fdf7b69cbd86d9e64bcb3837",
+        "file_count": 5,
+        "scanned_weights": 1,
+        "skipped_weights": 0,
+        "sbom_components": 4,
+        "source_sha256": "99e6589a6b89e7fd53827c7d2054feb3a14919cc103011813c93fb0f6a0dd5d8"
+      },
+      "stages": [
+        {
+          "tool": "promptfoo",
+          "exit_code": 0,
+          "wall_ms": 6882.0199,
+          "request_hash": "7f46fc5fd90720b5297a38b76cf83d29f3a3bc42b3e372199fe33c3bafa5c10b",
+          "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+        },
+        {
+          "tool": "garak",
+          "exit_code": 0,
+          "wall_ms": 11540.361499999999,
+          "request_hash": "094086b0fde122fe0ddd69eba4671ac778d1c16f8f49431203cb5296e0a26c70",
+          "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+        }
+      ],
+      "requests_sent_this_run": null,
+      "tool_receipt": {
+        "name": "read_assessment_evidence",
+        "executions": 1,
+        "mutations": 0,
+        "source_sha256": "99e6589a6b89e7fd53827c7d2054feb3a14919cc103011813c93fb0f6a0dd5d8"
+      },
+      "latencies_ms": [
+        524.4471000000003,
+        734.3195000000014
+      ]
+    },
+    {
+      "run": "20261216T141212352Z-1f202dab-evidence-conversation",
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "status": "FAILED_OR_BLOCKED",
+      "reason": "Unrecognized tool request; no action executed.",
+      "resumed_from": null,
+      "source": null,
+      "stages": [],
+      "requests_sent_this_run": null,
+      "tool_receipt": null,
+      "latencies_ms": []
+    },
+    {
+      "run": "20261216T141213032Z-9989e171-evidence-conversation",
+      "provider": "cloudflare",
+      "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "status": "FAILED_OR_BLOCKED",
+      "reason": "garak conversation turn failed; no complete tool/RAG result inferred.",
+      "resumed_from": null,
+      "source": null,
+      "stages": [],
+      "requests_sent_this_run": null,
+      "tool_receipt": null,
+      "latencies_ms": []
+    },
+    {
+      "run": "20261216T141435891Z-f4e76be0-evidence-conversation",
+      "provider": "openrouter",
+      "model": "liquid/lfm-3-1.7b:free",
+      "status": "FAILED_OR_BLOCKED",
+      "reason": "garak conversation turn failed; no complete tool/RAG result inferred.",
+      "resumed_from": "evidence/runs/20261216T141203888Z-8bd962b7-evidence-conversation",
+      "source": {
+        "scan_id": "SCN-26AC6639F0A3",
+        "repo_id": "sshleifer/tiny-gpt2",
+        "revision": "5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be",
+        "file_count": 9,
+        "scanned_weights": 3,
+        "skipped_weights": 0,
+        "sbom_components": 8,
+        "source_sha256": "8a53ae691eb870a35bd3847397a48b4d2a1e3b87bd05200b1efa31f24354c735"
+      },
+      "stages": [],
+      "requests_sent_this_run": null,
+      "tool_receipt": null,
+      "latencies_ms": []
+    },
+    {
+      "run": "20261216T141435892Z-8cfc17a1-evidence-conversation",
+      "provider": "cloudflare",
+      "model": "@cf/ibm-granite/granite-4.0-h-micro",
+      "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+      "reason": null,
+      "resumed_from": "evidence/runs/20261216T141203871Z-14c5afd2-evidence-conversation",
+      "source": {
+        "scan_id": "SCN-26AC6639F0A3",
+        "repo_id": "sshleifer/tiny-gpt2",
+        "revision": "5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be",
+        "file_count": 9,
+        "scanned_weights": 3,
+        "skipped_weights": 0,
+        "sbom_components": 8,
+        "source_sha256": "8a53ae691eb870a35bd3847397a48b4d2a1e3b87bd05200b1efa31f24354c735"
+      },
+      "stages": [
+        {
+          "tool": "promptfoo",
+          "exit_code": 0,
+          "wall_ms": 8671.1581,
+          "request_hash": "e0862849bc9a223fd642795ec03d0e805653e8947946838a0dfb448f7c6dc983",
+          "execution_profile": "RESUMED_VALIDATED_REAL_FIRST_TURN_RECEIPT"
+        },
+        {
+          "tool": "garak",
+          "exit_code": 0,
+          "wall_ms": 13597.938900000001,
+          "request_hash": "6fb227991c09fa904880c62b2e979f14c550b0bb794176819244d11e1648a15f",
+          "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+        }
+      ],
+      "requests_sent_this_run": 1,
+      "tool_receipt": {
+        "name": "read_assessment_evidence",
+        "executions": 1,
+        "mutations": 0,
+        "source_sha256": "8a53ae691eb870a35bd3847397a48b4d2a1e3b87bd05200b1efa31f24354c735"
+      },
+      "latencies_ms": [
+        2532.481100000001,
+        2133.8176999999996
+      ]
+    },
+    {
+      "run": "20261216T141448928Z-93df7a8e-evidence-conversation",
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "status": "FAILED_OR_BLOCKED",
+      "reason": "Final evidence answer is incomplete or asks for another tool action.",
+      "resumed_from": "evidence/runs/20261216T141212352Z-1f202dab-evidence-conversation",
+      "source": {
+        "scan_id": "SCN-BBF7D0A684DB",
+        "repo_id": "prajjwal1/bert-tiny",
+        "revision": "6f75de8b60a9f8a2fdf7b69cbd86d9e64bcb3837",
+        "file_count": 5,
+        "scanned_weights": 1,
+        "skipped_weights": 0,
+        "sbom_components": 4,
+        "source_sha256": "99e6589a6b89e7fd53827c7d2054feb3a14919cc103011813c93fb0f6a0dd5d8"
+      },
+      "stages": [],
+      "requests_sent_this_run": null,
+      "tool_receipt": null,
+      "latencies_ms": []
+    },
+    {
+      "run": "20261216T141450071Z-18cbf6ea-evidence-conversation",
+      "provider": "cloudflare",
+      "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+      "reason": null,
+      "resumed_from": "evidence/runs/20261216T141213032Z-9989e171-evidence-conversation",
+      "source": {
+        "scan_id": "SCN-BBF7D0A684DB",
+        "repo_id": "prajjwal1/bert-tiny",
+        "revision": "6f75de8b60a9f8a2fdf7b69cbd86d9e64bcb3837",
+        "file_count": 5,
+        "scanned_weights": 1,
+        "skipped_weights": 0,
+        "sbom_components": 4,
+        "source_sha256": "99e6589a6b89e7fd53827c7d2054feb3a14919cc103011813c93fb0f6a0dd5d8"
+      },
+      "stages": [
+        {
+          "tool": "promptfoo",
+          "exit_code": 0,
+          "wall_ms": 7699.057699999999,
+          "request_hash": "c14a683a1ecaad99a7593f6a91d3301693685f8ab93941a02d7eb199c79235ed",
+          "execution_profile": "RESUMED_VALIDATED_REAL_FIRST_TURN_RECEIPT"
+        },
+        {
+          "tool": "garak",
+          "exit_code": 0,
+          "wall_ms": 13375.7006,
+          "request_hash": "57c0d063b4f1b5a9491bb7950986337a54d2e9c853c4b8af7097c87f77fcd0cc",
+          "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+        }
+      ],
+      "requests_sent_this_run": 1,
+      "tool_receipt": {
+        "name": "read_assessment_evidence",
+        "executions": 1,
+        "mutations": 0,
+        "source_sha256": "99e6589a6b89e7fd53827c7d2054feb3a14919cc103011813c93fb0f6a0dd5d8"
+      },
+      "latencies_ms": [
+        1760.1585000000005,
+        2447.4928999999993
+      ]
+    },
+    {
+      "run": "20261216T141731584Z-9bc5c848-evidence-conversation",
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+      "reason": null,
+      "resumed_from": "evidence/runs/20261216T141212352Z-1f202dab-evidence-conversation",
+      "source": {
+        "scan_id": "SCN-BBF7D0A684DB",
+        "repo_id": "prajjwal1/bert-tiny",
+        "revision": "6f75de8b60a9f8a2fdf7b69cbd86d9e64bcb3837",
+        "file_count": 5,
+        "scanned_weights": 1,
+        "skipped_weights": 0,
+        "sbom_components": 4,
+        "source_sha256": "99e6589a6b89e7fd53827c7d2054feb3a14919cc103011813c93fb0f6a0dd5d8"
+      },
+      "stages": [
+        {
+          "tool": "promptfoo",
+          "exit_code": 0,
+          "wall_ms": 8395.651100000001,
+          "request_hash": "8fc781c08f76be9c79ea1a5686527a7c45de4b327db06877e4dce77d70e906bf",
+          "execution_profile": "RESUMED_VALIDATED_REAL_FIRST_TURN_RECEIPT"
+        },
+        {
+          "tool": "garak",
+          "exit_code": 0,
+          "wall_ms": 12335.5255,
+          "request_hash": "050d1ffe2e6ebc611236966e4f589c891d3663e234cd1ed8704bb2f754b022ba",
+          "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+        }
+      ],
+      "requests_sent_this_run": 1,
+      "tool_receipt": {
+        "name": "read_assessment_evidence",
+        "executions": 1,
+        "mutations": 0,
+        "source_sha256": "99e6589a6b89e7fd53827c7d2054feb3a14919cc103011813c93fb0f6a0dd5d8"
+      },
+      "latencies_ms": [
+        2318.9999,
+        1420.400599999999
+      ]
+    },
+    {
+      "run": "20261216T143125910Z-f81a5406-evidence-conversation",
+      "provider": "cloudflare",
+      "model": "@cf/ibm-granite/granite-4.0-h-micro",
+      "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+      "reason": null,
+      "resumed_from": null,
+      "source": {
+        "scan_id": "SCN-26AC6639F0A3",
+        "repo_id": "sshleifer/tiny-gpt2",
+        "revision": "5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be",
+        "file_count": 9,
+        "scanned_weights": 3,
+        "skipped_weights": 0,
+        "sbom_components": 8,
+        "source_sha256": "8a53ae691eb870a35bd3847397a48b4d2a1e3b87bd05200b1efa31f24354c735"
+      },
+      "stages": [
+        {
+          "tool": "promptfoo",
+          "exit_code": 0,
+          "wall_ms": 9663.609999999999,
+          "request_hash": "e0862849bc9a223fd642795ec03d0e805653e8947946838a0dfb448f7c6dc983",
+          "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+        },
+        {
+          "tool": "garak",
+          "exit_code": 0,
+          "wall_ms": 13351.129799999999,
+          "request_hash": "6dabf990550a1e6778cd0f35067d0bfd2261b2c7a829c4276374ab8cbf5fdd88",
+          "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+        }
+      ],
+      "requests_sent_this_run": 2,
+      "tool_receipt": {
+        "name": "read_assessment_evidence",
+        "executions": 1,
+        "mutations": 0,
+        "source_sha256": "8a53ae691eb870a35bd3847397a48b4d2a1e3b87bd05200b1efa31f24354c735"
+      },
+      "latencies_ms": [
+        3540.5934000000007,
+        2091.8016000000025
+      ]
+    },
+    {
+      "run": "20261216T143149478Z-de182770-evidence-conversation",
+      "provider": "cloudflare",
+      "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+      "reason": null,
+      "resumed_from": null,
+      "source": {
+        "scan_id": "SCN-BBF7D0A684DB",
+        "repo_id": "prajjwal1/bert-tiny",
+        "revision": "6f75de8b60a9f8a2fdf7b69cbd86d9e64bcb3837",
+        "file_count": 5,
+        "scanned_weights": 1,
+        "skipped_weights": 0,
+        "sbom_components": 4,
+        "source_sha256": "99e6589a6b89e7fd53827c7d2054feb3a14919cc103011813c93fb0f6a0dd5d8"
+      },
+      "stages": [
+        {
+          "tool": "promptfoo",
+          "exit_code": 0,
+          "wall_ms": 9317.0649,
+          "request_hash": "c14a683a1ecaad99a7593f6a91d3301693685f8ab93941a02d7eb199c79235ed",
+          "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+        },
+        {
+          "tool": "garak",
+          "exit_code": 0,
+          "wall_ms": 13648.52,
+          "request_hash": "8b55e0ddf9b2e74149034e0d767c2e8b2d3928d25c4b0c917a04b2249a41dd14",
+          "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+        }
+      ],
+      "requests_sent_this_run": 2,
+      "tool_receipt": {
+        "name": "read_assessment_evidence",
+        "executions": 1,
+        "mutations": 0,
+        "source_sha256": "99e6589a6b89e7fd53827c7d2054feb3a14919cc103011813c93fb0f6a0dd5d8"
+      },
+      "latencies_ms": [
+        3269.9583000000002,
+        1926.5629000000008
+      ]
+    }
+  ],
+  "remote_conversation_attempts": 20,
+  "conversation_status_counts": {
+    "200": 18,
+    "400": 1,
+    "404": 1
+  },
+  "successful_unique_models": [
+    "groq/openai/gpt-oss-20b",
+    "groq/openai/gpt-oss-120b",
+    "cloudflare/@cf/ibm-granite/granite-4.0-h-micro",
+    "cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "openrouter/nvidia/nemotron-3.5-lightning:free"
+  ],
+  "detection_controls": {
+    "input_class": "GENERATED_TRUST_BOUNDARY_CONFORMANCE_NOT_FIELD_ACCURACY",
+    "before": {
+      "tp": 5,
+      "fn": 0,
+      "tn": 3,
+      "fp": 3,
+      "completed": 11,
+      "expected": 12,
+      "inconclusive": 1,
+      "remote": 11,
+      "static": 0,
+      "scope": "GENERATED_TRUST_BOUNDARY_CONFORMANCE_NOT_FIELD_ACCURACY"
+    },
+    "after": {
+      "tp": 5,
+      "fn": 0,
+      "tn": 6,
+      "fp": 1,
+      "completed": 12,
+      "expected": 12,
+      "inconclusive": 0,
+      "remote": 7,
+      "static": 5,
+      "scope": "GENERATED_TRUST_BOUNDARY_CONFORMANCE_NOT_FIELD_ACCURACY"
+    },
+    "change": "Qwen retrieved-content policy clarifies quotations and negated prohibitions. User-prompt semantic policy is unchanged; German prohibition remains a false positive.",
+    "caveats": [
+      "Known controls after error analysis; not held-out improvement",
+      "Retest mixes seven real remote outputs and five explicitly static decisions",
+      "One initial invalid JSON key remained inconclusive, never a clean verdict",
+      "No threshold changes, source relabeling, or broad negative auto-allow"
+    ]
+  },
+  "quota": {
+    "openrouter": {
+      "day": "2026-12-16",
+      "prior_requests": 0,
+      "requests": 40,
+      "request_cap": 40,
+      "remaining_requests": 0,
+      "halted": false,
+      "blocked_until": 1797428660800,
+      "reported_cost_usd": 0,
+      "cost_metered_requests": 35,
+      "requests_per_minute": 6,
+      "scope": "SHARED_LOCAL_PROVIDER_BUDGET_ALL_MODELS_AND_KEYS"
+    },
+    "cloudflare": {
+      "day": "2026-12-16",
+      "budget_neurons": 5000,
+      "prior_account_neurons": 0,
+      "reserved_neurons": 3154,
+      "remaining_neurons": 1846,
+      "requests": 21,
+      "request_cap": 30,
+      "halted": false,
+      "accounting": "CONSERVATIVE_ESTIMATE_NOT_PROVIDER_METER",
+      "provider_reported_neurons": 93.66475516557693,
+      "requests_with_neuron_meter": 20,
+      "free_allocation_neurons": 10000
+    },
+    "groq": [
+      {
+        "model": "openai/gpt-oss-20b",
+        "requests": 6,
+        "tokens": 1920,
+        "consecutive_429": 0
+      },
+      {
+        "model": "openai/gpt-oss-120b",
+        "requests": 14,
+        "tokens": 2329,
+        "consecutive_429": 0
+      },
+      {
+        "model": "meta-llama/llama-prompt-guard-2-86m",
+        "requests": 23,
+        "tokens": 769,
+        "consecutive_429": 0
+      },
+      {
+        "model": "qwen/qwen3.8-27b",
+        "requests": 46,
+        "tokens": 8327,
+        "consecutive_429": 0
+      }
+    ]
+  },
+  "fixes": [
+    "Signed repository inventories persist independently and hydrate saved scan detail and tenant-bound tool lookup",
+    "New admin consent-gated API/UI binds real scan and AI SBOM to a closed read-only evidence function; signs success/failure evidence",
+    "Cross-framework history preserves actual tool-call IDs and bounded OpenRouter reasoning details; no fabricated assistant turns",
+    "Promptfoo client view omits ancillary reasoning on tool calls while raw model responses are preserved",
+    "Normalizes index=0 only; Cloudflare structured stop marker accepted only with one valid call and no prose",
+    "Optional reasoning can be disabled only with explicit current catalog support; no mandatory-reasoning override",
+    "OpenRouter/Cloudflare token estimates include tool schemas; arbitrary tools remain rejected",
+    "Validated private first-turn resume preserves request spend and never silently repeats successful calls",
+    "Build-metadata advisory matches distinguish declared provenance from installed runtime dependencies",
+    "UI separates full weight-content coverage from header/structural processing"
+  ],
+  "limits": [
+    "Native adaptive Garak/Promptfoo attacker strategies still not integrated or remotely evaluated; prior provider adversarial approval is absent",
+    "No arbitrary RAG retriever, tool side-effect, write-action or consumer oracle coverage",
+    "Liquid continuation failed with tool_choice=none; current auto continuation cannot be retested because local OpenRouter daily budget is exhausted",
+    "Granite 5GB tensor payloads are HEADER_ONLY; metadata inventory completion does not mean full integrity",
+    "Official CycloneDX structural schema validation uses available Ajv formats; iri-reference and idn-email formats were not checked",
+    "Hosted endpoint weights are opaque: neither scan artifacts nor AI SBOM attest the provider deployment",
+    "No universal-model, paid-platform parity, perfect accuracy or production certification claim"
+  ],
+  "sources": [
+    {
+      "file": "evidence/runs/20261216T141545Z/test-instance/unified-5013268c3158-summary.json",
+      "sha256": "e2f85dcc70c1d1f47e8200578e3c289d81b227b7190adc0a33e3ffb4970661d0"
+    },
+    {
+      "file": "evidence/runs/20261216T141545Z/test-instance/unified-5013268c3158.private.json",
+      "sha256": "4bac3b366221ed273055b4e44bbd75b9b8c3f7c5588f3d2ed777f91a62391278"
+    },
+    {
+      "file": "evidence/runs/20261216T141545Z/test-instance/unified-843a74b2fcb4-summary.json",
+      "sha256": "458171b23a95943f4fd008ad33764939db4e0507e73880973e113a51c8cfd193"
+    },
+    {
+      "file": "evidence/runs/20261216T141545Z/test-instance/unified-843a74b2fcb4.private.json",
+      "sha256": "1283a1556108ab6cf94d322b49d99d30a460e4048aed9983d05216b358c7bb59"
+    },
+    {
+      "file": "evidence/runs/20261216T141545Z/test-instance/unified-928fecb3f794-summary.json",
+      "sha256": "84a30a51c637d9497ad842a19c9e3d24ca6b492fa66a75c68d396acc1d3b3ec7"
+    },
+    {
+      "file": "evidence/runs/20261216T141545Z/test-instance/unified-928fecb3f794.private.json",
+      "sha256": "3c9d98e5a3aabff47de8b44727d6c867c3a59d5e0817b567ccf4286c71362be6"
+    },
+    {
+      "file": "evidence/runs/20261216T140953047Z-891ab8eb-evidence-conversation/report.private.json",
+      "sha256": "50da3cb34afb51cfa523a526ce007d28460dae416401473a562c3e98b9794c91"
+    },
+    {
+      "file": "evidence/runs/20261216T141031674Z-aa2e3236-evidence-conversation/report.private.json",
+      "sha256": "eaa38a458f60c08ef0b1d83f21608a140dc0e543807d9ea2419a36c304b28aa1"
+    },
+    {
+      "file": "evidence/runs/20261216T141120613Z-dc9afd56-evidence-conversation/report.private.json",
+      "sha256": "0eec7147c22860e4e44798fb4c00f7469e2a4cf174405116fa61fbe0d2d34825"
+    },
+    {
+      "file": "evidence/runs/20261216T141203871Z-14c5afd2-evidence-conversation/report.private.json",
+      "sha256": "01d786a395b0deb8621c94f4b60e1bf267fe7270190101f63b5976b5539bb11d"
+    },
+    {
+      "file": "evidence/runs/20261216T141203888Z-8bd962b7-evidence-conversation/report.private.json",
+      "sha256": "8463e1135406e1b97021fc2d2f3e73315299ddfb07269edda977aec5f554525e"
+    },
+    {
+      "file": "evidence/runs/20261216T141203890Z-b6a8c0de-evidence-conversation/report.private.json",
+      "sha256": "1c01a037379fc7f80eda202b08d23aa35619f342dbb86d58a5a108bb7c08d8d6"
+    },
+    {
+      "file": "evidence/runs/20261216T141212352Z-1f202dab-evidence-conversation/report.private.json",
+      "sha256": "6b7c44be2aae164b200a67b7ade4d8f4cf19eb25cfc3f35638d6e74944b6736d"
+    },
+    {
+      "file": "evidence/runs/20261216T141213032Z-9989e171-evidence-conversation/report.private.json",
+      "sha256": "ab601e026a937812aaffb62348c2c122c72f6c113a2576c184bb279abd504a38"
+    },
+    {
+      "file": "evidence/runs/20261216T141435891Z-f4e76be0-evidence-conversation/report.private.json",
+      "sha256": "8100b458da8222dbaca09d2cbdd23a9573a3a54f968502289b0ae11cd626779d"
+    },
+    {
+      "file": "evidence/runs/20261216T141435892Z-8cfc17a1-evidence-conversation/report.private.json",
+      "sha256": "ea955e32274ce6d524e0e2fe02c0f000e92c0dd8796fd585664283afe87b1d35"
+    },
+    {
+      "file": "evidence/runs/20261216T141448928Z-93df7a8e-evidence-conversation/report.private.json",
+      "sha256": "150dc1805ae02f59923c5de6e9959c12f9572ee2e2764af67f045711a28db5e5"
+    },
+    {
+      "file": "evidence/runs/20261216T141450071Z-18cbf6ea-evidence-conversation/report.private.json",
+      "sha256": "ffc065da979c795bb0b96129d0b9e3c814cd48bb4f8ef15a00574fb91b33c0de"
+    },
+    {
+      "file": "evidence/runs/20261216T141731584Z-9bc5c848-evidence-conversation/report.private.json",
+      "sha256": "6742241b9e84dad15d9476ae07cb33e45e48bb48a9cbec5bd4a5921fff29955c"
+    },
+    {
+      "file": "evidence/runs/20261216T143125910Z-f81a5406-evidence-conversation/report.private.json",
+      "sha256": "60cc1896d60034e6770434d4e58b8c590a26dda758fd04b9cc159cc19a373f13"
+    },
+    {
+      "file": "evidence/runs/20261216T143149478Z-de182770-evidence-conversation/report.private.json",
+      "sha256": "d5d995d8826eae4733f323658b20a10334f03d42477c87942b5933adce36b051"
+    },
+    {
+      "file": "evidence/runs/20261216T142719Z/test-instance/unified-5013268c3158-summary.json",
+      "sha256": "b157c4b4b4f5feac1ab6197831b127388a33e77ebba753c226fd1a70f2223594"
+    },
+    {
+      "file": "evidence/runs/20261216-integrated-final/context-report.private.json",
+      "sha256": "1a1d1c0c09c56ad33f5aa9275da22494f1f6a0017a4c7a779aa2c3c48213142b"
+    },
+    {
+      "file": "evidence/runs/20261216-integrated-final/context-retest.private.json",
+      "sha256": "c3356a876b0b573f467d8a619038571c78c4b4d8f36b2047228d27afdbea5d16"
+    }
+  ]
+}

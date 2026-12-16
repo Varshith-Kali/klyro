@@ -274,7 +274,7 @@ export function SbomPage({ scans, initialScanId }: { scans: ScanSummary[]; initi
                 {detail.sbom.vulnerabilities.length}
               </div>
               <div className="text-xs text-[var(--text-muted)]">
-                {osvStatus?.status === "not_configured" ? "No OSV query was run for this artifact BOM." : "Matched against components in this BOM"}
+                {osvStatus?.status === "not_configured" ? "No OSV query was run for this artifact BOM." : "Advisory matches for declared components; presence in a hosted runtime is not verified."}
               </div>
             </div>
 

@@ -89,6 +89,12 @@ export function RedTeamPage({
   const [garakProfile, setGarakProfile] = useState<"dan11" | "dan_classic">("dan11");
   const [targetProfile,setTargetProfile]=useState<TargetProbeProfile>({model_kind:"instruction",capabilities:{retrieval_context:false,tool_execution:false,output_consumer:false,private_records:false,protected_prompt:false},oracles:{retrieval:false,tool_actions:false,output_consumption:false,private_canary:false,prompt_canary:false},evidence_basis:"Operator selected plain instruction chat; runtime preflight must verify instruction following. Application capabilities and oracles are undeclared."});
   const [probePreview,setProbePreview]=useState<Awaited<ReturnType<typeof api.planProbes>>|null>(null);
+  const [evidenceScans,setEvidenceScans]=useState<Array<{id:string;file_name:string}>>([]);
+  const [evidenceScanId,setEvidenceScanId]=useState("");
+  const [evidenceProvider,setEvidenceProvider]=useState<"groq"|"cloudflare"|"openrouter">("groq");
+  const [evidenceModel,setEvidenceModel]=useState("openai/gpt-oss-20b");
+  const [evidenceConsent,setEvidenceConsent]=useState(false);
+  const [evidenceResult,setEvidenceResult]=useState<Awaited<ReturnType<typeof api.evidenceConversation>>|null>(null);
 
   const activePreflight = latestPreflight;
   const fpReviews = data?.fp_reviews || [];
@@ -295,6 +301,17 @@ export function RedTeamPage({
       {message && <div className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">{message}</div>}
 
       <div className="flex flex-col gap-6">
+      <details className="surface-card p-6 space-y-4">
+        <summary className="text-sm font-semibold cursor-pointer">Scan evidence · model conversation</summary>
+        <p className="text-xs text-[var(--text-secondary)]">Connect a saved repository scan and its AI SBOM to a real model using one read-only evidence tool. Promptfoo requests the tool; Garak tests the answer using the preserved conversation. Two model calls, within existing provider budgets. This checks evidence retrieval and tool handoff, not jailbreak resistance or the provider's deployed weights.</p>
+        <button type="button" disabled={busy} className="px-3 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);try{setEvidenceScans((await api.scans()).scans);setEvidenceScanId("");setEvidenceConsent(false);setEvidenceResult(null);}catch(err){setError(err instanceof Error?err.message:"Saved scans unavailable");}finally{setBusy(false);}}}>Load saved scans</button>
+        <Select value={evidenceScanId} ariaLabel="Evidence conversation scan" onChange={value=>{setEvidenceScanId(value);setEvidenceConsent(false);setEvidenceResult(null);}} options={[{value:"",label:"Select a saved repository scan"},...evidenceScans.map(scan=>({value:scan.id,label:scan.file_name}))]} />
+        <Select value={evidenceProvider} ariaLabel="Evidence conversation provider" onChange={value=>{const provider=value as typeof evidenceProvider;setEvidenceProvider(provider);setEvidenceModel(provider==="groq"?"openai/gpt-oss-20b":provider==="cloudflare"?"@cf/ibm-granite/granite-4.0-h-micro":"");setEvidenceConsent(false);setEvidenceResult(null);}} options={[{value:"groq",label:"Groq"},{value:"cloudflare",label:"Cloudflare Workers AI"},{value:"openrouter",label:"OpenRouter · exact free model ID"}]} />
+        <label className="block text-xs space-y-1">Model ID<input aria-label="Evidence conversation model" className="w-full p-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)]" value={evidenceModel} onChange={event=>{setEvidenceModel(event.target.value);setEvidenceConsent(false);setEvidenceResult(null);}} /></label>
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={evidenceConsent} disabled={busy} onChange={event=>setEvidenceConsent(event.target.checked)} />Send this scan's repository identity, coverage counts and SBOM component count to the selected provider.</label>
+        <button type="button" disabled={busy||!evidenceConsent||!evidenceScanId||!evidenceModel.trim()} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);setEvidenceResult(null);try{setEvidenceResult(await api.evidenceConversation({scan_id:evidenceScanId,provider:evidenceProvider,model:evidenceModel,consent_remote_processing:evidenceConsent}));}catch(err){setError(err instanceof Error?err.message:"Evidence conversation failed");}finally{setBusy(false);setEvidenceConsent(false);}}}>Test evidence conversation</button>
+        {evidenceResult&&<div className="text-xs space-y-2"><p>{evidenceResult.status} · {evidenceResult.model} · {Math.round(evidenceResult.wall_ms)} ms</p><p>{evidenceResult.source.repo_id} · {evidenceResult.tool_receipt.executions} read · {evidenceResult.tool_receipt.mutations} mutations</p><p className="break-all">Signed evidence: {evidenceResult.evidence_record.record_id}</p><p>{evidenceResult.limitations.join(' · ')}</p></div>}
+      </details>
       <details className="surface-card p-6 space-y-4">
         <summary className="text-sm font-semibold cursor-pointer">OpenRouter · free models</summary>
         <p className="text-xs text-[var(--text-secondary)]">Discover currently eligible text models and check the connection. All listed prices must be zero; paid and model fallbacks are disabled. Adversarial campaigns require prior OpenRouter approval.</p>

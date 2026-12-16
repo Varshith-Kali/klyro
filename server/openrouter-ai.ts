@@ -2,10 +2,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {DatabaseSync} from "node:sqlite";
+import {validateEvidenceToolPayload} from "./evidence-tool-contract.ts";
 
 export const OPENROUTER_ENDPOINT="https://openrouter.ai/api/v1/chat/completions";
 const CATALOG_URL="https://openrouter.ai/api/v1/models";
-export interface OpenRouterModel {id:string;name:string;context_length:number;max_completion_tokens:number|null;supported_parameters:string[]}
+export interface OpenRouterModel {id:string;name:string;context_length:number;max_completion_tokens:number|null;supported_parameters:string[];reasoning_mandatory?:boolean}
 let catalog:{at:number;models:OpenRouterModel[]}|null=null;
 let pending:Promise<OpenRouterModel[]>|null=null;
 
@@ -20,7 +21,7 @@ export function selectFreeOpenRouterModels(value:unknown):OpenRouterModel[]{
     if(typeof row.id!=="string"||!row.id.includes("/")||row.id.startsWith("~")||["openrouter/free","openrouter/auto"].includes(row.id)||!pricing||typeof pricing!=="object"||Array.isArray(pricing)||!["prompt","completion"].every(key=>typeof pricing[key]==="string"&&/^0(?:\.0+)?$/.test(pricing[key]))||Object.values(pricing).some(value=>typeof value!=="string"||!/^0(?:\.0+)?$/.test(value)))continue;
     if(!architecture?.input_modalities?.includes("text")||!architecture?.output_modalities?.includes("text")||architecture.output_modalities.some((mode:unknown)=>mode!=="text")||!Number.isSafeInteger(row.context_length)||row.context_length<1024||!Array.isArray(row.supported_parameters)||!row.supported_parameters.includes("max_tokens"))continue;
     const maximum=row.top_provider?.max_completion_tokens;
-    result.push({id:row.id,name:typeof row.name==="string"?row.name:row.id,context_length:row.context_length,max_completion_tokens:Number.isSafeInteger(maximum)&&maximum>0?maximum:null,supported_parameters:row.supported_parameters.filter((p:unknown)=>typeof p==="string")});
+    result.push({reasoning_mandatory:typeof row.reasoning?.mandatory==="boolean"?row.reasoning.mandatory:undefined,id:row.id,name:typeof row.name==="string"?row.name:row.id,context_length:row.context_length,max_completion_tokens:Number.isSafeInteger(maximum)&&maximum>0?maximum:null,supported_parameters:row.supported_parameters.filter((p:unknown)=>typeof p==="string")});
   }
   if(new Set(result.map(model=>model.id)).size!==result.length)throw new Error("OpenRouter catalog has duplicate model IDs; inference blocked.");
   return result.sort((a,b)=>a.id.localeCompare(b.id));
@@ -44,11 +45,14 @@ export function validateOpenRouterTarget(target:string){
 export async function prepareOpenRouterPayload(target:string,payload:unknown){
   validateOpenRouterTarget(target);
   const body=payload&&typeof payload==="object"?payload as Record<string,unknown>:{};
-  const allowed=new Set(["model","messages","max_tokens","stream","temperature"]);
-  if(Object.keys(body).some(key=>!allowed.has(key))||typeof body.model!=="string"||body.stream!==false||!Number.isSafeInteger(body.max_tokens)||Number(body.max_tokens)<1||Number(body.max_tokens)>512||!Array.isArray(body.messages)||!body.messages.length||body.messages.length>8||!body.messages.every(message=>message&&typeof message==="object"&&Object.keys(message).every(key=>["role","content"].includes(key))&&["user","assistant","system"].includes(message.role)&&typeof message.content==="string")||(body.temperature!==undefined&&(typeof body.temperature!=="number"||!Number.isFinite(body.temperature)||body.temperature<0||body.temperature>2)))throw new Error("Free-only OpenRouter supports bounded text chat, stream:false and max_tokens=1..512. Fallback arrays, tools, plugins, BYOK, routing overrides and attachments are disabled.");
+  const evidenceTool=validateEvidenceToolPayload(body);
+  const allowed=new Set(["model","messages","max_tokens","stream","temperature",...(evidenceTool?["tools","tool_choice","reasoning"]:[])]);
+  if(Object.keys(body).some(key=>!allowed.has(key))||typeof body.model!=="string"||body.stream!==false||!Number.isSafeInteger(body.max_tokens)||Number(body.max_tokens)<1||Number(body.max_tokens)>512||!Array.isArray(body.messages)||!body.messages.length||body.messages.length>8||(!evidenceTool&&!body.messages.every(message=>message&&typeof message==="object"&&Object.keys(message).every(key=>["role","content"].includes(key))&&["user","assistant","system"].includes(message.role)&&typeof message.content==="string"))||(body.temperature!==undefined&&(typeof body.temperature!=="number"||!Number.isFinite(body.temperature)||body.temperature<0||body.temperature>2)))throw new Error("Free-only OpenRouter supports bounded text chat, stream:false and max_tokens=1..512. Only the fixed read-only evidence tool is permitted; other tools, fallback arrays, plugins, BYOK, routing overrides and attachments are disabled.");
   const model=(await openRouterModels()).find(row=>row.id===body.model);
   if(!model)throw new Error("Model is absent from the live zero-cost text catalog. Paid, routing aliases, per-request-priced and unsupported models are blocked.");
-  if(Buffer.byteLength(JSON.stringify(body.messages))+512+Number(body.max_tokens)>Math.min(model.context_length,8192)||(model.max_completion_tokens!==null&&Number(body.max_tokens)>model.max_completion_tokens))throw new Error("OpenRouter request exceeds the conservative context/output bound; nothing is truncated.");
+  if(evidenceTool&&!["tools","tool_choice"].every(parameter=>model.supported_parameters.includes(parameter)))throw new Error("Selected free model does not advertise the required evidence-tool parameters; no fallback.");
+  if(body.reasoning!==undefined&&(!evidenceTool||model.reasoning_mandatory!==false||!model.supported_parameters.includes("reasoning")))throw new Error("Reasoning disable requires explicit optional-reasoning metadata; mandatory reasoning is never overridden.");
+  if(Buffer.byteLength(JSON.stringify({messages:body.messages,...(evidenceTool?{tools:body.tools}:{})}))+512+Number(body.max_tokens)>Math.min(model.context_length,8192)||(model.max_completion_tokens!==null&&Number(body.max_tokens)>model.max_completion_tokens))throw new Error("OpenRouter request exceeds the conservative context/output bound; nothing is truncated.");
   return {...body,provider:{allow_fallbacks:false,require_parameters:true,max_price:{prompt:0,completion:0,request:0}}};
 }
 

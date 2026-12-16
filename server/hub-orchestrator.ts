@@ -56,6 +56,7 @@ export interface HubScanRecord {
     skipped_files: Array<{ path: string; reason: string }>;
     truncated: boolean;
     weight_coverage_complete: boolean;
+    weight_content_coverage_complete?:boolean;
     config_and_code_coverage_complete: boolean;
     selected_non_weight_files_not_scanned: string[];
     rejected_file_count: number;
@@ -584,13 +585,14 @@ export function analyzeStaticRedTeamSurface(artifacts: PulledTextArtifact[]): St
 export function extractDependenciesFromRepoFiles(
   artifacts: PulledTextArtifact[],
   modelMeta: StaticRedTeamSurfaceAnalysis["model_metadata"],
-): Array<{ name: string; version: string; version_kind?: "exact" | "constraint"; ecosystem: "PyPI" | "npm" }> {
-  const deps = new Map<string, { name: string; version: string; version_kind?: "exact" | "constraint"; ecosystem: "PyPI" | "npm" }>();
+): Array<{ name: string; version: string; version_kind?: "exact" | "constraint" | "declared_metadata"; ecosystem: "PyPI" | "npm" }> {
+  const deps = new Map<string, { name: string; version: string; version_kind?: "exact" | "constraint" | "declared_metadata"; ecosystem: "PyPI" | "npm" }>();
 
   if (modelMeta.transformers_version) {
     deps.set("PyPI:transformers", {
       name: "transformers",
       version: modelMeta.transformers_version,
+      version_kind: "declared_metadata",
       ecosystem: "PyPI",
     });
   }
@@ -1126,6 +1128,7 @@ export async function runUnifiedHubAssessment(
       skipped_files: skippedFiles,
       truncated: weightFiles.length > weightScanCap || nonWeightFiles.length > nonWeightScanCap || resolved.selection_plan.truncated_listing,
       weight_coverage_complete: skippedWeightFiles.length === 0 && weightFiles.length <= weightScanCap,
+      weight_content_coverage_complete:skippedWeightFiles.length===0&&weightFiles.length<=weightScanCap&&scannedWeightFiles.every(file=>file.coverage_class==="FULL"),
       config_and_code_coverage_complete: skippedNonWeightFiles.length === 0 && nonWeightFiles.length <= nonWeightScanCap,
       selected_non_weight_files_not_scanned: skippedNonWeightFiles.map((file) => file.path),
       rejected_file_count: resolved.selection_plan.rejected.length,
@@ -1436,7 +1439,10 @@ export async function runUnifiedHubAssessment(
     if (vDiff !== 0) return vDiff;
     return b.findings.length - a.findings.length;
   })[0];
-  if (hfCoverage) primaryScan.hf_repository_scan = hfCoverage;
+  if (hfCoverage) {
+    primaryScan.hf_repository_scan = hfCoverage;
+    deps.evidence.recordRepositoryInventory(principal.tenant_id,primaryScan.scan_id,hfCoverage);
+  }
 
   let overallVerdict = "CLEAN";
   let overallPolicyVerdict = "PASS";
@@ -1474,7 +1480,7 @@ export async function runUnifiedHubAssessment(
             source: "OSV.dev",
             severity: adv.severity,
             component_name: `${pkgEval.name}@${pkgEval.version}`,
-            summary: adv.summary,
+            summary: extractedDeps.some(dep=>dep.name===pkgEval.name&&dep.version===pkgEval.version&&dep.version_kind==="declared_metadata")?`Potential advisory match for model-declared build metadata; deployed runtime presence is unverified. ${adv.summary}`:adv.summary,
           });
         }
       }
@@ -1525,7 +1531,7 @@ export async function runUnifiedHubAssessment(
       purl: `pkg:${dep.ecosystem === "PyPI" ? "pypi" : "npm"}/${encodeURIComponent(dep.name)}${dep.version_kind === "constraint" ? "" : `@${encodeURIComponent(dep.version)}`}`,
       hashes: [],
       licenses: [],
-      properties: [{ name: "aibom:ecosystem", value: dep.ecosystem }, { name: "aibom:version_kind", value: dep.version_kind || "declared_metadata" }],
+      properties: [{ name: "aibom:ecosystem", value: dep.ecosystem }, { name: "aibom:version_kind", value: dep.version_kind || "declared_metadata" },{name:"aibom:runtime_presence",value:"not_verified"},{name:"aibom:dependency_resolution",value:dep.version_kind==="constraint"?"unresolved_constraint":dep.version_kind==="declared_metadata"?"model_build_metadata":"declared_manifest_version"}],
     })),
   ];
 

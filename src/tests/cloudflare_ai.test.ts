@@ -5,6 +5,7 @@ import path from "node:path";
 import { cloudflareEndpoint,cloudflareBudgetConfig,cloudflareReservation,validateCloudflareTarget,CloudflareNeuronGovernor,type CloudflareBudgetConfig } from "../../server/cloudflare-ai.ts";
 import { assertProviderTestAllowed } from "../../server/provider-policy.ts";
 import {evaluateCloudflareBenign} from "../../server/cloudflare-provider.ts";
+import {EVIDENCE_TOOL,EVIDENCE_TOOL_CHOICE} from "../../server/evidence-tool-contract.ts";
 const account="a".repeat(32),now=Date.parse("2026-12-15T12:00:00Z");
 const payload={model:"@cf/ibm-granite/granite-4.0-h-micro",messages:[{role:"user",content:"Hello"}],max_tokens:64,stream:false,temperature:0};
 afterEach(()=>vi.unstubAllEnvs());
@@ -31,6 +32,9 @@ describe("Cloudflare free-only generated protocol controls; not remote inference
     expect(()=>cloudflareBudgetConfig(now+86400000,env)).toThrow("Free-only");
     expect(()=>cloudflareBudgetConfig(now,{...env,CLOUDFLARE_DAILY_NEURON_BUDGET:"10000"})).toThrow("5000");
     expect(cloudflareReservation(payload).neurons).toBeGreaterThan(0);
+    const boundedTool={...payload,temperature:0,tools:[EVIDENCE_TOOL],tool_choice:EVIDENCE_TOOL_CHOICE};
+    expect(cloudflareReservation(boundedTool).inputTokens).toBeGreaterThan(cloudflareReservation(payload).inputTokens);
+    expect(()=>cloudflareReservation({...boundedTool,tools:[{type:"function",function:{name:"exec"}}]})).toThrow();
     for(const change of [{stream:true},{tools:[]},{max_tokens:0},{max_tokens:513},{messages:[{role:"user",content:[{image:"ignored"}]}]},{gateway:{id:"paid"}},{messages:[{role:"user",content:"x".repeat(9000)}]}])expect(()=>cloudflareReservation({...payload,...change})).toThrow();
   });
   it("shares account-wide Neuron reservations across models/process connections and retains failed/pending spend",()=>{
