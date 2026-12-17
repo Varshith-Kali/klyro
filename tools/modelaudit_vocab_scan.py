@@ -10,6 +10,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -19,6 +20,8 @@ install_no_model_load_guard()
 from modelaudit.scanners.tokenizer_privacy_scanner import TokenizerPrivacyAnalysis, TokenizerPrivacyScanner
 from modelaudit.scanners.base import FORMAT_VALIDATION_CONFIG_KEY
 from modelaudit.utils.tokenizer import _check_count, _token
+from tokenizer_stream import validate_tokenizer_document, visit_tokenizer_fields
+from ijson.common import JSONError
 
 
 def unique_keys(pairs):
@@ -29,6 +32,27 @@ def unique_keys(pairs):
 
 
 def entries(path: Path, source: bytes):
+    if path.name.lower() == "tiktoken.model":
+        seen = set()
+        lines = source.splitlines()
+        _check_count(len(lines))
+        for line in lines:
+            parts = line.split()
+            if len(parts) != 2 or not parts[1].isdigit():
+                raise ValueError("Expected original tiktoken base64-token / rank rows")
+            rank = int(parts[1])
+            if rank in seen or rank > 2**53-1:
+                raise ValueError("Invalid or duplicate tiktoken rank")
+            seen.add(rank)
+            decoded = base64.b64decode(parts[0], validate=True)
+            if not decoded or len(decoded) > 4096:
+                raise ValueError("Invalid tiktoken token length")
+            try:
+                text = decoded.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            yield _token(text), "vocab"
+        return
     obj = json.loads(source.decode("utf-8"), object_pairs_hook=unique_keys,
                      parse_constant=lambda value: (_ for _ in ()).throw(ValueError("Nonfinite JSON constant")))
     if not isinstance(obj, dict) or not obj:
@@ -86,27 +110,69 @@ def entries(path: Path, source: bytes):
 
 
 def inspect(path: Path):
-    if not path.is_file() or path.stat().st_size > 25 * 1024 * 1024:
-        raise ValueError("Vocabulary input exceeds the 25 MiB metadata cap")
+    if not path.is_file() or path.stat().st_size > 64 * 1024 * 1024:
+        raise ValueError("Vocabulary input exceeds the 64 MiB metadata cap")
     source = path.read_bytes()
     # Complete validation precedes declaring this detector profile applicable.
-    validated = list(entries(path, source))
-    scanner = TokenizerPrivacyScanner(config={
-        "max_file_read_size": 25 * 1024 * 1024,
+    upstream_tokenizer = path.name.lower() == "tokenizer.json"
+    index = path.name.lower().endswith(".safetensors.index.json")
+    plain_index = False
+    if upstream_tokenizer:
+        vocab_kind = validate_tokenizer_document(source)
+        validated = []
+    elif index:
+        obj = json.loads(source.decode("utf-8"), object_pairs_hook=unique_keys, parse_constant=lambda value: (_ for _ in ()).throw(ValueError("Nonfinite JSON constant")))
+        if not isinstance(obj, dict):
+            raise ValueError("Expected metadata object")
+        if index:
+            weight_map = obj.get("weight_map")
+            if not isinstance(weight_map, dict) or not weight_map or any(not isinstance(value, str) for value in weight_map.values()):
+                raise ValueError("Expected a complete shard weight_map")
+            metadata = obj.get("metadata", {})
+            plain_index = not (set(obj) - {"metadata", "weight_map"}) and isinstance(metadata, dict) and len(metadata) <= 32
+            plain_index = plain_index and all(isinstance(value, (str, int, float, bool)) and len(str(value)) <= 4096 and not any(marker in str(value) or marker in str(key) for marker in ("{{", "{%", "{#")) for key, value in metadata.items())
+            plain_index = plain_index and all(re.fullmatch(r"[A-Za-z0-9_./+\-]{1,1024}", key) and re.fullmatch(r"[A-Za-z0-9_./+\-]+\.safetensors", value) and not value.startswith("/") and ".." not in value.split("/") for key, value in weight_map.items())
+        elif not isinstance(obj.get("model"), dict) or not isinstance(obj["model"].get("vocab"), (dict, list)):
+            raise ValueError("Expected a Hugging Face tokenizer model vocabulary")
+        del obj
+        validated = []
+    else:
+        validated = list(entries(path, source))
+    config = {
+        "max_file_read_size": 64 * 1024 * 1024,
         FORMAT_VALIDATION_CONFIG_KEY: {"path": os.path.abspath(path), "file_type_valid": True,
                                        "header_format": "validated_original_json_vocabulary", "extension_format": "json"},
-    })
+    }
+    if index:
+        from modelaudit.scanners.manifest_scanner import ManifestScanner
+        class PlainShardManifest(ManifestScanner):
+            def _scan_embedded_jinja_templates(self, file_path, content, scan_result):
+                # Only reached after whole-original-file validation of inert fields.
+                # Tensor names/relative shard names cannot be executable templates.
+                scan_result.add_check(name="Plain shard-index field scope", passed=True,
+                                      message="All original fields validated as inert tensor/shard mappings; executable template fields absent",
+                                      location=file_path)
+        scanner = (PlainShardManifest if plain_index else ManifestScanner)(config=config)
+        result = scanner.scan(str(path))
+        result.metadata.update({"execution_profile": "ORIGINAL_PLAIN_INDEX_UPSTREAM_MANIFEST_SCANNER" if plain_index else "ORIGINAL_SHARD_INDEX_UPSTREAM_MANIFEST_SCANNER", "source_sha256": hashlib.sha256(source).hexdigest(), "modelaudit_version": importlib.metadata.version("modelaudit")})
+        report = result.to_dict()
+        report["errors"] = [] if result.success else [{"message": "Upstream shard manifest analysis incomplete"}]
+        return report
+    scanner = TokenizerPrivacyScanner(config=config)
     result = scanner._create_scan_result_after_preflight(str(path))
     if not result.success:
         raise ValueError("Upstream ModelAudit preflight failed")
     analysis = TokenizerPrivacyAnalysis(scanner)
-    for token, section in validated:
-        analysis.inspect(token, section)
+    if upstream_tokenizer:
+        visit_tokenizer_fields(source, analysis.inspect, vocab_kind)
+    else:
+        for token, section in validated:
+            analysis.inspect(token, section)
     complete = analysis.report(result, str(path))
     result.bytes_scanned = len(source)
     result.metadata.update({"execution_profile": "ORIGINAL_VOCABULARY_NATIVE_MODELAUDIT_PRIVACY_ADAPTER",
                             "source_sha256": hashlib.sha256(source).hexdigest(),
-                            "token_observations_examined": len(validated),
+                            "token_observations_examined": analysis.entries,
                             "modelaudit_version": importlib.metadata.version("modelaudit"),
                             "scope": "vocabulary privacy indicators; native Klyro validates configuration separately"})
     result.finish(success=complete and not result.has_errors)
@@ -120,6 +186,6 @@ if __name__ == "__main__":
         report = inspect(Path(sys.argv[1]))
         print(json.dumps(report, ensure_ascii=True))
         raise SystemExit(2 if report["errors"] else 1 if report["has_warnings"] or report["has_errors"] else 0)
-    except (ValueError, OSError, IndexError) as error:
+    except (ValueError, OSError, IndexError, JSONError) as error:
         print(json.dumps({"issues": [], "errors": [{"message": str(error)}]}))
         raise SystemExit(2)

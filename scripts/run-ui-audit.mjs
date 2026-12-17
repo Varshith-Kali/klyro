@@ -91,8 +91,9 @@ try {
         await waitForScreen(page, screenName);
         await settleUiAnimations(page);
         if(screenName==="Scan a Model"){
-          const payload=page.getByRole("checkbox",{name:/Full streamed model inspection/});
-          if(!await payload.isChecked())throw new Error("Full streamed SafeTensors option should be the scanning default");
+          const payload=page.getByRole("checkbox",{name:/Optional numerical\/integrity extension/});
+          if(await payload.isChecked())throw new Error("Numerical payload extension should be opt-in");
+          await payload.check();
           const budget=page.getByRole("spinbutton",{name:"Payload transfer budget in GiB",exact:true});
           if(await budget.inputValue()!=="8")throw new Error("Unexpected initial transfer budget");
           await payload.uncheck();await page.getByText("Verify every SafeTensors payload byte",{exact:false}).waitFor();
@@ -112,7 +113,7 @@ try {
           }
           await page.getByText("Scan evidence · model conversation",{exact:true}).click();
           if(await page.getByRole("button",{name:"Test evidence conversation",exact:true}).isEnabled())throw new Error("Evidence model calls enabled without scan selection and consent");
-          const savedScans=page.waitForResponse(response=>response.url().endsWith("/api/scans")&&response.request().method()==="GET");
+          const savedScans=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/scans"&&response.request().method()==="GET");
           await page.getByRole("button",{name:"Load saved scans",exact:true}).click();
           if(!(await savedScans).ok())throw new Error("Evidence scan selection is not wired to the authenticated API");
           await page.getByRole("tab",{name:"Authorized research",exact:true}).click();

@@ -222,6 +222,7 @@ export interface ScanDetail {
     weight_coverage_complete: boolean;
     weight_content_coverage_complete?:boolean;
     onnx_external_data?:Array<{graph:string;location:string;resolved_path:string;status:string;reason?:string}>;
+    security_scope?:{status:string;inventory_complete:boolean;selected_files:number;inspected_files:number;format_scope_gaps:Array<{path:string;reason:string}>;definition:string;detection_guarantee:string;learned_backdoor_testing:string};
     payload_analysis_summary?:{requested:boolean;complete_files:number;eligible_files:number;total_weight_files:number;bytes_streamed:number;numerically_checked_bytes:number;opaque_dtype_bytes:number;behavioral_testing:string};
     config_and_code_coverage_complete?: boolean;
     selected_non_weight_files_not_scanned: string[];
@@ -659,7 +660,7 @@ export const api = {
         size_bytes: number;
       }>;
     }>("/api/fixtures"),
-  scans: () => request<{ scans: ScanSummary[] }>("/api/scans"),
+  scans: () => request<{ scans: ScanSummary[] }>("/api/scans?view=assessments"),
   scanDetail: (id: string) => request<ScanDetail>(`/api/scans/${encodeURIComponent(id)}`),
   repositorySbom: (id: string) => request<{ scan_id: string; sbom: ScanDetail["sbom"]; enrichment_evidence: { record_id: string; record_hash: string } | null }>(`/api/sbom/${encodeURIComponent(id)}`),
   createScan: (body: {
@@ -691,9 +692,9 @@ export const api = {
     redteam_max_requests?: number;
     redteam_max_usd?: number;
   },onProgress?:(job:{job_id:string;state:string;checkpoint:Record<string,unknown>|null})=>void) => {
-    if(!body.inspect_payload&&!body.verify_payload)return request<HubAssessmentResult>("/api/hub/assess",{method:"POST",body:JSON.stringify(body)});
+    if(body.redteam_endpoint_url)return request<HubAssessmentResult>("/api/hub/assess",{method:"POST",body:JSON.stringify(body)});
     const created=await request<{job_id:string;status_url:string}>("/api/hub/assessments",{method:"POST",body:JSON.stringify(body)});
-    for(let attempt=0;attempt<1800;attempt++){
+    for(let attempt=0;attempt<2400;attempt++){
       const job=await request<{job_id:string;state:string;checkpoint:Record<string,unknown>|null;result:HubAssessmentResult|null;error:string|null}>(created.status_url);
       onProgress?.(job);
       if(job.state==="done"&&job.result)return job.result;

@@ -39,13 +39,14 @@ describe("generated ONNX format/security controls; not model detection accuracy"
  });
  it("streams real HTTP ranges with full digest and external offsets, and preserves budget gaps",async()=>{
   const weights=Buffer.alloc(12);weights.writeFloatLE(Infinity,8);
-  const graph=model(field(1,field(4,"Add")));
-  const server=http.createServer((req,res)=>{const bytes=req.url==="/graph.onnx"?graph:weights;const match=/bytes=(\d+)-(\d+)/.exec(req.headers.range||"");if(!match){res.writeHead(400).end();return;}const start=Number(match[1]),end=Number(match[2]);res.writeHead(206,{"Content-Range":`bytes ${start}-${end}/${bytes.length}`,"Content-Length":end-start+1});res.end(bytes.subarray(start,end+1));});
+  const graph=model(field(1,field(4,"Add"))),metal=Buffer.concat([Buffer.from("GPT-OSS v1.0"),Buffer.alloc(4),Buffer.alloc(8)]);
+  const server=http.createServer((req,res)=>{const bytes=req.url==="/graph.onnx"?graph:req.url==="/metal.bin"?metal:weights;const match=/bytes=(\d+)-(\d+)/.exec(req.headers.range||"");if(!match){res.writeHead(400).end();return;}const start=Number(match[1]),end=Number(match[2]);res.writeHead(206,{"Content-Range":`bytes ${start}-${end}/${bytes.length}`,"Content-Length":end-start+1});res.end(bytes.subarray(start,end+1));});
   await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
   try{
    const base=`http://127.0.0.1:${(server.address() as {port:number}).port}`,options={allowedHosts:["127.0.0.1"],allowLoopbackForTests:true,inspectFullPayload:true};
    const result=await scanRemoteArtifactTiered({url:base+"/graph.onnx",fileName:"graph.onnx",totalBytes:graph.length,expectedSha256:crypto.createHash("sha256").update(graph).digest("hex"),options});
    expect(result.coverage_class).toBe("STRUCTURAL");expect(result.bytes_skipped).toBe(0);expect(result.integrity.status).toBe("matched");expect(result.metadata?.full_payload_analysis).toMatchObject({nodes_inspected:1});
+   const unsupported=await scanRemoteArtifactTiered({url:base+"/metal.bin",fileName:"model.bin",totalBytes:metal.length,options});expect(unsupported.coverage_class).toBe("PARTIAL");expect(unsupported.findings.map(f=>f.code)).toContain("METAL-CONTAINER-UNSUPPORTED");
    const input={url:base+"/weights.data",fileName:"weights.data",totalBytes:weights.length,expectedSha256:crypto.createHash("sha256").update(weights).digest("hex"),tensors:[{location:"weights.data",offset:4,length:8,dtype:"F32",shape:[2],tensor_name:"w",checksum:null}],options};
    const blob=await scanOnnxExternalData(input);expect(blob.integrity.status).toBe("matched");expect(blob.metadata?.full_payload_analysis).toMatchObject({numerically_checked_bytes:8,infinite_values:1,non_tensor_or_padding_bytes:4});
    const limited=await scanOnnxExternalData({...input,options:{...options,byteBudget:{used:0,limit:2}}});expect(limited.coverage_class).toBe("PARTIAL");expect(limited.integrity.computed).toBeNull();

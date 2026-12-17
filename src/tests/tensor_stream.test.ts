@@ -27,6 +27,12 @@ describe("generated full-stream numerical and format controls, not attack accura
       expect(partial.metadata?.full_payload_analysis).toMatchObject({status:"INCOMPLETE"});expect(partial.integrity.computed).toBeNull();
     }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
   });
+  it("validates current packed SafeTensors dtypes, byte alignment and zero-dimension overflow",()=>{
+    const inspect=(dtype:string,shape:number[],size:number)=>{const json=Buffer.from(JSON.stringify({w:{dtype,shape,data_offsets:[0,size]}})),prefix=Buffer.alloc(8);prefix.writeBigUInt64LE(BigInt(json.length));return inspectSafeTensorsHeader(prefix,json,8+json.length+size);};
+    for(const [dtype,shape,size] of [["F4",[2],1],["F6_E2M3",[4],3],["F6_E3M2",[4],3],["F8_E8M0",[1],1],["C64",[1],8]] as Array<[string,number[],number]>)expect(inspect(dtype,shape,size).findings).toHaveLength(0);
+    expect(inspect("F4",[1],1).findings.length).toBeGreaterThan(0);
+    expect(inspect("F32",[0,Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER],0).findings).toContain("tensor_shape_overflow:w");
+  });
   it("checks every scalar across arbitrary network chunk boundaries",()=>{
     const bytes=Buffer.alloc(12);bytes.writeFloatLE(1,0);bytes.writeFloatLE(NaN,4);bytes.writeFloatLE(Infinity,8);
     const analyzer=new TensorStreamAnalyzer({w:{dtype:"F32",data_offsets:[0,12]}},0);

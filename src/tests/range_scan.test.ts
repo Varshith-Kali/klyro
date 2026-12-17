@@ -1,7 +1,8 @@
+import http from "node:http";
 import { fingerprintBuffer, staticInspectBytes } from "../../server/scanner.ts";
 import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { inspectRemoteSafeTensorsHeader, RangeReadError } from "../../server/range-scan.ts";
+import { inspectRemoteSafeTensorsHeader, readHttpRange, RangeReadError } from "../../server/range-scan.ts";
 import { inspectByTaxonomy } from "../../server/taxonomy.ts";
 import { startVirtualRegistry, type VirtualRegistryHandle } from "../../tests/fixtures/virtual_registry.ts";
 
@@ -95,4 +96,11 @@ describe("bounded remote SafeTensors header scan", () => {
     await expect(inspectRemoteSafeTensorsHeader("http://example.com/model.safetensors", loopback)).rejects.toBeInstanceOf(RangeReadError);
     await expect(inspectRemoteSafeTensorsHeader("http://user:pass@127.0.0.1/model.safetensors", loopback)).rejects.toMatchObject({ code: "INVALID_URL" });
   });
+});
+
+// Generated HTTP transport control, not a model benchmark.
+it("aborts an ignored Range response instead of draining a large model body",async()=>{
+ let sent=0;const server=http.createServer((_req,res)=>{res.writeHead(200,{"Content-Length":32*1024*1024});const timer=setInterval(()=>{sent+=65536;res.write(Buffer.alloc(65536));if(sent>=32*1024*1024){clearInterval(timer);res.end();}},2);res.once("close",()=>clearInterval(timer));});
+ await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+ try{const port=(server.address() as {port:number}).port;await expect(readHttpRange(`http://127.0.0.1:${port}/model`,0,7,loopback)).rejects.toMatchObject({code:"RANGE_UNSUPPORTED"});await new Promise(resolve=>setTimeout(resolve,25));expect(sent).toBeLessThan(32*1024*1024);}finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
 });

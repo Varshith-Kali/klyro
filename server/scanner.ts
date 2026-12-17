@@ -1629,7 +1629,7 @@ export async function executeExternalScanner(
           ? ["--check-safety", "--print-results", "--json-output", ficklingJsonFile, tmpFile]
           : ["scan", tmpFile, "--format", "json"];
     let executable = toolStatus.executable;
-    if(toolName==="modelaudit"&&["vocab.json","tekken.json"].includes(path.basename(fileName).toLowerCase())){
+    if(toolName==="modelaudit"&&(["vocab.json","tekken.json","tokenizer.json","tiktoken.model"].includes(path.basename(fileName).toLowerCase())||fileName.toLowerCase().endsWith(".safetensors.index.json"))){
       executable=path.join(path.dirname(toolStatus.executable),process.platform==="win32"?"python.exe":"python");
       args=[fileURLToPath(new URL("../tools/modelaudit_vocab_scan.py",import.meta.url)),tmpFile];
     }
@@ -1665,6 +1665,7 @@ export async function executeExternalScanner(
     let modelscanScannedCount: number | null = null;
     let modelscanErrorCount = 0;
     let modelauditErrorCount = 0;
+    let modelauditNotApplicable=false;
     let structuredErrorDiagnostic = "";
     let structuredReportParsed = false;
 
@@ -1674,6 +1675,7 @@ export async function executeExternalScanner(
       const parsed = extractJsonObject(`${stdout}\n${stderr}`) as {
           issues?: Array<Record<string, unknown>>;
           errors?: Array<Record<string, unknown>>;
+          success?:boolean;files_scanned?:number;bytes_scanned?:number;incomplete_coverage?:boolean;has_errors?:boolean;
           summary?: { scanned?: { total_scanned?: number } };
           metadata?:{execution_profile?:string;token_observations_examined?:number;source_sha256?:string};
         } | null;
@@ -1681,6 +1683,8 @@ export async function executeExternalScanner(
         structuredReportParsed = true;
         if (toolName === "modelaudit") {
           modelauditErrorCount = parsed.errors?.length || 0;
+          modelauditNotApplicable=parsed.success===true&&parsed.files_scanned===0&&parsed.bytes_scanned===0&&!parsed.incomplete_coverage&&!parsed.has_errors&&!modelauditErrorCount&&!(parsed.issues?.length);
+          if(modelauditNotApplicable)structuredErrorDiagnostic="Installed ModelAudit reports no applicable scanner for this original format; native source/config inspection is separate.";
           if(modelauditErrorCount)structuredErrorDiagnostic=`ModelAudit scan error: ${JSON.stringify(parsed.errors?.slice(0,2)).slice(0,1200)}`;
           else if(parsed.metadata?.execution_profile)structuredErrorDiagnostic=`${parsed.metadata.execution_profile}; token_observations=${parsed.metadata.token_observations_examined}; source_sha256=${parsed.metadata.source_sha256}`;
         }
@@ -1688,6 +1692,7 @@ export async function executeExternalScanner(
           modelscanScannedCount = Number(parsed.summary?.scanned?.total_scanned ?? 0);
           modelscanErrorCount = parsed.errors?.length ?? 0;
         }
+        const privacyProfile=toolName==="modelaudit"&&Boolean(parsed.metadata?.execution_profile?.includes("VOCABULARY"));
         for (const issue of parsed.issues || []) {
           const rawSev = String(issue.severity || "medium").toLowerCase();
           const severity: Severity =
@@ -1706,16 +1711,16 @@ export async function executeExternalScanner(
           findings.push({
             id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
             severity,
-            category: toolName === "modelscan" ? "deserialization" : "artifact_integrity",
+            category: privacyProfile?"data_privacy":toolName === "modelscan" ? "deserialization" : "artifact_integrity",
             title: `${toolName}: ${title}`,
             tool: toolName,
             tool_version: version,
             artifact_hash: artifactHash,
             evidence: [escapeLogControlChars(JSON.stringify(issue).slice(0, 400))],
-            remediation: "Inspect flagged model operator and convert weights to SafeTensors.",
-            owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
-            mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
-            cwe: "CWE-502: Deserialization of Untrusted Data",
+            remediation: privacyProfile?"Review original token/merge provenance and confirm whether pattern matches are real sensitive data. Remove unintended sensitive entries and retest; pattern matches alone do not prove credential or personal-data exposure.":"Inspect flagged model operator and convert weights to SafeTensors.",
+            owasp_llm_top10: privacyProfile?"LLM02: Sensitive Information Disclosure":"LLM05: Supply Chain Vulnerabilities",
+            mitre_atlas: privacyProfile?null:"AML.T0010: ML Supply Chain Compromise",
+            cwe: privacyProfile?"CWE-200: Exposure of Sensitive Information":"CWE-502: Deserialization of Untrusted Data",
           });
         }
       } else {
@@ -1793,7 +1798,7 @@ export async function executeExternalScanner(
                 ? `Fickling exited ${exitCode} without a parseable finding; result is an error, not a malicious verdict.`
                 : `exit_code=${exitCode}`)),
     ));
-    const outcome: ToolScanOutcome = processFailure ? "error" : toolName === "modelaudit" && (modelauditErrorCount > 0 || exitCode > 1 || (exitCode !== 0 && findings.length === 0))
+    const outcome: ToolScanOutcome = processFailure ? "error" : toolName==="modelaudit"&&modelauditNotApplicable?"not_applicable":toolName === "modelaudit" && (modelauditErrorCount > 0 || exitCode > 1 || (exitCode !== 0 && findings.length === 0))
       ? "error"
       : toolName === "modelscan" && modelscanScannedCount === 0
       ? "not_applicable"

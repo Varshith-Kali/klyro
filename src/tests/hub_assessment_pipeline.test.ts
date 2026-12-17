@@ -15,6 +15,23 @@ import {classifyInputTaxonomy,inspectByTaxonomy} from "../../server/taxonomy.ts"
 import {fingerprintBuffer} from "../../server/scanner.ts";
 
 describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI Red Teaming)", () => {
+  it("selects tiktoken and usage-policy assets and separates passive vocabulary text from active configuration",()=>{
+    const plan=selectSecurityRelevantFiles(["tiktoken.model","USAGE_POLICY"].map(path=>({path,type:"file",size:100})));
+    expect(plan.selected.map(file=>file.path)).toEqual(["tiktoken.model","USAGE_POLICY"]);
+    const name="tokenizer.json",bytes=Buffer.from(JSON.stringify({model:{type:"BPE",vocab:{"__class__":0},merges:[]}}));
+    expect(inspectByTaxonomy(name,bytes,fingerprintBuffer(name,bytes)).findings).toHaveLength(0);
+    const valid=Buffer.from("aGVsbG8= 0\n/w== 1\n"),bad=Buffer.from("not-base64 0\n");
+    expect(inspectByTaxonomy("tiktoken.model",valid,fingerprintBuffer("tiktoken.model",valid)).findings).toHaveLength(0);
+    expect(inspectByTaxonomy("tiktoken.model",bad,fingerprintBuffer("tiktoken.model",bad)).findings.some(f=>f.rule_id==="AUR-TIKTOKEN-001")).toBe(true);
+  });
+  it("exposes unresolved runtime-reference discovery when root config parsing fails",async()=>{
+    const sha="a".repeat(40),server=http.createServer((req,res)=>{
+      if(req.url?.includes("/tree/")){res.setHeader("Content-Type","application/json");res.end(JSON.stringify([{path:"config.json",type:"file",size:4}]));}
+      else if(req.url?.includes("/api/")){res.setHeader("Content-Type","application/json");res.end(JSON.stringify({sha,gated:false,private:false}));}
+      else {res.writeHead(206,{"Content-Range":"bytes 0-3/4","Content-Length":4});res.end("{bad");}
+    });await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+    try{const result=await resolveHfRepository("generated/model@"+sha,{baseUrl:`http://127.0.0.1:${(server.address() as AddressInfo).port}`,allowedHosts:["127.0.0.1"],allowLoopbackForTests:true,maxRetries:0});expect(result.selection_plan.metadata_warnings.some(w=>w.startsWith("auto_map_not_resolved"))).toBe(true);}finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
+  });
   it("selects real-world plain text prompt and license conventions and routes prompts into inspection",()=>{
     const names=["SYSTEM_PROMPT.txt","developer-prompt.md","prompts/instructions.txt","LICENSE","LICENSE.md","COPYING","NOTICE.txt"];
     const plan=selectSecurityRelevantFiles(names.map(path=>({path,type:"file",size:100})));

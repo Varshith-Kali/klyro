@@ -46,12 +46,12 @@ try {
   await nav("Scan a Model");
   await page.getByRole("heading", { name: "Scan & Assess Models", exact: true }).waitFor();
   await page.getByPlaceholder("https://huggingface.co/sshleifer/tiny-gpt2").fill(process.env.TEST_UI_HUB_TARGET||"https://huggingface.co/ibm-granite/granite-3.3-2b-instruct/tree/707f574c62054322f6b5b04b6d075f0a8f05e0f0");
-  if(process.env.UI_FULL_PAYLOAD!=="1")await page.getByRole("checkbox",{name:/Full streamed model inspection/}).uncheck();
+  await page.getByRole("checkbox",{name:/Optional numerical\/integrity extension/}).setChecked(process.env.UI_FULL_PAYLOAD==="1");
   const scanResponse = page.waitForResponse(r => /\/api\/hub\/assess(?:ments)?$/.test(new URL(r.url()).pathname) && r.request().method() === "POST", { timeout: 240000 });
-  const completed=process.env.UI_FULL_PAYLOAD==="1"?page.waitForResponse(async response=>{
+  const completed=page.waitForResponse(async response=>{
     if(!response.url().includes("/api/hub/assessments/")||response.request().method()!=="GET")return false;
     return (await response.json()).state==="done";
-  },{timeout:3600000}):null;
+  },{timeout:3600000});
   const started = performance.now();
   await page.getByRole("button", { name: "Assess model repository", exact: true }).click();
   const response = await scanResponse;
@@ -61,7 +61,7 @@ try {
     await page.getByRole("button",{name:"Cancel assessment",exact:true}).waitFor();
     assessment=(await (await completed).json()).result;
     const streamed=assessment.scan.hf_repository_scan.scanned_weight_files.filter(file=>file.path.endsWith(".safetensors"));
-    assert(streamed.length>0&&streamed.every(file=>file.payload_analysis?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"),"UI workflow did not complete actual SafeTensors payload analysis");
+    if(process.env.UI_FULL_PAYLOAD==="1")assert(streamed.length>0&&streamed.every(file=>file.payload_analysis?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"),"UI workflow did not complete actual SafeTensors payload analysis");
   }else{assert.equal(response.status(),201);assessment=await response.json();}
   await page.getByRole("heading", { name: "What was inspected", exact: true }).waitFor();
   const inventory = page.getByRole("region", { name: "Repository file inventory table", exact: true });

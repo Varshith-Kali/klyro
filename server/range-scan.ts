@@ -130,7 +130,7 @@ export async function readHttpRange(
     }, (res) => {
       if (res.statusCode === 429) {
         const retryAfterSec = Number(res.headers["retry-after"] || 0);
-        res.resume();
+        res.destroy();
         const maxRetries = options.max429Retries ?? 0;
         if (attempt < maxRetries) {
           const base = options.retryBaseMs ?? 100;
@@ -149,7 +149,7 @@ export async function readHttpRange(
       }
       if ((res.statusCode || 0) >= 300 && (res.statusCode || 0) < 400) {
         const location = res.headers.location;
-        res.resume();
+        res.destroy();
         if (!location || redirectCount >= 5) { finishError(new RangeReadError("REDIRECT_BLOCKED", "Registry range redirect is missing a location or exceeds five hops.")); return; }
         let redirected: URL;
         try { redirected = new URL(location, url); } catch { finishError(new RangeReadError("REDIRECT_BLOCKED", "Registry range redirect URL is malformed.")); return; }
@@ -165,14 +165,14 @@ export async function readHttpRange(
         readHttpRange(redirected.toString(), start, end, nextOptions, redirectCount + 1, attempt).then(resolve, reject);
         return;
       }
-      if (res.statusCode !== 206) { res.resume(); finishError(new RangeReadError("RANGE_UNSUPPORTED", `Registry did not honor byte range (HTTP ${res.statusCode ?? "unknown"}).`)); return; }
+      if (res.statusCode !== 206) { res.destroy(); finishError(new RangeReadError("RANGE_UNSUPPORTED", `Registry did not honor byte range (HTTP ${res.statusCode ?? "unknown"}).`)); return; }
       const contentRange = res.headers["content-range"];
       const match = typeof contentRange === "string" ? contentRange.match(/^bytes (\d+)-(\d+)\/(\d+)$/) : null;
       if (!match || Number(match[1]) !== start || Number(match[2]) !== end) {
-        res.resume(); finishError(new RangeReadError("CONTENT_RANGE_MISMATCH", "Registry Content-Range does not match the requested interval.")); return;
+        res.destroy(); finishError(new RangeReadError("CONTENT_RANGE_MISMATCH", "Registry Content-Range does not match the requested interval.")); return;
       }
       const total = Number(match[3]);
-      if (!Number.isSafeInteger(total) || total <= end) { res.resume(); finishError(new RangeReadError("CONTENT_RANGE_MISMATCH", "Registry reported an invalid total file length.")); return; }
+      if (!Number.isSafeInteger(total) || total <= end) { res.destroy(); finishError(new RangeReadError("CONTENT_RANGE_MISMATCH", "Registry reported an invalid total file length.")); return; }
       const chunks: Buffer[] = [];
       let bytes = 0;
       res.on("data", (chunk: Buffer) => {
@@ -204,7 +204,7 @@ export async function readHttpRange(
 }
 
 const DTYPE_BYTES: Record<string, number> = {
-  BOOL: 1, U8: 1, I8: 1, F8_E4M3: 1, F8_E5M2: 1, F8_E4M3FN:1,F8_E4M3FNUZ:1,F8_E5M2FNUZ:1,
+  BOOL: 1, U8: 1, I8: 1, F4:0.5,F6_E2M3:0.75,F6_E3M2:0.75,F8_E8M0:1,C64:8, F8_E4M3: 1, F8_E5M2: 1, F8_E4M3FN:1,F8_E4M3FNUZ:1,F8_E5M2FNUZ:1,
   I16: 2, U16: 2, F16: 2, BF16: 2,
   I32: 4, U32: 4, F32: 4,
   I64: 8, U64: 8, F64: 8,
@@ -270,7 +270,9 @@ export function inspectSafeTensorsHeader(prefix: Buffer, headerBytes: Buffer, to
         findings.push(`tensor_metadata_invalid:${name}`); continue;
       }
       const [start, end] = tensor.data_offsets as [number, number];
-      const elements = (tensor.shape as number[]).reduce((product, dim) => product * dim, 1);
+      const nonzeroElements=(tensor.shape as number[]).filter(dimension=>dimension!==0).reduce((product,dimension)=>product*dimension,1);
+      if(!Number.isSafeInteger(nonzeroElements*width*8)){findings.push(`tensor_shape_overflow:${name}`);continue;}
+      const elements = (tensor.shape as number[]).includes(0)?0:nonzeroElements;
       const expected = elements * width;
       if (!Number.isSafeInteger(elements) || !Number.isSafeInteger(expected) || start > end || end - start !== expected || end > totalBytes - 8 - headerLen) {
         findings.push(`tensor_offsets_invalid:${name}`); continue;

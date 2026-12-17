@@ -1167,12 +1167,31 @@ export function createWardenApp(opts: WardenAppOptions) {
   // Scans (tenant-scoped)
   app.get("/api/scans", (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
-    const rows = db
-      .prepare(
-        "SELECT id, created_at, file_name, sha256, format, size_bytes, verdict, policy_verdict, findings_count FROM scans WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 100",
-      )
-      .all(p.tenant_id);
-    res.json({ scans: rows });
+    const columns="id, created_at, file_name, sha256, format, size_bytes, verdict, policy_verdict, findings_count";
+    if(req.query.view!=="assessments"){
+      const rows=db.prepare(`SELECT ${columns} FROM scans WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100`).all(p.tenant_id);
+      res.json({scans:rows});return;
+    }
+    // Repository parents must not disappear behind their hundreds of per-file records.
+    const inventories=db.prepare("SELECT subject_id,created_at,canonical_json FROM evidence_records WHERE tenant_id=? AND record_type='repository_inventory' ORDER BY sequence DESC LIMIT 100").all(p.tenant_id) as Array<{subject_id:string;created_at:string;canonical_json:string}>;
+    const parents=new Map<string,{created_at:string;coverage:HubScanRecord["hf_repository_scan"]}>(),children=new Set<string>();
+    for(const row of inventories){
+      if(parents.has(row.subject_id))continue;
+      const coverage=JSON.parse(row.canonical_json).coverage as HubScanRecord["hf_repository_scan"];
+      parents.set(row.subject_id,{created_at:row.created_at,coverage});
+      for(const file of [...(coverage?.scanned_weight_files||[]),...(coverage?.scanned_non_weight_files||[])])if(file.scan_id)children.add(file.scan_id);
+    }
+    type Summary={id:string;created_at:string;file_name:string;format:string;size_bytes:number;findings_count:number};
+    const recent=db.prepare(`SELECT ${columns} FROM scans WHERE tenant_id=? ORDER BY created_at DESC LIMIT 1000`).all(p.tenant_id) as Summary[];
+    for(const id of parents.keys())if(!recent.some(row=>row.id===id)){
+      const row=db.prepare(`SELECT ${columns} FROM scans WHERE tenant_id=? AND id=?`).get(p.tenant_id,id) as Summary|undefined;if(row)recent.push(row);
+    }
+    const rows=recent.filter(row=>parents.has(row.id)||!children.has(row.id)).map(row=>{
+      const parent=parents.get(row.id);if(!parent?.coverage||typeof parent.coverage.repo_id!=="string"||typeof parent.coverage.resolved_revision!=="string")return row;
+      const files=[...(parent.coverage.scanned_weight_files||[]),...(parent.coverage.scanned_non_weight_files||[])];
+      return {...row,created_at:parent.created_at,file_name:parent.coverage.repo_id+"@"+parent.coverage.resolved_revision.slice(0,12),format:"repository",size_bytes:(parent.coverage.scanned_weight_files||[]).reduce((sum,file)=>sum+(file.size_bytes||0),0),findings_count:files.reduce((sum,file)=>sum+file.findings_count,0)};
+    }).sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,200);
+    res.json({scans:rows,view:"assessments",recent_record_limit:1000,assessment_limit:200,per_file_results:"Open file results from each repository assessment"});
   });
 
   // Regression diff between two scans

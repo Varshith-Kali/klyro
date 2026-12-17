@@ -1,3 +1,4 @@
+import {summarizeStaticScope} from "./static-security-scope.ts";
 import crypto from "node:crypto";
 import {scanOnnxExternalData} from "./onnx-external-data.ts";
 import {safeOnnxExternalPath,type OnnxExternalTensor} from "./onnx-stream-analysis.ts";
@@ -60,6 +61,7 @@ export interface HubScanRecord {
     truncated: boolean;
     weight_coverage_complete: boolean;
     weight_content_coverage_complete?:boolean;
+    security_scope?:ReturnType<typeof summarizeStaticScope>;
     payload_analysis_summary?:{requested:boolean;complete_files:number;eligible_files:number;total_weight_files:number;bytes_streamed:number;numerically_checked_bytes:number;opaque_dtype_bytes:number;behavioral_testing:string};
     config_and_code_coverage_complete: boolean;
     selected_non_weight_files_not_scanned: string[];
@@ -909,9 +911,10 @@ export async function runUnifiedHubAssessment(
 
   const maxArtifactBytes = 25 * 1024 * 1024;
   const maxConfigBytes = maxArtifactBytes;
+  const metadataCap=(filePath:string)=>/(?:\.safetensors\.index|(?:^|\/)tokenizer)\.json$/i.test(filePath)?64*1024*1024:maxConfigBytes;
   const payloadBudget=req.payload_budget_gib??8;
   if(!Number.isSafeInteger(payloadBudget)||payloadBudget<1||payloadBudget>512)throw new HubOrchestratorError("invalid_payload_budget","Payload transfer budget must be an integer from 1 to 512 GiB.",400);
-  const repoByteBudget = { limit: req.verify_payload||req.inspect_payload ? payloadBudget * 1024 * 1024 * 1024 : 50 * 1024 * 1024, used: 0 };
+  const repoByteBudget = { limit: req.verify_payload||req.inspect_payload ? payloadBudget * 1024 * 1024 * 1024 : 256 * 1024 * 1024, used: 0 };
 
   // Stage 1 & 2: Pull security-relevant artifacts + run full Model Scan pipeline
   if (parsed.provider === "huggingface" && parsed.hf) {
@@ -960,7 +963,7 @@ export async function runUnifiedHubAssessment(
 
     const selectedWeightPaths = new Set(weightFiles.map((file) => file.path));
     const selectedNonWeightPaths = new Set(nonWeightFiles.map((file) => file.path));
-    const weightScanCap = 128;
+    const weightScanCap = req.inspect_payload||req.verify_payload?128:512;
     const nonWeightScanCap = 128;
     for (const file of resolved.selection_plan.skipped) {
       skippedFiles.push({ path: file.path, reason: `not_selected: ${file.reason}` });
@@ -984,9 +987,15 @@ export async function runUnifiedHubAssessment(
     }
 
     const tScan = performance.now();
+    req.onStage?.("inspecting_weight_serialization");
     // Pull & scan weights (full download <= 25 MiB, tiered HTTP Range inspection > 25 MiB)
-    for (let fileIndex=0;fileIndex<Math.min(weightFiles.length,weightScanCap);fileIndex++) {
-      const file=weightFiles[fileIndex];
+    const inspectWeight=async(file:typeof weightFiles[number])=>{
+      const parallel=!req.inspect_payload&&!req.verify_payload;
+      const reserved=parallel?Math.min(file.size&&file.size<=maxArtifactBytes?file.size:32*1024*1024,repoByteBudget.limit-repoByteBudget.used):0;
+      if(parallel&&reserved<=0){skippedFiles.push({path:file.path,reason:"Repository inspection byte budget exhausted"});return;}
+      if(parallel)repoByteBudget.used+=reserved;
+      const fileByteBudget=parallel?{used:0,limit:reserved}:repoByteBudget;
+      try {
       req.signal?.throwIfAborted();
       if (file.size !== null && (file.size > maxArtifactBytes || req.inspect_payload&&(/\.(safetensors|onnx)$/i.test(file.path)||externalTensorsByPath.has(file.path)))) {
         try {
@@ -998,7 +1007,7 @@ export async function runUnifiedHubAssessment(
                 : "";
           const encodedPath = file.path.split("/").map(encodeURIComponent).join("/");
           const fileUrl = `https://huggingface.co/${typeSeg}${resolved.parsed.repo_id}/resolve/${encodeURIComponent(resolved.resolved_sha)}/${encodedPath}`;
-          const tiered = externalTensorsByPath.has(file.path)?await scanOnnxExternalData({url:fileUrl,fileName:file.path,totalBytes:file.size,expectedSha256:file.expected_sha256,tensors:externalTensorsByPath.get(file.path)!,options:{allowedHosts:allowedHubHosts,timeoutMs:15000,byteBudget:repoByteBudget,signal:req.signal,onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0})}}):await scanRemoteArtifactTiered({
+          const tiered = externalTensorsByPath.has(file.path)?await scanOnnxExternalData({url:fileUrl,fileName:file.path,totalBytes:file.size,expectedSha256:file.expected_sha256,tensors:externalTensorsByPath.get(file.path)!,options:{allowedHosts:allowedHubHosts,timeoutMs:15000,byteBudget:fileByteBudget,signal:req.signal,onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0})}}):await scanRemoteArtifactTiered({
             url: fileUrl,
             fileName: file.path,
             totalBytes: file.size,
@@ -1007,7 +1016,7 @@ export async function runUnifiedHubAssessment(
               allowedHosts: allowedHubHosts,
               headers: token ? { Authorization: `Bearer ${token}` } : undefined,
               timeoutMs: 15_000,
-              byteBudget: repoByteBudget,
+              byteBudget: fileByteBudget,
               verifyFullPayload: req.verify_payload === true,
               inspectFullPayload: req.inspect_payload===true,
               signal:req.signal,
@@ -1066,16 +1075,17 @@ export async function runUnifiedHubAssessment(
             reason: `tiered_range_scan_failed: ${err instanceof Error ? scrubSecrets(err.message) : "unknown error"}`,
           });
         }
-        continue;
+        return;
       }
 
       try {
         if (file.size === null) throw new HubOrchestratorError("unknown_file_size", `Cannot range-read '${file.path}' because the Hub tree omitted its size.`, 422);
         const dl = await readHfFileRange(resolved.parsed, resolved.resolved_sha, file.path, file.size, {
           token,
+          expectedSha256:file.expected_sha256,
           timeoutMs: 15_000,
           maxBytes: maxArtifactBytes,
-          byteBudget: repoByteBudget,
+          byteBudget: fileByteBudget,
         });
         const rec = await deps.executePipelineOnBuffer(
           principal.tenant_id,
@@ -1105,6 +1115,15 @@ export async function runUnifiedHubAssessment(
           reason: err instanceof Error ? scrubSecrets(err.message) : "weight pull failed",
         });
       }
+      }finally{if(parallel)repoByteBudget.used+=fileByteBudget.used-reserved;}
+    };
+    if(req.inspect_payload||req.verify_payload){
+      for(let index=0;index<Math.min(weightFiles.length,weightScanCap);index++)await inspectWeight(weightFiles[index]);
+    }else{
+      for(let offset=0;offset<Math.min(weightFiles.length,weightScanCap);offset+=4){
+        const batch=await Promise.allSettled(weightFiles.slice(offset,Math.min(offset+4,weightScanCap)).map(inspectWeight));
+        for(const result of batch)if(result.status==="rejected")throw result.reason;
+      }
     }
 
     req.onStage?.("reading_configuration_and_code");
@@ -1112,16 +1131,17 @@ export async function runUnifiedHubAssessment(
     const stagedConfigs:Array<{file:typeof nonWeightFiles[number];dl:{bytes:Buffer;sha256:string;size_bytes:number}}>=[];
     for (const file of nonWeightFiles.slice(0, nonWeightScanCap)) {
       req.signal?.throwIfAborted();
-      if (file.size !== null && file.size > maxConfigBytes) {
-        skippedFiles.push({ path: file.path, reason: `exceeds_config_cap (${file.size} B > ${maxConfigBytes} B)` });
+      if (file.size !== null && file.size > metadataCap(file.path)) {
+        skippedFiles.push({ path: file.path, reason: `exceeds_config_cap (${file.size} B > ${metadataCap(file.path)} B)` });
         continue;
       }
       try {
         if (file.size === null) throw new HubOrchestratorError("unknown_file_size", `Cannot range-read '${file.path}' because the Hub tree omitted its size.`, 422);
         const dl = await readHfFileRange(resolved.parsed, resolved.resolved_sha, file.path, file.size, {
           token,
-          timeoutMs: 10_000,
-          maxBytes: maxConfigBytes,
+          expectedSha256:file.expected_sha256,
+          timeoutMs: 60_000,
+          maxBytes: metadataCap(file.path),
           byteBudget: repoByteBudget,
         });
         const textContent = dl.bytes.toString("utf8");
@@ -1239,6 +1259,12 @@ export async function runUnifiedHubAssessment(
       tool_execution_gaps:toolExecutionGaps,
       onnx_external_data:externalLinks,
     };
+    hfCoverage.security_scope=summarizeStaticScope({listing_complete:hfCoverage.repository_listing_complete,inventory:hfCoverage.file_inventory,scanned:scannedFiles,skipped:skippedFiles,tool_gaps:toolExecutionGaps,metadata_warnings:hfCoverage.metadata_warnings});
+    const scanStage=stages.find(stage=>stage.stage==="model_scan");
+    if(scanStage&&hfCoverage.security_scope.status==="INCOMPLETE"){
+      if(scanStage.status==="completed")scanStage.status="partial";
+      scanStage.detail+=` ${hfCoverage.security_scope.format_scope_gaps.length} format/engine coverage gap(s) require review.`;
+    }
   } else if (parsed.provider === "ollama" && parsed.ollama) {
     // Pull OCI manifest from Ollama Registry without downloading multi-GB weights
     const dl = await fetchBoundedHubBytes(

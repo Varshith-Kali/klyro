@@ -268,3 +268,8 @@ Ollama assessments now inspect model blobs as GGUF using bounded ranges, alongsi
 CycloneDX downloads now project the internal inventory into the standard 1.6 structure. Signed downloads preserve source evidence and include the projected export with a separate SHA-256/Ed25519 proof. The internal `/api/sbom/:id` response is an inventory contract, not a standard CycloneDX document. The export is regression-tested against the schema bundled in the pinned cdxgen tool installation. Use `node --import tsx scripts/test-instance.mjs --suite=none --ollama-assessment` for a real remote Ollama check and independent export-schema/signature verification.
 
 Scanner CLI processes receive a reduced environment with provider credential variables excluded and offline/telemetry settings; detected token patterns are redacted before exports. This is not OS-level sandboxing. Run untrusted-artifact analysis in an appropriately isolated deployment before production use.
+
+
+### Streaming tokenizer dependency
+
+The scanner lock includes ijson 3.6.0 for bounded original-tokenizer traversal. Rebuild the scanner environment with the documented native bootstrap if Doctor reports Streaming tokenizer parser unavailable. ModelAudit version availability alone does not prove this adapter dependency is installed. Large-model static security inspection is the default; full numerical/integrity transfer remains optional and consumes the configured GiB budget. Structural runs use a 256 MiB repository transfer bound, with 64 MiB reserved only for recognized tokenizer/index JSON and 25 MiB for other metadata. Always review format and engine gaps before interpreting an assessment.

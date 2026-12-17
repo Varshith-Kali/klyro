@@ -1,3 +1,4 @@
+import {runBoundedProcess} from "./bounded-process.ts";
 import {
   findSuggestedFreePort,
   isPortFree,
@@ -72,6 +73,13 @@ export async function runWardenDoctor(options?: {
         fix_command: "pwsh -File tools/bootstrap_tools.ps1 -RebuildScanEnvironment", failure_mode_id: "FM-SCANNER-PYTHON", latency_ms: 0 });
       report.warn_count++;
     }
+  }
+  const scannerPython=path.join(path.dirname(scannerConfig),process.platform==="win32"?"Scripts/python.exe":"bin/python");
+  if(fs.existsSync(scannerPython)){
+    const started=performance.now();let available=false,version="unavailable";
+    try{const result=await runBoundedProcess(scannerPython,["-c","import ijson;print(ijson.__version__)"],{env:Object.fromEntries(["PATH","Path","SystemRoot","WINDIR","TEMP","TMP","USERPROFILE"].filter(name=>process.env[name]).map(name=>[name,process.env[name]])),timeoutMs:5000,maxBytes:4096});version=result.stdout.trim();available=result.code===0&&version==="3.6.0";}catch{available=false;}
+    report.checks.push({id:"scanner-streaming-json",name:"Streaming tokenizer parser",category:"runtime",status:available?"PASS":"FAIL",value:version,reason:available?"Bounded original-file tokenizer traversal; no model loading":"Pinned ijson dependency missing or incompatible; tokenizer coverage is incomplete",fix_command:available?"":"pwsh -File tools/bootstrap_tools.ps1 -RebuildScanEnvironment",failure_mode_id:available?"":"FM-TOKENIZER-PARSER",latency_ms:performance.now()-started});
+    if(available)report.pass_count++;else report.fail_count++;
   }
   report.pass_count += engineChecks.filter((check) => check.status === "PASS").length;
   report.warn_count += engineChecks.filter((check) => check.status === "WARN").length;

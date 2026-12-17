@@ -1,3 +1,4 @@
+import {parseStrictJsonObject} from "./strict-json.ts";
 import crypto from "node:crypto";
 import {inspectRemotePayload} from "./remote-payload.ts";
 import {OnnxStreamAnalyzer} from "./onnx-stream-analysis.ts";
@@ -166,7 +167,7 @@ export function auditSafeTensorsShardIndex(
   const findings: TieredScanFinding[] = [];
   let parsed: { weight_map?: Record<string, unknown> };
   try {
-    parsed = JSON.parse(indexJsonText) as { weight_map?: Record<string, unknown> };
+    parsed = parseStrictJsonObject(indexJsonText) as { weight_map?: Record<string, unknown> };
   } catch (err) {
     findings.push({
       code: "ST-IDX-INVALID-JSON",
@@ -1243,7 +1244,10 @@ export async function scanRemoteArtifactTiered(params: {
 
   if (low.endsWith(".pt") || low.endsWith(".pth") || low.endsWith(".bin") || low.endsWith(".ckpt")) {
     // Peek first 4 bytes to distinguish PyTorch ZIP vs legacy non-ZIP pickle
-    const peek = await readHttpRange(params.url, 0, Math.min(params.totalBytes - 1, 3), params.options);
+    const peek = await readHttpRange(params.url, 0, Math.min(params.totalBytes - 1, 15), params.options);
+    if(peek.bytes.length===16&&peek.bytes.subarray(0,12).toString("ascii")==="GPT-OSS v1.0"&&peek.bytes.readUInt32LE(12)===0){
+      return {file_name:params.fileName,format:"unknown",tier_used:0,coverage_class:"PARTIAL",severity_ladder:"REVIEW",bytes_inspected:16,bytes_skipped:params.totalBytes-16,total_bytes:params.totalBytes,range_requests:1,coverage_reason:"GPT-OSS Metal v1.0 container recognized. Its model/tokenizer metadata and tensor layout require a dedicated analyzer; it is not a Pickle stream. SafeTensors variants are inspected separately.",undetectable_classes:["gpt_oss_metal_container_metadata_and_layout"],integrity:verifyArtifactIntegrity(null,{expectedSha256:params.expectedSha256}),findings:[{code:"METAL-CONTAINER-UNSUPPORTED",severity:"info",category:"coverage_gap",title:"GPT-OSS Metal container requires dedicated format inspection",evidence:["Magic/version recognized; metadata/layout analysis not performed"]}],metadata:{recognized_format:"GPT-OSS Metal v1.0",analysis_complete:false}};
+    }
     if (peek.bytes.length >= 4 && peek.bytes.readUInt32LE(0) === 0x04034b50) {
       return scanRemoteZipModel(params.url, params.fileName, params.totalBytes, params.options, "pytorch_zip");
     }

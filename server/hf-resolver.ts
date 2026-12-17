@@ -106,6 +106,9 @@ const CONFIG_EXACT_NAMES = new Set([
   "config.json",
   "tokenizer_config.json",
   "tokenizer.json",
+  "tiktoken.model",
+  "usage_policy",
+  "dtypes.json",
   // Tokenizer vocabularies and merge rules directly affect tokenization and
   // can carry malformed or adversarial content; account for them explicitly.
   "vocab.json",
@@ -970,8 +973,7 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
     if (entries.length > 0) throw err;
     if (err instanceof HfResolverError && err.code === "not_found_404" && Array.isArray(meta.siblings)) {
       entries = meta.siblings.map((s) => ({ path: s.rfilename, type: "file", size: s.size, lfs: s.lfs }));
-    } else if (Array.isArray(meta.siblings) && !(err instanceof HfResolverError && err.code === "ssrf_redirect_blocked")) {
-      entries = meta.siblings.map((s) => ({ path: s.rfilename, type: "file", size: s.size, lfs: s.lfs }));
+
     } else {
       throw err;
     }
@@ -979,10 +981,11 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
 
   // Fetch config.json if present to resolve auto_map custom Python files
   let configJson: Record<string, unknown> | null = null;
+  let configResolutionWarning:string|null=null;
   const configEntry = entries.find((e) => e.path === "config.json" && inspectRepoPathSafety(e).safe);
   if (configEntry && Number.isSafeInteger(configEntry.size) && Number(configEntry.size) > 0) {
     try {
-      const lfsSha = configEntry.lfs?.oid?.match(/^sha256:([a-f0-9]{64})$/i)?.[1];
+      const lfsSha = configEntry.lfs?.oid?.replace(/^sha256:/, "").match(/^[a-f0-9]{64}$/i)?.[0];
       const cfg = await readHfFileRange(parsed, resolvedSha, "config.json", Number(configEntry.size), {
         ...opts,
         maxBytes: 1024 * 1024,
@@ -991,10 +994,12 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
       configJson = JSON.parse(cfg.bytes.toString("utf8")) as Record<string, unknown>;
     } catch {
       configJson = null;
+      configResolutionWarning="auto_map_not_resolved: root config could not be verified or parsed; declared runtime references may be incomplete";
     }
   }
 
   const selectionPlan = selectSecurityRelevantFiles(entries, configJson);
+  if(configResolutionWarning)selectionPlan.metadata_warnings.push(configResolutionWarning);
   const digestByPath=new Map(entries.map(entry=>[entry.path,entry.lfs?.oid?.replace(/^sha256:/, "").match(/^[a-f0-9]{64}$/i)?.[0]]));
   for(const file of [...selectionPlan.selected,...selectionPlan.skipped])if(digestByPath.get(file.path))file.expected_sha256=digestByPath.get(file.path);
 

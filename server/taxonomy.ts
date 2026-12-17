@@ -435,7 +435,7 @@ export function classifyInputTaxonomy(fileName: string, bytes?: Buffer): Taxonom
   if (isPromptAsset(lower) || lower.endsWith(".prompt") || lower.endsWith(".prompt.yaml") || lower.endsWith(".prompt.md") || lower.endsWith(".prompt.txt")) {
     return INPUT_TAXONOMY.find((e) => e.id === "prompt_template")!;
   }
-  if (lower.endsWith("_config.json") || ["config.json","tokenizer.json","tekken.json","vocab.json","vocab.txt","merges.txt","preprocessor_config.json"].includes(lower)) {
+  if (lower.endsWith("_config.json") || ["config.json","dtypes.json","tiktoken.model","tokenizer.json","tekken.json","vocab.json","vocab.txt","merges.txt","preprocessor_config.json"].includes(lower)) {
     return INPUT_TAXONOMY.find((e) => e.id === "model_card_tokenizer")!;
   }
   if (
@@ -823,12 +823,27 @@ export function inspectByTaxonomy(
 
     if (entry.id === "model_card_tokenizer") {
       let activeConfigurationText=text;
+      if(path.basename(fileName).toLowerCase()==="tiktoken.model"){
+        const ranks=new Set<number>();let valid=true;
+        for(const line of text.trimEnd().split(/\r?\n/)){
+          const match=/^([A-Za-z0-9+/]+={0,2}) ([0-9]+)$/.exec(line);
+          if(!match||!Number.isSafeInteger(Number(match[2]))||ranks.has(Number(match[2]))||Buffer.from(match[1],"base64").toString("base64")!==match[1]){valid=false;break;}
+          ranks.add(Number(match[2]));
+        }
+        if(!valid)findings.push(makeFinding(hash,"high","artifact_integrity","Malformed tiktoken vocabulary","AUR-TIKTOKEN-001","tokenizer_structure",["Invalid original base64/rank row or duplicate rank"],"Repair tokenizer vocabulary.","LLM05: Supply Chain Vulnerabilities","AML.T0010","CWE-20"));
+        activeConfigurationText="";
+      }
       if(fileName.toLowerCase().endsWith(".json")){
         try {
           const parsed=JSON.parse(text);
           if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Expected an object");
           if(path.basename(fileName).toLowerCase()==="vocab.json"&&Object.values(parsed).some(value=>!Number.isSafeInteger(value)||Number(value)<0))throw new Error("Vocabulary token IDs must be nonnegative safe integers");
           if(path.basename(fileName).toLowerCase()==="vocab.json")activeConfigurationText="";
+          if(path.basename(fileName).toLowerCase()==="tokenizer.json"){
+            const model=parsed.model;
+            if(!model||typeof model!=="object"||!model.vocab||typeof model.vocab!=="object")throw new Error("Expected tokenizer vocabulary");
+            activeConfigurationText=JSON.stringify({...parsed,added_tokens:undefined,model:{...model,vocab:undefined,merges:undefined}});
+          }
           if(path.basename(fileName).toLowerCase()==="tekken.json"){
             if(!parsed.config||typeof parsed.config!=="object"||!Array.isArray(parsed.vocab)||!parsed.vocab.length)throw new Error("Expected Tekken config and vocabulary");
             const ranks=new Set<number>();

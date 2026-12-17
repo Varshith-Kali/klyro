@@ -12,20 +12,18 @@ const validate=ajv.compile(JSON.parse(fs.readFileSync(path.join(schemaDir,"bom-1
 async function assessTarget(target){
  const started=performance.now(),full=process.env.TEST_FULL_REMOTE_PAYLOAD==="1",payload={hub_url:"hf://"+target,project_id:"real-unified-assessment",inspect_payload:full};
  let response,body,jobId=null;
- if(full){
+ {
    const queued=await fetch(base+"/api/hub/assessments",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(30000)});
    const created=await queued.json();if(queued.status!==202)throw new Error("Async assessment enqueue failed: "+JSON.stringify(created));jobId=created.job_id;
    for(let poll=0;poll<3700;poll++){
      const statusResponse=await fetch(base+created.status_url,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(30000)}),job=await statusResponse.json();
      if(!statusResponse.ok)throw new Error("Assessment polling failed");
-     if(poll%15===0)console.log(JSON.stringify({job_id:jobId,state:job.state,checkpoint:job.checkpoint}));
+     if(poll%30===0)console.log(JSON.stringify({job_id:jobId,state:job.state,checkpoint:job.checkpoint}));
      if(job.state==="done"){body=job.result;response={status:201};break;}
      if(["failed","timed_out"].includes(job.state))throw new Error("Assessment failed: "+job.error);
      await new Promise(resolve=>setTimeout(resolve,1000));
    }
    if(!body)throw new Error("Assessment polling exceeded its bound");
- }else{
-   response=await fetch(base+"/api/hub/assess",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(300000)});body=await response.json();
  }
  const assessmentMs=performance.now()-started,id=crypto.createHash("sha256").update(target).digest("hex").slice(0,12);
  fs.writeFileSync(path.join(directory,"unified-"+id+".private.json"),JSON.stringify(body,null,2));

@@ -16,7 +16,11 @@ try{
   await page.getByLabel("Search saved scans",{exact:true}).waitFor();
   await page.getByLabel("Search saved scans",{exact:true}).fill(summary.scan_id);await page.getByRole("region",{name:"Repository scan inventory table",exact:true}).getByRole("button").click();
   const coverage=page.getByLabel("Full payload analysis coverage",{exact:true});await coverage.waitFor();const text=await coverage.innerText(),expected=summary.payload_analysis_summary;
-  assert(text.includes(`${expected.complete_files} / ${expected.eligible_files}`));
+  assert(expected.requested?text.includes(`${expected.complete_files} / ${expected.eligible_files}`):text.includes("not requested"));
+  const savedResponse=await fetch(base+"/api/scans/"+summary.scan_id,{headers:{Authorization:"Bearer "+process.env.TEST_INSTANCE_TOKEN}});assert(savedResponse.ok);
+  const saved=await savedResponse.json(),scope=saved.hf_repository_scan?.security_scope;
+  if(scope){const staticCoverage=await page.getByLabel("Static security inspection scope",{exact:true}).innerText();assert(staticCoverage.includes(`${scope.inspected_files} / ${scope.selected_files}`));}
+
   if(summary.artifacts.some(artifact=>artifact.path.endsWith(".onnx_data"))){const external=page.getByLabel("ONNX external tensor coverage",{exact:true});await external.waitFor();await external.locator("summary").click();assert(!await external.innerText().then(text=>text.includes("NOT_INSPECTED")));}
   for(const artifact of summary.artifacts.filter(artifact=>artifact.payload_analysis?.nodes_inspected!==undefined))assert(await page.getByText(new RegExp(`ONNX:.*${artifact.payload_analysis.nodes_inspected} nodes`)).count()>0,"ONNX graph counters missing from UI");
   for(const artifact of summary.artifacts.filter(artifact=>artifact.payload_analysis)){
@@ -31,7 +35,7 @@ try{
   assert.equal(bundle.cyclonedx.components.length,summary.aisbom_components);assert(bundle.cyclonedx.metadata.component.name.includes(summary.target.split("@")[0]));
   await page.screenshot({path:path.join(dir,summary.scan_id+"-saved-aisbom.png"),fullPage:true});
   await page.locator('nav[aria-label="Primary navigation"]').getByRole("button",{name:"Scan Results",exact:true}).click();await page.getByLabel("Search saved scans",{exact:true}).waitFor();
-  observations.push({scan_id:summary.scan_id,target:summary.target,coverage_text:text,components:bundle.cyclonedx.components.length,signature_verified:true});
+  observations.push({scan_id:summary.scan_id,target:summary.target,coverage_text:text,security_scope:scope,components:bundle.cyclonedx.components.length,signature_verified:true});
  }
  assert.deepEqual(errors,[]);
 }catch(error){errors.push(error.message);await page.screenshot({path:path.join(dir,"saved-scan-ui-failure.png"),fullPage:true}).catch(()=>{});throw error;}finally{await browser.close();fs.writeFileSync(path.join(dir,"saved-scan-ui.json"),JSON.stringify({evidence_class:"REAL_UI_SAVED_REMOTE_SCAN",observations,errors},null,2));}

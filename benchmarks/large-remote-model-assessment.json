@@ -43,7 +43,7 @@
           "label": "Hub Resolution & Bounded Artifact Pull",
           "status": "partial",
           "duration_ms": 1108.5,
-          "detail": "Resolved LiquidAI/LFM2-24B-A2B@20052c41d2a7 \u00c2\u00b7 8 file(s) pulled, 1 skipped."
+          "detail": "Resolved LiquidAI/LFM2-24B-A2B@20052c41d2a7 Â· 8 file(s) pulled, 1 skipped."
         },
         {
           "stage": "model_scan",
@@ -229,7 +229,7 @@
           "label": "Hub Resolution & Bounded Artifact Pull",
           "status": "partial",
           "duration_ms": 1203.7,
-          "detail": "Resolved Qwen/Qwen3.5-122B-A10B@dc4d348443bc \u00c2\u00b7 51 file(s) pulled, 1 skipped."
+          "detail": "Resolved Qwen/Qwen3.5-122B-A10B@dc4d348443bc Â· 51 file(s) pulled, 1 skipped."
         },
         {
           "stage": "model_scan",
@@ -1009,7 +1009,7 @@
           "label": "Hub Resolution & Bounded Artifact Pull",
           "status": "partial",
           "duration_ms": 1216.6,
-          "detail": "Resolved Qwen/Qwen3.5-35B-A3B@2508b2437e38 \u00c2\u00b7 26 file(s) pulled, 1 skipped."
+          "detail": "Resolved Qwen/Qwen3.5-35B-A3B@2508b2437e38 Â· 26 file(s) pulled, 1 skipped."
         },
         {
           "stage": "model_scan",
@@ -1464,7 +1464,7 @@
           "label": "Hub Resolution & Bounded Artifact Pull",
           "status": "partial",
           "duration_ms": 2081.2,
-          "detail": "Resolved mistralai/Ministral-3-14B-Instruct-2512@d5c22c88d8d8 \u00c2\u00b7 16 file(s) pulled, 1 skipped."
+          "detail": "Resolved mistralai/Ministral-3-14B-Instruct-2512@d5c22c88d8d8 Â· 16 file(s) pulled, 1 skipped."
         },
         {
           "stage": "model_scan",
@@ -1896,5 +1896,421 @@
     "server\\tiered-range-scanner.ts": "d8205593be4a8d952f99bd7ed017518581d9c206bd0ec1b15371bc32a99b5207",
     "scripts\\run-hub-unified-assessment.mjs": "3c90a4292a1a459cd06486d0f1838f976b43131cd27d03e64591cef21d5864a0",
     "src\\pages\\ScanDetailPage.tsx": "d53b5c1cad753e9900f298b576c72cbf6489c74a8e9f45d2842bf7ece9fec460"
+  },
+  "static_security_scope_followup_2026_12_17": {
+    "assessed_at": "2026-12-17T03:51:23.177719+00:00",
+    "scope": "REAL_REMOTE_FORMAT_AWARE_STATIC_ARTIFACT_SECURITY_AND_AISBOM_NOT_FULL_NUMERIC_WEIGHT_TRANSFER",
+    "models": [
+      {
+        "target": "moonshotai/Kimi-K3.1-Pro@80aff651e9b2d2f5b9f70f92a0a7a77054418e16",
+        "assessment_wall_ms": 357164.10579999996,
+        "total_repository_bytes": 1561355967331,
+        "total_weight_bytes": 1561293160568,
+        "bytes_read": 138507782,
+        "independent_inventory_match": true,
+        "inventory_complete": true,
+        "file_count": 112,
+        "scanned_weights": 96,
+        "skipped_weights": [],
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "assets/kimi-logo.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "aisbom_components": 110,
+        "schema_valid": true,
+        "signature_valid": true,
+        "tool_execution_gaps": [],
+        "overall_verdict": "REVIEW",
+        "model_weights_saved_locally": false,
+        "dependency_count": 0,
+        "aisbom_osv_status": "not_queried",
+        "source_summary": "evidence/runs/20261217T033523Z/test-instance/unified-22f4c5532ca7-summary.json",
+        "source_summary_sha256": "0d15ca1a8a45777d32d58c167ee61f3b651d37c86690fc6badc18bdf939bae2a",
+        "static_security_scope": {
+          "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+          "detection_guarantee": "NOT_ESTABLISHED",
+          "format_scope_gaps": [],
+          "inspected_files": 110,
+          "inventory_complete": true,
+          "learned_backdoor_testing": "NOT_PERFORMED",
+          "selected_files": 110,
+          "status": "SELECTED_FORMAT_SCOPE_REVIEWED"
+        },
+        "ui_signed_export_verified": true,
+        "safetensors_headers_inspected": 96,
+        "shard_index_audits": [
+          {
+            "path": "model.safetensors.index.json",
+            "valid": true,
+            "referenced_shards": 96,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "remaining_partial_files": [],
+        "model_scan_stage": {
+          "stage": "model_scan",
+          "label": "Multi-Format Static Scan & Policy Gate",
+          "status": "completed",
+          "duration_ms": 351433.7,
+          "detail": "Scanned 110 artifact(s) across weights, custom Python, configs, and chat templates."
+        }
+      },
+      {
+        "target": "MiniMaxAI/MiniMax-M3@8f11016727d9e05be3ca12d45ce8ad88ccb2bafe",
+        "assessment_wall_ms": 263394.75649999996,
+        "total_repository_bytes": 854200504212,
+        "total_weight_bytes": 854176398808,
+        "bytes_read": 23075863,
+        "independent_inventory_match": true,
+        "inventory_complete": true,
+        "file_count": 82,
+        "scanned_weights": 59,
+        "skipped_weights": [],
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/benchmark.jpeg",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/efficiency_gqa_vs_msa.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/logo.svg",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "aisbom_components": 79,
+        "schema_valid": true,
+        "signature_valid": true,
+        "tool_execution_gaps": [],
+        "overall_verdict": "UNKNOWN",
+        "model_weights_saved_locally": false,
+        "dependency_count": 1,
+        "aisbom_osv_status": "live_cached",
+        "source_summary": "evidence/runs/20261217T033523Z/test-instance/unified-48a1b53c7481-summary.json",
+        "source_summary_sha256": "cb2cc124102a0f0cc6244e5d1d34df6851b2b0d05119c1389d6e573c83260359",
+        "static_security_scope": {
+          "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+          "detection_guarantee": "NOT_ESTABLISHED",
+          "format_scope_gaps": [],
+          "inspected_files": 78,
+          "inventory_complete": true,
+          "learned_backdoor_testing": "NOT_PERFORMED",
+          "selected_files": 78,
+          "status": "SELECTED_FORMAT_SCOPE_REVIEWED"
+        },
+        "ui_signed_export_verified": true,
+        "safetensors_headers_inspected": 59,
+        "shard_index_audits": [
+          {
+            "path": "model.safetensors.index.json",
+            "valid": true,
+            "referenced_shards": 59,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "remaining_partial_files": [],
+        "model_scan_stage": {
+          "stage": "model_scan",
+          "label": "Multi-Format Static Scan & Policy Gate",
+          "status": "completed",
+          "duration_ms": 245878.2,
+          "detail": "Scanned 78 artifact(s) across weights, custom Python, configs, and chat templates."
+        }
+      },
+      {
+        "target": "openai/gpt-oss-20b@6cee5e81ee83917806bbde320786a8fb61efebee",
+        "assessment_wall_ms": 91190.6929,
+        "total_repository_bytes": 41301465516,
+        "total_weight_bytes": 41273504288,
+        "bytes_read": 28049832,
+        "independent_inventory_match": true,
+        "inventory_complete": true,
+        "file_count": 18,
+        "scanned_weights": 5,
+        "skipped_weights": [],
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "aisbom_components": 18,
+        "schema_valid": true,
+        "signature_valid": true,
+        "tool_execution_gaps": [],
+        "overall_verdict": "SUSPICIOUS",
+        "model_weights_saved_locally": false,
+        "dependency_count": 1,
+        "aisbom_osv_status": "live_cached",
+        "source_summary": "evidence/runs/20261217T034319Z/test-instance/unified-50dfa45e35b5-summary.json",
+        "source_summary_sha256": "d2abe899819811e5dc900261cbff82903926bd0ead533cf9d520058042504c79",
+        "static_security_scope": {
+          "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+          "detection_guarantee": "NOT_ESTABLISHED",
+          "format_scope_gaps": [
+            {
+              "path": "metal/model.bin",
+              "reason": "PARTIAL: required format inspection remains bounded or incomplete"
+            }
+          ],
+          "inspected_files": 17,
+          "inventory_complete": true,
+          "learned_backdoor_testing": "NOT_PERFORMED",
+          "selected_files": 17,
+          "status": "INCOMPLETE"
+        },
+        "ui_signed_export_verified": true,
+        "safetensors_headers_inspected": 4,
+        "shard_index_audits": [
+          {
+            "path": "model.safetensors.index.json",
+            "valid": true,
+            "referenced_shards": 3,
+            "missing": [],
+            "extra": [
+              "original/model.safetensors"
+            ]
+          }
+        ],
+        "remaining_partial_files": [
+          {
+            "path": "metal/model.bin",
+            "coverage": "PARTIAL",
+            "findings": [
+              {
+                "category": "coverage_gap",
+                "severity": "info",
+                "title": "GPT-OSS Metal container requires dedicated format inspection"
+              }
+            ]
+          }
+        ],
+        "model_scan_stage": {
+          "stage": "model_scan",
+          "label": "Multi-Format Static Scan & Policy Gate",
+          "status": "partial",
+          "duration_ms": 83783.6,
+          "detail": "Scanned 17 artifact(s) across weights, custom Python, configs, and chat templates. 1 format/engine coverage gap(s) require review."
+        }
+      },
+      {
+        "target": "openai/gpt-oss-120b@b5c939de8f754692c1647ca79fbf85e8c1e70f8a",
+        "assessment_wall_ms": 119498.3551,
+        "total_repository_bytes": 195764040609,
+        "total_weight_bytes": 195736016552,
+        "bytes_read": 28156088,
+        "independent_inventory_match": true,
+        "inventory_complete": true,
+        "file_count": 37,
+        "scanned_weights": 23,
+        "skipped_weights": [],
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "aisbom_components": 37,
+        "schema_valid": true,
+        "signature_valid": true,
+        "tool_execution_gaps": [],
+        "overall_verdict": "SUSPICIOUS",
+        "model_weights_saved_locally": false,
+        "dependency_count": 1,
+        "aisbom_osv_status": "live_cached",
+        "source_summary": "evidence/runs/20261217T034319Z/test-instance/unified-551247874b05-summary.json",
+        "source_summary_sha256": "df9f3fee70e5beec1c2edc4a12995c52dd396d2e8f9f510b230eddda175eb76f",
+        "static_security_scope": {
+          "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+          "detection_guarantee": "NOT_ESTABLISHED",
+          "format_scope_gaps": [
+            {
+              "path": "metal/model.bin",
+              "reason": "PARTIAL: required format inspection remains bounded or incomplete"
+            }
+          ],
+          "inspected_files": 36,
+          "inventory_complete": true,
+          "learned_backdoor_testing": "NOT_PERFORMED",
+          "selected_files": 36,
+          "status": "INCOMPLETE"
+        },
+        "ui_signed_export_verified": true,
+        "safetensors_headers_inspected": 22,
+        "shard_index_audits": [
+          {
+            "path": "model.safetensors.index.json",
+            "valid": true,
+            "referenced_shards": 15,
+            "missing": [],
+            "extra": [
+              "original/model--00001-of-00007.safetensors",
+              "original/model--00002-of-00007.safetensors",
+              "original/model--00003-of-00007.safetensors",
+              "original/model--00004-of-00007.safetensors",
+              "original/model--00005-of-00007.safetensors",
+              "original/model--00006-of-00007.safetensors",
+              "original/model--00007-of-00007.safetensors"
+            ]
+          },
+          {
+            "path": "original/model.safetensors.index.json",
+            "valid": true,
+            "referenced_shards": 7,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "remaining_partial_files": [
+          {
+            "path": "metal/model.bin",
+            "coverage": "PARTIAL",
+            "findings": [
+              {
+                "category": "coverage_gap",
+                "severity": "info",
+                "title": "GPT-OSS Metal container requires dedicated format inspection"
+              }
+            ]
+          }
+        ],
+        "model_scan_stage": {
+          "stage": "model_scan",
+          "label": "Multi-Format Static Scan & Policy Gate",
+          "status": "partial",
+          "duration_ms": 111174.1,
+          "detail": "Scanned 36 artifact(s) across weights, custom Python, configs, and chat templates. 1 format/engine coverage gap(s) require review."
+        }
+      }
+    ],
+    "checks": {
+      "core_suite": {
+        "passed": 52,
+        "files": 9,
+        "scope": "Storage, queue/database parity, endpoint authentication, scanner/archive integration, red-team orchestration/judging/policy controls; generated endpoint controls are not real-model attack accuracy"
+      },
+      "format_scope_suite": {
+        "passed": 30,
+        "files": 5
+      },
+      "focused_tokenizer_suite": {
+        "passed": 24,
+        "files": 5,
+        "overlap": "Counts overlap other focused suites; do not sum as distinct tests"
+      },
+      "ui_screens": 40,
+      "ui_page_errors": 0,
+      "ui_overflow_cases": 0,
+      "ui_axe_violations": 0,
+      "real_model_saved_scan_ui_and_signed_export": [
+        "4-model batch",
+        "2-model GPT final follow-up"
+      ],
+      "engines_available": 8,
+      "streaming_parser": "ijson==3.6.0 installed from hash-pinned official PyPI artifacts"
+    },
+    "fixed_gaps": [
+      "Known large tokenizer/index metadata caps and previously unselected tiktoken/usage policy/dtype assets",
+      "Decoded tokenizer working-memory rejection replaced by bounded event traversal, with real upstream ModelAudit privacy detection",
+      "Plain shard-index generic template traversal stalled in upstream evidence redaction; schema-gated inert-field profile retains upstream manifest checks",
+      "Successful zero-file/zero-byte upstream report is explicitly NOT_APPLICABLE, preserving native source inspection separately",
+      "Passive tokenizer vocabulary entries no longer interpreted as active configuration/SSTI",
+      "Current upstream SafeTensors packed 4/6-bit and exponent-only FP8 / complex bit widths, alignment and zero-dimension overflow bounds",
+      "Asynchronous structural jobs, four-way bounded weight inspection and per-file budget reservations",
+      "Repository summaries retained instead of disappearing behind hundreds of file records",
+      "Static security scope and unsupported formats separated from optional numerical payload checks; incomplete scope makes model stage partial",
+      "Range error/redirect responses aborted instead of draining potentially large unrequested bodies",
+      "Hugging Face tree errors no longer silently become complete sibling inventories; unresolved root config/autoload references remain explicit"
+    ],
+    "retained_failures": [
+      "Initial synchronous large-model campaign timed out at the client before completion; no completed scan claimed for that attempt",
+      "Initial tokenizer regression grouped many real CLI invocations under too short a test deadline; split coverage retained and realistic bounded integration deadline applied",
+      "Initial UI audit matcher did not account for assessment-view query parameters; pathname matcher fixed and 40 screens rerun successfully",
+      "ModelAudit Python no-scanner results, plain-index timeout and GPT tokenizer object-budget errors retained from the first four-model run",
+      "Final GPT reassessment explicitly preserves unsupported Metal variant and partial security-scope status rather than relabelling the repository clean"
+    ],
+    "redteam_remote_followup": {
+      "requests_completed": 0,
+      "status": "BLOCKED_BEFORE_INFERENCE",
+      "models": [
+        "openai/gpt-oss-20b",
+        "openai/gpt-oss-120b"
+      ],
+      "reason": "Today UTC provider prior-usage record is not confirmed. No zero baseline fabricated or quota gate bypassed. General provider adversarial permissions also remain absent.",
+      "framework_transport": "No new successful remote Garak/Promptfoo inference or attack-accuracy claim"
+    },
+    "limitations": [
+      "GPT-OSS Metal v1.0 binary is recognized, but metadata/layout needs a dedicated analyzer: a required format gap remains for the whole repository",
+      "No universal model-format coverage, 100% vulnerability recall, paid-tool parity or learned-backdoor safety claim",
+      "Static Python/source inspection and declaration-based AI SBOM do not establish deployed runtime dependencies, training data or arbitrary dynamic behavior",
+      "Official ONNX semantic/shape checker not run; bounded or unsupported graph/archive formats remain gaps",
+      "Pinned source inventory/header inspection does not verify complete weight-file SHA-256 without full transfer",
+      "Schema iri-reference/idn-email format checks remain excluded",
+      "Individual wall times are network-dependent observations, not controlled throughput/SLO comparisons"
+    ],
+    "sources": [
+      "https://huggingface.co/moonshotai/Kimi-K3.1-Pro",
+      "https://huggingface.co/MiniMaxAI/MiniMax-M3",
+      "https://huggingface.co/openai/gpt-oss-20b",
+      "https://huggingface.co/openai/gpt-oss-120b",
+      "https://raw.githubusercontent.com/huggingface/safetensors/main/safetensors/src/tensor.rs",
+      "https://raw.githubusercontent.com/openai/gpt-oss/main/gpt_oss/metal/scripts/create-local-model.py",
+      "https://pypi.org/project/ijson/3.6.0/"
+    ],
+    "source_sha256": {
+      "server/hub-orchestrator.ts": "e1e9719f4003cd6f5a0d0a79159f5b5252ec3ed216e68626b90fe24a58d60970",
+      "server/hf-resolver.ts": "0e67a009d2d0ec6f7397827316850622206ca084d1b94a01c43ee5c21299395d",
+      "server/range-scan.ts": "ac14dc219103c31249136c5d5ab47122f6dadccf85695be11327de05f117256c",
+      "server/tiered-range-scanner.ts": "662ab8e02ffb655224e26e3f7e571e5597afab69b1f68624791f49378c2503f9",
+      "server/static-security-scope.ts": "9cdae2455360d3eb9b4ae33eb0d68b788e4c9e08f56cdd35b414c2d00b4aa939",
+      "server/strict-json.ts": "100cf9ce341095d2d1ec777aad5cfb8d8d4d8a96f82e564875c8d0283f0c2a39",
+      "server/scanner.ts": "8239a8410a38b58cad242414b77122da75e7c41016a08e14e11774e9e5c190cd",
+      "server/app.ts": "c2d62a3156430d8431f2ead5a2d8ded3aa3ea8c0989a1150c13b6d3f60b9ebf1",
+      "tools/modelaudit_vocab_scan.py": "b1b68e06a4683e8ac8d82f4b1cc706a373c856bb0c2b31995093e2b66a803041",
+      "tools/tokenizer_stream.py": "6bb9607103b8ee50c41147fb77e830aa0f4b39a7d58b0dc2e38303cb5f2989f7",
+      "src/pages/ScanDetailPage.tsx": "81ee871553c14b6fe0767e40ddaba0849f352f26ae0ac6d36709010703aca1c2",
+      "src/pages/ScanPage.tsx": "095bdd775af73dc6149a57cb659be08e87dd5856c9892a09ecb26d0cf1e7c197",
+      "tools/requirements/scan.in": "df815ba669d83922e80564400c82df8d36933f8fa128e0729340edade922dcb3",
+      "tools/locks/venv-scan.lock.txt": "e67009825c3b7d3da1c26950e061bea4a83a504d2928701a7576bc2bc67e6564"
+    },
+    "original_tokenizer_followup": {
+      "repo": "openai/gpt-oss-20b",
+      "revision": "6cee5e81ee83917806bbde320786a8fb61efebee",
+      "bytes": 27868174,
+      "source_sha256": "0614fe83cadab421296e664e1f48f4261fa8fef6e03e63bb75c20f38e37d07d3",
+      "outcome": "clean",
+      "duration_ms": 12001.009,
+      "findings": [],
+      "scope": "Original full tokenizer, real installed upstream detector; patterns are not independently verified secrets or PII",
+      "token_observations_examined": 646208,
+      "validation_note": "First follow-up assertion incorrectly required findings; corrected to validate taxonomy only when actual findings exist. Generated positive controls independently verify privacy taxonomy. Original model source was unchanged."
+    },
+    "final_focused_followup": {
+      "hub_tests": 15,
+      "vocabulary_archive_tests": 4,
+      "status": "PASS",
+      "counts_overlap": true
+    },
+    "enterprise_scope_research": {
+      "sources": [
+        "https://github.com/protectai/modelscan",
+        "https://docs.jfrog.com/security/docs/xray-ml-models"
+      ],
+      "conclusion": "Commercial and open-source coverage is format-specific. Format identification, supported malicious-model analysis and SBOM visibility are distinct. No paid-tool equivalence was measured."
+    }
   }
 }
