@@ -38,6 +38,12 @@ async function assessTarget(target){
  const detailResponse=await fetch(base+"/api/scans/"+encodeURIComponent(scan.scan_id),{headers,signal:AbortSignal.timeout(30000)}),detail=await detailResponse.json();
  if(!detailResponse.ok||detail.hf_repository_scan?.resolved_revision!==scan.hf_repository_scan?.resolved_revision||!detail.repository_inventory_evidence?.record_hash)throw new Error("Saved scan detail lost its signed repository inventory.");
  const repo=scan.hf_repository_scan;
+ if(repo?.security_scope){
+  const coverage=exported.cyclonedx.properties?.find(property=>property.name==="klyro:assessment_coverage");
+  if(!coverage)throw new Error("Automatic AI SBOM lost repository assessment coverage");
+  const observed=JSON.parse(coverage.value);
+  if(observed.status!==repo.security_scope.status||observed.selected_files!==repo.security_scope.selected_files||JSON.stringify(observed.gaps)!==JSON.stringify(repo.security_scope.format_scope_gaps))throw new Error("Signed AI SBOM coverage differs from the model scan");
+ }
  const at=target.lastIndexOf("@"),repoId=target.slice(0,at),revision=target.slice(at+1);
  const treeResponse=await fetch(`https://huggingface.co/api/models/${repoId}/tree/${revision}?recursive=true&expand=false`,{signal:AbortSignal.timeout(30000)});
  if(!treeResponse.ok||treeResponse.headers.get("link")?.includes('rel="next"'))throw new Error("Independent pinned inventory unavailable or paginated; exact comparison not established.");

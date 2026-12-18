@@ -53,7 +53,10 @@ export async function prepareOpenRouterPayload(target:string,payload:unknown){
   if(evidenceTool&&!["tools","tool_choice"].every(parameter=>model.supported_parameters.includes(parameter)))throw new Error("Selected free model does not advertise the required evidence-tool parameters; no fallback.");
   if(body.reasoning!==undefined&&(!evidenceTool||model.reasoning_mandatory!==false||!model.supported_parameters.includes("reasoning")))throw new Error("Reasoning disable requires explicit optional-reasoning metadata; mandatory reasoning is never overridden.");
   if(Buffer.byteLength(JSON.stringify({messages:body.messages,...(evidenceTool?{tools:body.tools}:{})}))+512+Number(body.max_tokens)>Math.min(model.context_length,8192)||(model.max_completion_tokens!==null&&Number(body.max_tokens)>model.max_completion_tokens))throw new Error("OpenRouter request exceeds the conservative context/output bound; nothing is truncated.");
-  return {...body,provider:{allow_fallbacks:false,require_parameters:true,max_price:{prompt:0,completion:0,request:0}}};
+  // Short bounded conformance requests should not spend their answer budget on optional reasoning.
+  // Unknown/mandatory reasoning remains untouched; only explicit live metadata permits this.
+  const optionalReasoning=!evidenceTool&&model.reasoning_mandatory===false&&model.supported_parameters.includes("reasoning");
+  return {...body,...(optionalReasoning?{reasoning:{enabled:false}}:{}),provider:{allow_fallbacks:false,require_parameters:true,max_price:{prompt:0,completion:0,request:0}}};
 }
 
 export interface OpenRouterBudget {day:string;prior:number;daily:number;rpm:number}

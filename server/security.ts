@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import {localAdminPrincipal} from "./local-admin.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type express from "express";
 import { escapeLogControlChars, scrubSecrets, sha256Hex } from "./scanner.ts";
@@ -21,7 +22,7 @@ export interface AuthenticatedPrincipal {
   role: Role;
   tenant_id: string;
   scopes: ApiScope[];
-  auth_method: "session" | "api_key" | "env_key" | "oidc" | "anonymous";
+  auth_method: "session" | "api_key" | "env_key" | "oidc" | "anonymous" | "local_admin";
   key_id?: string;
 }
 
@@ -550,6 +551,9 @@ export async function resolveRequestPrincipal(
     if (oidc) return oidc;
   }
 
+  // Explicit credentials retain their identity and never silently elevate on failure.
+  const localAdmin=!authHeader&&!apiKeyHeader?localAdminPrincipal(req):null;
+  if(localAdmin)return localAdmin;
   return {
     username: "anonymous-viewer",
     role: "viewer",

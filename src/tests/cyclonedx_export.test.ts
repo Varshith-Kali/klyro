@@ -25,5 +25,9 @@ describe.skipIf(!fs.existsSync(path.join(schemaDirectory, "bom-1.6.schema.json")
     expect(model.metadata.component?.type).toBe("machine-learning-model");
     expect(model.dependencies?.[0].dependsOn).toContain(model.components[0]["bom-ref"]);
     expect(model.metadata.component?.properties).toContainEqual({name:"klyro:training_data_completeness",value:"NOT_ESTABLISHED"});
+    const coverage={status:"INCOMPLETE",inventory_complete:true,repository_files:3,selected_files:2,inspected_files:1,excluded_files:1,gaps:[{path:"custom.bin",reason:"unsupported format"}],detection_guarantee:"NOT_ESTABLISHED"};
+    const withCoverage=exportCycloneDx16({...internal,assessment_coverage:coverage});
+    expect(validate(withCoverage),JSON.stringify(validate.errors)).toBe(true);
+    expect(withCoverage.properties).toContainEqual({name:"klyro:assessment_coverage",value:JSON.stringify(coverage)});
   });
 });

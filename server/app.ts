@@ -807,7 +807,7 @@ export function createWardenApp(opts: WardenAppOptions) {
   // Real Onboarding Checklist (strictly computed from persisted DB records — zero fake progress)
   app.get("/api/onboarding", (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
-    const adminClaimed = hasAdminConfigured();
+    const adminClaimed = hasAdminConfigured()||p.auth_method==="local_admin";
     const scanCount = (
       db.prepare("SELECT COUNT(*) AS cnt FROM scans WHERE tenant_id = ?").get(p.tenant_id) as { cnt: number }
     ).cnt;
@@ -831,7 +831,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     const steps = [
       {
         id: "claim_admin",
-        label: "Claim administrator account or configure API key",
+        label: p.auth_method==="local_admin"?"Local testing administrator access enabled":"Claim administrator account or configure API key",
         completed: adminClaimed,
         action_screen: "overview",
       },

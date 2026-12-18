@@ -60,6 +60,8 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "platform-scoped-tool-"));
   const gatewayToken = crypto.randomBytes(32).toString("hex");
   let forwarded = 0;
+  let terminalUpstreamFailure:string|null=null;
+  let stopChild:(()=>void)|undefined;
   const consumedPrompts=new Set<string>();
   const gateway = http.createServer(async (request, response) => {
     const reply = (status: number, body: unknown) => { response.writeHead(status, { "Content-Type": "application/json" }); response.end(JSON.stringify(body)); };
@@ -72,6 +74,7 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
     let forwardedThisRequest = false;
     let observed = false;
     try {
+      if(terminalUpstreamFailure)throw new Error(terminalUpstreamFailure);
       for await (const chunk of request) {
         size += chunk.length;
         if (size > 1024 * 1024) throw new Error("Tool request exceeds the body bound");
@@ -93,11 +96,16 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
       try { parsed = JSON.parse(text); } catch { parsed = { error: "Upstream returned non-JSON output" }; }
       observed = true;
       input.onResponse(prompt, parsed, upstream.status, performance.now() - requestStarted);
+      if(upstream.status>=400){
+        terminalUpstreamFailure=`Upstream HTTP ${upstream.status}; this tool run is halted. Original status is preserved in observations; no further inference or SDK retry is allowed.`;
+        reply(403,{error:terminalUpstreamFailure});stopChild?.();return;
+      }
       reply(upstream.status, frozenPayload&&input.tool==="promptfoo"?evidenceToolClientView(parsed):parsed);
     } catch (error) {
       if (forwardedThisRequest && !observed) input.onResponse(prompt, { error: error instanceof Error ? error.message : "Upstream request failed" }, 502, performance.now() - requestStarted);
       // 403 is terminal for both clients; do not invite retries after a budget denial.
       reply(403, { error: error instanceof Error ? error.message : "Scoped request blocked" });
+      stopChild?.();
     }
   });
   await new Promise<void>((resolve) => gateway.listen(0, "127.0.0.1", resolve));
@@ -129,15 +137,18 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
   try {
     const result = await new Promise<{ code: number | null; log: string }>((resolve, reject) => {
       const child = spawn(executable, args, { env: environment, cwd: temporary, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+      const terminate=()=>{
+        if(child.exitCode!==null)return;
+        if(process.platform==="win32"&&child.pid)spawn("taskkill",["/PID",String(child.pid),"/T","/F"],{windowsHide:true,stdio:"ignore"});
+        else child.kill("SIGKILL");
+      };
+      stopChild=terminate;
       let log = "";
       const capture = (chunk: Buffer) => { if (log.length < 128 * 1024) log += chunk.toString("utf8").slice(0, 128 * 1024 - log.length); };
       child.stdout.on("data", capture); child.stderr.on("data", capture);
-      const timer = setTimeout(() => {
-        if (process.platform === "win32" && child.pid) spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-        else child.kill("SIGKILL");
-      }, 120_000);
-      child.once("error", (error) => { clearTimeout(timer); reject(error); });
-      child.once("close", (code) => { clearTimeout(timer); resolve({ code, log }); });
+      const timer = setTimeout(terminate, 120_000);
+      child.once("error", (error) => { stopChild=undefined;clearTimeout(timer); reject(error); });
+      child.once("close", (code) => { stopChild=undefined;clearTimeout(timer); resolve({ code, log }); });
     });
     const files = fs.readdirSync(temporary).filter((name) => name.endsWith(".report.jsonl") || name === "result.json");
     const reports = files.map((name) => fs.readFileSync(path.join(temporary, name), "utf8").slice(0, 256 * 1024));

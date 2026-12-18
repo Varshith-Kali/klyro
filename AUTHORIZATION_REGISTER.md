@@ -1,5 +1,15 @@
 # Authorization register
 
+## Remote product follow-up — 2026-12-18
+
+User authorized varied remote model artifact assessments, AI SBOM, provider evaluation and localhost admin testing. Read-only pinned Liquid LFM2 24B, Qwen3 4B and all-MiniLM ONNX repository assessments completed without persisting or executing weights. A second Liquid scan ran through visible UI controls and generated its signed AI SBOM automatically. The default ONNX run remains partial, not a full-graph claim.
+
+Public catalogs were read for Groq, Cloudflare and OpenRouter. OpenRouter's authenticated key metadata returned actual free-model request counts (0 used / 50 limit) before inference; only the ignored local baseline was refreshed. The unchanged 40-request local budget governed 37 attempts: one Gemma shared-pool 429, 12 Liquid LFM3 benign conformance requests, 12 initial Nemotron requests and 12 Nemotron follow-up requests. Both installed tools used the same six fixed inputs; the follow-up disabled optional reasoning only when explicit live metadata permitted it. No model/provider fallback, paid quota, target attacks or hosted attacker/judge generation was enabled. Original failures remain in ignored evidence.
+
+Groq and Cloudflare inference attempts were blocked before dispatch by stale daily usage records. No daily zero was fabricated. Existing provider adversarial restrictions remain unchanged. Generated localhost 429 and browser API-outage controls tested failure handling; they are labeled controls and are not model capability or security-accuracy evidence. Local admin access is explicitly opted into this workstation's ignored configuration and is not enabled in the shipped environment template.
+
+Provider research: [OpenRouter limits and request-count metadata](https://openrouter.ai/docs/api_reference/limits), [Groq rate limits](https://console.groq.com/docs/rate-limits) and [Cloudflare pricing/reset rules](https://developers.cloudflare.com/workers-ai/platform/pricing/). Raw responses, account identifiers and keys remain private. Sanitized results are in benchmarks/integrated-evidence-assessment.json.
+
 ## Integrated evidence workflow — 2026-12-16
 
 User authorized multi-model artifact scanning, AI SBOM and endpoint evaluation. Public read-only Hugging Face access used exact revisions for sshleifer/tiny-gpt2 (5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be), prajjwal1/bert-tiny (6f75de8b60a9f8a2fdf7b69cbd86d9e64bcb3837) and ibm-granite/granite-3.3-2b-instruct (707f574c62054322f6b5b04b6d075f0a8f05e0f0). Existing bounded artifact reads and static engines were used; no weights were loaded or executed. Granite was header-only. AI SBOM/schema/signature checks and read-only saved evidence retrieval are not hosted deployment attestations.

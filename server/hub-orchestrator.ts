@@ -1685,6 +1685,7 @@ export async function runUnifiedHubAssessment(
 
   const enrichedBom: CycloneDxAiSbom = {
     ...primaryScan.sbom,
+    ...(hfCoverage?.security_scope?{assessment_coverage:{status:hfCoverage.security_scope.status,inventory_complete:hfCoverage.repository_listing_complete,repository_files:hfCoverage.repository_file_count,selected_files:hfCoverage.security_scope.selected_files,inspected_files:hfCoverage.security_scope.inspected_files,excluded_files:hfCoverage.file_inventory.filter(file=>file.disposition!=="selected").length,gaps:hfCoverage.security_scope.format_scope_gaps,detection_guarantee:hfCoverage.security_scope.detection_guarantee}}:{}),
     model_subject:{name:parsed.display_name,revision:resolvedRevision,source_url:parsed.canonical_url,architectures:staticSurface.model_metadata.architectures,task:staticSurface.model_metadata.pipeline_tag,base_model:staticSurface.model_metadata.base_model,metadata_source:"publisher_model_card_and_repository_configs_not_independently_verified"},
     serialNumber: `urn:uuid:${crypto.randomUUID()}`,
     timestamp: new Date().toISOString(),

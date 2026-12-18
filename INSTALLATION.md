@@ -1,5 +1,13 @@
 # Windows Installation and First Run
 
+## Local UI testing access
+
+Set `KLYRO_LOCAL_ADMIN=1` in the ignored `.env`, then start the app normally with a loopback `HOST` (`127.0.0.1`, the default). The UI automatically receives `local-test-admin` access, labeled **Local testing**. This option is disabled in `.env.example`; nonlocal peers, nonlocal Host headers, cross-origin requests and forwarded requests cannot receive this access. Existing explicit credentials keep their own roles. Set it back to `0` and restart to disable. This is workstation testing access, not a deployed authentication configuration.
+
+Remote Model Scanning automatically generates a signed repository AI SBOM. Its coverage summary carries inventory completeness, selected/inspected/excluded counts and unresolved inspection gaps into the CycloneDX download. Open **AISBOM Inventory** to review the same saved model; another repository scan is unnecessary.
+
+Before the first OpenRouter campaign of a UTC day, run `node --import tsx scripts/refresh-openrouter-usage.mjs`. This reads actual free-model request counts from the provider and updates only the local usage baseline, never request caps. It refuses to overwrite a baseline once today's local ledger has receipts, avoiding duplicate accounting. Dollar usage is not a request count. Groq and Cloudflare still require fresh usage records when account-wide counts cannot be verified by the configured API access.
+
 ## Scan → AI SBOM → evidence-tool conversation
 
 1. Scan a public model repository from **Model Scanning**, or use **Hub Assessment**. Repository identity and inventory must be complete; large weights can still have explicitly partial/header-only content coverage.

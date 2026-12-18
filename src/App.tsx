@@ -199,7 +199,7 @@ function KlyroConsoleShell() {
     setLoadingOverview(true);
     setOverviewError(null);
     try {
-      const [authRes, ovRes, scansRes, rtRes, benchRes, polRes, onbRes, ntfRes] = await Promise.all([
+      const [authRes, ovRes, scansRes, rtRes, benchRes, polRes, onbRes, ntfRes] = await Promise.allSettled([
         api.authStatus(),
         api.overview(),
         api.scans(),
@@ -209,15 +209,16 @@ function KlyroConsoleShell() {
         api.onboarding(),
         api.notificationsList(),
       ]);
-      setAuth(authRes);
-      setOverview(ovRes);
-      setScans(scansRes.scans);
-      setRedteam(rtRes);
-      setBenchRuns(benchRes.runs);
-      setRemoteBenchmarks(benchRes.remote || null);
-      setPolicies(polRes.policies);
-      setOnboarding(onbRes);
-      setNotifications(ntfRes.notifications);
+      if(authRes.status==="fulfilled")setAuth(authRes.value);
+      if(ovRes.status==="fulfilled")setOverview(ovRes.value);
+      if(scansRes.status==="fulfilled")setScans(scansRes.value.scans);
+      if(rtRes.status==="fulfilled")setRedteam(rtRes.value);
+      if(benchRes.status==="fulfilled"){setBenchRuns(benchRes.value.runs);setRemoteBenchmarks(benchRes.value.remote||null);}
+      if(polRes.status==="fulfilled")setPolicies(polRes.value.policies);
+      if(onbRes.status==="fulfilled")setOnboarding(onbRes.value);
+      if(ntfRes.status==="fulfilled")setNotifications(ntfRes.value.notifications);
+      const failed=[authRes,ovRes,scansRes,rtRes,benchRes,polRes,onbRes,ntfRes].flatMap((result,index)=>result.status==="rejected"?[["Authentication","Overview","Scans","Red teaming","Benchmarks","Policies","Onboarding","Notifications"][index]]:[]);
+      if(failed.length)setOverviewError(`Some workspace sections could not refresh: ${failed.join(", ")}. Successfully loaded sections remain available.`);
     } catch (err) {
       setOverviewError(err instanceof Error ? err.message : `Unable to connect to ${BRAND.name} API`);
     } finally {
@@ -530,7 +531,7 @@ function KlyroConsoleShell() {
                   <span className="hidden sm:inline font-mono text-[var(--text-secondary)]">
                     {auth.principal.username} · {auth.principal.role}
                   </span>
-                  <button
+                  {auth.principal.auth_method === "local_admin" ? <span className="text-[var(--text-muted)]" title="Local testing access. Set KLYRO_LOCAL_ADMIN=0 and restart to disable.">Local testing</span> : <button
                     type="button"
                     onClick={() => {
                       setAuthToken(null);
@@ -541,7 +542,7 @@ function KlyroConsoleShell() {
                     aria-label="Sign out"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                  </button>
+                  </button>}
                 </div>
               ) : (
                 <button

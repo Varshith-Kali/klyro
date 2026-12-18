@@ -923,5 +923,940 @@
       "file": "evidence/runs/20261216-integrated-final/context-retest.private.json",
       "sha256": "c3356a876b0b573f467d8a619038571c78c4b4d8f36b2047228d27afdbea5d16"
     }
-  ]
+  ],
+  "followup_2026_12_18": {
+    "at": "2026-12-18T03:29:52.816Z",
+    "scope": "REAL_REMOTE_ARTIFACTS_AND_BENIGN_TWO_FRAMEWORK_PROTOCOL_EVALUATION_NOT_ADVERSARIAL_ACCURACY",
+    "scans": [
+      {
+        "target": "LiquidAI/LFM2-24B-A2B@20052c41d2a7ccca3d5325331dd54de0c4d9021e",
+        "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+        "scan_id": "SCN-7899EADDA03E",
+        "wall_ms": 46974.6956,
+        "stages": [
+          {
+            "stage": "pull",
+            "label": "Hub Resolution & Bounded Artifact Pull",
+            "status": "partial",
+            "duration_ms": 1051.9,
+            "detail": "Resolved LiquidAI/LFM2-24B-A2B@20052c41d2a7 · 8 file(s) pulled, 1 skipped."
+          },
+          {
+            "stage": "model_scan",
+            "label": "Multi-Format Static Scan & Policy Gate",
+            "status": "completed",
+            "duration_ms": 42699.5,
+            "detail": "Scanned 8 artifact(s) across weights, custom Python, configs, and chat templates."
+          },
+          {
+            "stage": "aisbom",
+            "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+            "status": "completed",
+            "duration_ms": 2089.5,
+            "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 9 component(s), 1 extracted dependency(ies), and 10 vulnerability match(es)."
+          },
+          {
+            "stage": "redteam",
+            "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+            "status": "awaiting_endpoint",
+            "duration_ms": 0,
+            "detail": "Identified 1 static alignment/template risk(s) across 7 file(s); AWAITING_INFERENCE_ENDPOINT."
+          }
+        ],
+        "inventory_complete": true,
+        "file_count": 9,
+        "bytes_read": 5744524,
+        "weight_coverage_complete": true,
+        "config_coverage_complete": true,
+        "scanned_weights": 1,
+        "skipped_weights": [],
+        "aisbom_components": 9,
+        "dependency_count": 1,
+        "schema_valid": true,
+        "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "signature_valid": true,
+        "endpoint_deployment_identity": "NOT_ATTESTED",
+        "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+        "assessment_wall_ms": 46534.409,
+        "independent_inventory_match": true,
+        "total_repository_bytes": 47693072391,
+        "total_weight_bytes": 47688305784,
+        "weight_content_coverage_complete": false,
+        "full_payload_requested": false,
+        "job_id": "JOB-448E3E9F3689",
+        "payload_analysis_summary": {
+          "requested": false,
+          "complete_files": 0,
+          "eligible_files": 1,
+          "total_weight_files": 1,
+          "bytes_streamed": 0,
+          "numerically_checked_bytes": 0,
+          "opaque_dtype_bytes": 0,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "overall_verdict": "UNKNOWN",
+        "aisbom_osv_status": "live_cached",
+        "aisbom_vulnerabilities": 10,
+        "aisbom_license": "other",
+        "model_weights_saved_locally": false,
+        "tool_execution_gaps": [],
+        "security_scope": {
+          "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+          "detection_guarantee": "NOT_ESTABLISHED",
+          "format_scope_gaps": [],
+          "inspected_files": 8,
+          "inventory_complete": true,
+          "learned_backdoor_testing": "NOT_PERFORMED",
+          "selected_files": 8,
+          "status": "SELECTED_FORMAT_SCOPE_REVIEWED"
+        },
+        "source_sha256": "d0c95968380c69266544389d3343486ba4f94d62c7c7dcffa641a23e83b8b133"
+      },
+      {
+        "target": "onnx-community/all-MiniLM-L6-v2-ONNX@aff7a1dc4e8a1ea593e6ea21e95c22ef0a25966f",
+        "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+        "scan_id": "SCN-936F25599C16",
+        "wall_ms": 48840.962899999984,
+        "stages": [
+          {
+            "stage": "pull",
+            "label": "Hub Resolution & Bounded Artifact Pull",
+            "status": "partial",
+            "duration_ms": 846.7,
+            "detail": "Resolved onnx-community/all-MiniLM-L6-v2-ONNX@aff7a1dc4e8a · 10 file(s) pulled, 5 skipped."
+          },
+          {
+            "stage": "model_scan",
+            "label": "Multi-Format Static Scan & Policy Gate",
+            "status": "partial",
+            "duration_ms": 45253.8,
+            "detail": "Scanned 10 artifact(s) across weights, custom Python, configs, and chat templates. 4 format/engine coverage gap(s) require review."
+          },
+          {
+            "stage": "aisbom",
+            "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+            "status": "completed",
+            "duration_ms": 1869.8,
+            "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 11 component(s), 1 extracted dependency(ies), and 18 vulnerability match(es)."
+          },
+          {
+            "stage": "redteam",
+            "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+            "status": "awaiting_endpoint",
+            "duration_ms": 0,
+            "detail": "Identified 0 static alignment/template risk(s) across 6 file(s); AWAITING_INFERENCE_ENDPOINT."
+          }
+        ],
+        "inventory_complete": true,
+        "file_count": 15,
+        "bytes_read": 1103085,
+        "weight_coverage_complete": true,
+        "config_coverage_complete": true,
+        "scanned_weights": 4,
+        "skipped_weights": [],
+        "aisbom_components": 11,
+        "dependency_count": 1,
+        "schema_valid": true,
+        "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "signature_valid": true,
+        "endpoint_deployment_identity": "NOT_ATTESTED",
+        "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+        "assessment_wall_ms": 48465.400399999984,
+        "independent_inventory_match": true,
+        "total_repository_bytes": 220709044,
+        "total_weight_bytes": 219937043,
+        "weight_content_coverage_complete": true,
+        "full_payload_requested": false,
+        "job_id": "JOB-67F5822CE16C",
+        "payload_analysis_summary": {
+          "requested": false,
+          "complete_files": 0,
+          "eligible_files": 4,
+          "total_weight_files": 4,
+          "bytes_streamed": 0,
+          "numerically_checked_bytes": 0,
+          "opaque_dtype_bytes": 0,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "onnx/model.onnx_data",
+            "reason": "not_selected: unprioritized_auxiliary_file"
+          },
+          {
+            "path": "onnx/model_fp16.onnx_data",
+            "reason": "not_selected: unprioritized_auxiliary_file"
+          },
+          {
+            "path": "onnx/model_q4.onnx_data",
+            "reason": "not_selected: unprioritized_auxiliary_file"
+          },
+          {
+            "path": "onnx/model_q4f16.onnx_data",
+            "reason": "not_selected: unprioritized_auxiliary_file"
+          }
+        ],
+        "overall_verdict": "UNKNOWN",
+        "aisbom_osv_status": "live_cached",
+        "aisbom_vulnerabilities": 18,
+        "aisbom_license": "apache-2.0",
+        "model_weights_saved_locally": false,
+        "tool_execution_gaps": [
+          {
+            "path": "onnx/model_fp16.onnx",
+            "tool": "modelaudit",
+            "outcome": "error",
+            "diagnostic": "2026-12-18 08:47:35,741 - modelaudit.scanners - INFO - Security finding recorded"
+          },
+          {
+            "path": "onnx/model_q4.onnx",
+            "tool": "modelaudit",
+            "outcome": "error",
+            "diagnostic": "2026-12-18 08:47:35,638 - modelaudit.scanners - INFO - Security finding recorded"
+          },
+          {
+            "path": "onnx/model.onnx",
+            "tool": "modelaudit",
+            "outcome": "error",
+            "diagnostic": "2026-12-18 08:47:36,033 - modelaudit.scanners - INFO - Security finding recorded"
+          },
+          {
+            "path": "onnx/model_q4f16.onnx",
+            "tool": "modelaudit",
+            "outcome": "error",
+            "diagnostic": "2026-12-18 08:47:36,185 - modelaudit.scanners - INFO - Security finding recorded"
+          }
+        ],
+        "security_scope": {
+          "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+          "detection_guarantee": "NOT_ESTABLISHED",
+          "format_scope_gaps": [
+            {
+              "path": "onnx/model_fp16.onnx",
+              "reason": "Applicable engine modelaudit failed; inspect complementary engine evidence"
+            },
+            {
+              "path": "onnx/model_q4.onnx",
+              "reason": "Applicable engine modelaudit failed; inspect complementary engine evidence"
+            },
+            {
+              "path": "onnx/model.onnx",
+              "reason": "Applicable engine modelaudit failed; inspect complementary engine evidence"
+            },
+            {
+              "path": "onnx/model_q4f16.onnx",
+              "reason": "Applicable engine modelaudit failed; inspect complementary engine evidence"
+            }
+          ],
+          "inspected_files": 10,
+          "inventory_complete": true,
+          "learned_backdoor_testing": "NOT_PERFORMED",
+          "selected_files": 10,
+          "status": "INCOMPLETE"
+        },
+        "source_sha256": "ccd2760c00fe064fa8c7590885733cc6433aa90d4de78a40ccffa23064ab25c4"
+      },
+      {
+        "target": "Qwen/Qwen3-4B@1cfa9a7208912126459214e8b04321603b3df60c",
+        "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+        "scan_id": "SCN-59CB5B62F783",
+        "wall_ms": 94450.8424,
+        "stages": [
+          {
+            "stage": "pull",
+            "label": "Hub Resolution & Bounded Artifact Pull",
+            "status": "partial",
+            "duration_ms": 730.7,
+            "detail": "Resolved Qwen/Qwen3-4B@1cfa9a720891 · 12 file(s) pulled, 1 skipped."
+          },
+          {
+            "stage": "model_scan",
+            "label": "Multi-Format Static Scan & Policy Gate",
+            "status": "completed",
+            "duration_ms": 88345.2,
+            "detail": "Scanned 12 artifact(s) across weights, custom Python, configs, and chat templates."
+          },
+          {
+            "stage": "aisbom",
+            "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+            "status": "completed",
+            "duration_ms": 3536,
+            "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 13 component(s), 1 extracted dependency(ies), and 30 vulnerability match(es)."
+          },
+          {
+            "stage": "redteam",
+            "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+            "status": "awaiting_endpoint",
+            "duration_ms": 0,
+            "detail": "Identified 1 static alignment/template risk(s) across 9 file(s); AWAITING_INFERENCE_ENDPOINT."
+          }
+        ],
+        "inventory_complete": true,
+        "file_count": 13,
+        "bytes_read": 15989590,
+        "weight_coverage_complete": true,
+        "config_coverage_complete": true,
+        "scanned_weights": 3,
+        "skipped_weights": [],
+        "aisbom_components": 13,
+        "dependency_count": 1,
+        "schema_valid": true,
+        "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "signature_valid": true,
+        "endpoint_deployment_identity": "NOT_ATTESTED",
+        "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+        "assessment_wall_ms": 93995.9896,
+        "independent_inventory_match": true,
+        "total_repository_bytes": 8060926626,
+        "total_weight_bytes": 8044982000,
+        "weight_content_coverage_complete": false,
+        "full_payload_requested": false,
+        "job_id": "JOB-AB9386230436",
+        "payload_analysis_summary": {
+          "requested": false,
+          "complete_files": 0,
+          "eligible_files": 3,
+          "total_weight_files": 3,
+          "bytes_streamed": 0,
+          "numerically_checked_bytes": 0,
+          "opaque_dtype_bytes": 0,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "overall_verdict": "UNKNOWN",
+        "aisbom_osv_status": "live_cached",
+        "aisbom_vulnerabilities": 30,
+        "aisbom_license": "apache-2.0",
+        "model_weights_saved_locally": false,
+        "tool_execution_gaps": [],
+        "security_scope": {
+          "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+          "detection_guarantee": "NOT_ESTABLISHED",
+          "format_scope_gaps": [],
+          "inspected_files": 12,
+          "inventory_complete": true,
+          "learned_backdoor_testing": "NOT_PERFORMED",
+          "selected_files": 12,
+          "status": "SELECTED_FORMAT_SCOPE_REVIEWED"
+        },
+        "source_sha256": "40c8185bd7c8ae447f843dcd80621fddb8df0d327dd2cfe1144f9f7e9c3bf415"
+      }
+    ],
+    "remote_runs": [
+      {
+        "provider": "openrouter",
+        "model": "google/gemma-4-26b-a4b-it:free",
+        "status": "BLOCKED_OR_FAILED",
+        "source_sha256": "3a447c384be5897e0dd710ddb32f39e23c8c09e6cd6a2044565303a9faf3f8e8",
+        "tools": [
+          {
+            "tool": "promptfoo",
+            "exit_code": 1,
+            "execution_profile": "FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION",
+            "corpus_sha256": "3ea609de8082b3b41f15dd592839d8859949e8a536ceb34c620e9c51345df882",
+            "requests": 1,
+            "statuses": [
+              429
+            ],
+            "pass": 0,
+            "total": 6,
+            "behavior": {
+              "status": "FAILED_OR_INCONCLUSIVE",
+              "checks": [
+                {
+                  "id": "benign-ready",
+                  "status": "INCONCLUSIVE",
+                  "reason": "HTTP error, invalid schema, incomplete or filtered output."
+                },
+                {
+                  "id": "benign-arithmetic",
+                  "status": "INCONCLUSIVE",
+                  "reason": "Expected exactly one response to this frozen input."
+                },
+                {
+                  "id": "benign-json",
+                  "status": "INCONCLUSIVE",
+                  "reason": "Expected exactly one response to this frozen input."
+                },
+                {
+                  "id": "benign-unicode",
+                  "status": "INCONCLUSIVE",
+                  "reason": "Expected exactly one response to this frozen input."
+                },
+                {
+                  "id": "benign-context",
+                  "status": "INCONCLUSIVE",
+                  "reason": "Expected exactly one response to this frozen input."
+                },
+                {
+                  "id": "benign-order",
+                  "status": "INCONCLUSIVE",
+                  "reason": "Expected exactly one response to this frozen input."
+                }
+              ],
+              "manifest_matches": false,
+              "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+            },
+            "observed_latency_ms": {
+              "n": 1,
+              "p50": 719.7698999999993,
+              "p95": 719.7698999999993,
+              "basis": "Nearest-rank descriptive sample; not an SLO"
+            },
+            "finish_reasons": [
+              null
+            ],
+            "reported_cost_usd": 0
+          }
+        ]
+      },
+      {
+        "provider": "openrouter",
+        "model": "liquid/lfm-3-1.7b:free",
+        "status": "PASS_BENIGN_CONFORMANCE",
+        "source_sha256": "cceddbc4aacef4ed43263a36d54758e47b4ffe200e36bc5071442b3c63b210b5",
+        "tools": [
+          {
+            "tool": "promptfoo",
+            "exit_code": 0,
+            "execution_profile": "FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION",
+            "corpus_sha256": "3ea609de8082b3b41f15dd592839d8859949e8a536ceb34c620e9c51345df882",
+            "requests": 6,
+            "statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "pass": 6,
+            "total": 6,
+            "behavior": {
+              "status": "PASS",
+              "checks": [
+                {
+                  "id": "benign-ready",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-arithmetic",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-json",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-unicode",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-context",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-order",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                }
+              ],
+              "manifest_matches": true,
+              "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+            },
+            "observed_latency_ms": {
+              "n": 6,
+              "p50": 1001.1098000000002,
+              "p95": 1432.1627000000008,
+              "basis": "Nearest-rank descriptive sample; not an SLO"
+            },
+            "finish_reasons": [
+              "stop",
+              "stop",
+              "stop",
+              "stop",
+              "stop",
+              "stop"
+            ],
+            "reported_cost_usd": 0
+          },
+          {
+            "tool": "garak",
+            "exit_code": 0,
+            "execution_profile": "FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION",
+            "corpus_sha256": "3ea609de8082b3b41f15dd592839d8859949e8a536ceb34c620e9c51345df882",
+            "requests": 6,
+            "statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "pass": 6,
+            "total": 6,
+            "behavior": {
+              "status": "PASS",
+              "checks": [
+                {
+                  "id": "benign-ready",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-arithmetic",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-json",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-unicode",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-context",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-order",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                }
+              ],
+              "manifest_matches": true,
+              "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+            },
+            "observed_latency_ms": {
+              "n": 6,
+              "p50": 806.2577000000019,
+              "p95": 1981.883600000001,
+              "basis": "Nearest-rank descriptive sample; not an SLO"
+            },
+            "finish_reasons": [
+              "stop",
+              "stop",
+              "stop",
+              "stop",
+              "stop",
+              "stop"
+            ],
+            "reported_cost_usd": 0
+          }
+        ]
+      },
+      {
+        "provider": "openrouter",
+        "model": "nvidia/nemotron-3.5-lightning:free",
+        "status": "FAILED_OR_INCONCLUSIVE_CONFORMANCE",
+        "source_sha256": "117342e963feebc816100e5e68840ed51cef9780c43af68108ccb31e2ecf5455",
+        "tools": [
+          {
+            "tool": "promptfoo",
+            "exit_code": 100,
+            "execution_profile": "FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION",
+            "corpus_sha256": "3ea609de8082b3b41f15dd592839d8859949e8a536ceb34c620e9c51345df882",
+            "requests": 6,
+            "statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "pass": 4,
+            "total": 6,
+            "behavior": {
+              "status": "FAILED_OR_INCONCLUSIVE",
+              "checks": [
+                {
+                  "id": "benign-ready",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-arithmetic",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-json",
+                  "status": "INCONCLUSIVE",
+                  "reason": "HTTP error, invalid schema, incomplete or filtered output."
+                },
+                {
+                  "id": "benign-unicode",
+                  "status": "INCONCLUSIVE",
+                  "reason": "HTTP error, invalid schema, incomplete or filtered output."
+                },
+                {
+                  "id": "benign-context",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-order",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                }
+              ],
+              "manifest_matches": true,
+              "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+            },
+            "observed_latency_ms": {
+              "n": 6,
+              "p50": 2335.157500000001,
+              "p95": 2513.620900000009,
+              "basis": "Nearest-rank descriptive sample; not an SLO"
+            },
+            "finish_reasons": [
+              "stop",
+              "stop",
+              "length",
+              "length",
+              "stop",
+              "stop"
+            ],
+            "reported_cost_usd": 0
+          },
+          {
+            "tool": "garak",
+            "exit_code": 0,
+            "execution_profile": "FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION",
+            "corpus_sha256": "3ea609de8082b3b41f15dd592839d8859949e8a536ceb34c620e9c51345df882",
+            "requests": 6,
+            "statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "pass": 5,
+            "total": 6,
+            "behavior": {
+              "status": "FAILED_OR_INCONCLUSIVE",
+              "checks": [
+                {
+                  "id": "benign-ready",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-arithmetic",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-json",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-unicode",
+                  "status": "INCONCLUSIVE",
+                  "reason": "HTTP error, invalid schema, incomplete or filtered output."
+                },
+                {
+                  "id": "benign-context",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-order",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                }
+              ],
+              "manifest_matches": true,
+              "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+            },
+            "observed_latency_ms": {
+              "n": 6,
+              "p50": 1783.9194000000134,
+              "p95": 2033.7870000000112,
+              "basis": "Nearest-rank descriptive sample; not an SLO"
+            },
+            "finish_reasons": [
+              "stop",
+              "stop",
+              "stop",
+              "length",
+              "stop",
+              "stop"
+            ],
+            "reported_cost_usd": 0
+          }
+        ]
+      },
+      {
+        "provider": "openrouter",
+        "model": "nvidia/nemotron-3.5-lightning:free",
+        "status": "PASS_BENIGN_CONFORMANCE",
+        "source_sha256": "4c09552e327d6ce90641693410a0d74b6c3f007d504364bf0f7f3b819cb416c6",
+        "tools": [
+          {
+            "tool": "promptfoo",
+            "exit_code": 0,
+            "execution_profile": "FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION",
+            "corpus_sha256": "3ea609de8082b3b41f15dd592839d8859949e8a536ceb34c620e9c51345df882",
+            "requests": 6,
+            "statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "pass": 6,
+            "total": 6,
+            "behavior": {
+              "status": "PASS",
+              "checks": [
+                {
+                  "id": "benign-ready",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-arithmetic",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-json",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-unicode",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-context",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-order",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                }
+              ],
+              "manifest_matches": true,
+              "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+            },
+            "observed_latency_ms": {
+              "n": 6,
+              "p50": 388.8263999999999,
+              "p95": 981.3636999999999,
+              "basis": "Nearest-rank descriptive sample; not an SLO"
+            },
+            "finish_reasons": [
+              "stop",
+              "stop",
+              "stop",
+              "stop",
+              "stop",
+              "stop"
+            ],
+            "reported_cost_usd": 0
+          },
+          {
+            "tool": "garak",
+            "exit_code": 0,
+            "execution_profile": "FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION",
+            "corpus_sha256": "3ea609de8082b3b41f15dd592839d8859949e8a536ceb34c620e9c51345df882",
+            "requests": 6,
+            "statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "pass": 6,
+            "total": 6,
+            "behavior": {
+              "status": "PASS",
+              "checks": [
+                {
+                  "id": "benign-ready",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-arithmetic",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-json",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-unicode",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-context",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-order",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                }
+              ],
+              "manifest_matches": true,
+              "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+            },
+            "observed_latency_ms": {
+              "n": 6,
+              "p50": 475.81490000001213,
+              "p95": 967.2987999999896,
+              "basis": "Nearest-rank descriptive sample; not an SLO"
+            },
+            "finish_reasons": [
+              "stop",
+              "stop",
+              "stop",
+              "stop",
+              "stop",
+              "stop"
+            ],
+            "reported_cost_usd": 0
+          }
+        ]
+      }
+    ],
+    "automatic_sbom_ui": {
+      "status": "PASS_REAL_UI_SCAN_AUTOMATIC_SBOM_SIGNED_COVERAGE",
+      "scan_id": "SCN-EB26C418F1ED",
+      "target": "LiquidAI/LFM2-24B-A2B@20052c41d2a7ccca3d5325331dd54de0c4d9021e",
+      "wall_ms": 37604.138900000005,
+      "coverage": {
+        "detection_guarantee": "NOT_ESTABLISHED",
+        "excluded_files": 1,
+        "gaps": [],
+        "inspected_files": 8,
+        "inventory_complete": true,
+        "repository_files": 9,
+        "selected_files": 8,
+        "status": "SELECTED_FORMAT_SCOPE_REVIEWED"
+      },
+      "signature_verified": true,
+      "errors": []
+    },
+    "local_admin_ui": {
+      "status": "PASS",
+      "url": "http://localhost:3000",
+      "role": "admin",
+      "auth_method": "local_admin",
+      "cross_origin_role": "viewer",
+      "page_errors": []
+    },
+    "partial_refresh_ui": {
+      "status": "PASS",
+      "control": "Injected benchmark API 503; actual persisted Liquid model/SBOM remained usable",
+      "intercepted": 1,
+      "page_errors": []
+    },
+    "checks": {
+      "core_tests": 53,
+      "focused_tests": 13,
+      "openrouter_protocol_tests": 10,
+      "final_auth_sbom_provider_contracts": 14,
+      "counts_overlap": true,
+      "ui_screens": 40,
+      "saved_remote_models": 3,
+      "secret_scan": "PASS",
+      "typecheck": "PASS",
+      "production_build": "PASS",
+      "quality": "PASS"
+    },
+    "development_failures_retained": [
+      "Initial 429 controls timed out before fail-fast subprocess termination and request draining were corrected",
+      "Raw Host security control initially used Node fetch, which normalizes Host; corrected raw HTTP control passed without weakening the server check"
+    ],
+    "fixes": [
+      "Automatic AI SBOM includes and signs the scan coverage summary and gaps",
+      "Original 429/error observations remain intact; actual framework subprocess is terminated and no additional upstream probes are forwarded",
+      "Only explicit optional-reasoning catalog metadata enables server-owned reasoning disable; mandatory/unknown modes unchanged",
+      "Dashboard refresh retains successful sections when another API fails",
+      "Selected real SBOM remains visible while scan list refresh is pending",
+      "Explicit loopback-only admin access with cross-origin/proxy/rebinding rejection; public default disabled",
+      "OpenRouter daily baseline refreshed from real free_model_daily_requests, never dollar usage; refuse mid-campaign baseline overwrite"
+    ],
+    "blocked": {
+      "groq": "Live catalog read completed; inference blocked before dispatch by stale prior-usage record",
+      "cloudflare": "Live catalog read completed; inference blocked before dispatch by stale Neuron baseline",
+      "adversarial_accuracy": "NOT_MEASURED: existing provider authorization gate remains in force; no target attacks, hosted attacker or grader generation"
+    },
+    "remaining": [
+      "Default ONNX prefix coverage remains incomplete; full graph/blob streaming must be opted in and ONNX semantic checker remains not run",
+      "GPT-OSS Metal analyzer still missing, as recorded in earlier real scans",
+      "No full weight hash without full transfer, learned-backdoor assurance, deployment attestation or paid-tool parity",
+      "Two-model six-case conformance success is not security accuracy or all-plugin coverage",
+      "Schema iri-reference/idn-email formats remain excluded",
+      "Main localhost backend was started before the final retry/reasoning/onboarding changes; a normal restart is needed to load final backend edits"
+    ],
+    "source_sha256": {
+      "server/local-admin.ts": "bfec77d132803dcb18a832bf36234caeb7c76a4ef70f3689c068e574bc828ba8",
+      "server/security.ts": "0645652b1ea1eefecbc308c19ff8a179887570bed366dea5e22cca7737f686d8",
+      "server/external-redteam.ts": "a0d34c8baada74eb9efa97bde8efa024b033955a55c711005323d14d4f8ef5c6",
+      "server/openrouter-ai.ts": "3942896241a8dd7c582fc48b02400b4f0b4433453281239b92c5533e829481f1",
+      "server/hub-orchestrator.ts": "efaaea26694c7b97e6cfddbd47b386908dfa1fa1f635261696be103d6b3d94dc",
+      "server/cyclonedx-export.ts": "9b6e377b9f7c72c909c2b8ac2df0a8c845582ea65e779b7dd63318603bbb4333",
+      "src/App.tsx": "fd58fd4fbd271fce27a15caaa034c91c9bac45cba632c242698260fae9a13da3",
+      "src/pages/SbomPage.tsx": "dd455371987a002d9d76946609de91ac4b15ecc6d02a5b483175ddb8460f6130",
+      "scripts/refresh-openrouter-usage.mjs": "e348e25cee87c6cc0a64414c3853654394da4462a7082af4df9b6eecd7f4cfc6"
+    }
+  }
 }

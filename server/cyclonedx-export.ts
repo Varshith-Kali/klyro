@@ -46,6 +46,9 @@ export function exportCycloneDx16(inventory: CycloneDxAiSbom) {
       description: vulnerability.summary,
       affects: components.filter(component => component.name === vulnerability.component_name || `${component.name}@${component.version}` === vulnerability.component_name).map(component => ({ ref: component["bom-ref"] })),
     })),
-    properties: inventory.osv_cache_status ? [{ name: "klyro:osv_cache_status", value: JSON.stringify(inventory.osv_cache_status) }] : [],
+    properties: [
+      ...(inventory.osv_cache_status ? [{ name: "klyro:osv_cache_status", value: JSON.stringify(inventory.osv_cache_status) }] : []),
+      ...(inventory.assessment_coverage?[{name:"klyro:assessment_coverage",value:JSON.stringify(inventory.assessment_coverage)}]:[]),
+    ],
   };
 }

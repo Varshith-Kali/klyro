@@ -115,6 +115,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
   };
 
   const osvStatus = detail?.sbom.osv_cache_status;
+  const assessmentCoverage=detail?.sbom.assessment_coverage;
   const projectBomProperties = new Map((projectBom?.properties || []).map(({ name, value }) => [name, value]));
   const projectModelCard = JSON.parse(projectBomProperties.get("aibom:model_card_assessment") || "{}") as { present?: boolean; score?: number };
   const projectOsvStatus = JSON.parse(projectBomProperties.get("aibom:osv_cache_status") || "{}") as { updated_at?: string; advisory_count?: number };
@@ -123,6 +124,8 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
     const query = componentQuery.trim().toLowerCase();
     return !query || `${component.name} ${component.version} ${component.type} ${component.purl || ""}`.toLowerCase().includes(query);
   });
+  const scanOptions=scans.map(scan=>({value:scan.id,label:`${scan.file_name} (${formatShortTime(scan.created_at)}) · ${scan.id.slice(-6)}`}));
+  if(detail&&selectedId&&!scans.some(scan=>scan.id===selectedId))scanOptions.unshift({value:selectedId,label:`${detail.sbom.model_subject?.name||detail.artifact.file_name} · ${selectedId.slice(-6)}`});
 
   return (
     <div className="space-y-8">
@@ -136,16 +139,13 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          {scans.length > 0 ? (
+          {scanOptions.length > 0 ? (
             <Select
               value={selectedId}
               onChange={setSelectedId}
               ariaLabel="Select AISBOM"
               className="min-w-[220px]"
-              options={scans.map((s) => ({
-                value: s.id,
-                label: `${s.file_name} (${formatShortTime(s.created_at)}) · ${s.id.slice(-6)}`,
-              }))}
+              options={scanOptions}
             />
           ) : (
             <span className="text-xs text-[var(--text-muted)]">No model scan AISBOMs recorded yet.</span>
@@ -171,6 +171,21 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
         </div>
       </div>
 
+      {assessmentCoverage && (
+        <section className="surface-card p-5 space-y-2 text-xs" aria-label="AI SBOM assessment coverage">
+          <h2 className="text-sm font-semibold">Automatic scan → AI SBOM coverage</h2>
+          <p>{assessmentCoverage.inspected_files} / {assessmentCoverage.selected_files} selected files inspected · {assessmentCoverage.excluded_files} excluded · {assessmentCoverage.inventory_complete ? "Complete repository inventory" : "Incomplete repository inventory"}</p>
+          <p>Static inspection: {assessmentCoverage.status === "SELECTED_FORMAT_SCOPE_REVIEWED" ? "Completed selected format checks" : "Incomplete — review gaps"} · {assessmentCoverage.gaps.length} inspection gaps. Coverage is preserved in the signed CycloneDX export; vulnerability detection is not guaranteed.</p>
+          {assessmentCoverage.gaps.length > 0 && (
+            <details>
+              <summary className="cursor-pointer">Review coverage gaps</summary>
+              <ul className="mt-2 space-y-1">
+                {assessmentCoverage.gaps.map((gap,index) => <li key={index} className="break-words">{gap.path}: {gap.reason}</li>)}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
       {error && (
         <div role="alert" className="surface-card p-4 text-xs text-[var(--sem-danger-text)]">
           {error}

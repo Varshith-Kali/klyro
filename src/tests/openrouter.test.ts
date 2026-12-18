@@ -1,5 +1,5 @@
 import {describe,it,expect,vi,afterEach} from "vitest";
-import {selectFreeOpenRouterModels,prepareOpenRouterPayload,openRouterBudgetConfig,OpenRouterGovernor,OPENROUTER_ENDPOINT} from "../../server/openrouter-ai.ts";
+import {selectFreeOpenRouterModels,prepareOpenRouterPayload,openRouterModels,openRouterBudgetConfig,OpenRouterGovernor,OPENROUTER_ENDPOINT} from "../../server/openrouter-ai.ts";
 import {assertProviderTestAllowed} from "../../server/provider-policy.ts";
 import fs from "node:fs";
 import os from "node:os";
@@ -36,6 +36,17 @@ describe("OpenRouter generated protocol controls; not remote inference results",
     // This catalog entry lacks tool metadata: even the fixed evidence function must fail closed.
     await expect(prepareOpenRouterPayload(OPENROUTER_ENDPOINT,{...payload,temperature:0,tools:[EVIDENCE_TOOL],tool_choice:EVIDENCE_TOOL_CHOICE})).rejects.toThrow("required evidence-tool parameters");
     expect(()=>assertProviderTestAllowed(OPENROUTER_ENDPOINT,"ADVERSARIAL")).toThrow("Provider policy blocks");
+  });
+  it("disables only explicitly optional reasoning for bounded ordinary text requests",async()=>{
+    const models=[false,true,undefined].map((mandatory,index)=>({...row,id:`example/reasoning-${index}:free`,reasoning:{mandatory},supported_parameters:["max_tokens","reasoning"]}));
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response(JSON.stringify({data:models}))));
+    await openRouterModels(true);
+    for(const [index,model]of models.entries()){
+      const payload={model:model.id,messages:[{role:"user",content:"READY"}],max_tokens:256,stream:false};
+      const result=await prepareOpenRouterPayload(OPENROUTER_ENDPOINT,payload);
+      expect(result.reasoning).toEqual(index===0?{enabled:false}:undefined);
+      expect(result).toHaveProperty("max_tokens",256);
+    }
   });
   it("requires a fresh confirmed usage baseline and cannot raise free-only ceilings",()=>{
     const now=Date.parse("2026-12-16T12:00:00Z"),env={OPENROUTER_USAGE_DATE:"2026-12-16",OPENROUTER_REQUESTS_USED_TODAY:"0"};
