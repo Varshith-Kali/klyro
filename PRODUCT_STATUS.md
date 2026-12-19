@@ -4,6 +4,10 @@ The operator explicitly skipped the Linux sandbox worker package. Public metadat
 
 # Klyro — complete product status and evaluation
 
+## Latest: static-profile optimization verified (2026-12-19)
+
+Repository assessments reuse one observed five-engine static profile, retaining failures and all eligible scanning; Doctor still probes all nine engines. This removes repeated full-suite startup work from per-file scanning. Final validation passed 365 tests, 53 core tests, 40 UI states, five real UI tasks and nine engine probes. In single before/after observations, Tiny-GPT2 UI scan/proof time changed from 112.92 to 60.79 seconds and Qwen3-4B assessment from 86.74 to 59.35 seconds, with the same file/SBOM counts and explicit coverage/verdict limitations. Network/cache/load were uncontrolled, so these are not representative speed or accuracy claims. Tool provisioning must occur between assessments; installed content integrity is not attested by readiness reuse. Detailed run hashes and remaining package gates are at the top of STATUS.md and in benchmark record `static_assessment_profile_followup_2026_12_19`. Production release remains **NO-GO**.
+
 ## Latest: real scope flow and session privacy (2026-12-19)
 
 The same-theme scan flow now previews actual Hugging Face inventory and declared sizes, pins the assessment revision, hides advanced controls under Customize and presents a result/coverage/SBOM next action. Sign-out clears private state and rejects late prior-session detail responses. Final validation passed 362 tests, 40 UI states and five real remote UI tasks. Tiny-GPT2 produced a verified eight-component SBOM through the UI (112.92 s); Qwen3-4B covered 12 selected files in an 8.06 GB repository (15.99 MB read, 86.74 s) with a verified 13-component SBOM. Numerical payload coverage, model behavior and deployed dependency identity remain unmeasured; warnings and UNKNOWN/REVIEW are preserved. Cold/repeated tool health overhead remains a performance investigation, not a peak-speed claim.

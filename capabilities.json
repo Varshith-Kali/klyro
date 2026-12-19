@@ -614,5 +614,11 @@
     "path": "benchmarks/integrated-evidence-assessment.json",
     "status": "FUNCTIONAL_ONLY_RELEASE_NO_GO",
     "runtime_statuses_unchanged": true
+  },
+  "static_profile_evidence": {
+    "record": "static_assessment_profile_followup_2026_12_19",
+    "path": "benchmarks/integrated-evidence-assessment.json",
+    "status": "FUNCTIONAL_ONLY_RELEASE_NO_GO",
+    "runtime_statuses_unchanged": true
   }
 }

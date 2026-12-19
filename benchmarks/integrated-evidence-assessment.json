@@ -10583,5 +10583,315 @@
         "sha256": "f9e42bc69a2567c2e1205938f4ece6a3bdb2497edf9f388c9573156dd5330f97"
       }
     ]
+  },
+  "static_assessment_profile_followup_2026_12_19": {
+    "at": "2026-12-19T16:11:21.626Z",
+    "scope": "STATIC_ASSESSMENT_PROFILE_PERFORMANCE_AND_RELIABILITY",
+    "status": "FUNCTIONAL_PASS_RELEASE_NO_GO",
+    "implementation": {
+      "static_engines": [
+        "warden-native-static",
+        "modelscan",
+        "fickling",
+        "modelaudit",
+        "picklescan"
+      ],
+      "readiness_profile": "ONE_CAPTURE_PER_REPOSITORY_ASSESSMENT_INCLUDING_FAILURES",
+      "single_artifact_readiness_cache_seconds": 30,
+      "doctor_engines": 9,
+      "version_probes": "STILL_SERIALIZED_WITH_ONE_EXECUTION_RETRY",
+      "missing_profile": "FAIL_CLOSED",
+      "installation_contract": "Provision/upgrade tools between assessments; profile reuse is not installed-file integrity attestation",
+      "fix_hints": "Pinned native installers replace legacy unpinned npm and Docker fallback hints",
+      "source_inputs": [
+        {
+          "path": "server/app.ts",
+          "sha256": "ba4bf5731d57099d021b6b66f8e79a66d56920082f97b6640ad267c48de15717"
+        },
+        {
+          "path": "server/scanner.ts",
+          "sha256": "f3be6c3e4a6eb4b68844dd4bb3a882207495f96cc851b49a2bc72892018e37d5"
+        },
+        {
+          "path": "server/assessment-tool-profile.ts",
+          "sha256": "5dda1863c89abd61d5a95837a1cb2d25b9942c30187004e6d1d4e820c63a5226"
+        },
+        {
+          "path": "src/tests/assessment_tool_profile.test.ts",
+          "sha256": "6badfc71409198e6aa4697795deafebc2b8781672e5e38349ac71f0f7a1a80bd"
+        }
+      ]
+    },
+    "validation": {
+      "tests": 365,
+      "test_files": 70,
+      "full_suite_seconds": 173.59,
+      "core_tests": 53,
+      "core_seconds": 61.62,
+      "focused_profile_tests": 3,
+      "ui_states": 40,
+      "ui_tasks": 5,
+      "page_errors": 0,
+      "overflow_cases": 0,
+      "axe_violations": 0,
+      "typecheck": "PASS",
+      "build": "PASS",
+      "quality": "PASS",
+      "secrets": "PASS",
+      "claims": "PASS",
+      "no_model_load": "PASS",
+      "installed_version_drift": "PASS",
+      "all_engine_probes": {
+        "at": "2026-12-19T16:08:36.587Z",
+        "scope": "REAL_ENGINE_VERSION_PROBES_NOT_DETECTION_ACCURACY",
+        "tools": [
+          {
+            "tool": "warden-native-static",
+            "status": "available",
+            "version": "warden-pipeline 0.1.0 (pickle + SafeTensors + GGUF + ZIP static engine)",
+            "probe_latency_ms": 2.47,
+            "reason": "Built-in static engine; probe input is SYNTHETIC metadata and no model is loaded.",
+            "fix_command": null
+          },
+          {
+            "tool": "picklescan",
+            "status": "available",
+            "version": "1.0.5",
+            "probe_latency_ms": 530.72,
+            "reason": null,
+            "fix_command": null
+          },
+          {
+            "tool": "modelscan",
+            "status": "available",
+            "version": "modelscan, version 0.8.8",
+            "probe_latency_ms": 1347.36,
+            "reason": null,
+            "fix_command": null
+          },
+          {
+            "tool": "fickling",
+            "status": "available",
+            "version": "0.1.13",
+            "probe_latency_ms": 530.01,
+            "reason": null,
+            "fix_command": null
+          },
+          {
+            "tool": "modelaudit",
+            "status": "available",
+            "version": "modelaudit, version 0.3.0 [analysis-source torch=2.16.0+cpu; sha256=f095d1ac797d4db003216c0fcfe1a5ce3f83e3d5f52d981341e52dcdc209fd2d]",
+            "probe_latency_ms": 6224.39,
+            "reason": null,
+            "fix_command": null
+          },
+          {
+            "tool": "cdxgen",
+            "status": "available",
+            "version": "CycloneDX Generator 13.9.0",
+            "probe_latency_ms": 2721.46,
+            "reason": null,
+            "fix_command": null
+          },
+          {
+            "tool": "owasp-aibom",
+            "status": "available",
+            "version": "OWASP AIBOM Generator 1.0.2 (commit 45851cb96dbe16209f29c88fc3f5b9d9d19ecf7e)",
+            "probe_latency_ms": 8275.54,
+            "reason": null,
+            "fix_command": null
+          },
+          {
+            "tool": "garak",
+            "status": "available",
+            "version": "garak LLM vulnerability scanner v0.18.0 ( https://github.com/NVIDIA/garak ) at 2026-12-19T21:38:27.658051",
+            "probe_latency_ms": 2978.51,
+            "reason": null,
+            "fix_command": null
+          },
+          {
+            "tool": "promptfoo",
+            "status": "available",
+            "version": "0.128.0",
+            "probe_latency_ms": 6492.14,
+            "reason": null,
+            "fix_command": null
+          }
+        ],
+        "status": "PASS"
+      },
+      "client_routes": 64,
+      "read_endpoints": 18,
+      "fields_verified": 69
+    },
+    "observed_comparison": [
+      {
+        "name": "Tiny-GPT2 UI run and signature verification",
+        "before_ms": 112915.4004,
+        "after_ms": 60794.4196,
+        "observed_reduction_percent": 46.16,
+        "n_before": 1,
+        "n_after": 1
+      },
+      {
+        "name": "Qwen3-4B repository assessment",
+        "before_ms": 86740.1759,
+        "after_ms": 59351.8338,
+        "observed_reduction_percent": 31.58,
+        "n_before": 1,
+        "n_after": 1
+      },
+      {
+        "name": "Full suite (three new guard tests added)",
+        "before_ms": 248700,
+        "after_ms": 173590,
+        "observed_reduction_percent": 30.2,
+        "n_before": 1,
+        "n_after": 1
+      },
+      {
+        "name": "Core suite",
+        "before_ms": 160320,
+        "after_ms": 61620,
+        "observed_reduction_percent": 61.56,
+        "n_before": 1,
+        "n_after": 1
+      }
+    ],
+    "comparison_limits": [
+      "Single before/after runs on one Windows host; not a randomized or representative latency benchmark",
+      "OS caches, background load, tool imports and network conditions are not controlled",
+      "No paid-platform comparison, peak throughput, independent malware accuracy or adversarial inference qualification"
+    ],
+    "coverage_preserved": {
+      "tiny": {
+        "task": "run_previewed_revision_from_ui_and_verify_real_signed_sbom",
+        "status": "PASS",
+        "wall_ms": 60794.4196,
+        "scan_id": "SCN-F5E953FECB83",
+        "files_scanned": 8,
+        "components": 8,
+        "signature_verified": true,
+        "verdict": "REVIEW",
+        "live_redteam_status": "AWAITING_INFERENCE_ENDPOINT"
+      },
+      "qwen": {
+        "target": "Qwen/Qwen3-4B@1cfa9a7208912126459214e8b04321603b3df60c",
+        "repository_bytes": 8060926626,
+        "bytes_read": 15989590,
+        "files": 13,
+        "selected_scanned": "Scanned 12 artifact(s) across weights, custom Python, configs, and chat templates.",
+        "inventory_complete": true,
+        "inventory_match": true,
+        "weight_scope_complete": true,
+        "weight_content_coverage_complete": false,
+        "config_coverage_complete": true,
+        "sbom_components": 13,
+        "schema_valid": true,
+        "signature_valid": true,
+        "tool_execution_gaps": [],
+        "overall_verdict": "UNKNOWN",
+        "full_payload_requested": false,
+        "payload_analysis": {
+          "requested": false,
+          "complete_files": 0,
+          "eligible_files": 3,
+          "total_weight_files": 3,
+          "bytes_streamed": 0,
+          "numerically_checked_bytes": 0,
+          "opaque_dtype_bytes": 0,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "declared_dependency_advisory_matches": 30,
+        "deployment_identity": "NOT_ATTESTED",
+        "weights_retained": false,
+        "skipped": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ]
+      }
+    },
+    "boundaries": {
+      "original_labels_changed": false,
+      "stored_signatures_changed": false,
+      "provider_inference_calls": 0,
+      "independent_accuracy_scored_n": 0,
+      "accuracy": "NO_GO",
+      "runtime_capabilities": "35_UNQUALIFIED",
+      "sandbox": "SKIPPED_BY_OPERATOR",
+      "human_usability": "NOT_MEASURED"
+    },
+    "evidence_hashes": [
+      {
+        "file": "core.txt",
+        "sha256": "235ed6209cd3d00ae0e15391b8aac1c3d81d5039a139559b8f3a325be4180307"
+      },
+      {
+        "file": "final.txt",
+        "sha256": "981714a773bfd12565113d366c027529e0312c6400c1a0ff8de848798f513f27"
+      },
+      {
+        "file": "focused.txt",
+        "sha256": "292f4cc5d6e27e3375b8da66489f7c669b79705822b072f4b043341530bc355b"
+      },
+      {
+        "file": "typecheck.txt",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "file": "doctor.json",
+        "sha256": "e4b8a052f95e6ee1b9e97c3cf9028ae84d5c0620f291c1639f413ab320bf76da"
+      },
+      {
+        "file": "wiring.txt",
+        "sha256": "8e9d79704db6470354059d3ca1c8cf4a30ba27df0340cd42a77a158c15740d96"
+      },
+      {
+        "file": "quality.json",
+        "sha256": "b9786e89facc94222a4f943d94aa17711c6a2bd5158fcd1c9c5ab5353997317e"
+      },
+      {
+        "file": "secrets.json",
+        "sha256": "6c97be7dca713a83e5d3c0265b0f1993cc631fa410365063f27d68f93bb88ea7"
+      },
+      {
+        "file": "claims.json",
+        "sha256": "c6ee26848dcee7d4a7ce384897b2cc17480b9fac1f25876102857d9465eb3f3c"
+      },
+      {
+        "file": "no-load.json",
+        "sha256": "85ecbfdcf5b1e3849bb48cc777a2dde4ba94799c5cf58893104a6133c2ef1536"
+      },
+      {
+        "file": "drift.json",
+        "sha256": "e870e82953bb0f641c37ca8d1d13e9ba1a4f67c1b87bfb4988117b13b92e1a84"
+      },
+      {
+        "file": "accuracy-no-go.json",
+        "sha256": "a225e7aa6fdf0442f379e8f08724d108ddaf73d6bf5ce98cc5d29417d906e99b"
+      },
+      {
+        "file": "capabilities-no-go.json",
+        "sha256": "952bd182b8a298826ea288491b0a3001b00e0c5e89c7ac881929661d757814c0"
+      },
+      {
+        "file": "ui-audit.json",
+        "sha256": "54dade1b78c5cf9868457d3b54c7b788117cef8af71e9cc44b6bd7fa37ed351d"
+      },
+      {
+        "file": "scope-preview-ui.json",
+        "sha256": "e557dc1880eb42214e69dd8d9c5f0746f4dc7947ef66709365a811d84dc0f6e8"
+      },
+      {
+        "file": "unified-97fb20cfa71a-summary.json",
+        "sha256": "bcb8ed9381d9551609f5e852316ef1b05fae62803128aa154a23fb61b1098903"
+      },
+      {
+        "file": "saved-scan-ui.json",
+        "sha256": "c463c29d8ba43861917daf670a16f60f72011983f38a1794a44d34f87edd6890"
+      }
+    ]
   }
 }

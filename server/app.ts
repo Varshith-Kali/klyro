@@ -54,9 +54,11 @@ import {
 import { DurableJobQueue } from "./jobs.ts";
 import { HfResolverError, parseHfReference, readHfFileRange, resolveHfRepository } from "./hf-resolver.ts";
 import {buildHfAssessmentPlan} from './hub-plan.ts';
+import {createAssessmentToolProfile,STATIC_ASSESSMENT_ENGINES} from './assessment-tool-profile.ts';
 import {
   HubOrchestratorError,
   type HubScanRecord,
+  type HubAssessmentDeps,
   runUnifiedHubAssessment,
   SUPPORTED_OPEN_SOURCE_HUBS,
 } from "./hub-orchestrator.ts";
@@ -309,6 +311,25 @@ export function createWardenApp(opts: WardenAppOptions) {
   const hashCache = new Map<string, { consensus: VerdictConsensusV2; findings: ExtendedFinding[] }>();
   let cachedToolsHealth: { at: number; list: ToolHealthStatus[] } | null = null;
   let toolsHealthProbe: Promise<ToolHealthStatus[]> | null = null;
+  let cachedStaticHealth:{at:number;list:ToolHealthStatus[]}|null=null;
+  let staticHealthProbe:Promise<ToolHealthStatus[]>|null=null;
+
+  async function getStaticToolHealth():Promise<ToolHealthStatus[]>{
+    if(cachedToolsHealth&&Date.now()-cachedToolsHealth.at<30_000)return cachedToolsHealth.list.filter(tool=>STATIC_ASSESSMENT_ENGINES.some(name=>name===tool.tool));
+    if(cachedStaticHealth&&Date.now()-cachedStaticHealth.at<30_000)return cachedStaticHealth.list;
+    if(!staticHealthProbe)staticHealthProbe=Promise.all(STATIC_ASSESSMENT_ENGINES.map(name=>probeExternalTools(rootDir,name))).then(results=>{
+      const list=results.flat();cachedStaticHealth={at:Date.now(),list};return list;
+    }).finally(()=>{staticHealthProbe=null;});
+    return staticHealthProbe;
+  }
+
+  function repositoryPipeline():HubAssessmentDeps['executePipelineOnBuffer']{
+    const profile=createAssessmentToolProfile(async()=>{
+      const started=performance.now();const list=await getStaticToolHealth();
+      obs.recordStageLatency('assessment_tool_profile_ready',performance.now()-started);return list;
+    });
+    return async(tenant,file,bytes,policy,source,project,actor,range)=>executePipelineOnBuffer(tenant,file,bytes,policy,source,project,actor,range,await profile());
+  }
 
   async function getToolHealth(force = false): Promise<ToolHealthStatus[]> {
     if (!force && cachedToolsHealth && Date.now() - cachedToolsHealth.at < 30_000) {
@@ -340,13 +361,14 @@ export function createWardenApp(opts: WardenAppOptions) {
     projectId = "default",
     actor = "system",
     remoteRangeScan?: TieredFileScanResult & { identitySha256: string; contentSha256?: string | null },
+    assessmentHealth?:ToolHealthStatus[],
   ): Promise<ScanRecordFull> {
     if (!remoteRangeScan && !bytes) throw new Error("Full-buffer scan requires artifact bytes.");
     if (remoteRangeScan && bytes) throw new Error("Tiered remote scans must not pass synthetic or partial bytes as a full artifact.");
     const pipelineSpan = obs.startSpan("pipeline.scan", { tenant_id: tenantId, file_name: path.basename(fileName) });
     const scan_id = `SCN-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
     const stages: StageProgressRecord[] = [];
-    const toolsHealth = await getToolHealth();
+    const toolsHealth = assessmentHealth??await getStaticToolHealth();
     const rules = loadRulesV2();
 
     const tA = performance.now();
@@ -700,7 +722,7 @@ export function createWardenApp(opts: WardenAppOptions) {
   jobQueue.registerHandler("hub_assessment",async(job,ctx)=>{
     const payload=job.payload;
     ctx.saveCheckpoint({stage:"resolving",weight_files_persisted:false});
-    const result=await runUnifiedHubAssessment({db,keyring,evidence,redteamAllowlist,executePipelineOnBuffer,appendAudit},{tenant_id:job.tenant_id,username:"hub-job-worker",role:"analyst"},{
+    const result=await runUnifiedHubAssessment({db,keyring,evidence,redteamAllowlist,executePipelineOnBuffer:repositoryPipeline(),appendAudit},{tenant_id:job.tenant_id,username:"hub-job-worker",role:"analyst"},{
       hub_url:String(payload.hub_url||""),project_id:String(payload.project_id||"remote-assessment"),policy_name:typeof payload.policy_name==="string"?payload.policy_name:undefined,
       inspect_payload:payload.inspect_payload===true,verify_payload:payload.verify_payload===true,payload_budget_gib:payload.payload_budget_gib===undefined?undefined:Number(payload.payload_budget_gib),signal:ctx.signal,
       onProgress:progress=>ctx.saveCheckpoint({stage:"streaming_payload",...progress,weight_files_persisted:false}),
@@ -1670,7 +1692,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           keyring,
           evidence,
           redteamAllowlist,
-          executePipelineOnBuffer,
+          executePipelineOnBuffer:repositoryPipeline(),
           appendAudit,
         },
         { tenant_id: p.tenant_id, username: p.username, role: p.role },

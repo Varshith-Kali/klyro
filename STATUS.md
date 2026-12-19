@@ -1,3 +1,20 @@
+## Latest: static assessment profile and measured overhead reduction (2026-12-19 UTC)
+
+Fixed repeated whole-suite readiness checks on the artifact critical path. Standalone static scans check the five relevant engines (native, ModelScan, Fickling, ModelAudit, Picklescan); each repository assessment captures one profile and reuses it across files, including unavailable/failure observations. A missing/duplicate required engine fails closed. Versions remain serialized with one execution retry, and public Doctor still probes all nine engines. Per-file scan execution, eligibility and coverage failure handling are unchanged. Tool upgrades belong between assessments; this snapshot is not installed-file integrity or publisher-runtime attestation. Recovery hints now use the pinned native installers instead of legacy unpinned npm/Docker fallback commands.
+
+Actual follow-up passed **365 tests / 70 files**, **53 core tests**, three profile guards, all **40 UI states**, five real remote UI tasks including the sign-out race, and **9/9 engine probes**. Typecheck/build/quality/secrets/claims/no-load/drift and wiring passed (64 routes, 18 read endpoints, 69 fields).
+
+| Single-run observation | Before | After |
+| --- | ---: | ---: |
+| Tiny-GPT2 UI scan + signed SBOM verification | 112.92 s | 60.79 s |
+| Qwen3-4B repository assessment | 86.74 s | 59.35 s |
+| Full test suite (three additional guards in follow-up) | 248.70 s | 173.59 s |
+| Same 53-test core suite | 160.32 s | 61.62 s |
+
+These are n=1 before/after observations on one Windows host, with uncontrolled network, OS caches/background load and import costs. They are not representative/peak latency, a paid-product comparison or an accuracy benchmark. All original slower/failed records are retained. Tiny-GPT2 retained eight scanned files/eight signed SBOM components and REVIEW; Qwen retained the same 13-file inventory, 12 selected files, 15,989,590 physical bytes read, 13 signed components, zero tool execution gaps and UNKNOWN. Qwen's 8.06 GB declared repository was **not** numerically streamed; content-byte coverage remains incomplete. No weight files were retained, provider inference quota spent, original labels changed or stored signatures rewritten. Evidence: `static_assessment_profile_followup_2026_12_19`.
+
+The package matrix below still applies: Linux skipped; independent dataset/loader/owned-target accuracy, 35 runtime capability qualifications, wider UI consolidation and production enterprise gates remain open or NO-GO. Tested source can be pushed as a local preview; this is not completion of all packages or production approval.
+
 ## Package 6: real scope preview, scan flow and UI privacy (2026-12-19 UTC)
 
 Hugging Face scope planning now resolves a full revision, lists planned/excluded files and declared sizes (including unknowns), and exposes transfer limits/permissions without fetching weights or inventing duration. Pasting a reference starts a debounced preview; runs use the previewed revision. Stale responses are discarded. Customize contains opt-in Deep scan, integrity-only and endpoint controls, while completed assessments surface Confirmed/review counts, coverage, signature presence and a next action. Other hubs retain scanning but not this preview. The current theme and all existing sections remain.

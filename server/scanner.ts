@@ -1393,6 +1393,8 @@ export async function probeExternalTools(
   const nodeExecutable = resolveNodeExecutable();
   const pythonScripts = process.platform === "win32" ? "Scripts" : "bin";
   const pythonExe = process.platform === "win32" ? ".exe" : "";
+  const lockedInstaller=process.platform==='win32'?'pwsh -NoProfile -File tools/bootstrap_tools.ps1':'bash tools/bootstrap_tools.sh';
+  const lockedScanInstaller=process.platform==='win32'?lockedInstaller+' -ScanOnly':lockedInstaller;
   const candidates: Array<{
     tool: string;
     paths: string[];
@@ -1415,7 +1417,7 @@ export async function probeExternalTools(
       ],
       args: ["--version"],
       sourceRepo: "protectai/modelscan",
-      fixCommand: "bash tools/bootstrap_tools.sh  # or: docker compose up --build",
+      fixCommand: lockedScanInstaller,
     },
     {
       tool: "fickling",
@@ -1427,7 +1429,7 @@ export async function probeExternalTools(
       args: ["--version"],
       floor: "0.1.13",
       sourceRepo: "trailofbits/fickling",
-      fixCommand: "bash tools/bootstrap_tools.sh  # installs fickling>=0.1.13 in .venvs/venv-scan",
+      fixCommand: lockedScanInstaller,
     },
     {
       tool: "modelaudit",
@@ -1438,7 +1440,7 @@ export async function probeExternalTools(
       ],
       args: ["--version"],
       sourceRepo: "promptfoo/modelaudit",
-      fixCommand: "bash tools/bootstrap_tools.sh  # installs promptfoo/modelaudit in .venvs/venv-scan",
+      fixCommand: lockedScanInstaller,
     },
     {
       tool: "cdxgen",
@@ -1446,14 +1448,14 @@ export async function probeExternalTools(
       args: [path.join(venvRoot, "npm-tools/node_modules/@cdxgen/cdxgen/bin/cdxgen.js"), "--version"],
       floor: "13.7.0",
       sourceRepo: "@cdxgen/cdxgen",
-      fixCommand: "npm --prefix .venvs/npm-tools install @cdxgen/cdxgen@^13.7.0",
+      fixCommand: lockedInstaller,
     },
     {
       tool: "owasp-aibom",
       paths: [path.join(venvRoot, "venv-aibom", pythonScripts, `aibom${pythonExe}`), `aibom${pythonExe}`],
       args: ["--help"],
       sourceRepo: "GenAI-Security-Project/aibom-generator",
-      fixCommand: "bash tools/bootstrap_tools.sh  # installs commit-pinned OWASP AIBOM generator",
+      fixCommand: lockedInstaller,
     },
     {
       tool: "garak",
@@ -1465,14 +1467,14 @@ export async function probeExternalTools(
       args: ["--version"],
       floor: "0.17.0",
       sourceRepo: "NVIDIA/garak",
-      fixCommand: "bash tools/bootstrap_tools.sh  # installs garak>=0.17.0 in .venvs/venv-redteam",
+      fixCommand: lockedInstaller,
     },
     {
       tool: "promptfoo",
       paths: [nodeExecutable],
       args: [path.join(venvRoot, "npm-tools/node_modules/promptfoo/dist/src/entrypoint.js"), "--version"],
       sourceRepo: "promptfoo/promptfoo",
-      fixCommand: "PROMPTFOO_DISABLE_TELEMETRY=1 npm --prefix .venvs/npm-tools install promptfoo",
+      fixCommand: lockedInstaller,
     },
   ];
 
