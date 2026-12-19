@@ -259,6 +259,71 @@
   cursor: not-allowed;
 }
 
+/* Indeterminate scan activity: a soft four-petal orbit, using button ink. */
+.btn-maroon.scan-button--loading:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+.scan-button--loading {
+  position: relative;
+  overflow: hidden;
+}
+.loading-mark {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  color: inherit;
+}
+.loading-mark__orbit {
+  position: absolute;
+  inset: 0;
+  animation: klyro-loading-orbit 3.2s cubic-bezier(.65, 0, .35, 1) infinite;
+}
+.loading-mark__petal {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 8px;
+  margin: -4px 0 0 -2.5px;
+  border-radius: 5px;
+  background: currentColor;
+  transform: rotate(var(--petal-angle)) translateY(-6px);
+  animation: klyro-loading-bloom 1.6s ease-in-out infinite;
+}
+.loading-mark__petal--north { --petal-angle: 0deg; }
+.loading-mark__petal--east { --petal-angle: 90deg; animation-delay: -.2s; }
+.loading-mark__petal--south { --petal-angle: 180deg; animation-delay: -.4s; }
+.loading-mark__petal--west { --petal-angle: 270deg; animation-delay: -.6s; }
+.loading-mark__core {
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .65;
+  animation: klyro-loading-core 1.6s ease-in-out infinite;
+}
+@keyframes klyro-loading-orbit {
+  0% { transform: rotate(0deg); }
+  50% { transform: rotate(180deg); }
+  100% { transform: rotate(360deg); }
+}
+@keyframes klyro-loading-bloom {
+  0%, 100% { transform: rotate(var(--petal-angle)) translateY(-6px) scaleY(.8); opacity: .6; }
+  50% { transform: rotate(var(--petal-angle)) translateY(-4px) scaleY(1.1); opacity: 1; }
+}
+@keyframes klyro-loading-core {
+  0%, 100% { transform: scale(.7); opacity: .4; }
+  50% { transform: scale(1); opacity: .8; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-mark__orbit,
+  .loading-mark__petal,
+  .loading-mark__core { animation: none !important; }
+}
+
 .btn-neutral {
   background-color: var(--bg-surface);
   color: var(--text-primary);

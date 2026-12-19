@@ -1,6 +1,7 @@
 import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useCallback,useEffect,useRef,useState } from "react";
 import {ScopePlanCard} from '../components/ScopePlanCard';
+import {LoadingMark} from '../components/LoadingMark';
 import {findingValidationTier} from '../../shared/finding-validation.ts';
 import {
   Upload,
@@ -541,7 +542,8 @@ export function ScanPage({
             <button
               type="submit"
               disabled={running}
-              className="btn-maroon px-4 py-2.5 text-xs inline-flex items-center gap-2 cursor-pointer"
+              aria-busy={running}
+              className={`btn-maroon px-4 py-2.5 text-xs inline-flex items-center gap-2.5 cursor-pointer ${running?'scan-button--loading':''}`}
             >
               {running
                 ? mode === "hub_url"
@@ -550,7 +552,7 @@ export function ScanPage({
                 : mode === "hub_url"
                   ? "Assess model repository"
                   : "Run Static Pipeline"}
-              <ArrowRight className="w-3.5 h-3.5" />
+              {running?<LoadingMark/>:<ArrowRight className="w-3.5 h-3.5" />}
             </button>
           </div>
         </form>
