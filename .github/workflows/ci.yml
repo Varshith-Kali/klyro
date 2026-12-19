@@ -14,8 +14,8 @@ jobs:
     name: Functional and conformance checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24.24.0"
       - uses: oven-sh/setup-bun@v2
@@ -25,7 +25,7 @@ jobs:
         run: bun run check:lockfile
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Provision pinned static Picklescan conformance engine
@@ -46,7 +46,7 @@ jobs:
           OSV_SCANNER_BIN="$PWD/.tools/osv-scanner-2.8.0/osv-scanner" bun run audit:osv
       - name: Retain audit reports, including failed and incomplete results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dependency-audits
           path: evidence/runs/*-dependency-audit/
@@ -90,8 +90,8 @@ jobs:
     name: Independent accuracy qualification (currently NO-GO)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24.24.0"
       - uses: oven-sh/setup-bun@v2
@@ -105,7 +105,7 @@ jobs:
         run: node scripts/check-capabilities.mjs
       - name: Retain failed accuracy qualification evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: independent-accuracy-qualification
           path: evidence/runs/*-accuracy-qualification/
@@ -121,8 +121,8 @@ jobs:
       attestations: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24.24.0"
       - uses: oven-sh/setup-bun@v2
@@ -138,7 +138,7 @@ jobs:
         with:
           subject-path: evidence/runs/release/klyro-source.tar
           sbom-path: evidence/runs/release/product.cdx.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: product-source-sbom
