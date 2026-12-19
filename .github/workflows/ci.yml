@@ -29,8 +29,32 @@ jobs:
         run: bun run check:lockfile
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Provision pinned static Picklescan conformance engine
+        run: |
+          python -m venv .venvs/picklescan
+          .venvs/picklescan/bin/python -m pip install --require-hashes -r tools/locks/picklescan.lock.txt
       - name: Known npm advisory gate (all reported severities)
         run: bun audit
+      - name: Provision hash-locked Python metadata auditor
+        run: |
+          python -m venv .venvs/audit
+          .venvs/audit/bin/python -m pip install --require-hashes -r tools/locks/audit.lock.txt
+      - name: Audit all pinned Python requirements without installing targets
+        run: bun run audit:python
+      - name: Verify official OSV-Scanner release and audit all eight dependency locks
+        run: |
+          node scripts/install-osv.mjs
+          OSV_SCANNER_BIN="$PWD/.tools/osv-scanner-2.8.0/osv-scanner" bun run audit:osv
+      - name: Retain audit reports, including failed and incomplete results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audits
+          path: evidence/runs/*-dependency-audit/
+          if-no-files-found: ignore
       - name: Secrets hygiene check
         run: bun run check:secrets
       - name: Static scanner-input no-load guard
@@ -47,6 +71,10 @@ jobs:
         run: bun run lint
       - name: Default unit, integration & security test suite
         run: bun run test
+      - name: Account for frozen-corpus abstentions and conservative bounds
+        run: bun run test:artifact-evaluation
+      - name: CPython static serialization conformance
+        run: bun run test:pickle-conformance
       - name: Programmatic mutation testing gate
         run: bun run test:mutation
       - name: Build production UI
@@ -66,5 +94,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24.24.0"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - run: bun install --frozen-lockfile
+      - name: Strict accuracy qualification (must not infer qualification from functional CI)
+        run: bun run accuracy:qualify
       - name: Strict runtime capability qualification
+        if: always()
         run: node scripts/check-capabilities.mjs

@@ -113,6 +113,8 @@ git -C $aibomDir checkout --detach $pinnedAibom
 if ($LASTEXITCODE -ne 0) { throw "Locked OWASP AIBOM checkout failed (exit=$LASTEXITCODE)" }
 $actualAibom = (& git -C $aibomDir rev-parse HEAD).Trim()
 if ($actualAibom -ne $pinnedAibom) { throw "OWASP AIBOM commit mismatch: expected $pinnedAibom, got $actualAibom" }
+& $pythonCmd.Source (Join-Path $RootDir "tools\aibom-dependency-overlay.py") $aibomDir
+if ($LASTEXITCODE -ne 0) { throw "Reviewed OWASP AIBOM packaging overlay failed" }
 Copy-Item -LiteralPath (Join-Path $LockDir "aibom-generator.uv.lock") -Destination (Join-Path $aibomDir "uv.lock") -Force
 $uvExe = Join-Path $RootDir ".tools\uv-0.13.15\Scripts\uv.exe"
 if (-not (Test-Path -LiteralPath $uvExe)) { throw "Pinned uv missing; run scripts/setup-windows.ps1 first: $uvExe" }

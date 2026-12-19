@@ -72,6 +72,7 @@ git -C "$AIBOM_DIR" fetch --depth 1 origin "$PINNED_SHA" || die "Failed to fetch
 git -C "$AIBOM_DIR" checkout --detach "$PINNED_SHA" || die "Failed to checkout locked OWASP AIBOM commit"
 ACTUAL_AIBOM_SHA="$(git -C "$AIBOM_DIR" rev-parse HEAD)"
 [[ "$ACTUAL_AIBOM_SHA" == "$PINNED_SHA" ]] || die "OWASP AIBOM checkout does not match the lock"
+python3 "$ROOT_DIR/tools/aibom-dependency-overlay.py" "$AIBOM_DIR" || die "Reviewed OWASP AIBOM packaging overlay failed"
 [[ -s "$LOCK_DIR/aibom-generator.uv.lock" ]] || die "Missing OWASP AIBOM dependency lock"
 command -v uv >/dev/null 2>&1 || die "uv is required to apply the hashed OWASP AIBOM lock"
 cp "$LOCK_DIR/aibom-generator.uv.lock" "$AIBOM_DIR/uv.lock"
