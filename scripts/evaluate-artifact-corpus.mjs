@@ -1,0 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
+import {evaluateArtifactCorpus} from "../tests/validation/artifact_evaluation.ts";
+import {buildIndependentPositiveCorpus,buildLargeBenignCorpus} from "../tests/validation/independent_corpus.ts";
+const report=evaluateArtifactCorpus([...buildIndependentPositiveCorpus(),...buildLargeBenignCorpus(500)]);
+if(report.manifest_sha256!=="e9f5a9018106ebf0b3f3e8650e039d750dedeece14d83c37f181290378d6cbb2")throw Error("Frozen corpus identity changed; original labels and bytes must be preserved");
+const folder=path.resolve("evidence/runs",new Date().toISOString().replace(/[-:.]/g,"")+"-artifact-evaluation");fs.mkdirSync(folder,{recursive:true});
+fs.writeFileSync(path.join(folder,"report.json"),JSON.stringify({at:new Date().toISOString(),...report},null,2));
+console.log(JSON.stringify({scope:report.scope,manifest_sha256:report.manifest_sha256,summary:report.summary,legacy:report.legacy_any_finding_metrics,qualification:report.qualification,evidence:folder}));
+if(process.argv.includes("--qualify")&&(!report.qualification.legacy_threshold_passed||report.qualification.status!=="ESTABLISHED"))process.exitCode=1;

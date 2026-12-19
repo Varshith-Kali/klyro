@@ -116,11 +116,14 @@ export function classifyFindingRuleAndDetector(f: Finding): { rule_id: string; d
  *  - Deterministic rule_id, detector, and deduplication fingerprint on every finding
  */
 export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): ExtendedFinding[] {
-  const baseFindings = staticInspectBytes(fp, bytes);
+  let baseFindings = staticInspectBytes(fp, bytes);
   // Route original plain pickle bytes through the allowlist VM as well as the
   // older byte-pattern signals. ZIP/compressed containers require their own parser.
   if((fp.format==="pickle"||fp.format==="joblib"||bytes[0]===0x80)&&!bytes.subarray(0,2).equals(Buffer.from("PK"))){
     const analysis=analyzePickleBytesStatic(bytes);
+    // Pattern bytes inside string/byte operands are data, not GLOBAL opcodes.
+    // Retain older detector identities only when the parsed stream corroborates them.
+    baseFindings=baseFindings.filter(finding=>finding.category!=="deserialization"||(/stack\/recursion bomb/.test(finding.title)?analysis.findings.some(signal=>signal.code==="PKL-STACK-BOUND"):analysis.globals_found.some(global=>finding.title.includes(global))));
     for(const signal of analysis.findings.slice(0,256))baseFindings.push({
       id:`FND-${crypto.randomUUID().replace(/-/g,"").slice(0,12).toUpperCase()}`,severity:signal.severity as Severity,
       category:signal.category||"deserialization",title:signal.title,tool:"warden-native-pickle-vm",tool_version:analysis.risk_list_version||WARDEN_VERSION,

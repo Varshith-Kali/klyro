@@ -53,7 +53,7 @@ export default defineConfig(() => {
     test: {
       // Integration tests exercise real HTTP, crypto, SQLite and filesystem
       // cleanup. Keep execution parallel but bounded for a 16 GB developer host.
-      maxWorkers: 4,
+      maxWorkers: 3,
       minWorkers: 2,
       // The parallel API integration tests exercise three external Python tools
       // per upload (including 8 concurrent uploads). Allow real cold-start cost

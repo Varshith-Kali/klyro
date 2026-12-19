@@ -3,8 +3,16 @@ import {inspectPickleWire} from "../../server/pickle-wire.ts";
 import {analyzePickleBytesStatic} from "../../server/pickle-engine.ts";
 import {staticInspectBytesV2} from "../../server/verdict.ts";
 import {fingerprintBuffer,probeExternalTools,executeExternalScanner} from "../../server/scanner.ts";
+import {execFileSync} from "node:child_process";
+import path from "node:path";
 const text=(value:string)=>Buffer.concat([Buffer.from([0x8c,Buffer.byteLength(value)]),Buffer.from(value)]);
 describe("static pickle wire, callable and actual installed-engine regressions; never payload execution",()=>{
+ it("matches CPython-generated primitive controls across protocols 0–5 without treating quoted opcode bytes as calls",()=>{
+  const python=path.resolve(".venvs/picklescan",process.platform==="win32"?"Scripts/python.exe":"bin/python");
+  const corpus=JSON.parse(execFileSync(python,["tools/pickle_conformance.py"],{encoding:"utf8",timeout:10000,maxBuffer:2*1024*1024,windowsHide:true}));
+  expect(corpus.rows).toHaveLength(144);
+  for(const row of corpus.rows){const bytes=Buffer.from(row.bytes_hex,"hex");expect(inspectPickleWire(bytes).valid,row.id).toBe(true);expect(staticInspectBytesV2(fingerprintBuffer(row.id+".pkl",bytes),bytes),row.id).toHaveLength(0);}
+ });
  it("rejects truncated operands, unknown padding, oversized frames and missing STOP",()=>{
   const controls=[Buffer.from([0x80]),Buffer.from([0x80,6,0x4e,0x2e]),Buffer.from([0x58,10,0,0,0,65,0x2e]),Buffer.from('cmod\nmissing'),Buffer.from([0x80,4,0xff,0x4e,0x2e]),Buffer.from([0x95,255,0,0,0,0,0,0,0,0x2e]),Buffer.from([0x80,4,0x4e])];
   for(const bytes of controls){const parsed=analyzePickleBytesStatic(bytes);expect(inspectPickleWire(bytes).valid).toBe(false);expect(parsed.structural_safe_globals_ok).toBe(false);expect(parsed.findings.some(f=>f.code==="PKL-PARSE-INCOMPLETE")).toBe(true);expect(parsed.severity_ladder).not.toBe("CLEAN");}

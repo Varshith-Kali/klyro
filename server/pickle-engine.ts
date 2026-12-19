@@ -678,6 +678,7 @@ export function analyzePickleBytesStatic(
   const disallowedGlobals = uniqueGlobals.filter((g) => !exactSet.has(g));
   const resolvedDangerous = callSites.filter((c) => c.dangerous);
   const wire=inspectPickleWire(bytes,maxOpcodes);
+  if(wire.max_consecutive_marks>=64)findings.push({code:"PKL-STACK-BOUND",severity:"high",category:"deserialization",title:"Pickle opcode stream contains excessive consecutive MARK operations",evidence:[`consecutive_mark_opcodes=${wire.max_consecutive_marks}`]});
   const unresolvedCalls=callSites.filter(call=>!call.allowlisted&&!call.dangerous);
   if(!wire.valid)findings.push({code:"PKL-PARSE-INCOMPLETE",severity:"medium",category:"coverage_gap",title:"Pickle scan failed or evaded: incomplete opcode/framing analysis",evidence:[wire.error||"Unknown parse error"]});
   if(wire.requiresExternalContext)findings.push({code:"PKL-EXTERNAL-CONTEXT",severity:"medium",category:"coverage_gap",title:"Pickle requires unverified persistent-ID callbacks or out-of-band buffers",evidence:["Static bytes cannot verify the loader's persistent_load or buffer bindings"]});

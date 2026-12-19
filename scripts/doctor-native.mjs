@@ -13,7 +13,7 @@ if (!supportedNode) {
     ? path.join(rootDir, ".tools", "node-v24.24.0", "node-v24.24.0-win-x64", "node.exe")
     : path.join(rootDir, ".tools", "node-v24.24.0", "bin", "node");
   if (pinnedNode !== process.execPath && fs.existsSync(pinnedNode)) {
-    const child = spawnSync(pinnedNode, [fileURLToPath(import.meta.url), ...args], { stdio: "inherit", env: process.env });
+    const child = spawnSync(pinnedNode, ["--import", "tsx", fileURLToPath(import.meta.url), ...args], { stdio: "inherit", env: process.env });
     if (child.error) throw child.error;
     process.exit(child.status ?? 1);
   }
@@ -35,6 +35,12 @@ for (const check of report.checks) {
   if (check.category === "runtime" && check.status !== "PASS") console.log(`[${check.status}] ${check.name}: ${check.value} — ${check.reason} Fix: ${check.fix_command}`);
 }
 const engines = report.checks.filter((check) => check.category === "engine");
-const passed = engines.length === 8 && engines.every((check) => check.status === "PASS");
-console.log(`Engine gate: ${passed ? "PASS" : "FAIL"} (${engines.filter((check) => check.status === "PASS").length}/8 available)`);
+const manifest=JSON.parse(fs.readFileSync(path.join(rootDir,"tools/pinned-tools.json"),"utf8"));
+const expectedIds=["engine-native",...manifest.tools.filter(tool=>tool.name!=="uv").map(tool=>`engine-${tool.name}`)];
+const observedIds=engines.map(engine=>engine.id);
+const missing=expectedIds.filter(id=>!observedIds.includes(id));
+const unexpected=observedIds.filter(id=>!expectedIds.includes(id));
+const passed = engines.length === expectedIds.length && new Set(observedIds).size===engines.length && !missing.length && !unexpected.length && engines.every((check) => check.status === "PASS");
+console.log(`Engine gate: ${passed ? "PASS" : "FAIL"} (${engines.filter((check) => check.status === "PASS").length}/${expectedIds.length} available)`);
+if(missing.length||unexpected.length)console.log(JSON.stringify({missing,unexpected}));
 if (!passed) process.exitCode = 1;
