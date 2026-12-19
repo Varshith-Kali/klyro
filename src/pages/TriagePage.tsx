@@ -186,6 +186,7 @@ export function TriagePage({
           </div>
         ))}
       </section>
+      <p className="text-xs text-[var(--text-secondary)]">Workflow status “confirmed” records an analyst action. It does not establish a detector's false-positive bound or qualify automated blocking. Open the saved scan for the finding's validation tier and original evidence.</p>
 
       {/* Filter & Search Bar */}
       <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

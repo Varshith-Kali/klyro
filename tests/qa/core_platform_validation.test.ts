@@ -216,6 +216,7 @@ describe("Part 6 & Part 7 (Static): Core Platform, Policy, Evidence, Fuzzing, Se
     const policy = parsed.policy;
 
     const mkFinding = (severity: "critical" | "high" | "medium", title: string, category = "artifact_integrity"): Finding => ({
+      validation_tier:"Confirmed",blocking_qualified:true,validation_basis:"GENERATED_POLICY_BOUNDARY_CONTROL_NOT_MODEL_CALIBRATION",
       id: `F-${title}`,
       severity,
       category,

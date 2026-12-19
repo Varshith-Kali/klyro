@@ -96,6 +96,17 @@
       "source_repo": "https://github.com/promptfoo/promptfoo",
       "lock_file": "tools/locks/npm-tools.package-lock.json",
       "fix_command": "npm --prefix .venvs/npm-tools ci --ignore-scripts"
+    },
+    {
+      "name": "picklescan",
+      "ecosystem": "pypi",
+      "package": "picklescan",
+      "locked_version": "1.0.5",
+      "min_version": "1.0.5",
+      "venv": "picklescan",
+      "hash_lock_file": "tools/locks/picklescan.lock.txt",
+      "source_repo": "https://github.com/mmaitre314/picklescan",
+      "fix_command": "pwsh -File tools/bootstrap_tools.ps1 -ScanOnly"
     }
   ]
 }

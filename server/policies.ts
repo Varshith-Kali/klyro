@@ -1,4 +1,5 @@
 import { load as loadYaml } from "js-yaml";
+import {findingMayBlock} from "../shared/finding-validation.ts";
 import {
   escapeLogControlChars,
   type Finding,
@@ -199,9 +200,12 @@ export function evaluatePolicyV2(
 
   const failReasons: string[] = [];
   const warnReasons: string[] = [];
+  const blockingFindings=effectiveFindings.filter(findingMayBlock);
+  const unconfirmed=effectiveFindings.filter(f=>!findingMayBlock(f)&&f.severity!=="info");
+  if(unconfirmed.length)warnReasons.push(`${unconfirmed.length} unconfirmed or unqualified detector signal(s) require review; only Confirmed findings with documented blocking qualification may fail this gate`);
 
   if (effective.block_unsafe_pickle_reduce) {
-    const unsafe = effectiveFindings.filter(
+    const unsafe = blockingFindings.filter(
       (f) => f.category === "deserialization" && (f.severity === "high" || f.severity === "critical"),
     ).length;
     if (unsafe > 0) {
@@ -211,12 +215,12 @@ export function evaluatePolicyV2(
     }
   }
 
-  const crit = effectiveFindings.filter((f) => f.severity === "critical").length;
+  const crit = blockingFindings.filter((f) => f.severity === "critical").length;
   if (crit > effective.max_critical_findings) {
     failReasons.push(`Critical findings (${crit}) exceed limit (${effective.max_critical_findings})`);
   }
 
-  const high = effectiveFindings.filter((f) => f.severity === "high").length;
+  const high = blockingFindings.filter((f) => f.severity === "high").length;
   if (high > effective.max_high_findings) {
     failReasons.push(`High findings (${high}) exceed limit (${effective.max_high_findings})`);
   }

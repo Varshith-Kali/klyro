@@ -52,6 +52,7 @@ require_python
 
 # 1. venv-scan: modelscan (protectai/modelscan) + fickling (Trail of Bits, >= 0.1.13) + modelaudit (promptfoo/modelaudit)
 provision_venv "venv-scan" "modelscan" "fickling>=0.1.13" "modelaudit"
+provision_venv "picklescan" "picklescan==1.0.5"
 
 # 2. venv-redteam: garak (NVIDIA/garak, floor >= 0.17.0)
 provision_venv "venv-redteam" "garak>=0.17.0"

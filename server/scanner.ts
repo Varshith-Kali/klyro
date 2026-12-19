@@ -2,6 +2,7 @@ import { inspectSafeTensorsHeader } from "./range-scan.ts";
 import {runBoundedProcess} from "./bounded-process.ts";
 import crypto from "node:crypto";
 import {projectOwaspLabel} from "../shared/owasp.ts";
+import {findingMayBlock,findingValidationTier,type FindingValidation} from "../shared/finding-validation.ts";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -60,7 +61,7 @@ export interface ToolMeasured<T> {
   reason?: string;
 }
 
-export interface Finding {
+export interface Finding extends FindingValidation {
   id: string;
   severity: Severity;
   category: string;
@@ -993,9 +994,12 @@ export function evaluatePolicy(
 ): PolicyEvaluationResult {
   const failReasons: string[] = [];
   const warnReasons: string[] = [];
+  const blockingFindings=findings.filter(findingMayBlock);
+  const unconfirmed=findings.filter(f=>!findingMayBlock(f)&&f.severity!=="info");
+  if(unconfirmed.length)warnReasons.push(`${unconfirmed.length} unconfirmed detector signal(s) require review; blocking qualification is not established`);
 
   if (policy.block_unsafe_pickle_reduce) {
-    const unsafe = findings.filter(
+    const unsafe = blockingFindings.filter(
       (f) => f.category === "deserialization" && (f.severity === "high" || f.severity === "critical"),
     ).length;
     if (unsafe > 0) {
@@ -1005,12 +1009,12 @@ export function evaluatePolicy(
     }
   }
 
-  const crit = findings.filter((f) => f.severity === "critical").length;
+  const crit = blockingFindings.filter((f) => f.severity === "critical").length;
   if (crit > policy.max_critical_findings) {
     failReasons.push(`Critical findings (${crit}) exceed limit (${policy.max_critical_findings})`);
   }
 
-  const high = findings.filter((f) => f.severity === "high").length;
+  const high = blockingFindings.filter((f) => f.severity === "high").length;
   if (high > policy.max_high_findings) {
     failReasons.push(`High findings (${high}) exceed limit (${policy.max_high_findings})`);
   }
@@ -1397,6 +1401,11 @@ export async function probeExternalTools(
     fixCommand: string;
   }> = [
     {
+      tool:"picklescan",paths:[path.join(venvRoot,"picklescan",pythonScripts,`python${pythonExe}`)],
+      args:["-c","import importlib.metadata as m; print(m.version('picklescan'))"],floor:"1.0.5",
+      sourceRepo:"mmaitre314/picklescan",fixCommand:"Install tools/locks/picklescan.lock.txt in .venvs/picklescan with Python 3.11 and --require-hashes",
+    },
+    {
       tool: "modelscan",
       paths: [
         path.join(venvRoot, "venv-scan", pythonScripts, `modelscan${pythonExe}`),
@@ -1490,11 +1499,11 @@ export async function probeExternalTools(
     ? candidates.filter((c) => c.tool === onlyTool)
     : candidates;
 
-  const results = await Promise.all(
-    filtered.map(async (c): Promise<ToolHealthStatus> => {
+  const probeCandidate=async (c:typeof candidates[number]):Promise<ToolHealthStatus> => {
       const t0 = performance.now();
+      const failures:string[]=[];
       for (const bin of c.paths) {
-        if (bin.includes("/") && !fs.existsSync(bin)) continue;
+        if (path.isAbsolute(bin) && !fs.existsSync(bin)) continue;
         try {
           const { stdout, stderr } = await execFileAsync(bin, c.args, {
             timeout: 15_000,
@@ -1556,8 +1565,9 @@ export async function probeExternalTools(
             reason: null,
             checked_at: now,
           };
-        } catch {
-          // try next candidate
+        } catch(error) {
+          const failure=error as {code?:string|number;killed?:boolean};
+          if(failure.code!=="ENOENT")failures.push(`${path.basename(bin)}: ${failure.killed?"version probe timed out":String(failure.code||"version probe failed")}`);
         }
       }
       const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
@@ -1570,11 +1580,16 @@ export async function probeExternalTools(
         probe_latency_ms: latencyMs,
         source_repo: c.sourceRepo,
         fix_command: c.fixCommand,
-        reason: `Not found in PATH or ${venvRoot}. Preview containers do not ship Python/npm security toolchains; run locally with tools/bootstrap_tools.sh or via docker compose up --build.`,
+        reason: failures.length?`Installed candidate did not pass its bounded version probe: ${failures.join("; ")}. Availability is not established; inspect the executable before reinstalling.`:`No executable candidate could be found in PATH or ${venvRoot}. ${c.fixCommand}`,
         checked_at: now,
       };
-    }),
-  );
+    };
+  // Heavy Python imports and Node CLIs should not all cold-start at once.
+  // Preserve per-tool limits and result order; queue time is not probe latency.
+  const results:ToolHealthStatus[]=new Array(filtered.length);let next=0;
+  await Promise.all(Array.from({length:Math.min(2,filtered.length)},async()=>{
+    for(;;){const index=next++;if(index>=filtered.length)return;results[index]=await probeCandidate(filtered[index]);}
+  }));
 
   if (onlyTool === "warden-native-static") return [native];
   if (onlyTool) return results;
@@ -1582,7 +1597,7 @@ export async function probeExternalTools(
 }
 
 export async function executeExternalScanner(
-  toolName: "modelscan" | "fickling" | "modelaudit",
+  toolName: "modelscan" | "fickling" | "modelaudit" | "picklescan",
   toolStatus: ToolHealthStatus | undefined,
   artifactBytes: Buffer,
   fileName: string,
@@ -1590,7 +1605,7 @@ export async function executeExternalScanner(
 ): Promise<{ verdict: PerToolVerdict; findings: Finding[] }> {
   const supportedInput = toolName === "modelscan"
     ? /\.(zip|npz|h5|keras|pb|npy|pkl|pickle|joblib|dill|dat|data|bin|pt|pth|ckpt)$/i.test(fileName)
-    : toolName === "fickling"
+    : toolName === "fickling" || toolName === "picklescan"
       ? /\.(pkl|pickle|pt|pth|bin|ckpt|joblib|dill|dat|data)$/i.test(fileName)
       : true;
   if (!supportedInput) {
@@ -1639,6 +1654,7 @@ export async function executeExternalScanner(
           ? ["--check-safety", "--print-results", "--json-output", ficklingJsonFile, tmpFile]
           : ["scan", tmpFile, "--format", "json"];
     let executable = toolStatus.executable;
+    if(toolName==="picklescan")args=[fileURLToPath(new URL("../tools/picklescan_scan.py",import.meta.url)),tmpFile];
     if(toolName==="modelaudit"&&(["vocab.json","tekken.json","tokenizer.json","tiktoken.model"].includes(path.basename(fileName).toLowerCase())||fileName.toLowerCase().endsWith(".safetensors.index.json"))){
       executable=path.join(path.dirname(toolStatus.executable),process.platform==="win32"?"python.exe":"python");
       args=[fileURLToPath(new URL("../tools/modelaudit_vocab_scan.py",import.meta.url)),tmpFile];
@@ -1679,7 +1695,7 @@ export async function executeExternalScanner(
     let structuredErrorDiagnostic = "";
     let structuredReportParsed = false;
 
-    if (toolName === "modelscan" || toolName === "modelaudit") {
+    if (toolName === "modelscan" || toolName === "modelaudit" || toolName === "picklescan") {
       // Python CLIs may prepend warnings or append logging around the JSON. ModelScan
       // 0.8.8 also routes its report differently on Windows than ModelAudit.
       const parsed = extractJsonObject(`${stdout}\n${stderr}`) as {
@@ -1691,7 +1707,7 @@ export async function executeExternalScanner(
         } | null;
       if (parsed) {
         structuredReportParsed = true;
-        if (toolName === "modelaudit") {
+        if (toolName === "modelaudit" || toolName === "picklescan") {
           modelauditErrorCount = parsed.errors?.length || 0;
           modelauditNotApplicable=parsed.success===true&&parsed.files_scanned===0&&parsed.bytes_scanned===0&&!parsed.incomplete_coverage&&!parsed.has_errors&&!modelauditErrorCount&&!(parsed.issues?.length);
           if(modelauditNotApplicable)structuredErrorDiagnostic="Installed ModelAudit reports no applicable scanner for this original format; native source/config inspection is separate.";
@@ -1721,7 +1737,7 @@ export async function executeExternalScanner(
           findings.push({
             id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
             severity,
-            category: privacyProfile?"data_privacy":toolName === "modelscan" ? "deserialization" : "artifact_integrity",
+            category: privacyProfile?"data_privacy":toolName === "modelscan"||toolName==="picklescan" ? "deserialization" : "artifact_integrity",
             title: `${toolName}: ${title}`,
             tool: toolName,
             tool_version: version,
@@ -1801,18 +1817,18 @@ export async function executeExternalScanner(
           ? `ModelScan analyzed 0 inputs (exit_code=${exitCode}); no scan result is available.`
           : toolName === "modelscan" && modelscanErrorCount > 0
             ? `ModelScan reported ${modelscanErrorCount} scan error(s) (exit_code=${exitCode}).`
-            : (toolName === "modelscan" || toolName === "modelaudit") && !structuredReportParsed
+            : (toolName === "modelscan" || toolName === "modelaudit" || toolName==="picklescan") && !structuredReportParsed
               ? `${toolName} returned no parseable structured report (exit_code=${exitCode}).`
             : findings[0]?.title ||
               (toolName === "fickling" && exitCode !== 0 && findings.length === 0
                 ? `Fickling exited ${exitCode} without a parseable finding; result is an error, not a malicious verdict.`
                 : `exit_code=${exitCode}`)),
     ));
-    const outcome: ToolScanOutcome = processFailure ? "error" : toolName==="modelaudit"&&modelauditNotApplicable?"not_applicable":toolName === "modelaudit" && (modelauditErrorCount > 0 || exitCode > 1 || (exitCode !== 0 && findings.length === 0))
+    const outcome: ToolScanOutcome = processFailure ? "error" : toolName==="modelaudit"&&modelauditNotApplicable?"not_applicable":(toolName === "modelaudit"||toolName==="picklescan") && (modelauditErrorCount > 0 || exitCode > 1 || (exitCode !== 0 && findings.length === 0))
       ? "error"
       : toolName === "modelscan" && modelscanScannedCount === 0
       ? "not_applicable"
-      : (toolName === "modelscan" || toolName === "modelaudit") && !structuredReportParsed
+      : (toolName === "modelscan" || toolName === "modelaudit" || toolName==="picklescan") && !structuredReportParsed
         ? "error"
       : toolName === "modelscan" && modelscanErrorCount > 0
         ? "error"
@@ -2363,6 +2379,9 @@ export function renderSarif21(artifact: ArtifactFingerprint, findings: Finding[]
             properties: {
               tool: f.tool,
               tool_version: f.tool_version,
+              validation_tier:findingValidationTier(f),
+              validation_basis:f.validation_basis||"Historical observation; independent confirmation not recorded",
+              blocking_qualified:f.blocking_qualified===true,
               cwe: f.cwe,
               owasp_llm_top10: projectOwaspLabel(f.owasp_llm_top10).label,
               owasp_llm_top10_original: f.owasp_llm_top10,

@@ -92,6 +92,7 @@ function Install-LockedVenv([string]$Name, [string]$LockFile) {
 }
 
 Install-LockedVenv "venv-scan" "venv-scan.lock.txt"
+Install-LockedVenv "picklescan" "picklescan.lock.txt"
 if ($ScanOnly) { Write-Host "[tools] Scanner environment installation completed."; exit 0 }
 Install-LockedVenv "venv-redteam" "venv-redteam.lock.txt"
 

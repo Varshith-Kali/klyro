@@ -160,7 +160,7 @@ describe("WARDEN AI Security Pipeline (static engine & provenance)", () => {
     expect(consensus.conflicts.some((c) => c.includes("TOOL UNAVAILABLE"))).toBe(true);
   });
 
-  it("validates YAML policies and blocks critical deserialization findings", () => {
+  it("warns on unconfirmed deserialization and blocks only explicitly qualified confirmation controls", () => {
     const parsed = parsePolicyYaml(DEFAULT_POLICY_YAML);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
@@ -169,7 +169,8 @@ describe("WARDEN AI Security Pipeline (static engine & provenance)", () => {
     const fp = fingerprintBuffer(mal.name, mal.bytes);
     const findings = staticInspectBytes(fp, mal.bytes);
     const verdict = evaluatePolicy(parsed.policy, findings, true, null);
-    expect(verdict.verdict).toBe("FAIL");
+    expect(verdict.verdict).toBe("WARN");
+    expect(evaluatePolicy(parsed.policy,findings.map(f=>({...f,validation_tier:"Confirmed",blocking_qualified:true,validation_basis:"GENERATED_POLICY_CONTROL_NOT_MODEL_ACCURACY"})),true,null).verdict).toBe("FAIL");
   });
 
   it("builds CycloneDX 1.6 ML-BOMs with OSV status and diffs two artifact builds accurately", () => {

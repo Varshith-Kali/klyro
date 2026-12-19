@@ -1106,6 +1106,7 @@ export async function scanRemoteLegacyPickleStream(
   const findings: TieredScanFinding[] = [];
   const seenTitles = new Set<string>();
   let overlapTail: Buffer = Buffer.alloc(0);
+  let incompletePickleParsing=false;
 
   while (offset < totalBytes) {
     if (bytesInspected >= maxInspectBytes || Date.now() > deadline || options.signal?.aborted) {
@@ -1118,6 +1119,7 @@ export async function scanRemoteLegacyPickleStream(
     bytesInspected += chunkRes.bytes.length;
     const window = overlapTail.length > 0 ? Buffer.concat([overlapTail, chunkRes.bytes]) : chunkRes.bytes;
     const pkl = analyzePickleBytesStatic(window, { maxOpcodes: 100_000, maxDurationMs: 500 });
+    if(pkl.parse_status==="INCOMPLETE"||pkl.truncated_budget)incompletePickleParsing=true;
     for (const f of workerFindingsToTiered(pkl.findings)) {
       if (!seenTitles.has(f.title)) {
         seenTitles.add(f.title);
@@ -1128,7 +1130,7 @@ export async function scanRemoteLegacyPickleStream(
     offset = end + 1;
   }
 
-  const coverage: CoverageClass = hitBudget || bytesInspected < totalBytes ? "PARTIAL" : "FULL";
+  const coverage: CoverageClass = hitBudget || bytesInspected < totalBytes || incompletePickleParsing ? "PARTIAL" : "FULL";
   const ladder = ladderFromFindings(findings, coverage === "PARTIAL" ? "REVIEW" : "CLEAN");
   return {
     file_name: fileName,

@@ -102,6 +102,7 @@ import {
   type EndpointAdapterKind,
   type ModelFormat,
   type PerToolVerdict,
+  type Finding,
   type StageProgressRecord,
   type ToolHealthStatus,
   type ToolMeasured,
@@ -442,7 +443,7 @@ export function createWardenApp(opts: WardenAppOptions) {
       obs.recordToolOutcome("warden-native-static", nativeOutcome);
 
       const externalResults = remoteRangeScan
-        ? (["modelscan", "fickling", "modelaudit"] as const).map((toolName) => ({
+        ? (["modelscan", "fickling", "modelaudit", "picklescan"] as const).map((toolName) => ({
             verdict: {
               tool: toolName,
               tool_version: toolsHealth.find((tool) => tool.tool === toolName)?.version || "unavailable",
@@ -452,10 +453,10 @@ export function createWardenApp(opts: WardenAppOptions) {
               command_hash: sha256Hex(`${toolName}|remote-range-not-full-artifact`),
               diagnostic: remoteRangeScan.metadata?.full_payload_analysis ? "Not run: this CLI requires an original local artifact. Native streamed analysis is reported separately; this external engine did not inspect the remote weights." : "Not run: this tool requires the original full local artifact; only bounded remote ranges were inspected.",
             },
-            findings: [],
+            findings: [] as Finding[],
           }))
         : await Promise.all(
-            (["modelscan", "fickling", "modelaudit"] as const).map((toolName) =>
+            (["modelscan", "fickling", "modelaudit", "picklescan"] as const).map((toolName) =>
               executeExternalScanner(
                 toolName,
                 toolsHealth.find((t) => t.tool === toolName),
@@ -468,6 +469,10 @@ export function createWardenApp(opts: WardenAppOptions) {
 
       for (const r of externalResults) {
         obs.recordToolOutcome(r.verdict.tool, r.verdict.outcome);
+        if(!remoteRangeScan&&["pickle","joblib","pytorch"].includes(fp.format)&&["error","tool_unavailable","unknown","not_applicable"].includes(r.verdict.outcome)){
+          r.findings.push({id:`FND-${crypto.randomUUID().replace(/-/g,"").slice(0,12).toUpperCase()}`,severity:"medium",category:"coverage_gap",title:`Pickle-class scan incomplete: ${r.verdict.tool} ${r.verdict.outcome}`,tool:r.verdict.tool,tool_version:r.verdict.tool_version,artifact_hash:fp.sha256,evidence:[r.verdict.diagnostic],remediation:"Resolve the scanner error or obtain an independent complete artifact review before loading this serialization.",owasp_llm_top10:"LLM03:2025 Supply Chain",mitre_atlas:null,cwe:"CWE-754: Improper Check for Unusual or Exceptional Conditions"});
+          r.verdict.finding_count=r.findings.length;
+        }
       }
 
       const externalVerdicts = externalResults.map((r) => r.verdict);
@@ -491,7 +496,7 @@ export function createWardenApp(opts: WardenAppOptions) {
       if (!remoteRangeScan) hashCache.set(compositeCacheKey, { consensus, findings: [...findings] });
     }
     // Findings can contain extracted credentials. Redact before policy/export/persistence.
-    findings = findings.map(finding => ({ ...finding, title: scrubSecrets(finding.title), evidence: finding.evidence.map(scrubSecrets) }));
+    findings = findings.map(finding => ({ ...finding, title: scrubSecrets(finding.title), evidence: finding.evidence.map(scrubSecrets),validation_tier:finding.severity==="info"?"Informational" as const:"Needs-review" as const,validation_basis:"Static detector signal; independent per-detector false-positive qualification and finding confirmation are not established",blocking_qualified:false }));
     consensus = { ...consensus, per_tool: consensus.per_tool.map(verdict => ({ ...verdict, diagnostic: scrubSecrets(verdict.diagnostic), evidence: verdict.evidence?.map(scrubSecrets) })) };
     const bMs = Math.round((performance.now() - tB) * 1000) / 1000;
     obs.recordStageLatency("stage_b_scan", bMs);

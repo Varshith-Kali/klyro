@@ -1,5 +1,35 @@
 # Klyro — complete product status and evaluation
 
+## Workstream A continuation and accuracy stop (2026-12-19 UTC)
+
+**Disposition: partial Workstream A, enterprise qualification NO-GO. Main is not advanced by this continuation while the required full-suite accuracy gate fails.**
+
+Added canonical mmaitre314/picklescan 1.0.5, verified against live PyPI metadata, in a separate Python 3.11 environment with a hashed lock and Windows/Linux bootstrap entries. Doctor now inventories nine engines. All nine passed actual version probes in the follow-up. Concurrent cold probes are bounded to two; timeouts/failures retain precise diagnostics instead of being described as missing installations. Original overloaded-probe failures remain retained; this is not a controlled performance ranking.
+
+The native allowlist VM now runs in ordinary plain-pickle file inspections as well as remote range paths. Versioned data-driven callable review covers process creation, dynamic imports/code, native libraries, network/profilers/logging and pathlib writes. Static symbolic import/getattr chains retain their derived call sites, unknown constructors and BUILD remain Unverified-risky, and a string that merely resembles an allowlisted callable is not trusted. Persistent-ID/out-of-band buffer bindings remain explicit gaps. Bounded operand/frame validation detects unknown opcodes, truncated/oversized operands and missing STOP. Partial chunk parsing cannot claim complete legacy-pickle coverage. Complementary Rust findings cannot erase native failures. This is not complete CPython/torch/joblib loader equivalence or verified resistance to every published bypass.
+
+Actual upstream Picklescan initially returned clean for a generated truncated operand. The adapter now independently uses CPython pickletools without deserializing objects and preserves that discrepancy as a failed scan. Generated primitive, process-callable and truncated controls were inspected by the actual installed ModelScan, Fickling, ModelAudit and Picklescan packages, with per-tool versions/outcomes/latencies retained. These controls are not a real-malware or independently adjudicated accuracy benchmark. Applicable engine failures/zero-input responses on pickle-class artifacts become coverage findings rather than clearance.
+
+New signed findings carry validation tier, evidence basis and explicit blocking qualification. Current static signals are Needs-review (Informational for info severity); unknown FPR is never silently promoted to a qualified Confirmed finding. Policy finding thresholds use only Confirmed, qualified findings with a recorded basis. Unconfirmed signals generate WARN, not PASS or an unsupported blocking claim. Missing required SBOM signatures still fail independently. The UI/SARIF expose the distinction; historical signatures/codecs are unchanged, and workflow status confirmed is not detector calibration. Rules 2.1.0 invalidate old in-process scan cache keys.
+
+**Accuracy stop:** the untouched original generated manifest e9f5a9018106ebf0b3f3e8650e039d750dedeece14d83c37f181290378d6cbb2 now records TP 200/200, FP 235/2000, precision 0.4598 (95% Wilson interval 0.4135–0.5068), recall 1.0 (0.9812–1.0) and FPR 0.1175 under its original any-finding-positive evaluator. The gate remains FAILED. The 235 observations are malformed-pickle coverage signals; malformed data is not automatically malicious. A separate CPython pickletools.dis check rejected all 250 raw benign-labelled pickle controls: their generated BINUNICODE length declares seven bytes for nine-byte layer names, and even the remaining legal-looking opcode bytes fail structural disassembly. Bytes, labels, thresholds and failed results were not changed, excluded or suppressed. No independent real-model precision/recall or calibrated blocker is established.
+
+scripts/prepare-artifact-review.mjs prepares a 2,200-row two-reviewer template, original source/content hashes and a manifest under ignored evidence. It assigns no human labels and does not claim a fresh unseen holdout. A reviewer request is pending. Under the attached stop condition, A6 cannot be completed or used to justify later workstreams without independent reviewers and a sound denominator.
+
+| Item | Current disposition |
+| --- | --- |
+| A1 engines | Picklescan added and executed; disagreements/errors retained. Dynamic OS-sandbox bypass verification remains open. |
+| A2 allowlist | Concrete VM integration, wire validation and symbolic/risk-list fixes delivered; complete loader semantics remain unqualified. |
+| A3 differential/fuzz | Focused never-executed controls and truncation mutations delivered; multi-loader sandbox differential program remains open. |
+| A4 formats | Existing ONNX/default/full inspection retained; Metal, official semantic/shape checking and deeper hub adapters remain open. |
+| A5 validation tiers | New signed tier/basis/qualification and conservative policy/UI/SARIF delivered; real confirmation/calibration workflow remains unqualified. |
+| A6 denominator | BLOCKED by malformed frozen controls and absent two-reviewer independent labels; strict accuracy failure retained. |
+| A7 provenance | Not advanced past the accuracy stop; no new interoperability claim. |
+| B–F | Not advanced in this continuation, per required ordering and stop condition. Prior partial capabilities remain as previously documented. |
+
+Validation includes a fresh 53-test core pass, 40-screen UI pass, actual remote Liquid LFM2 24B inspection (43.75 s, 8/8 selected files, 5,744,524 bytes read from 47.69 GB declared weights), and a verified nine-component AI SBOM download through the signed-in browser. No weights were persisted or executed; advisory matches describe publisher-declared build dependencies, not confirmed deployment vulnerabilities. Full-suite attempts and focused follow-ups are recorded in benchmarks/integrated-evidence-assessment.json. The full suite is not green: the accuracy qualification failure is preserved; an overloaded ModelAudit version-probe failure is also retained and its isolated follow-up is reported separately. No provider inference, paid use, destructive migration or untrusted dynamic execution was performed.
+
+
 **Report date:** 2026-12-19 UTC. **Baseline source revision:** `1d6d6717d29bb85aa1c959719dfdf64fd00a64a45d74cb5c9ca154f28975dec0`. Subsequent access/readiness changes are described below; Git history and `/health` runtime identity identify the exact running source.
 
 **Product stage: functional source/local preview. Enterprise production release: NOT QUALIFIED.**

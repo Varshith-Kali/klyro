@@ -9,12 +9,19 @@
       "owner": "Detection",
       "tests": [
         "src/tests/pickle_differential.test.ts",
-        "tests/qa/model_scan_validation.test.ts"
+        "tests/qa/model_scan_validation.test.ts",
+        "src/tests/pickle_wire_hardening.test.ts"
       ],
       "benchmark_ids": [
         "BENCH-SCAN-PICKLE"
       ],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "artifact_continuation_evidence": {
+        "run_id": "workstream-a-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "workstream_a_accuracy_stop_2026_12_19",
+        "qualification": "NO_GO_ACCURACY_DENOMINATOR_BLOCKED_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-SCAN-SAFETENSORS",
@@ -80,7 +87,13 @@
         "src/tests/workers_cache_dag.test.ts"
       ],
       "benchmark_ids": [],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "artifact_continuation_evidence": {
+        "run_id": "workstream-a-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "workstream_a_accuracy_stop_2026_12_19",
+        "qualification": "NO_GO_ACCURACY_DENOMINATOR_BLOCKED_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-HUB-GATE",
@@ -210,10 +223,17 @@
       "name": "Policy evaluation",
       "owner": "Governance",
       "tests": [
-        "src/tests/verdict_triage_policy.test.ts"
+        "src/tests/verdict_triage_policy.test.ts",
+        "src/tests/finding_validation.test.ts"
       ],
       "benchmark_ids": [],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "artifact_continuation_evidence": {
+        "run_id": "workstream-a-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "workstream_a_accuracy_stop_2026_12_19",
+        "qualification": "NO_GO_ACCURACY_DENOMINATOR_BLOCKED_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-SIGN-VERIFY",
@@ -376,6 +396,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "scanner_advisory_judge_followup_2026_12_19",
         "qualification": "UNCHANGED_NOT_ENTERPRISE_QUALIFIED"
+      },
+      "artifact_continuation_evidence": {
+        "run_id": "workstream-a-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "workstream_a_accuracy_stop_2026_12_19",
+        "qualification": "NO_GO_ACCURACY_DENOMINATOR_BLOCKED_STATUS_UNCHANGED"
       }
     },
     {
@@ -409,7 +435,13 @@
         "scripts/doctor-native.mjs"
       ],
       "benchmark_ids": [],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "artifact_continuation_evidence": {
+        "run_id": "workstream-a-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "workstream_a_accuracy_stop_2026_12_19",
+        "qualification": "NO_GO_ACCURACY_DENOMINATOR_BLOCKED_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-EVIDENCE-INGEST",

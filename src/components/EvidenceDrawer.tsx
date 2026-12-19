@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import {displayOwaspLabel} from "../../shared/owasp.ts";
+import {findingValidationTier} from "../../shared/finding-validation.ts";
 import { X, ShieldAlert, CheckCircle2 } from "lucide-react";
 import type { FindingRecord } from "../api/client";
 
@@ -86,6 +87,8 @@ export function EvidenceDrawer({
             Taxonomy Mappings
           </h4>
           <div className="surface-subtle p-3.5 space-y-1.5 text-xs text-[var(--text-secondary)] font-mono">
+            <div>Validation: {findingValidationTier(finding)} · Blocking qualification: {finding.blocking_qualified?"Recorded":"Not established"}</div>
+            <div>{finding.validation_basis||"Historical observation has no independent finding confirmation; original signed evidence is unchanged."}</div>
             <div title={`Original recorded label: ${finding.owasp_llm_top10 || "Not mapped"}`}>OWASP LLM Top 10: {displayOwaspLabel(finding.owasp_llm_top10) || "Not mapped"}</div>
             <div>MITRE ATLAS: {finding.mitre_atlas || "Not mapped"}</div>
             <div>CWE: {finding.cwe || "Not mapped"}</div>

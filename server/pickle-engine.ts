@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import {inspectPickleWire} from "./pickle-wire.ts";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PersistentToolWorkerPool } from "./workers/tool-worker-pool.ts";
@@ -10,7 +11,7 @@ import type { WorkerFinding } from "./workers/tool-worker-protocol.ts";
  * Architecture:
  * - Primary engine: Rust `modelaudit-picklescan` via persistent Python worker
  *   (`scan_bytes` / `scan_stream` / `scan_file`) when installed.
- * - Authoritative TypeScript fallback & differential partner: full-stack static
+ * - Complementary TypeScript fallback & differential partner: full-stack static
  *   pickle VM supporting protocols 0–5, GLOBAL, STACK_GLOBAL, REDUCE, BUILD,
  *   NEWOBJ, NEWOBJ_EX, INST, OBJ, memoization (PUT/BINPUT/LONG_BINPUT/MEMOIZE/
  *   GET/BINGET/LONG_BINGET), nested/encoded payloads, and split pickles.
@@ -101,91 +102,13 @@ export function matchConfirmedFp(
   return null;
 }
 
-const DANGEROUS_EXACT_CALLABLES = new Set([
-  "os.system",
-  "os.popen",
-  "os.execl",
-  "os.execle",
-  "os.execlp",
-  "os.execv",
-  "os.execve",
-  "os.execvp",
-  "os.spawnl",
-  "os.spawnv",
-  "posix.system",
-  "posix.popen",
-  "nt.system",
-  "nt.popen",
-  "subprocess.Popen",
-  "subprocess.call",
-  "subprocess.check_call",
-  "subprocess.check_output",
-  "subprocess.run",
-  "builtins.eval",
-  "builtins.exec",
-  "builtins.__import__",
-  "builtins.compile",
-  "builtins.getattr",
-  "builtins.open",
-  "__builtin__.eval",
-  "__builtin__.exec",
-  "__builtin__.__import__",
-  "__builtin__.getattr",
-  "__builtin__.apply",
-  "importlib.import_module",
-  "importlib._bootstrap.__import__",
-  "operator.attrgetter",
-  "operator.methodcaller",
-  "runpy.run_module",
-  "runpy.run_path",
-  "runpy._run_code",
-  "pty.spawn",
-  "commands.getoutput",
-  "commands.getstatusoutput",
-  "webbrowser.open",
-  "pickle.loads",
-  "pickle.load",
-  "_pickle.loads",
-  "marshal.loads",
-  "ctypes.CDLL",
-  "ctypes.pythonapi",
-  "socket.create_connection",
-  "urllib.request.urlopen",
-  "http.client.HTTPConnection",
-  "torch.hub.load",
-  "torch.load",
-  "shutil.rmtree",
-  "sys.exit",
-  "code.InteractiveInterpreter",
-  "bdb.Bdb.run",
-  "pdb.run",
-  "timeit.timeit",
-]);
-
-const DANGEROUS_MODULE_PREFIXES = new Set([
-  "os",
-  "posix",
-  "nt",
-  "subprocess",
-  "commands",
-  "pty",
-  "runpy",
-  "webbrowser",
-  "ctypes",
-  "socket",
-  "shutil",
-]);
+const riskySpec=JSON.parse(fs.readFileSync(path.resolve(__dirname,"../config/pickle-risky-callables.json"),"utf8")) as {version:string;exact_callables:string[];module_prefixes:string[];sensitive_methods:string[]};
+const DANGEROUS_EXACT_CALLABLES=new Set(riskySpec.exact_callables);
 
 export function isDangerousCallable(fullName: string): boolean {
   if (DANGEROUS_EXACT_CALLABLES.has(fullName)) return true;
-  const dot = fullName.indexOf(".");
-  if (dot > 0) {
-    const mod = fullName.slice(0, dot);
-    const fn = fullName.slice(dot + 1);
-    if (DANGEROUS_MODULE_PREFIXES.has(mod) && /^(system|popen|exec|spawn|run|call|Popen|open|CDLL|rmtree)/i.test(fn)) {
-      return true;
-    }
-  }
+  if(riskySpec.module_prefixes.some(prefix=>fullName.startsWith(prefix+".")))return true;
+  if(fullName.startsWith("pathlib.")&&riskySpec.sensitive_methods.includes(fullName.split(".").at(-1)!))return true;
   return false;
 }
 
@@ -199,6 +122,9 @@ export interface PickleCallSite {
 }
 
 export interface PickleAnalysisResult {
+  parse_status?:"COMPLETE_WIRE_SCAN"|"INCOMPLETE";
+  parse_error?:string|null;
+  risk_list_version?:string;
   engine: "modelaudit_picklescan" | "ts_pickle_vm";
   protocols_seen: number[];
   opcodes_processed: number;
@@ -216,7 +142,7 @@ export interface PickleAnalysisResult {
 }
 
 interface StackVal {
-  kind: "str" | "bytes" | "global" | "tuple" | "other" | "mark";
+  kind: "str" | "bytes" | "global" | "tuple" | "other" | "mark" | "instance" | "module";
   value: string;
   items?: StackVal[];
 }
@@ -295,7 +221,7 @@ export function analyzePickleBytesStatic(
 
   const recordInvocation = (opcode: PickleCallSite["opcode"], callableVal: StackVal | undefined, argsVal: StackVal | undefined, opOffset: number) => {
     const name = callableVal?.value || "<unresolved>";
-    const allowlisted = exactSet.has(name);
+    const allowlisted = exactSet.has(name)&&(callableVal?.kind==="global"||(opcode==="BUILD"&&callableVal?.kind==="instance"));
     const dangerous = isDangerousCallable(name);
     const preview = argsVal
       ? (argsVal.items ? argsVal.items.map((x) => x.value).join(", ") : argsVal.value).slice(0, 120)
@@ -331,7 +257,13 @@ export function analyzePickleBytesStatic(
         }
       }
     }
-    stack.push({ kind: "other", value: `${name}(...)` });
+    let result:StackVal={kind:"instance",value:name};
+    const args=argsVal?.items||[];
+    if(["builtins.__import__","__builtin__.__import__","importlib.import_module"].includes(name)&&args[0]?.kind==="str")result={kind:"module",value:args[0].value};
+    if(["builtins.getattr","__builtin__.getattr"].includes(name)&&args.length>=2&&["global","module","instance"].includes(args[0].kind)&&args[1].kind==="str"&&/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(args[1].value)){
+      result={kind:"global",value:`${args[0].value}.${args[1].value}`};globalsFound.push(result.value);
+    }
+    stack.push(result);
   };
 
   while (offset < bytes.length) {
@@ -411,9 +343,9 @@ export function analyzePickleBytesStatic(
         // STACK_GLOBAL
         const nameVal = stack.pop();
         const modVal = stack.pop();
-        if (modVal && nameVal) {
+        if (modVal?.kind==="str" && nameVal?.kind==="str") {
           pushGlobal(modVal.value, nameVal.value, opOffset);
-        }
+        }else{globalsFound.push("<unresolved_STACK_GLOBAL>");stack.push({kind:"global",value:"<unresolved_STACK_GLOBAL>"});}
         break;
       }
       case 0x52: {
@@ -442,11 +374,7 @@ export function analyzePickleBytesStatic(
         // BUILD 'b'
         const state = stack.pop();
         const inst = stack.pop();
-        if (inst && (inst.kind === "global" || isDangerousCallable(inst.value))) {
-          recordInvocation("BUILD", inst, state, opOffset);
-        } else {
-          stack.push(inst ?? { kind: "other", value: "built" });
-        }
+        recordInvocation("BUILD",inst,state,opOffset);
         break;
       }
       case 0x82: // EXT1
@@ -749,7 +677,12 @@ export function analyzePickleBytesStatic(
   const allowlistedGlobals = uniqueGlobals.filter((g) => exactSet.has(g));
   const disallowedGlobals = uniqueGlobals.filter((g) => !exactSet.has(g));
   const resolvedDangerous = callSites.filter((c) => c.dangerous);
-  const structuralSafeGlobalsOk = disallowedGlobals.length === 0 && !truncatedBudget;
+  const wire=inspectPickleWire(bytes,maxOpcodes);
+  const unresolvedCalls=callSites.filter(call=>!call.allowlisted&&!call.dangerous);
+  if(!wire.valid)findings.push({code:"PKL-PARSE-INCOMPLETE",severity:"medium",category:"coverage_gap",title:"Pickle scan failed or evaded: incomplete opcode/framing analysis",evidence:[wire.error||"Unknown parse error"]});
+  if(wire.requiresExternalContext)findings.push({code:"PKL-EXTERNAL-CONTEXT",severity:"medium",category:"coverage_gap",title:"Pickle requires unverified persistent-ID callbacks or out-of-band buffers",evidence:["Static bytes cannot verify the loader's persistent_load or buffer bindings"]});
+  for(const call of unresolvedCalls)findings.push({code:"PKL-UNVERIFIED-CALL",severity:"medium",category:"deserialization",title:`Unverified-risky pickle callable via ${call.opcode}`,globals:[call.callable],evidence:[`offset=${call.offset}`,`callable=${call.callable}`,`risk_list_version=${riskySpec.version}`]});
+  const structuralSafeGlobalsOk = wire.valid && !wire.requiresExternalContext && disallowedGlobals.length === 0 && unresolvedCalls.length === 0 && !truncatedBudget;
 
   for (const cs of resolvedDangerous) {
     findings.push({
@@ -791,13 +724,16 @@ export function analyzePickleBytesStatic(
     severityLadder = "MALICIOUS";
   } else if (disallowedGlobals.some(isDangerousCallable)) {
     severityLadder = "SUSPICIOUS";
-  } else if (disallowedGlobals.length > 0 || truncatedBudget) {
+  } else if (disallowedGlobals.length > 0 || unresolvedCalls.length>0 || !wire.valid || wire.requiresExternalContext || truncatedBudget) {
     severityLadder = "REVIEW";
   } else if (allowlistedGlobals.length > 0) {
     severityLadder = "CLEAN";
   }
 
   return {
+    parse_status:wire.valid?"COMPLETE_WIRE_SCAN":"INCOMPLETE",
+    parse_error:wire.error,
+    risk_list_version:riskySpec.version,
     engine: "ts_pickle_vm",
     protocols_seen: Array.from(protocolsSeen).sort((a, b) => a - b),
     opcodes_processed: opcodes,
@@ -890,7 +826,8 @@ export async function analyzePicklePrimary(
       engine: "modelaudit_picklescan",
       globals_found: Array.from(new Set([...tsResult.globals_found, ...rustGlobals])),
       severity_ladder: mergedLadder,
-      findings: rustFindings.length > 0 ? rustFindings : tsResult.findings,
+      // A complementary engine must never erase native parse failures or call sites.
+      findings: Array.from(new Map([...tsResult.findings,...rustFindings].map(finding=>[`${finding.code}:${finding.title}`,finding])).values()),
     },
     rust_worker_status: "used",
     rust_worker_diagnostic: `modelaudit-picklescan ${workerRes.tool_version || "installed"}`,

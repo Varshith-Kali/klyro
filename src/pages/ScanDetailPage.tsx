@@ -1,6 +1,7 @@
 import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useMemo, useState } from "react";
 import {displayOwaspLabel} from "../../shared/owasp.ts";
+import {findingValidationTier} from "../../shared/finding-validation.ts";
 import {
   ArrowLeft,
   Download,
@@ -316,9 +317,10 @@ export function ScanDetailPage({
             </div>
             <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">{explainVerdict(scan.consensus.merged_verdict)}</p>
             <p className="text-xs text-[var(--text-secondary)]">{explainPolicy(scan.policy_result.verdict)}</p>
+            <p className="text-xs text-[var(--text-secondary)]">Validation: {scan.findings.filter(f=>findingValidationTier(f)==="Confirmed").length} Confirmed · {scan.findings.filter(f=>["Likely","Needs-review"].includes(findingValidationTier(f))).length} need review · {scan.findings.filter(f=>findingValidationTier(f)==="Informational").length} informational. A scanner verdict is separate from independent finding confirmation.</p>
             {scan.consensus.merged_verdict === "review" && (
               <div className="text-xs text-sky-700 dark:text-sky-300">
-                REVIEW: non-allowlisted or unusual constructs detected; requires analyst review (distinct from confirmed MALICIOUS).
+                REVIEW: non-allowlisted or unusual constructs detected; requires analyst review. Check each finding's validation tier and evidence.
               </div>
             )}
           </div>
@@ -711,6 +713,7 @@ export function ScanDetailPage({
                     </td>
                     <td className="px-4 py-3.5 text-[var(--text-primary)] font-medium">
                       <div>{f.title}</div>
+                      <div className="text-[11px] text-[var(--text-secondary)]">{findingValidationTier(f)} · {f.blocking_qualified?"Blocking qualification recorded":"Review required; blocking not qualified"}</div>
                       <div className="text-[11px] text-[var(--text-muted)] font-normal mt-0.5">{f.category}</div>
                     </td>
                     <td className="px-4 py-3.5 font-mono text-[var(--text-secondary)]">{f.tool}</td>

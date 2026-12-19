@@ -1,16 +1,17 @@
 {
-  "rules_version": "2.0.0",
-  "updated_at": "2026-01-01T00:00:00Z",
+  "rules_version": "2.1.0",
+  "updated_at": "2026-12-19T00:00:00Z",
   "tool_weights": {
     "warden-native-static": 1.0,
     "warden-rust-sidecar": 1.0,
     "modelscan": 1.25,
     "fickling": 1.35,
-    "modelaudit": 1.2
+    "modelaudit": 1.2,
+    "picklescan": 1.0
   },
   "verdict_thresholds": {
     "malicious_min_score": 0.75,
-    "suspicious_min_score": 0.30
+    "suspicious_min_score": 0.3
   },
   "outcome_scores": {
     "malicious": 1.0,

@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {analyzePickleBytesStatic} from "./pickle-engine.ts";
 import {
   escapeLogControlChars,
   fingerprintBuffer,
@@ -116,6 +117,17 @@ export function classifyFindingRuleAndDetector(f: Finding): { rule_id: string; d
  */
 export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): ExtendedFinding[] {
   const baseFindings = staticInspectBytes(fp, bytes);
+  // Route original plain pickle bytes through the allowlist VM as well as the
+  // older byte-pattern signals. ZIP/compressed containers require their own parser.
+  if((fp.format==="pickle"||fp.format==="joblib"||bytes[0]===0x80)&&!bytes.subarray(0,2).equals(Buffer.from("PK"))){
+    const analysis=analyzePickleBytesStatic(bytes);
+    for(const signal of analysis.findings.slice(0,256))baseFindings.push({
+      id:`FND-${crypto.randomUUID().replace(/-/g,"").slice(0,12).toUpperCase()}`,severity:signal.severity as Severity,
+      category:signal.category||"deserialization",title:signal.title,tool:"warden-native-pickle-vm",tool_version:analysis.risk_list_version||WARDEN_VERSION,
+      artifact_hash:fp.sha256,evidence:signal.evidence||[],remediation:"Do not deserialize unverified pickle content. Review exact globals/call sites; obtain a trusted SafeTensors export.",
+      owasp_llm_top10:"LLM03:2025 Supply Chain",mitre_atlas:"AML.T0010: ML Supply Chain Compromise",cwe:"CWE-502: Deserialization of Untrusted Data",
+    });
+  }
   const extra: Finding[] = [];
   const lowerFile = fp.file_name.toLowerCase();
 

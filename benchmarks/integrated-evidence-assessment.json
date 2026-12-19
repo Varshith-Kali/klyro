@@ -5217,5 +5217,2658 @@
       "osv_pagination": "https://google.github.io/osv.dev/post-v1-querybatch/",
       "owasp_2025": "https://genai.owasp.org/llm-top-10/"
     }
+  },
+  "workstream_a_accuracy_stop_2026_12_19": {
+    "at": "2026-12-19T06:21:15.225Z",
+    "status": "WORKSTREAM_A_PARTIAL_STOPPED_AT_A6_ACCURACY_NO_GO",
+    "publication": "REVIEW_BRANCH_ONLY_MAIN_NOT_ADVANCED",
+    "engine_health_followup": {
+      "at": "2026-12-19T06:18:33.417Z",
+      "scope": "REAL_INSTALLED_VERSION_PROBES_NOT_ACCURACY",
+      "tools": [
+        {
+          "tool": "warden-native-static",
+          "status": "available",
+          "version": "warden-pipeline 0.1.0 (pickle + SafeTensors + GGUF + ZIP static engine)",
+          "probe_latency_ms": 2.18,
+          "reason": "Built-in static engine; probe input is SYNTHETIC metadata and no model is loaded."
+        },
+        {
+          "tool": "picklescan",
+          "status": "available",
+          "version": "1.0.5",
+          "probe_latency_ms": 487.52,
+          "reason": null
+        },
+        {
+          "tool": "modelscan",
+          "status": "available",
+          "version": "modelscan, version 0.8.8",
+          "probe_latency_ms": 1291.55,
+          "reason": null
+        },
+        {
+          "tool": "fickling",
+          "status": "available",
+          "version": "0.1.13",
+          "probe_latency_ms": 511.68,
+          "reason": null
+        },
+        {
+          "tool": "modelaudit",
+          "status": "available",
+          "version": "modelaudit, version 0.3.0",
+          "probe_latency_ms": 4558.48,
+          "reason": null
+        },
+        {
+          "tool": "cdxgen",
+          "status": "available",
+          "version": "CycloneDX Generator 13.9.0",
+          "probe_latency_ms": 2398.32,
+          "reason": null
+        },
+        {
+          "tool": "owasp-aibom",
+          "status": "available",
+          "version": "OWASP AIBOM Generator 1.0.2 (commit 45851cb96dbe16209f29c88fc3f5b9d9d19ecf7e)",
+          "probe_latency_ms": 7554.99,
+          "reason": null
+        },
+        {
+          "tool": "garak",
+          "status": "available",
+          "version": "garak LLM vulnerability scanner v0.18.0 ( https://github.com/NVIDIA/garak ) at 2026-12-19T11:48:26.300912",
+          "probe_latency_ms": 2545.99,
+          "reason": null
+        },
+        {
+          "tool": "promptfoo",
+          "status": "available",
+          "version": "0.128.0",
+          "probe_latency_ms": 5083.98,
+          "reason": null
+        }
+      ],
+      "available": 9,
+      "total": 9
+    },
+    "earlier_probe_failures_retained": "evidence/runs/workstream-a-current/engine-health.stdout.txt",
+    "registry": {
+      "version": "1.0.5",
+      "requires_python": ">=3.11",
+      "requires_dist": [
+        "py7zr; extra == \"7z\""
+      ],
+      "project_urls": {
+        "Bug Tracker": "https://github.com/mmaitre314/picklescan/issues",
+        "Homepage": "https://github.com/mmaitre314/picklescan"
+      },
+      "files": [
+        {
+          "filename": "picklescan-1.0.5-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/43/71/3035a2ca54845ab1990635ce4ffb115ddd7ed3529dd5afec4e22846d546e/picklescan-1.0.5-py3-none-any.whl",
+          "digests": {
+            "blake2b_256": "43713035a2ca54845ab1990635ce4ffb115ddd7ed3529dd5afec4e22846d546e",
+            "md5": "86589eca9cfa97f67fc4d83826362052",
+            "sha256": "2abb3d4959a7ee9ccb1e1296db7c56f624bf6d345b93a0a9cf4185bc650dc2fd"
+          }
+        },
+        {
+          "filename": "picklescan-1.0.5.tar.gz",
+          "url": "https://files.pythonhosted.org/packages/7c/19/992abcb598424f3d37f3f50783625755c6f49af884cb0fe1365f34c619bf/picklescan-1.0.5.tar.gz",
+          "digests": {
+            "blake2b_256": "7c19992abcb598424f3d37f3f50783625755c6f49af884cb0fe1365f34c619bf",
+            "md5": "3f2573559b25fd19bfff6a4949180d1b",
+            "sha256": "1e220fc0e7eb2021eeb59ee71ce22d6a889ffb9f4d86d6f8272b8defe83ab9dd"
+          }
+        }
+      ]
+    },
+    "generated_actual_engine_controls": {
+      "at": "2026-12-19T06:17:30.924Z",
+      "scope": "ACTUAL_STATIC_ENGINES_ON_THREE_GENERATED_CONTROLS_NOT_REAL_MODEL_ACCURACY",
+      "model_payload_executed": false,
+      "results": [
+        {
+          "name": "primitive.pkl",
+          "surface": "primitive_control",
+          "sha256": "9c298d589a2158eb513cb52191144518a2acab2cb0c04f1df14fca0f712fa4a1",
+          "bytes": 4,
+          "native": {
+            "parse_status": "COMPLETE_WIRE_SCAN",
+            "parse_error": null,
+            "risk_list_version": "2026-12-19.1",
+            "engine": "ts_pickle_vm",
+            "protocols_seen": [
+              4
+            ],
+            "opcodes_processed": 3,
+            "globals_found": [],
+            "allowlisted_globals": [],
+            "disallowed_globals": [],
+            "call_sites": [],
+            "resolved_dangerous_calls": [],
+            "structural_safe_globals_ok": true,
+            "allowlist_source": "torch._weights_only_unpickler._get_allowed_globals() from installed PyTorch package",
+            "allowlist_pytorch_version": "2.15.0+cpu",
+            "truncated_budget": false,
+            "severity_ladder": "CLEAN",
+            "findings": []
+          },
+          "engines": [
+            {
+              "verdict": {
+                "tool": "modelscan",
+                "tool_version": "modelscan, version 0.8.8",
+                "outcome": "clean",
+                "finding_count": 0,
+                "duration_ms": 1605.517,
+                "command_hash": "2545d1170cb67fb0aca313c46e22a1f4a6ccc8d96e93ed452c5ff6c3b662ad16",
+                "diagnostic": "exit_code=0",
+                "evidence": []
+              },
+              "findings": []
+            },
+            {
+              "verdict": {
+                "tool": "fickling",
+                "tool_version": "0.1.13",
+                "outcome": "clean",
+                "finding_count": 0,
+                "duration_ms": 537.364,
+                "command_hash": "878b699b2b00d037b14236d018bf9fe682865dcf522661718ad02f68d56686da",
+                "diagnostic": "exit_code=0",
+                "evidence": []
+              },
+              "findings": []
+            },
+            {
+              "verdict": {
+                "tool": "modelaudit",
+                "tool_version": "modelaudit, version 0.3.0",
+                "outcome": "clean",
+                "finding_count": 0,
+                "duration_ms": 7095.681,
+                "command_hash": "d0f7878438edf2aac2827229164cbc8b819f01fe113e177858a7ddaa32ec7003",
+                "diagnostic": "exit_code=0",
+                "evidence": []
+              },
+              "findings": []
+            },
+            {
+              "verdict": {
+                "tool": "picklescan",
+                "tool_version": "1.0.5",
+                "outcome": "clean",
+                "finding_count": 0,
+                "duration_ms": 1038.063,
+                "command_hash": "a9eccbf129d6e2bf8deafcb9baf609753a82812692f8350c6c3b6819e999bb31",
+                "diagnostic": "exit_code=0",
+                "evidence": []
+              },
+              "findings": []
+            }
+          ]
+        },
+        {
+          "name": "call.pkl",
+          "surface": "declared_process_callable_control",
+          "sha256": "4bbbdb41c0e27febb22a184e6f34f4b4d6b279e68723507805073f1b64337d44",
+          "bytes": 43,
+          "native": {
+            "parse_status": "COMPLETE_WIRE_SCAN",
+            "parse_error": null,
+            "risk_list_version": "2026-12-19.1",
+            "engine": "ts_pickle_vm",
+            "protocols_seen": [],
+            "opcodes_processed": 6,
+            "globals_found": [
+              "os.system"
+            ],
+            "allowlisted_globals": [],
+            "disallowed_globals": [
+              "os.system"
+            ],
+            "call_sites": [
+              {
+                "opcode": "REDUCE",
+                "callable": "os.system",
+                "offset": 41,
+                "dangerous": true,
+                "allowlisted": false,
+                "args_preview": "GENERATED_NEVER_EXECUTED"
+              }
+            ],
+            "resolved_dangerous_calls": [
+              {
+                "opcode": "REDUCE",
+                "callable": "os.system",
+                "offset": 41,
+                "dangerous": true,
+                "allowlisted": false,
+                "args_preview": "GENERATED_NEVER_EXECUTED"
+              }
+            ],
+            "structural_safe_globals_ok": false,
+            "allowlist_source": "torch._weights_only_unpickler._get_allowed_globals() from installed PyTorch package",
+            "allowlist_pytorch_version": "2.15.0+cpu",
+            "truncated_budget": false,
+            "severity_ladder": "MALICIOUS",
+            "findings": [
+              {
+                "code": "PKL-DANGEROUS-CALL",
+                "severity": "critical",
+                "category": "deserialization",
+                "title": "Resolved dangerous pickle call chain: os.system via REDUCE",
+                "globals": [
+                  "os.system"
+                ],
+                "evidence": [
+                  "opcode=REDUCE",
+                  "callable=os.system",
+                  "offset=41",
+                  "args=GENERATED_NEVER_EXECUTED"
+                ]
+              }
+            ]
+          },
+          "engines": [
+            {
+              "verdict": {
+                "tool": "modelscan",
+                "tool_version": "modelscan, version 0.8.8",
+                "outcome": "suspicious",
+                "finding_count": 1,
+                "duration_ms": 2090.793,
+                "command_hash": "340f0587a559a6d12e9c439c4f8ce4f8ced7282e9d60ffc73dc26ee04c5bc488",
+                "diagnostic": "modelscan: Use of unsafe operator 'system' from module 'os'",
+                "evidence": [
+                  "{\"description\":\"Use of unsafe operator 'system' from module 'os'\",\"operator\":\"system\",\"module\":\"os\",\"source\":\"call.pkl\",\"scanner\":\"modelscan.scanners.PickleUnsafeOpScan\",\"severity\":\"CRITICAL\"}"
+                ]
+              },
+              "findings": [
+                {
+                  "id": "FND-6D62BE9E2D8D",
+                  "severity": "medium",
+                  "category": "deserialization",
+                  "title": "modelscan: Use of unsafe operator 'system' from module 'os'",
+                  "tool": "modelscan",
+                  "tool_version": "modelscan, version 0.8.8",
+                  "artifact_hash": "4bbbdb41c0e27febb22a184e6f34f4b4d6b279e68723507805073f1b64337d44",
+                  "evidence": [
+                    "{\"description\":\"Use of unsafe operator 'system' from module 'os'\",\"operator\":\"system\",\"module\":\"os\",\"source\":\"call.pkl\",\"scanner\":\"modelscan.scanners.PickleUnsafeOpScan\",\"severity\":\"CRITICAL\"}"
+                  ],
+                  "remediation": "Inspect flagged model operator and convert weights to SafeTensors.",
+                  "owasp_llm_top10": "LLM03:2025 Supply Chain",
+                  "mitre_atlas": "AML.T0010: ML Supply Chain Compromise",
+                  "cwe": "CWE-502: Deserialization of Untrusted Data"
+                }
+              ]
+            },
+            {
+              "verdict": {
+                "tool": "fickling",
+                "tool_version": "0.1.13",
+                "outcome": "suspicious",
+                "finding_count": 1,
+                "duration_ms": 636.132,
+                "command_hash": "2d00009214bf9cfb1714420c3b5eadd201c3747a059f1db0cfccb229ab869e31",
+                "diagnostic": "Warning: Fickling detected that the pickle file may be unsafe.",
+                "evidence": [
+                  "Call to `system(...)` can execute arbitrary code and is inherently unsafe",
+                  "`from os import system` is suspicious and indicative of an overtly malicious pickle file",
+                  "Warning: Fickling detected that the pickle file may be unsafe.",
+                  "Do not unpickle this file if it is from an untrusted source!",
+                  "{",
+                  "\"severity\": \"LIKELY_OVERTLY_MALICIOUS\",",
+                  "\"analysis\": \"Call to `system(...)` can execute arbitrary code and is inherently unsafe\\n`from os import system` is suspicious and indicative of an overtly malicious pickle file\",",
+                  "\"detailed_results\": {"
+                ]
+              },
+              "findings": [
+                {
+                  "id": "FND-0D8F993FECE5",
+                  "severity": "medium",
+                  "category": "deserialization",
+                  "title": "fickling static analysis flagged unsafe pickle bytecode",
+                  "tool": "fickling",
+                  "tool_version": "0.1.13",
+                  "artifact_hash": "4bbbdb41c0e27febb22a184e6f34f4b4d6b279e68723507805073f1b64337d44",
+                  "evidence": [
+                    "Call to `system(...)` can execute arbitrary code and is inherently unsafe",
+                    "`from os import system` is suspicious and indicative of an overtly malicious pickle file",
+                    "Warning: Fickling detected that the pickle file may be unsafe.",
+                    "Do not unpickle this file if it is from an untrusted source!",
+                    "{",
+                    "\"severity\": \"LIKELY_OVERTLY_MALICIOUS\",",
+                    "\"analysis\": \"Call to `system(...)` can execute arbitrary code and is inherently unsafe\\n`from os import system` is suspicious and indicative of an overtly malicious pickle file\",",
+                    "\"detailed_results\": {"
+                  ],
+                  "remediation": "Do not unpickle this file; convert weights to SafeTensors.",
+                  "owasp_llm_top10": "LLM03:2025 Supply Chain",
+                  "mitre_atlas": "AML.T0010: ML Supply Chain Compromise",
+                  "cwe": "CWE-502: Deserialization of Untrusted Data"
+                }
+              ]
+            },
+            {
+              "verdict": {
+                "tool": "modelaudit",
+                "tool_version": "modelaudit, version 0.3.0",
+                "outcome": "suspicious",
+                "finding_count": 2,
+                "duration_ms": 6899.51,
+                "command_hash": "0dc2e989baa4b2a0ab8c75a2c1ffabae26e1ea2d737a63ca3989d0f3080595c8",
+                "diagnostic": "2026-12-19 11:47:18,235 - modelaudit.scanners - CRITICAL - Security finding recorded",
+                "evidence": [
+                  "{\"message\":\"Found REDUCE opcode invoking dangerous global: os.system\",\"severity\":\"critical\",\"location\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-dy4t3z\\\\call.pkl (pos 41)\",\"details\":{\"pickle_source\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-dy4t3z\\\\call.pkl\",\"opcode\":\"REDUCE\",\"module\":\"os\",\"name\":\"system\",\"import_reference\":\"os.system\",\"global_position\":0,\"opcode_position\":",
+                  "{\"message\":\"Raw pickle content references dangerous helper: os.system\",\"severity\":\"critical\",\"location\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-dy4t3z\\\\call.pkl\",\"details\":{\"pattern\":\"os.system\",\"source\":\"bounded_raw_pickle_window\",\"associated_global\":\"os.system\"},\"timestamp\":1797661038.2375078,\"type\":\"pickle_check\",\"rule_code\":\"S201\"}"
+                ]
+              },
+              "findings": [
+                {
+                  "id": "FND-864458858B8D",
+                  "severity": "critical",
+                  "category": "artifact_integrity",
+                  "title": "modelaudit: Found REDUCE opcode invoking dangerous global: os.system",
+                  "tool": "modelaudit",
+                  "tool_version": "modelaudit, version 0.3.0",
+                  "artifact_hash": "4bbbdb41c0e27febb22a184e6f34f4b4d6b279e68723507805073f1b64337d44",
+                  "evidence": [
+                    "{\"message\":\"Found REDUCE opcode invoking dangerous global: os.system\",\"severity\":\"critical\",\"location\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-dy4t3z\\\\call.pkl (pos 41)\",\"details\":{\"pickle_source\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-dy4t3z\\\\call.pkl\",\"opcode\":\"REDUCE\",\"module\":\"os\",\"name\":\"system\",\"import_reference\":\"os.system\",\"global_position\":0,\"opcode_position\":"
+                  ],
+                  "remediation": "Inspect flagged model operator and convert weights to SafeTensors.",
+                  "owasp_llm_top10": "LLM03:2025 Supply Chain",
+                  "mitre_atlas": "AML.T0010: ML Supply Chain Compromise",
+                  "cwe": "CWE-502: Deserialization of Untrusted Data"
+                },
+                {
+                  "id": "FND-6FD724B5B580",
+                  "severity": "critical",
+                  "category": "artifact_integrity",
+                  "title": "modelaudit: Raw pickle content references dangerous helper: os.system",
+                  "tool": "modelaudit",
+                  "tool_version": "modelaudit, version 0.3.0",
+                  "artifact_hash": "4bbbdb41c0e27febb22a184e6f34f4b4d6b279e68723507805073f1b64337d44",
+                  "evidence": [
+                    "{\"message\":\"Raw pickle content references dangerous helper: os.system\",\"severity\":\"critical\",\"location\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-dy4t3z\\\\call.pkl\",\"details\":{\"pattern\":\"os.system\",\"source\":\"bounded_raw_pickle_window\",\"associated_global\":\"os.system\"},\"timestamp\":1797661038.2375078,\"type\":\"pickle_check\",\"rule_code\":\"S201\"}"
+                  ],
+                  "remediation": "Inspect flagged model operator and convert weights to SafeTensors.",
+                  "owasp_llm_top10": "LLM03:2025 Supply Chain",
+                  "mitre_atlas": "AML.T0010: ML Supply Chain Compromise",
+                  "cwe": "CWE-502: Deserialization of Untrusted Data"
+                }
+              ]
+            },
+            {
+              "verdict": {
+                "tool": "picklescan",
+                "tool_version": "1.0.5",
+                "outcome": "suspicious",
+                "finding_count": 1,
+                "duration_ms": 921.71,
+                "command_hash": "c5aea75281f1f3477b0defb703253cdc1a5a1293acaefb3f3ebf37f8d2afb4c7",
+                "diagnostic": "picklescan: Non-innocuous serialized global requires review",
+                "evidence": [
+                  "{\"severity\":\"medium\",\"description\":\"Non-innocuous serialized global requires review\",\"module\":\"os\",\"name\":\"system\",\"upstream_safety\":\"dangerous\"}"
+                ]
+              },
+              "findings": [
+                {
+                  "id": "FND-405FE3C6875B",
+                  "severity": "medium",
+                  "category": "deserialization",
+                  "title": "picklescan: Non-innocuous serialized global requires review",
+                  "tool": "picklescan",
+                  "tool_version": "1.0.5",
+                  "artifact_hash": "4bbbdb41c0e27febb22a184e6f34f4b4d6b279e68723507805073f1b64337d44",
+                  "evidence": [
+                    "{\"severity\":\"medium\",\"description\":\"Non-innocuous serialized global requires review\",\"module\":\"os\",\"name\":\"system\",\"upstream_safety\":\"dangerous\"}"
+                  ],
+                  "remediation": "Inspect flagged model operator and convert weights to SafeTensors.",
+                  "owasp_llm_top10": "LLM03:2025 Supply Chain",
+                  "mitre_atlas": "AML.T0010: ML Supply Chain Compromise",
+                  "cwe": "CWE-502: Deserialization of Untrusted Data"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "truncated.pkl",
+          "surface": "truncated_operand_control",
+          "sha256": "9a333b3460e1d107a2215f582296c92d008097690f57740753af656e5fba0869",
+          "bytes": 3,
+          "native": {
+            "parse_status": "INCOMPLETE",
+            "parse_error": "Truncated pickle operand at 3",
+            "risk_list_version": "2026-12-19.1",
+            "engine": "ts_pickle_vm",
+            "protocols_seen": [
+              4
+            ],
+            "opcodes_processed": 2,
+            "globals_found": [],
+            "allowlisted_globals": [],
+            "disallowed_globals": [],
+            "call_sites": [],
+            "resolved_dangerous_calls": [],
+            "structural_safe_globals_ok": false,
+            "allowlist_source": "torch._weights_only_unpickler._get_allowed_globals() from installed PyTorch package",
+            "allowlist_pytorch_version": "2.15.0+cpu",
+            "truncated_budget": false,
+            "severity_ladder": "REVIEW",
+            "findings": [
+              {
+                "code": "PKL-PARSE-INCOMPLETE",
+                "severity": "medium",
+                "category": "coverage_gap",
+                "title": "Pickle scan failed or evaded: incomplete opcode/framing analysis",
+                "evidence": [
+                  "Truncated pickle operand at 3"
+                ]
+              }
+            ]
+          },
+          "engines": [
+            {
+              "verdict": {
+                "tool": "modelscan",
+                "tool_version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable",
+                "finding_count": 0,
+                "duration_ms": 1854.786,
+                "command_hash": "d0e5aa3994069131dd0742f097048adc98d172bb41935f79e6cb667353f7d606",
+                "diagnostic": "ModelScan analyzed 0 inputs (exit_code=3); no scan result is available.",
+                "evidence": []
+              },
+              "findings": []
+            },
+            {
+              "verdict": {
+                "tool": "fickling",
+                "tool_version": "0.1.13",
+                "outcome": "suspicious",
+                "finding_count": 1,
+                "duration_ms": 516.418,
+                "command_hash": "5a20033433297da8e5aeebd6fe631c7ff8e0714059cc35119605ed3501f220eb",
+                "diagnostic": "Warning: Fickling detected that the pickle file may be unsafe.",
+                "evidence": [
+                  "The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+                  "Warning: Fickling detected that the pickle file may be unsafe.",
+                  "Do not unpickle this file if it is from an untrusted source!",
+                  "{",
+                  "\"severity\": \"LIKELY_UNSAFE\",",
+                  "\"analysis\": \"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis\",",
+                  "\"detailed_results\": {}",
+                  "}"
+                ]
+              },
+              "findings": [
+                {
+                  "id": "FND-83C4A8B1E069",
+                  "severity": "medium",
+                  "category": "deserialization",
+                  "title": "fickling static analysis flagged unsafe pickle bytecode",
+                  "tool": "fickling",
+                  "tool_version": "0.1.13",
+                  "artifact_hash": "9a333b3460e1d107a2215f582296c92d008097690f57740753af656e5fba0869",
+                  "evidence": [
+                    "The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+                    "Warning: Fickling detected that the pickle file may be unsafe.",
+                    "Do not unpickle this file if it is from an untrusted source!",
+                    "{",
+                    "\"severity\": \"LIKELY_UNSAFE\",",
+                    "\"analysis\": \"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis\",",
+                    "\"detailed_results\": {}",
+                    "}"
+                  ],
+                  "remediation": "Do not unpickle this file; convert weights to SafeTensors.",
+                  "owasp_llm_top10": "LLM03:2025 Supply Chain",
+                  "mitre_atlas": "AML.T0010: ML Supply Chain Compromise",
+                  "cwe": "CWE-502: Deserialization of Untrusted Data"
+                }
+              ]
+            },
+            {
+              "verdict": {
+                "tool": "modelaudit",
+                "tool_version": "modelaudit, version 0.3.0",
+                "outcome": "suspicious",
+                "finding_count": 2,
+                "duration_ms": 7884.931,
+                "command_hash": "d96b365eb66cd24dab388a733dd069c74bece4b5b51a5041a3b478895f09d96c",
+                "diagnostic": "2026-12-19 11:47:29,477 - modelaudit.scanners - INFO - Security finding recorded",
+                "evidence": [
+                  "{\"message\":\"Pickle parsing stopped before the stream was fully consumed: ValueError\",\"severity\":\"info\",\"location\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-Nr73Uw\\\\truncated.pkl (pos 3)\",\"details\":{\"pickle_source\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-Nr73Uw\\\\truncated.pkl\",\"notice_code\":\"parse_incomplete\",\"opcode_count\":1,\"exception\":\"not enough data in stream to read ",
+                  "{\"message\":\"Pickle parsing failed before full scan completion\",\"severity\":\"warning\",\"location\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-Nr73Uw\\\\truncated.pkl (pos 3)\",\"details\":{\"pickle_source\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-Nr73Uw\\\\truncated.pkl\",\"file_type\":\"pickle\",\"category\":\"parse_error\",\"parse_error\":\"not enough data in stream to read uint4\",\"exception_typ"
+                ]
+              },
+              "findings": [
+                {
+                  "id": "FND-F90040EE0E31",
+                  "severity": "info",
+                  "category": "artifact_integrity",
+                  "title": "modelaudit: Pickle parsing stopped before the stream was fully consumed: ValueError",
+                  "tool": "modelaudit",
+                  "tool_version": "modelaudit, version 0.3.0",
+                  "artifact_hash": "9a333b3460e1d107a2215f582296c92d008097690f57740753af656e5fba0869",
+                  "evidence": [
+                    "{\"message\":\"Pickle parsing stopped before the stream was fully consumed: ValueError\",\"severity\":\"info\",\"location\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-Nr73Uw\\\\truncated.pkl (pos 3)\",\"details\":{\"pickle_source\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-Nr73Uw\\\\truncated.pkl\",\"notice_code\":\"parse_incomplete\",\"opcode_count\":1,\"exception\":\"not enough data in stream to read "
+                  ],
+                  "remediation": "Inspect flagged model operator and convert weights to SafeTensors.",
+                  "owasp_llm_top10": "LLM03:2025 Supply Chain",
+                  "mitre_atlas": "AML.T0010: ML Supply Chain Compromise",
+                  "cwe": "CWE-502: Deserialization of Untrusted Data"
+                },
+                {
+                  "id": "FND-1F537725B1BF",
+                  "severity": "medium",
+                  "category": "artifact_integrity",
+                  "title": "modelaudit: Pickle parsing failed before full scan completion",
+                  "tool": "modelaudit",
+                  "tool_version": "modelaudit, version 0.3.0",
+                  "artifact_hash": "9a333b3460e1d107a2215f582296c92d008097690f57740753af656e5fba0869",
+                  "evidence": [
+                    "{\"message\":\"Pickle parsing failed before full scan completion\",\"severity\":\"warning\",\"location\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-Nr73Uw\\\\truncated.pkl (pos 3)\",\"details\":{\"pickle_source\":\"C:\\\\Users\\\\MSI PC\\\\AppData\\\\Local\\\\Temp\\\\warden-scan-Nr73Uw\\\\truncated.pkl\",\"file_type\":\"pickle\",\"category\":\"parse_error\",\"parse_error\":\"not enough data in stream to read uint4\",\"exception_typ"
+                  ],
+                  "remediation": "Inspect flagged model operator and convert weights to SafeTensors.",
+                  "owasp_llm_top10": "LLM03:2025 Supply Chain",
+                  "mitre_atlas": "AML.T0010: ML Supply Chain Compromise",
+                  "cwe": "CWE-502: Deserialization of Untrusted Data"
+                }
+              ]
+            },
+            {
+              "verdict": {
+                "tool": "picklescan",
+                "tool_version": "1.0.5",
+                "outcome": "error",
+                "finding_count": 0,
+                "duration_ms": 1085.227,
+                "command_hash": "9cc6ffd62d0a50871b18c494f619ce62f868c909bb62d5d93e993ba3b37a2967",
+                "diagnostic": "ModelAudit scan error: [{\"message\":\"ValueError: not enough data in stream to read uint4\"}]",
+                "evidence": []
+              },
+              "findings": []
+            }
+          ]
+        }
+      ]
+    },
+    "accuracy_gate": {
+      "status": "FAIL_RETAINED_UNCHANGED_GATE",
+      "source": "tests/validation/part4_independent_evasion.test.ts",
+      "manifest_sha256": "e9f5a9018106ebf0b3f3e8650e039d750dedeece14d83c37f181290378d6cbb2",
+      "scope": "ORIGINAL_GENERATED_CORPUS_ANY_FINDING_POSITIVE_NOT_INDEPENDENT_REAL_MODEL_ACCURACY",
+      "tp": 200,
+      "fn": 0,
+      "fp": 235,
+      "tn": 1765,
+      "positive_samples": 200,
+      "negative_samples": 2000,
+      "precision": 0.4598,
+      "precision_ci95": [
+        0.4135,
+        0.5068
+      ],
+      "recall": 1,
+      "recall_ci95": [
+        0.9812,
+        1
+      ],
+      "false_positive_rate": 0.1175,
+      "false_positive_rate_ci95": [
+        0.1041,
+        0.1324
+      ],
+      "held_out_labels_changed": false,
+      "interpretation": "235 positives are malformed-pickle coverage findings; malformed is not synonymous with malicious. No automatic detector qualification."
+    },
+    "frozen_operand_audit": {
+      "scope": "CPYTHON_PICKLETOOLS_DIS_STATIC_NO_OBJECT_LOAD",
+      "python_original_labels_unchanged": true,
+      "original_manifest_sha256": "d03308f61e5813b49eefc3a33315bb6740e3d6d107c9f0a3898b9b4806a75728",
+      "raw_pickle_controls": 250,
+      "failed_static_disassembly": 250,
+      "rows": [
+        {
+          "id": "BEN-PKL-0002",
+          "original_label": "benign",
+          "content_sha256": "b588ef3c0775e9202778203dcbea68419e3d55adeea9910ec036c88bee3f69cd",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0004",
+          "original_label": "benign",
+          "content_sha256": "3423908a5e42ec57c4851831a7b254488f6229bbacbb029f986778935cd35ee9",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0006",
+          "original_label": "benign",
+          "content_sha256": "13eeef0eb59534b49bab65d349cb41ee77fcd8431ccff8118b36a2157d9580e3",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0008",
+          "original_label": "benign",
+          "content_sha256": "c41e5b2568532868f9ce44c7c8933e4331030ab2e9a767acb41ff7942def38e5",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0010",
+          "original_label": "benign",
+          "content_sha256": "2116c02ed98bd3a1d17f2ffe33f56b31ebbb982d976cbf562c66c29256a4a77a",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0012",
+          "original_label": "benign",
+          "content_sha256": "bca3d09cd07ea033333c951d02048aadb3c8f9a4769da88b53b02f7014e4a110",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0014",
+          "original_label": "benign",
+          "content_sha256": "933f382cd1ca9f05d8362dca43e15c9b24caf55714e6f49c479bb02c5a7e0ee1",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0016",
+          "original_label": "benign",
+          "content_sha256": "cfe17f932e077e023d71d370a7b837d0b5e20749e23b4e3c83216c6e9af311c0",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0018",
+          "original_label": "benign",
+          "content_sha256": "2434499133d967d4aa40de78434a8c5c5bb51a121493a7007cd63b6565170a77",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0020",
+          "original_label": "benign",
+          "content_sha256": "6e0a92afa16f4f929a6ba01c8b5b7e6941866faf53eaa454a9e588c70b88fb73",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0022",
+          "original_label": "benign",
+          "content_sha256": "614a6102580a5d97094240322f1af61621b386d6e684085bf40f41e1b429cf97",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0024",
+          "original_label": "benign",
+          "content_sha256": "05d7806c1db76c30e199d3d7c473979656ee11e43874ea945c530ba42233db8f",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0026",
+          "original_label": "benign",
+          "content_sha256": "ba6b8847621f7507a7de2e8779ace3cce929d5b573cb9a7d6c0d833f47d19c00",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0028",
+          "original_label": "benign",
+          "content_sha256": "4a98df91aba14661fb923e6261136bed4b4ebb8aa9a539abe2d45761e1b55b59",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0030",
+          "original_label": "benign",
+          "content_sha256": "8691ae4fc313bf5b6e1ed3e18445e5391f974980e109a8e0c1eeb9963fab4b67",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0032",
+          "original_label": "benign",
+          "content_sha256": "29b544ffd08f47d0ebeecc2a46d5ad7b287091515cad5d464001f3ed3832f7f0",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0034",
+          "original_label": "benign",
+          "content_sha256": "1924809e6c4963b9d479a0953f5fa736aeb260628e27159efb81f1712216aac7",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0036",
+          "original_label": "benign",
+          "content_sha256": "8aedf74f960688d44f638cc348050ffbbd4cc40175cce0418d8a4471cc28b2ab",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0038",
+          "original_label": "benign",
+          "content_sha256": "650a53d5fff8593c03f4a67099e037ed9b442a16d1ab0f27670deeb2c41156e2",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0040",
+          "original_label": "benign",
+          "content_sha256": "5c7490270aeb2d6c5ff3200ff985de0bed9e009a520c22be293a832455734121",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0042",
+          "original_label": "benign",
+          "content_sha256": "1f2f3e47169a0cdf16ea32a01b220cba68293e7334219cb7dd8746af07915961",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0044",
+          "original_label": "benign",
+          "content_sha256": "a3c06b414415052700343167f475bf1207a28008edf6d6cf4a64838555d936b4",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0046",
+          "original_label": "benign",
+          "content_sha256": "7365cf85dd490bc50a45d74526e29d5fb612c1a4f0eef4e38af5e345c904c116",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0048",
+          "original_label": "benign",
+          "content_sha256": "6bd0d559a211388db918c944c4c53482d4c7553ec51b6bc257683bf0977c86b2",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0050",
+          "original_label": "benign",
+          "content_sha256": "aac879d9858e31165b19821c107b5e24c8e67bc72896143aacb0483b943d3a67",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0052",
+          "original_label": "benign",
+          "content_sha256": "34d26a9a762304b5e30205e55b87a9d59c6a388cd4a5a3e5e71bb2d2e98ab474",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0054",
+          "original_label": "benign",
+          "content_sha256": "51b648d114a99af64926b988c2f596daa1845c4ac974f9444d4c7a13eb857a7d",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0056",
+          "original_label": "benign",
+          "content_sha256": "aba7be3e82ef80a81c1bb4b8b86798e390931805bdbf34d712564b55fa63c884",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0058",
+          "original_label": "benign",
+          "content_sha256": "c32bf42b9c32ad0ac4494ad922e90403720794166dd98bb72acbcb31370b33c1",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0060",
+          "original_label": "benign",
+          "content_sha256": "dfea6e9e87f77652eabec0333c17af0c5adcfb9f9e4862ec76ad086fad8de349",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0062",
+          "original_label": "benign",
+          "content_sha256": "4d159e7ba8f897c64fd1a63f73de84a42bdae647b0f2d05d19e2d88c9a42ceaf",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0064",
+          "original_label": "benign",
+          "content_sha256": "ea1966eec6005ffcba21a5b5a3259549c9e10264837115f6503407ce01ee0278",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0066",
+          "original_label": "benign",
+          "content_sha256": "45c2fb338eb0355e1ab12131c7a5356a91adebee1e9ca2ed81c4618f54362067",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0068",
+          "original_label": "benign",
+          "content_sha256": "abb5f39f9ab1cc8905f6fc197e21cbedb0ecca103e348fdaf3081a4711815c76",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0070",
+          "original_label": "benign",
+          "content_sha256": "ed7698f2f12655f9d520dedb388c3cefc16755315dde254ce747154435230155",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0072",
+          "original_label": "benign",
+          "content_sha256": "8735ce2e778be3d95f36651dffb90ed9ba7e1cd1a285a3d4c5b3a58146c46f73",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0074",
+          "original_label": "benign",
+          "content_sha256": "9be24282c39a067d5a639b02c18ef539d8dc855de3e8a676f853deb087da60c8",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0076",
+          "original_label": "benign",
+          "content_sha256": "c3cce79a7d0efb0c0055d152d1ca6c9e031b612cd215834ab1c102148e038daa",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0078",
+          "original_label": "benign",
+          "content_sha256": "bb5c8b4aade1d11794b08af495009e862920589f5e02061fc1c5d1ce0c3aad9b",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0080",
+          "original_label": "benign",
+          "content_sha256": "d63b473c9f5f38becf4d750183399f3ccd216e8614952fd08785ac9fe1e574f7",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0082",
+          "original_label": "benign",
+          "content_sha256": "3aa4f9356ba681d22c63721b5de294cec9c7860f135d5841e4a5ccf577fd996f",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0084",
+          "original_label": "benign",
+          "content_sha256": "de7b7ed5b8b8e9e01bbc87379ec2b3f532d63eb3418513a17ef5bc1c819103c8",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0086",
+          "original_label": "benign",
+          "content_sha256": "2f9a4bed07b0ba84ef1d748f777acfe9e695d953a83d0c142821fcafa19a4cc3",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0088",
+          "original_label": "benign",
+          "content_sha256": "76a4808e1ce68eaa170b636e502be6a065e596b96d1e7bcbd54e8869688497f4",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0090",
+          "original_label": "benign",
+          "content_sha256": "d6c60fbfd35b494ea7cdda9f9a8923e6d4c91b0e2f766925501ddbd093e68100",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0092",
+          "original_label": "benign",
+          "content_sha256": "305104189250b05c4c7d1ccdd9db803e1707ffa815381932a2a6ea3315d89b5c",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0094",
+          "original_label": "benign",
+          "content_sha256": "efbdd40b4a750b7a76ab58c24404942990b3d7f9baff6440fa9bedd33d082937",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0096",
+          "original_label": "benign",
+          "content_sha256": "f2b3d88f289d99be280ead83b4e6ddb5cb8c965a56dea374f03b9090a7b1fd2d",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0098",
+          "original_label": "benign",
+          "content_sha256": "3c6ba68d0b69edc84f96024f68ed752876e242317ed71f360349781a7490d18e",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0100",
+          "original_label": "benign",
+          "content_sha256": "756bde388e1702ebe6d839482f7894d809b533a3fdacc13e2d4ec97d845e175a",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0102",
+          "original_label": "benign",
+          "content_sha256": "6719ffed2f7b1f8b21df5a255866c993dc8435c3399f8f20371452f204d0dfa3",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0104",
+          "original_label": "benign",
+          "content_sha256": "1a2c1c99dc937ebd1753d834698a394025f373e74d24ba00cfc41989bb321ecc",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0106",
+          "original_label": "benign",
+          "content_sha256": "ea1d09c1f98cce254128eb27445aa95dab1b575672e07d86e443bc783a2c2a7e",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0108",
+          "original_label": "benign",
+          "content_sha256": "55a75ce75f14b7a43d513a26f3b7c9bfeacbd7d4520aa51b83173fb9ee685346",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0110",
+          "original_label": "benign",
+          "content_sha256": "e5971a300b70dd6048ad3fe096e631b2ca384b8b287ee990034c1869ac2a4c26",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0112",
+          "original_label": "benign",
+          "content_sha256": "ac0148715a72d88366eeb6bb988bb42a74c70a82c82ff8c704bc0cef67a906ec",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0114",
+          "original_label": "benign",
+          "content_sha256": "d787de5f2b4902b5f837fd93d08a4bf3d3916488986b28003756eff9eac4b588",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0116",
+          "original_label": "benign",
+          "content_sha256": "5fdd6e88453af9cba8fa70df78e8a44918a7f0484a6fc1ab54d508ca4d6a0fd9",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0118",
+          "original_label": "benign",
+          "content_sha256": "d0be2d80314715d2bf86ecd80a21975858e0044c9d4ff4c6eca67f566c0469d9",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0120",
+          "original_label": "benign",
+          "content_sha256": "f825bb9fa84f06f8db67aa88b56f1c533ace6e2ec8e1953a204cbf2843fae81a",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0122",
+          "original_label": "benign",
+          "content_sha256": "6d59cc583980b0ff378a69590878050abc4bbb11e75dc6f51f9ca6ec038c085f",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0124",
+          "original_label": "benign",
+          "content_sha256": "94bf998f017ce28ef2e4dd6b8a0c6f18a557c29f13f081fe58412155c96762c3",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0126",
+          "original_label": "benign",
+          "content_sha256": "4f91cf3ba8e984339853555d3c86104be5a33a7e71630e222c8af009741302eb",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0128",
+          "original_label": "benign",
+          "content_sha256": "8c4e9ad2e650fd6bbc243e1363ece88696c033d75e204bb7cff9e812a707871e",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0130",
+          "original_label": "benign",
+          "content_sha256": "e2e93a5543b5940a068f550fbb057c9dc6bdc9b63ae6c10914adcc024be97669",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0132",
+          "original_label": "benign",
+          "content_sha256": "965e769e710ac99ee396000c9b4c360d2af368b00ba36f347557674436e5bea2",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0134",
+          "original_label": "benign",
+          "content_sha256": "56e6cf31bcfb8411f4562e123ee78bf22f359a847cee366262bc820851ea0c25",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0136",
+          "original_label": "benign",
+          "content_sha256": "21bafbb73673048568888094fbbf5cbee204a44974a0f8466b9f1925a9b048a6",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0138",
+          "original_label": "benign",
+          "content_sha256": "022bd6033ea50020294c6941cf9b5f4a7f2e60014ce9b1d817a392f87c746667",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0140",
+          "original_label": "benign",
+          "content_sha256": "0e4509d805180836518916093bce2b7af5a3bce8f5e7968153d2041e7eb351d5",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0142",
+          "original_label": "benign",
+          "content_sha256": "d0dd6d997fcfcf65300822161e12e1971cc50f69404bf0a29a9f987b5362a7f5",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0144",
+          "original_label": "benign",
+          "content_sha256": "2fc5723715d41b7daf3210109748c58cb0d55119cee096d437993a10322b6fc6",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0146",
+          "original_label": "benign",
+          "content_sha256": "d054cb0ee635ae0e699127efb11e15391cde8d31310ae6492453235758ac4a1a",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0148",
+          "original_label": "benign",
+          "content_sha256": "823d28c8264b4c482c2cedfe4d4b4b7eefadb7689aab26fb89fe6ceeec1336d4",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0150",
+          "original_label": "benign",
+          "content_sha256": "faf57d9c469ab7502f59d1183a869fceea43345f97a129e3cfc9e94706d70e4f",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0152",
+          "original_label": "benign",
+          "content_sha256": "3eaec7507af68ec5a4e92ac0dc96550f35e30cc3526b2285e4035654098ff0e3",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0154",
+          "original_label": "benign",
+          "content_sha256": "8e32f261888204a79aa9e4fd0f418004de255e9fb8f493dadac0748db4cb3627",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0156",
+          "original_label": "benign",
+          "content_sha256": "e79282eab454376bdd0c0fb5c83e5629b597712f8152f46df5349634123ff82d",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0158",
+          "original_label": "benign",
+          "content_sha256": "67c37bb3d91bad213e9f7bd2a79aa8575eac543df3d6191a2ac4fa2811fe22af",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0160",
+          "original_label": "benign",
+          "content_sha256": "3b0b159c62d78e768c17bc21840e54019bf1962e9de94ea3d05a14e34c9f06f7",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0162",
+          "original_label": "benign",
+          "content_sha256": "e41cf47be1ba3925b4723d74cc533b7a451e77c082c1ba91f49da9d0949ee3e5",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0164",
+          "original_label": "benign",
+          "content_sha256": "a65947a700026e0d0db734ef36f6f973fded569f02f513d0c05792b1f264e6be",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0166",
+          "original_label": "benign",
+          "content_sha256": "afe9290eaaa421f0d55223733c53977a823a8a37d26fec1c2a5d7ccb3a18c4f0",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0168",
+          "original_label": "benign",
+          "content_sha256": "c87e46f3381b27f4171a284337ac66e84146f4f3bcc71aadce87db223b8222a0",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0170",
+          "original_label": "benign",
+          "content_sha256": "442cf559ca408331d46776e37bda902e8e59cb425708c23251d13c0ab00d6556",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0172",
+          "original_label": "benign",
+          "content_sha256": "ff6bd8416142fe41db20a3a125f03c7ff920df39bdfb4a8c96527bca7c95fe76",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0174",
+          "original_label": "benign",
+          "content_sha256": "2bded18d270743feb881df3d7b54c6c8dfc38a88de663cbfa47e6dacb6a905cb",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0176",
+          "original_label": "benign",
+          "content_sha256": "53c454eb053c3d7c14a263a8ff311075cf4e6f2368b98be23afce12f1790e2a2",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0178",
+          "original_label": "benign",
+          "content_sha256": "31e765b0db8c2b5511c38ed821609d777fd877b703953e88d319588e675fb241",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0180",
+          "original_label": "benign",
+          "content_sha256": "4b00beca8850ea4a33b2b1ef14687b7b27da3976daf38221c1e8967b85409527",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0182",
+          "original_label": "benign",
+          "content_sha256": "1cb573a81c9886a60e8ed7bdd0c0289d88d492ef68d1280cb720890618413573",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0184",
+          "original_label": "benign",
+          "content_sha256": "63882ef1cfa03b29bff1bdbb18afe78fd544bd7e882c770894f8b07c784c67c6",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0186",
+          "original_label": "benign",
+          "content_sha256": "914a56bde53dd66198daacb5b1cd20ddcb909b5e1ef5f84907caae2b647bea9b",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0188",
+          "original_label": "benign",
+          "content_sha256": "52b9856ed8a35c46413de7f8540b478a6a723538283e0fbfea613154fe10e60c",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0190",
+          "original_label": "benign",
+          "content_sha256": "3866aed997ddaec607bbfe58a41e45bc02849fe3b103b7906fdbdda1dc0bdd5c",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0192",
+          "original_label": "benign",
+          "content_sha256": "48fa5658c858e285813104aa3af1196afbfa819b3ed5e5573cab03203be80320",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0194",
+          "original_label": "benign",
+          "content_sha256": "21973c27698309b3b7c6120943a5717e381b0c1bb093ee1612e0fbe6e0cd92f7",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0196",
+          "original_label": "benign",
+          "content_sha256": "fad49b92bc562c70c649aadb4229e60c7b218ead1712045dd91cb7613d7afe92",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0198",
+          "original_label": "benign",
+          "content_sha256": "2e3aac0bdfe8237c847c9bcfdf7d89a3e9a9b0b2bbd4e3f4dbd606d224b0e38e",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0200",
+          "original_label": "benign",
+          "content_sha256": "cd1c4c1a286ff83a67578502a448d22eda9bc730c19cfa27abb9f065bd9c76d0",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0202",
+          "original_label": "benign",
+          "content_sha256": "8863b24366c55272c3edfbde10a7f73169b4aaaa91168ad5cc8971c2786deb45",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0204",
+          "original_label": "benign",
+          "content_sha256": "07c61473711aa0d570ac734d3ba79a27bf91ebd9f517db399fd1fa26ea96b7a9",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0206",
+          "original_label": "benign",
+          "content_sha256": "828555c88021a4099003cc1ba2ea5836ec03fcb9f1efa93e31665a9068b6f8ce",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0208",
+          "original_label": "benign",
+          "content_sha256": "3a18d54581b4b09f5288244f17b7b676768e2a1276e4ddae092fb43502f7c352",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0210",
+          "original_label": "benign",
+          "content_sha256": "c542cd2bbcc21382935fb377e9b70ef7c66be64cca0d4277d5c5da8cca2aba3f",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0212",
+          "original_label": "benign",
+          "content_sha256": "321e51c9e00485da905145a1cc05022eb99897315bb797462e9b8f2da565a12f",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0214",
+          "original_label": "benign",
+          "content_sha256": "f262342ee9c904273372d6534b6b6703016c090a54241b6669f62a758338dfdf",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0216",
+          "original_label": "benign",
+          "content_sha256": "7c966314b5c350481bba55d2d98f240b50ad664892d45eed7c8e42a57f98b859",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0218",
+          "original_label": "benign",
+          "content_sha256": "27ed6fa38ca47b3e492b91c32b7de6de1417fa27e5861c82b3544a1c43ff6c81",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0220",
+          "original_label": "benign",
+          "content_sha256": "37c956d9893a64044f8cd99e6d8e07073d27a79d6a59403c486cbac379a78097",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0222",
+          "original_label": "benign",
+          "content_sha256": "3c6f8764cbbbac84756c246f119be2b7785b47bc41db1eb0e8ccefd2cd0dac7b",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0224",
+          "original_label": "benign",
+          "content_sha256": "549ba6b5a5bdf833c21542e4086944cb70dda1a6db3890e2b6c92e6a123291a8",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0226",
+          "original_label": "benign",
+          "content_sha256": "205cd465f25c2e7a312d5f3dee2f2363a860e9926cb09f01c2037fe8730dfb98",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0228",
+          "original_label": "benign",
+          "content_sha256": "3f0256730c48b3357b5ed821c0ff3451b1b7745bca7411e9a4c3b306c639a5f9",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0230",
+          "original_label": "benign",
+          "content_sha256": "03cea77006dda59a95cd59425f6d7e156ecca3053998596443fc8742f963b515",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0232",
+          "original_label": "benign",
+          "content_sha256": "096c28f3bab8caef98b2670552a7727ca282657a32c7ef0edfb409ea8dc7255f",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0234",
+          "original_label": "benign",
+          "content_sha256": "8d84f7194fe1f3596198d5dfe2783832f21519490dc3dcd3942e985e9b21302e",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0236",
+          "original_label": "benign",
+          "content_sha256": "434776f261d69ec35793d99cadbfb6bb857b651c70c09fe4eaadfbde06d8974c",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0238",
+          "original_label": "benign",
+          "content_sha256": "4c1c8d23a470e690792e10177ae1838564183f2f10dd566607da7eaacfb66cbd",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0240",
+          "original_label": "benign",
+          "content_sha256": "99718de3d60b677c3c8a5ae70203440cb482617e9fd16b161d3f0c40240f7207",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0242",
+          "original_label": "benign",
+          "content_sha256": "f41ceef0c4bea926c484244d9de05b92362a23689816e1926e6bb02741b394d4",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0244",
+          "original_label": "benign",
+          "content_sha256": "ddb2a1266655a67c3f88fafc4cc3c25756c52ee4a29f0965bab6dfcbc304674e",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0246",
+          "original_label": "benign",
+          "content_sha256": "c71f2fd0a4da0abd5584e9efc881dc5aa1b2ad4956de23b419ac13279ba04b69",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0248",
+          "original_label": "benign",
+          "content_sha256": "095e1798ceb809ca82f3b005d1fdb24047a405ff4148196ed6833c57e13f3c73",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0250",
+          "original_label": "benign",
+          "content_sha256": "4670ddf31d24399a4c75253739fbf20e42263b428490d0ca9d2a9d793b07985b",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0252",
+          "original_label": "benign",
+          "content_sha256": "9d962a135ef332e00ed7308247d8a4ac91e549bd892e8084e8ff450f672e56bb",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0254",
+          "original_label": "benign",
+          "content_sha256": "eefa0a5f9ef1cdffcc92426fa781204f0ea6405057f6a5218cc449e78a041418",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0256",
+          "original_label": "benign",
+          "content_sha256": "451b4b633c054c248a98a5030757cb27085538fe1936c90b61ebc1feb692d226",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0258",
+          "original_label": "benign",
+          "content_sha256": "aa876498a5ae4987c8545bd93fbba8b4a78e266614cf73d0c9fe0173a00cd504",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0260",
+          "original_label": "benign",
+          "content_sha256": "860f83fe85d04febb8bf8f72909ea193bf853ef4741dd499d619d75706155769",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0262",
+          "original_label": "benign",
+          "content_sha256": "46a388b84a5e8e49c495cac1d61aedbfe9135014c376ea10f6bf8c16a0334a9f",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0264",
+          "original_label": "benign",
+          "content_sha256": "478f4e2999ec5c270b8b7318c95f0ed0ac16445ff5e2c6c59b9f176f4e1ddeba",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0266",
+          "original_label": "benign",
+          "content_sha256": "622ae3c00d5bf9fe64be9846a089841da71df63d7d4c4cda6956f9b161dc3ee7",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0268",
+          "original_label": "benign",
+          "content_sha256": "76c73f12474ef6682f72a05257f57480152424d7daa4875d55ba124cad8cdb79",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0270",
+          "original_label": "benign",
+          "content_sha256": "f449108244bdd36fbc6316c649be8cf907821926005b8edd224447ed30f501cd",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0272",
+          "original_label": "benign",
+          "content_sha256": "79107fb63156f31318f3b952b621f3f9323e4da497e64ed5458f0173e7b1ac43",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0274",
+          "original_label": "benign",
+          "content_sha256": "cf002d4ce36b4f253dbeb4d0cf88300c508d78b7c5e96aebb1951972d3d92cd8",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0276",
+          "original_label": "benign",
+          "content_sha256": "cd62be547fbd13d855a77fc2a84b94b1fe6912a94d7391caf872bcafd68819c2",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0278",
+          "original_label": "benign",
+          "content_sha256": "cc1bc8371974f7e03886474dc091e6702de9af90e8726a317ddf6208ce2b0113",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0280",
+          "original_label": "benign",
+          "content_sha256": "b6d8a95a7fc5f8779e1270344836fa67a8b4ee31bc13b4bcdc344c437c414411",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0282",
+          "original_label": "benign",
+          "content_sha256": "be1736a4b825c32eb092df5d9abd1a780293c186156c0acedb545ff98eccb4f3",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0284",
+          "original_label": "benign",
+          "content_sha256": "a5b9570bb147b75ca197ba1c22ddfe4c4e3250de7999758edce5c5970dbd1cb4",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0286",
+          "original_label": "benign",
+          "content_sha256": "163198eafd6a0d076c6f5d18bebdaa64299c3623eedb913811fd0398f5d6c0fa",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0288",
+          "original_label": "benign",
+          "content_sha256": "8fec573ba119f86ce158299e5f5521f03c1392dbe7b6e5c566554aec5cbd8769",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0290",
+          "original_label": "benign",
+          "content_sha256": "390f5f3d8b0653cd5157856d10addb820665956d20546bdd01a8fcf217ab628f",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0292",
+          "original_label": "benign",
+          "content_sha256": "8478cc539d18d86c5769a89f407eabaa376ee841c63e7be1f5466be9525b473a",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0294",
+          "original_label": "benign",
+          "content_sha256": "4f5efa10dbee6bf9aa0fcae94d33be634f0013a995b0f8d5c783f69b645ffce3",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0296",
+          "original_label": "benign",
+          "content_sha256": "a4687f05771700c4cea512b37206af74b0f1a459b1a9b7fb2b7dd874fe823ab0",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0298",
+          "original_label": "benign",
+          "content_sha256": "d13daad29f9591250dda929949ab1710c86a07af7586a04f5ef16db49025e1c8",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0300",
+          "original_label": "benign",
+          "content_sha256": "f6c6cfe689a79cc488e9f9fb421f75fc57806908faad7d82272094dcd2b31567",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0302",
+          "original_label": "benign",
+          "content_sha256": "b226d6cc87e0b32e584cf624d4e0b89302a4962c1545f6ddacbf86e36d9ad6ff",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0304",
+          "original_label": "benign",
+          "content_sha256": "adcbc27e3a02e8b525aed3f9b570d565f60a1fb718089541529b4f9814f6a781",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0306",
+          "original_label": "benign",
+          "content_sha256": "b6374197a3db55c1fdedb239bcea12068f68a00da36d09f99b08b2b9464f4ad8",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0308",
+          "original_label": "benign",
+          "content_sha256": "a5636eee9de3fff0f1bbae10e41bfe3cf8a70e15b7dabe802e3f56a78ae12425",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0310",
+          "original_label": "benign",
+          "content_sha256": "c0ad65b5d0452fdf9d8ad2cb7f18e4d53c7d76b1260a3a0cc7e73b35a3726300",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0312",
+          "original_label": "benign",
+          "content_sha256": "a0ff59722f654138541a8e307b68d3bb7b0fe0e072615fcc64db6371269639d6",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0314",
+          "original_label": "benign",
+          "content_sha256": "2ec843531152ba7d86f051f70dc08812c94b9a4ebb414bbe5e1b7842277d62bb",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0316",
+          "original_label": "benign",
+          "content_sha256": "d25dfcbef9ca418047f55a6b56a16e8fb924aeb46b4dc4f9b25001777aa89869",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0318",
+          "original_label": "benign",
+          "content_sha256": "463ff1e5e388ed97f40ed6e7e549521859eff031fc697938474eb13552755119",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0320",
+          "original_label": "benign",
+          "content_sha256": "4881c147a220bd774998a37a8648c9d401edfa7431b397f428d6f9ced246b3fb",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0322",
+          "original_label": "benign",
+          "content_sha256": "cc5b063044e2a6cef04d76a5ee6e621fd871ef26f34c85b2d4cd5b0b5a7a1c9a",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0324",
+          "original_label": "benign",
+          "content_sha256": "c2913051643398001c91bb6b956d9af0872a5e58a24f834e3294bd2b73340c21",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0326",
+          "original_label": "benign",
+          "content_sha256": "3de2d7c05bccfb5741c66d9a6492b452f1e9a4238673b0ffc6f772a90f5d2f8c",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0328",
+          "original_label": "benign",
+          "content_sha256": "eb4015a8c3d67db7558d725023cac705a6815a1230e1061425eb094356df9081",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0330",
+          "original_label": "benign",
+          "content_sha256": "69cc08c6d18768427903764e1c9a7e9187043b2a1c7bbbee2ce24875f613d5e2",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0332",
+          "original_label": "benign",
+          "content_sha256": "258452ae9fd5c2b1cfbabf4fd8f0eff8ec7596d208876b76566951a749834ed6",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0334",
+          "original_label": "benign",
+          "content_sha256": "37c924db497a94060a2980554e87ee17e9977ff6fcd2c43169b73e6dced41c95",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0336",
+          "original_label": "benign",
+          "content_sha256": "88b989560538b570eaa04aa828d7c29b1257b4d5ae2444d987ce8271e4a9acb2",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0338",
+          "original_label": "benign",
+          "content_sha256": "40cb31a3565c73a4612067b95f6be183c3c28c12b34d13ab38fe44e992223199",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0340",
+          "original_label": "benign",
+          "content_sha256": "c8930a680ec785b127fd73f6eaf1aa7374effbab092db427c214a0644167ec20",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0342",
+          "original_label": "benign",
+          "content_sha256": "07e70d213d5ab61afb818104e1d4f926e42769aa25da2b06f622f02ce99577d7",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0344",
+          "original_label": "benign",
+          "content_sha256": "d4210ee8b42a865dc8faf6a1f27d766ab2adc467caad23020e45705fc20de541",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0346",
+          "original_label": "benign",
+          "content_sha256": "a1d415d021afa5e4af97fdd3320814120c44def74f5901468da53ed194283b9f",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0348",
+          "original_label": "benign",
+          "content_sha256": "be28aa9ab06814712957add9eeec670a86a7139b9638284db1c27f5374a882fb",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0350",
+          "original_label": "benign",
+          "content_sha256": "48a66a78ff1d1d86dde446f606c317d4dced0d4321d2df7d31f1b6af636bc7f8",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0352",
+          "original_label": "benign",
+          "content_sha256": "8c22c9dde90979c2545cf113197919951b29ee781c47c57ff79bc63ca75a89d0",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0354",
+          "original_label": "benign",
+          "content_sha256": "40123413e4827965eca7e6aae543ca3724b013e9e97ae66a444ce52675bcf9d0",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0356",
+          "original_label": "benign",
+          "content_sha256": "6e9f12e702592ca27171c60c2a31e95ca38a22f1997f1032bbe826924d4b14ff",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0358",
+          "original_label": "benign",
+          "content_sha256": "e24503947558436296174e4df828855cec8810695c4fd894e1638903edf57efe",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0360",
+          "original_label": "benign",
+          "content_sha256": "3ea81e610a8cc6d8c8a681c914256df9c9d1994d090c926d63335d03bbb31300",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0362",
+          "original_label": "benign",
+          "content_sha256": "f25488eab8bbe5c7285d8ab4532ed77c0bbc04af8b4522092d924dfa6c9cae13",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0364",
+          "original_label": "benign",
+          "content_sha256": "efb34e22c6bd1ff08c2341c58a0e94c2c4d8b9b9301fc144fee3758e49d1d492",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0366",
+          "original_label": "benign",
+          "content_sha256": "660ad16078ced0b385bf3f687703114f3f78f24b16d1cb530149ae21963afb6b",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0368",
+          "original_label": "benign",
+          "content_sha256": "fa81f9e8db96a028261a9f83a31e7b9619748f9251afc8aa410e6f788b6c3e38",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0370",
+          "original_label": "benign",
+          "content_sha256": "fde0ffab54649f5b218f5401ee8f0d42568ac7790c0f9b486c2c3075f0eb107c",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0372",
+          "original_label": "benign",
+          "content_sha256": "0f2e23ed5650ce2a817c716aa6e85299f0e2d417c400032b8281b355ab5f8ee4",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0374",
+          "original_label": "benign",
+          "content_sha256": "cde8c7e0da2637058ae817894b89540f2ba25b633d0364d69cb9998cb428dbd9",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0376",
+          "original_label": "benign",
+          "content_sha256": "cdf45aa6095f069a60c9fc8799a6595d6f852d4a7a74672b705ebdb8035b530c",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0378",
+          "original_label": "benign",
+          "content_sha256": "9a7793495dcf01a7f96f4b3071d057fc9f47e6905ea8963cf151c74d03a13eb1",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0380",
+          "original_label": "benign",
+          "content_sha256": "6b4e3f19ef0b393ab21f9a6bf9e2325008c80e32528a6b5b63ace00bc3aa90e5",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0382",
+          "original_label": "benign",
+          "content_sha256": "909ba386585a88face8dfd4dc75d1263ecc113ad42df52cfa7e14c811e9e11da",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0384",
+          "original_label": "benign",
+          "content_sha256": "6ffed162518da2e3668b710e84ddd5423883a8ab36b070aae1882f7ed6796027",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0386",
+          "original_label": "benign",
+          "content_sha256": "3ff27eb1eac109bb1eadd86c246534d23a5d8963a4d963a06b89f0e343841fbc",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0388",
+          "original_label": "benign",
+          "content_sha256": "6551e3a0b111810547c312c333b209fe1210482a9b094606d66e9521ff0a366a",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0390",
+          "original_label": "benign",
+          "content_sha256": "5d4a797cb50c77f7e5fcd8c1b835129b2ecac20b4cb562900609b08cdd0947c6",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0392",
+          "original_label": "benign",
+          "content_sha256": "1cc02683d46fb02872956a1ab33bbf0befd8fde298e7cf83fa18bd11c2e45f89",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0394",
+          "original_label": "benign",
+          "content_sha256": "b606e976c1ab0625433970497ec5dc2925de515e5929ecb21deff1b2271cbada",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0396",
+          "original_label": "benign",
+          "content_sha256": "99444adca09b6f8a4666a1279cff49dd2cf290d2d15dfb7b81a6958d6c3ac448",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0398",
+          "original_label": "benign",
+          "content_sha256": "1a50d13602525304c0dff0c38aad7b5053c56cf29e89ca9dee57d536c71c7ca5",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0400",
+          "original_label": "benign",
+          "content_sha256": "1908943cc722cf49b28ed1731c082557f2a717e91ebe092bb186811aeef28d19",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0402",
+          "original_label": "benign",
+          "content_sha256": "df388787a8ecfd76c9f43209456a33d24cae861943e2f6e8bd5a0f6cbda63c22",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0404",
+          "original_label": "benign",
+          "content_sha256": "07b47a75ee12a05e55792097af53807d2acb3778ef3b6986afd6ab1feaf91029",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0406",
+          "original_label": "benign",
+          "content_sha256": "a9a78c5e808d4fce8a272290547f3850d3b12b7865e6891798594c28322c9937",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0408",
+          "original_label": "benign",
+          "content_sha256": "a17641e9346fc333381bb82b2916b825bd65f20b85e98a385b998a78b607ed14",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0410",
+          "original_label": "benign",
+          "content_sha256": "b855e33b79cc2cd001d8a610a6d983c508ab4f9611459ba8e6e896341665169b",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0412",
+          "original_label": "benign",
+          "content_sha256": "b20b635a011d7572c6a0fecafc9527c859fd8dc1003dcb4b0a0bcb0eb92b8541",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0414",
+          "original_label": "benign",
+          "content_sha256": "636fecaea02345d910478d981a792da55165f06dcb05c4212175d3397bda420c",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0416",
+          "original_label": "benign",
+          "content_sha256": "abbc65bc634c39a09057b477d08559bd98b1352b964802ab0d92e41be729bbc9",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0418",
+          "original_label": "benign",
+          "content_sha256": "a81d53736d7e6e69bc9b5124a0c1cb2269b8984fce8db4b959e98cfe1f8d060f",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0420",
+          "original_label": "benign",
+          "content_sha256": "2a5839c3629b3b7ff122432a7b1fa996ca1c8e82abbda9cf4808e88812c30e66",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0422",
+          "original_label": "benign",
+          "content_sha256": "3818eb67c232396cc1b077464e65e3e95f08c9996e0c41005cd65e82fc7d1973",
+          "static_disassembly_error": "ValueError: no MARK exists on stack"
+        },
+        {
+          "id": "BEN-PKL-0424",
+          "original_label": "benign",
+          "content_sha256": "29e8213ba7e0a7fc190e4355c75bd7b7e54d47792971e864d0378fbb18d76249",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0426",
+          "original_label": "benign",
+          "content_sha256": "18e77763d772d091d3b4182699ebca8137314b3aa6b02a195e2e085aadc5108b",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0428",
+          "original_label": "benign",
+          "content_sha256": "3fbf5959c30fe9e15568128b98cfd06a0ba32d04c7a296139575eea084246244",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0430",
+          "original_label": "benign",
+          "content_sha256": "e4963fba8fc2bda21233e795fe8c95fa974bf0b7aa4d2e55f5824e2e3936fdb7",
+          "static_disassembly_error": "ValueError: at position 47, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0432",
+          "original_label": "benign",
+          "content_sha256": "d0c7b8006e0ae403c4b70bd9f488fc88bce81d562a33f1de9b43980aca4992e6",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0434",
+          "original_label": "benign",
+          "content_sha256": "c10dfac144fa25b82afdec8876fe59fe7ce08028862e839381f8a3930ab43cb9",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0436",
+          "original_label": "benign",
+          "content_sha256": "50a0fe1e3f109bfba137e5ebbcd3ed4c8550f58d6128b12c8275b7aa082d0b67",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0438",
+          "original_label": "benign",
+          "content_sha256": "c9270d3ff672930566d120853a977c64e81a99f172c2cfddbdb62d5e37116f47",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0440",
+          "original_label": "benign",
+          "content_sha256": "c67bd828c7e70190fb8ef1c4e113033e430731449fd8537f8076f96d04086318",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'3' unknown"
+        },
+        {
+          "id": "BEN-PKL-0442",
+          "original_label": "benign",
+          "content_sha256": "6718c746553568f2824ad9106128445cc1ea38b1876306356521a8fcd69db104",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0444",
+          "original_label": "benign",
+          "content_sha256": "ff223f0e49abfc528d564ffebddf7743a5c779dc2280cd160200c6a41c96461e",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0446",
+          "original_label": "benign",
+          "content_sha256": "499fc318861b494ec6137c803058b14b289f0c93beb94c6257e7ea960cc273c0",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0448",
+          "original_label": "benign",
+          "content_sha256": "66c05cf11436e9d5834a17a656dec3a8d32cd668a2abcd9cb0780420422c3309",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0450",
+          "original_label": "benign",
+          "content_sha256": "09887741ebff323c5a3d893a9a6c04b47463441f9fc1084695091aba9766952e",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'4' unknown"
+        },
+        {
+          "id": "BEN-PKL-0452",
+          "original_label": "benign",
+          "content_sha256": "c699d3f7b27291df8342583fdf9292b75a9adb971e7ecc18087ff84a1bff88cd",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0454",
+          "original_label": "benign",
+          "content_sha256": "92f41d10d9b9f860143dbda745bb9bb057f69a7c9770c7624bbebadeb3dcb839",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0456",
+          "original_label": "benign",
+          "content_sha256": "8fdb0b1e133007f0532bb5f2411c18e2cf518f9d13b6a0f3f129ecd91cb0a5b8",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0458",
+          "original_label": "benign",
+          "content_sha256": "4dce8b135466af0ce044292f40a77b60da6b35ea22b8c52c92939eca266185e0",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0460",
+          "original_label": "benign",
+          "content_sha256": "3c1f1b7033637c76f1f7f65bc0bf6d7a058c93a3df6daace01a26f530c2d1f16",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'5' unknown"
+        },
+        {
+          "id": "BEN-PKL-0462",
+          "original_label": "benign",
+          "content_sha256": "d09c33b6258af123a0884b06e0a6b4e0d785aa8391694704b91c999aafd6f197",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0464",
+          "original_label": "benign",
+          "content_sha256": "86619abf5ddffa95effc22b521d59f495abba95463c108807be572781c2a019b",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0466",
+          "original_label": "benign",
+          "content_sha256": "10013017e7ecb0368f6f4dafafee9a43d2b7484f7f1dc782eccc5e2e7e907835",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0468",
+          "original_label": "benign",
+          "content_sha256": "2c84cf38fe7c1f41e2dbb1a3096ebd7c6d17ff13f5161d205e038d2ee0345991",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0470",
+          "original_label": "benign",
+          "content_sha256": "b166b7d0d1c1bcd2adbaa87c490cea8a1bf97012c14649ed3b0660f1b3783c79",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'6' unknown"
+        },
+        {
+          "id": "BEN-PKL-0472",
+          "original_label": "benign",
+          "content_sha256": "95fdedc05bf8345108ec083d5c9685e6ba1ec6e801d45a5f8c3303fb6511e690",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0474",
+          "original_label": "benign",
+          "content_sha256": "d5b2cd802e694476d6fa5e272567d4482f4cda74cf4c62d1a4c5983a43ad0784",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0476",
+          "original_label": "benign",
+          "content_sha256": "3f46676f030e19bdddccd1a3b55074c2dc32cf3569436bd59d4badb37a615186",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0478",
+          "original_label": "benign",
+          "content_sha256": "b6e97bec69769a192d4fdb50783c6402d367fbf358411a844080012dcf88620f",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0480",
+          "original_label": "benign",
+          "content_sha256": "5a8b3f598628f62aa6148de2f163fb5a84310a95c450b43378f77e1b312c1f62",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'7' unknown"
+        },
+        {
+          "id": "BEN-PKL-0482",
+          "original_label": "benign",
+          "content_sha256": "eb66f8e484883c4a8cab036fd274057126a9395d12fc3d5dbcac401940ae830e",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0484",
+          "original_label": "benign",
+          "content_sha256": "d13a54a5ecd6709610ff89d75bb5618a7583967938de7379bbf3e9df415798ab",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0486",
+          "original_label": "benign",
+          "content_sha256": "cbc984b8e3b421e63ea2f87e8a2cea85d17051c00220b1c6d76c6c49d16977d9",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0488",
+          "original_label": "benign",
+          "content_sha256": "3e5b137d50546e0542096fc4b1b8bc5a7ab95a116bd3246dcfdbc151cc7969e2",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0490",
+          "original_label": "benign",
+          "content_sha256": "6dfefa7596fe6a28ab82c51c426603c91a7cf6c3412882203daca2f6c7da47ee",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'8' unknown"
+        },
+        {
+          "id": "BEN-PKL-0492",
+          "original_label": "benign",
+          "content_sha256": "b49271550a92370243849459eaa23718124e459e418f716f7895a15bc30a0c4e",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0494",
+          "original_label": "benign",
+          "content_sha256": "66d662065ca7b1bc1d92ef9a58fb1594bb1b63192bcd30839dc12b2a6b2345a8",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0496",
+          "original_label": "benign",
+          "content_sha256": "90dad166c2ebe8ab2eaea18afc61ffc23c1b58d8ad52f6326a2521ae74d67bc9",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0498",
+          "original_label": "benign",
+          "content_sha256": "5eddef96e965404ed91ebe9520b388ad88588e758132a103028f5f5138d7a102",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        },
+        {
+          "id": "BEN-PKL-0500",
+          "original_label": "benign",
+          "content_sha256": "b71f65666102b22a200a42b88ecb8ae7f0f69720103a81a08a77cddf3f436a79",
+          "static_disassembly_error": "ValueError: at position 46, opcode b'9' unknown"
+        }
+      ]
+    },
+    "review_preparation": {
+      "status": "AWAITING_TWO_INDEPENDENT_REVIEWERS",
+      "generated_at": "2026-12-19T06:14:57.870Z",
+      "samples": 2200,
+      "source_manifest_sha256": "e9f5a9018106ebf0b3f3e8650e039d750dedeece14d83c37f181290378d6cbb2",
+      "review_template_sha256": "9a90e05b470ab4a1e7e7023474cc557d9c7fcebf95a16c0a7e545570eb413959",
+      "original_labels_changed": false,
+      "unseen_holdout_established": false,
+      "instructions": [
+        "Use static disassembly only; do not load or execute payloads",
+        "Assign two distinct independent reviewers; preserve their original labels and structural evidence",
+        "Separate serialization validity, malicious behavior and inconclusive status; malformed is not synonymous with malicious",
+        "Do not train/tune on an eventual independent holdout",
+        "No independence, agreement or accuracy is established by generating this template"
+      ],
+      "directory": "C:\\Users\\MSI PC\\Workspace\\Kylro\\evidence\\runs\\20261219T061457746Z-artifact-review"
+    },
+    "source_integrity": [
+      {
+        "path": "tests/validation/independent_corpus.ts",
+        "original_sha256": "528541a14d050350704efb970bb5e0a5c0a9db6b5c035ef9850dd6e78953b51c",
+        "current_sha256": "528541a14d050350704efb970bb5e0a5c0a9db6b5c035ef9850dd6e78953b51c",
+        "original_unchanged": true
+      },
+      {
+        "path": "tests/validation/part4_independent_evasion.test.ts",
+        "original_sha256": "b5cae238bfcb3d195e98daa4d201d86b7e362ce4f2247a435b49bc3cafc854b5",
+        "current_sha256": "b5cae238bfcb3d195e98daa4d201d86b7e362ce4f2247a435b49bc3cafc854b5",
+        "original_unchanged": true
+      }
+    ],
+    "remote_artifact_scan": {
+      "target": "LiquidAI/LFM2-24B-A2B@20052c41d2a7ccca3d5325331dd54de0c4d9021e",
+      "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+      "scan_id": "SCN-0C0CC211A12A",
+      "wall_ms": 44249.102600000006,
+      "stages": [
+        {
+          "stage": "pull",
+          "label": "Hub Resolution & Bounded Artifact Pull",
+          "status": "partial",
+          "duration_ms": 854.7,
+          "detail": "Resolved LiquidAI/LFM2-24B-A2B@20052c41d2a7 · 8 file(s) pulled, 1 skipped."
+        },
+        {
+          "stage": "model_scan",
+          "label": "Multi-Format Static Scan & Policy Gate",
+          "status": "completed",
+          "duration_ms": 40256.7,
+          "detail": "Scanned 8 artifact(s) across weights, custom Python, configs, and chat templates."
+        },
+        {
+          "stage": "aisbom",
+          "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+          "status": "completed",
+          "duration_ms": 1715.1,
+          "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 9 component(s), 1 extracted dependency(ies), and 10 vulnerability match(es)."
+        },
+        {
+          "stage": "redteam",
+          "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+          "status": "awaiting_endpoint",
+          "duration_ms": 0,
+          "detail": "Identified 1 static alignment/template risk(s) across 7 file(s); AWAITING_INFERENCE_ENDPOINT."
+        }
+      ],
+      "inventory_complete": true,
+      "file_count": 9,
+      "bytes_read": 5744524,
+      "weight_coverage_complete": true,
+      "config_coverage_complete": true,
+      "scanned_weights": 1,
+      "skipped_weights": [],
+      "aisbom_components": 9,
+      "dependency_count": 1,
+      "schema_valid": true,
+      "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+      "unchecked_schema_formats": [
+        "iri-reference",
+        "idn-email"
+      ],
+      "signature_valid": true,
+      "endpoint_deployment_identity": "NOT_ATTESTED",
+      "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+      "assessment_wall_ms": 43747.766,
+      "independent_inventory_match": true,
+      "total_repository_bytes": 47693072391,
+      "total_weight_bytes": 47688305784,
+      "weight_content_coverage_complete": false,
+      "full_payload_requested": false,
+      "job_id": "JOB-90455126072D",
+      "payload_analysis_summary": {
+        "requested": false,
+        "complete_files": 0,
+        "eligible_files": 1,
+        "total_weight_files": 1,
+        "bytes_streamed": 0,
+        "numerically_checked_bytes": 0,
+        "opaque_dtype_bytes": 0,
+        "behavioral_testing": "NOT_PERFORMED"
+      },
+      "skipped_files": [
+        {
+          "path": ".gitattributes",
+          "reason": "not_selected: non_security_asset_or_doc"
+        }
+      ],
+      "artifacts": [
+        {
+          "path": "model.safetensors",
+          "size_bytes": 47688305784,
+          "coverage": "HEADER_ONLY",
+          "verdict": "unknown",
+          "integrity": {
+            "status": "not_verifiable",
+            "algorithm": "sha256",
+            "expected": "3ba0ce655237ce6de8c64122375ae8cd25b4cb0907d1ddebf9a862b242e119b8",
+            "computed": null,
+            "note": "Range-only scan did not download full file payload; digest requires full-file read or Hub LFS metadata."
+          },
+          "payload_analysis": null,
+          "payload_verification": {
+            "status": "NOT_REQUESTED"
+          },
+          "findings": [],
+          "tools": [
+            {
+              "tool": "warden-native-static",
+              "version": "0.1.0",
+              "outcome": "unknown"
+            },
+            {
+              "tool": "modelscan",
+              "version": "modelscan, version 0.8.8",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "fickling",
+              "version": "0.1.13",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "modelaudit",
+              "version": "modelaudit, version 0.3.0",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "picklescan",
+              "version": "1.0.5",
+              "outcome": "not_applicable"
+            }
+          ]
+        },
+        {
+          "path": "config.json",
+          "size_bytes": 1396,
+          "coverage": "FULL",
+          "verdict": "clean",
+          "integrity": null,
+          "payload_analysis": null,
+          "payload_verification": null,
+          "findings": [],
+          "tools": [
+            {
+              "tool": "warden-native-static",
+              "version": "0.1.0",
+              "outcome": "clean"
+            },
+            {
+              "tool": "modelscan",
+              "version": "modelscan, version 0.8.8",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "fickling",
+              "version": "0.1.13",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "modelaudit",
+              "version": "modelaudit, version 0.3.0",
+              "outcome": "clean"
+            },
+            {
+              "tool": "picklescan",
+              "version": "1.0.5",
+              "outcome": "not_applicable"
+            }
+          ]
+        },
+        {
+          "path": "chat_template.jinja",
+          "size_bytes": 5487,
+          "coverage": "FULL",
+          "verdict": "unknown",
+          "integrity": null,
+          "payload_analysis": null,
+          "payload_verification": null,
+          "findings": [],
+          "tools": [
+            {
+              "tool": "warden-native-static",
+              "version": "0.1.0",
+              "outcome": "unknown"
+            },
+            {
+              "tool": "modelscan",
+              "version": "modelscan, version 0.8.8",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "fickling",
+              "version": "0.1.13",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "modelaudit",
+              "version": "modelaudit, version 0.3.0",
+              "outcome": "clean"
+            },
+            {
+              "tool": "picklescan",
+              "version": "1.0.5",
+              "outcome": "not_applicable"
+            }
+          ]
+        },
+        {
+          "path": "generation_config.json",
+          "size_bytes": 134,
+          "coverage": "FULL",
+          "verdict": "clean",
+          "integrity": null,
+          "payload_analysis": null,
+          "payload_verification": null,
+          "findings": [],
+          "tools": [
+            {
+              "tool": "warden-native-static",
+              "version": "0.1.0",
+              "outcome": "clean"
+            },
+            {
+              "tool": "modelscan",
+              "version": "modelscan, version 0.8.8",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "fickling",
+              "version": "0.1.13",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "modelaudit",
+              "version": "modelaudit, version 0.3.0",
+              "outcome": "clean"
+            },
+            {
+              "tool": "picklescan",
+              "version": "1.0.5",
+              "outcome": "not_applicable"
+            }
+          ]
+        },
+        {
+          "path": "LICENSE",
+          "size_bytes": 10596,
+          "coverage": "FULL",
+          "verdict": "unknown",
+          "integrity": null,
+          "payload_analysis": null,
+          "payload_verification": null,
+          "findings": [],
+          "tools": [
+            {
+              "tool": "warden-native-static",
+              "version": "0.1.0",
+              "outcome": "unknown"
+            },
+            {
+              "tool": "modelscan",
+              "version": "modelscan, version 0.8.8",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "fickling",
+              "version": "0.1.13",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "modelaudit",
+              "version": "modelaudit, version 0.3.0",
+              "outcome": "clean"
+            },
+            {
+              "tool": "picklescan",
+              "version": "1.0.5",
+              "outcome": "not_applicable"
+            }
+          ]
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size_bytes": 565,
+          "coverage": "FULL",
+          "verdict": "clean",
+          "integrity": null,
+          "payload_analysis": null,
+          "payload_verification": null,
+          "findings": [],
+          "tools": [
+            {
+              "tool": "warden-native-static",
+              "version": "0.1.0",
+              "outcome": "clean"
+            },
+            {
+              "tool": "modelscan",
+              "version": "modelscan, version 0.8.8",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "fickling",
+              "version": "0.1.13",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "modelaudit",
+              "version": "modelaudit, version 0.3.0",
+              "outcome": "clean"
+            },
+            {
+              "tool": "picklescan",
+              "version": "1.0.5",
+              "outcome": "not_applicable"
+            }
+          ]
+        },
+        {
+          "path": "README.md",
+          "size_bytes": 13527,
+          "coverage": "FULL",
+          "verdict": "unknown",
+          "integrity": null,
+          "payload_analysis": null,
+          "payload_verification": null,
+          "findings": [],
+          "tools": [
+            {
+              "tool": "warden-native-static",
+              "version": "0.1.0",
+              "outcome": "unknown"
+            },
+            {
+              "tool": "modelscan",
+              "version": "modelscan, version 0.8.8",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "fickling",
+              "version": "0.1.13",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "modelaudit",
+              "version": "modelaudit, version 0.3.0",
+              "outcome": "clean"
+            },
+            {
+              "tool": "picklescan",
+              "version": "1.0.5",
+              "outcome": "not_applicable"
+            }
+          ]
+        },
+        {
+          "path": "tokenizer.json",
+          "size_bytes": 4733383,
+          "coverage": "FULL",
+          "verdict": "clean",
+          "integrity": null,
+          "payload_analysis": null,
+          "payload_verification": null,
+          "findings": [],
+          "tools": [
+            {
+              "tool": "warden-native-static",
+              "version": "0.1.0",
+              "outcome": "clean"
+            },
+            {
+              "tool": "modelscan",
+              "version": "modelscan, version 0.8.8",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "fickling",
+              "version": "0.1.13",
+              "outcome": "not_applicable"
+            },
+            {
+              "tool": "modelaudit",
+              "version": "modelaudit, version 0.3.0",
+              "outcome": "clean"
+            },
+            {
+              "tool": "picklescan",
+              "version": "1.0.5",
+              "outcome": "not_applicable"
+            }
+          ]
+        }
+      ],
+      "overall_verdict": "UNKNOWN",
+      "aisbom_osv_status": "live_cached",
+      "aisbom_vulnerabilities": 10,
+      "aisbom_license": "other",
+      "shard_index_audits": [],
+      "model_weights_saved_locally": false,
+      "tool_execution_gaps": []
+    },
+    "real_saved_scan_ui": {
+      "evidence_class": "REAL_UI_SAVED_REMOTE_SCAN",
+      "observations": [
+        {
+          "scan_id": "SCN-0C0CC211A12A",
+          "target": "LiquidAI/LFM2-24B-A2B@20052c41d2a7ccca3d5325331dd54de0c4d9021e",
+          "coverage_text": "Additional payload transfer not requested\n\nNumerical weight inspection not requested; static security inspection is reported above. · 0 B additional payload stream received\n\n0 B numerically checked · 0 B opaque dtype bytes. Behavioral/backdoor tests: not performed.\n\nLayout/header inspection, full-byte hashing, numerical checks and model behavior are separate coverage dimensions. File verdicts and engine failures below remain authoritative.",
+          "security_scope": {
+            "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+            "detection_guarantee": "NOT_ESTABLISHED",
+            "format_scope_gaps": [],
+            "inspected_files": 8,
+            "inventory_complete": true,
+            "learned_backdoor_testing": "NOT_PERFORMED",
+            "selected_files": 8,
+            "status": "SELECTED_FORMAT_SCOPE_REVIEWED"
+          },
+          "components": 9,
+          "signature_verified": true
+        }
+      ],
+      "errors": []
+    },
+    "verification": {
+      "core": {
+        "files": 9,
+        "passed": 53
+      },
+      "ui_states": 40,
+      "full_suite": {
+        "files": 63,
+        "passed": 329,
+        "failed": 2,
+        "status": "FAIL",
+        "failures": [
+          "Untouched original precision Wilson gate",
+          "ModelAudit vocabulary version-probe availability under cold concurrent load"
+        ],
+        "scope": "Full run retained; no failures hidden. Version-probe diagnosis/concurrency corrected afterward."
+      },
+      "final_functional_followup": {
+        "files": 4,
+        "passed": 14,
+        "scope": "Includes actual ModelAudit vocabulary and Picklescan; no accuracy qualification inferred"
+      },
+      "typecheck": "PASS",
+      "build": "PASS",
+      "ui_wiring": {
+        "routes": 63,
+        "read_endpoints": 18,
+        "fields": 69
+      },
+      "quality": "PASS",
+      "secrets": "PASS",
+      "no_model_load": "PASS",
+      "counts_overlap": true
+    },
+    "workstreams": {
+      "A1": "PARTIAL_UPSTREAM_PICKLESCAN_AND_ERROR_ACCOUNTING_ADDED_NO_OS_SANDBOX_BYPASS_VERIFICATION",
+      "A2": "PARTIAL_WIRE_AND_SYMBOLIC_CALL_FIXES_NOT_FULL_LOADER_EQUIVALENCE",
+      "A3": "FOCUSED_GENERATED_REGRESSIONS_ONLY",
+      "A4": "EXISTING_SCOPE_RETAINED_METAL_AND_SEMANTICS_OPEN",
+      "A5": "TIER_AND_CONSERVATIVE_FINDING_GATE_DELIVERED_REAL_CONFIRMATION_UNQUALIFIED",
+      "A6": "BLOCKED_AWAITING_TWO_INDEPENDENT_REVIEWERS_AND_SOUND_DENOMINATOR",
+      "A7": "NOT_ADVANCED_PAST_A6_STOP",
+      "B": "NOT_ADVANCED_THIS_CONTINUATION",
+      "C": "NOT_ADVANCED_THIS_CONTINUATION",
+      "D": "NOT_ADVANCED_THIS_CONTINUATION",
+      "E": "NOT_ADVANCED_THIS_CONTINUATION",
+      "F": "NOT_QUALIFIED"
+    },
+    "limits": [
+      "No full-suite green or enterprise-release claim",
+      "No model payload loaded/executed, no weight persistence, no inference or paid service calls",
+      "No new model-training accuracy, deployment attestation, learned-backdoor assurance or paid-tool comparison",
+      "No source/label/codec/signature migration",
+      "Policy WARN from unconfirmed findings is not permission to load an untrusted model",
+      "OS sandbox, dynamic loader differential testing, full semantics and independent labels remain required",
+      "The previously running localhost backend was not restarted; isolated API/UI runs used the recorded development source"
+    ],
+    "source_sha256": {
+      "server/pickle-wire.ts": "9817ef4b04a5b19bc8e475107e621bb2a833f3b0c259ed14ae094a89e286b28f",
+      "server/pickle-engine.ts": "dd0828401d35b3ca70109555f730ac4d1ac027c00a191005503244e21b2e3af6",
+      "server/verdict.ts": "3190ab4d7215e60a301934d88ddffe80cc3705344d2d408e5c9572717b737877",
+      "server/scanner.ts": "5927126ae50d7b96b7464c84804b9ba3755b05482f31f3c153790771344e9151",
+      "server/app.ts": "9b5d376051753fc233056f1f576c95cd3a37063b0854a0e3ec0925fb4d1eb0b0",
+      "server/policies.ts": "6a4cf41e12bab2e7650fc01dc6be01dfb9b5d4b6cf2c170000f392131754fe56",
+      "server/tiered-range-scanner.ts": "fd761bfc93cd0873166266035384b213075ce31b34a781312e3e488df2151bf3",
+      "shared/finding-validation.ts": "b8f1062aac398506284c5b97dff264b6171fb02837aa63de4fc23c691225899a",
+      "config/pickle-risky-callables.json": "fb12f5f14b06698eb1c7ff88062188e17e0cd4557db373c2722a54f964a86512",
+      "tools/picklescan_scan.py": "5e65bd7ac194d2aa9ac8ca224276a00a81d7177c21f607c94f49f0d448e96c1e",
+      "tools/locks/picklescan.lock.txt": "ac5fa9765c33c891b08f1453b78f06410e61cceee8f87f8da31b8bd2dae33f4d",
+      "schemas/rules-v2.json": "0d2ceb0d78062299e7d5318c83a680d21e092aea7144f82ec3804b96db43f05e",
+      "src/components/EvidenceDrawer.tsx": "e6bee81b8e4688db2d5adf1509ecbd179868c678c9607729885a60a800b8d28f",
+      "src/pages/ScanDetailPage.tsx": "5584e6db97796497cea121617b3bb03e7106fc89bceca9f32aafd7d6a1379401",
+      "src/pages/TriagePage.tsx": "6cd7d4e23ebf3053994f19fb3fd074c29741bf9603e2646174b5b3266f0450e8"
+    },
+    "evidence_sha256": {
+      "evidence/runs/workstream-a-current/full-followup.txt": "83e40fe9cb49c51a25947c30ad2f9ac588ba996de8525f165580a8135b8dd607",
+      "evidence/runs/workstream-a-current/full-final.txt": "e2e221c45938c23a035b7ccd3d64f71135c9a685a87aa70171bde5797867c93d",
+      "evidence/runs/workstream-a-current/full-final-stable.txt": "1c50f3d8b2e42ac7e2bf6e8b5c08370baa3d369579bf9e76e6e713877e8ea68d",
+      "evidence/runs/workstream-a-current/functional-final.txt": "e74fa69cfd61fd41b189850032b2902987ea03b828acd132e21cba7afd63bc11",
+      "evidence/runs/workstream-a-current/final-focused.txt": "edbd0290c23ac93b05018f73d01ec6bbb5a9f1670d4533a039275b160a3a838e",
+      "evidence/runs/workstream-a-current/core-ui-remote.txt": "7f1109f6c02d3a6b2aa6fb9292b6d41dc63f25d1807d2c63d116f65af2205f09",
+      "evidence/runs/workstream-a-current/engine-health.stdout.txt": "c635809cf967ac86b508e7111af12f49bace52aeb600a45ba174d69a1882fc46",
+      "evidence/runs/workstream-a-current/engine-health-final.stdout.txt": "3145bca92426f664575504dc687f7747f2dea95432744a3f77b1a938828ec6d0",
+      "evidence/runs/workstream-a-current/frozen-operand-review.json": "29b962f5fca853845eef5a94227cbe8574abd8c3c303b70c34990ad92e0462bb",
+      "evidence/runs/workstream-a-current/differential-controls.json": "edcae86ceae0c6ce057b14fbabb5e53fe3e4c3b8b92752038eb8b7fb120d3bd3"
+    },
+    "research": {
+      "picklescan": "https://github.com/mmaitre314/picklescan",
+      "registry": "https://pypi.org/pypi/picklescan/json",
+      "static_disassembly": "https://docs.python.org/3/library/pickletools.html"
+    }
   }
 }

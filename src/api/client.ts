@@ -31,6 +31,9 @@ export interface ToolHealthStatus {
 }
 
 export interface FindingRecord {
+  validation_tier?:"Confirmed"|"Likely"|"Needs-review"|"Informational";
+  validation_basis?:string;
+  blocking_qualified?:boolean;
   id: string;
   severity: Severity;
   category: string;
