@@ -1553,13 +1553,22 @@ export async function probeExternalTools(
               checked_at: now,
             };
           }
+          let reportedVersion=cleanVer;
+          if(c.tool==="modelaudit"){
+            try{
+              const pythonPath=path.join(path.dirname(bin),process.platform==="win32"?"python.exe":"python");
+              const source=await execFileAsync(pythonPath,[path.join(rootDir,"tools/torch_source_probe.py")],{timeout:5000,maxBuffer:8192});
+              const profile=JSON.parse(source.stdout);
+              reportedVersion+=profile.status==="AVAILABLE_ANALYSIS_SOURCE"?` [analysis-source torch=${profile.version}; sha256=${profile.source_sha256}]`:" [analysis-source unavailable]";
+            }catch{reportedVersion+=" [analysis-source unavailable]";}
+          }
           return {
             tool: c.tool,
             status: "available",
-            version: cleanVer,
+            version: reportedVersion,
             floor: c.floor || null,
             executable: bin,
-            probe_latency_ms: latencyMs,
+            probe_latency_ms: Math.round((performance.now()-t0)*100)/100,
             source_repo: c.sourceRepo,
             fix_command: null,
             reason: null,
@@ -1821,7 +1830,7 @@ export async function executeExternalScanner(
     }
     for (const finding of findings) { finding.title = scrubSecrets(finding.title); finding.evidence = finding.evidence.map(scrubSecrets); }
     const diagnostic = scrubSecrets(escapeLogControlChars(
-      processFailure || structuredErrorDiagnostic || stderr.split(/\r?\n/).find(Boolean) ||
+      processFailure || structuredErrorDiagnostic || findings[0]?.title || stderr.split(/\r?\n/).find(Boolean) ||
         (toolName === "modelscan" && modelscanScannedCount === 0
           ? `ModelScan analyzed 0 inputs (exit_code=${exitCode}); no scan result is available.`
           : toolName === "modelscan" && modelscanErrorCount > 0

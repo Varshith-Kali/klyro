@@ -43,4 +43,4 @@ const unexpected=observedIds.filter(id=>!expectedIds.includes(id));
 const passed = engines.length === expectedIds.length && new Set(observedIds).size===engines.length && !missing.length && !unexpected.length && engines.every((check) => check.status === "PASS");
 console.log(`Engine gate: ${passed ? "PASS" : "FAIL"} (${engines.filter((check) => check.status === "PASS").length}/${expectedIds.length} available)`);
 if(missing.length||unexpected.length)console.log(JSON.stringify({missing,unexpected}));
-if (!passed) process.exitCode = 1;
+if (!passed||report.fail_count>0) process.exitCode = 1;

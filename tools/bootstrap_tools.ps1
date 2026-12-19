@@ -83,7 +83,11 @@ function Install-LockedVenv([string]$Name, [string]$LockFile) {
     if ($Wheelhouse -and $Name -eq "venv-scan") {
       & $uvExe pip install --python $py --no-deps --require-hashes --no-index --find-links $Wheelhouse -r $lockPath
     } else {
-      & $uvExe pip install --python $py --no-deps --require-hashes -r $lockPath
+      if ($Name -eq "venv-scan") {
+        & $uvExe pip install --python $py --no-deps --require-hashes --torch-backend cpu -r $lockPath
+      } else {
+        & $uvExe pip install --python $py --no-deps --require-hashes -r $lockPath
+      }
     }
     if ($LASTEXITCODE -ne 0) { throw "Locked package install failed: $Name" }
   } else {

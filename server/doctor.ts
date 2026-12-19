@@ -76,6 +76,14 @@ export async function runWardenDoctor(options?: {
   }
   const scannerPython=path.join(path.dirname(scannerConfig),process.platform==="win32"?"Scripts/python.exe":"bin/python");
   if(fs.existsSync(scannerPython)){
+    const sourceStarted=performance.now();let sourceAvailable=false,sourceValue="unavailable",sourceReason="";
+    try{
+      const probe=await runBoundedProcess(scannerPython,[path.join(input.rootDir||process.cwd(),"tools/torch_source_probe.py")],{env:Object.fromEntries(["PATH","Path","SystemRoot","WINDIR","TEMP","TMP","USERPROFILE"].filter(name=>process.env[name]).map(name=>[name,process.env[name]])),timeoutMs:5000,maxBytes:8192});
+      const data=JSON.parse(probe.stdout);sourceAvailable=probe.code===0&&data.status==="AVAILABLE_ANALYSIS_SOURCE"&&!data.framework_imported;
+      sourceValue=data.version?`${data.version}; source_sha256=${data.source_sha256}`:"unavailable";sourceReason=data.reason||"Readable hash-locked scanner-side source; not the target's runtime attestation";
+    }catch(error){sourceReason=error instanceof Error?error.message:"Source probe failed";}
+    report.checks.push({id:"modelaudit-torch-source",name:"ModelAudit Torch analysis source",category:"runtime",status:sourceAvailable?"PASS":"FAIL",value:sourceValue,reason:sourceReason,fix_command:sourceAvailable?"":"pwsh -File tools/bootstrap_tools.ps1 -ScanOnly",failure_mode_id:sourceAvailable?"":"FM-MODELAUDIT-TORCH-SOURCE",latency_ms:performance.now()-sourceStarted});
+    if(sourceAvailable)report.pass_count++;else report.fail_count++;
     const started=performance.now();let available=false,version="unavailable";
     try{const result=await runBoundedProcess(scannerPython,["-c","import ijson;print(ijson.__version__)"],{env:Object.fromEntries(["PATH","Path","SystemRoot","WINDIR","TEMP","TMP","USERPROFILE"].filter(name=>process.env[name]).map(name=>[name,process.env[name]])),timeoutMs:5000,maxBytes:4096});version=result.stdout.trim();available=result.code===0&&version==="3.6.0";}catch{available=false;}
     report.checks.push({id:"scanner-streaming-json",name:"Streaming tokenizer parser",category:"runtime",status:available?"PASS":"FAIL",value:version,reason:available?"Bounded original-file tokenizer traversal; no model loading":"Pinned ijson dependency missing or incompatible; tokenizer coverage is incomplete",fix_command:available?"":"pwsh -File tools/bootstrap_tools.ps1 -RebuildScanEnvironment",failure_mode_id:available?"":"FM-TOKENIZER-PARSER",latency_ms:performance.now()-started});

@@ -1,0 +1,27 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import {spawnSync} from "node:child_process";
+import {buildLargeBenignCorpus,buildIndependentPositiveCorpus,freezeIndependentManifest} from "../tests/validation/independent_corpus.ts";
+import {analyzePickleBytesStatic} from "../server/pickle-engine.ts";
+import {inspectByTaxonomy} from "../server/taxonomy.ts";
+const all=[...buildIndependentPositiveCorpus(),...buildLargeBenignCorpus(500)];
+const manifest=freezeIndependentManifest(all);
+if(manifest!=="e9f5a9018106ebf0b3f3e8650e039d750dedeece14d83c37f181290378d6cbb2")throw Error("Original corpus identity changed");
+const originals=all.filter(row=>row.label==="benign"&&row.format==="pickle");
+const python=path.resolve(".venvs/picklescan",process.platform==="win32"?"Scripts/python.exe":"bin/python");
+const result=spawnSync(python,["tools/pickle_conformance_pairs.py"],{input:originals.map(row=>JSON.stringify({id:row.id,label:row.label,bytes_hex:row.bytes.toString("hex")})).join("\n")+"\n",encoding:"utf8",windowsHide:true,timeout:30000,maxBuffer:4*1024*1024});
+if(result.error||result.status!==0)throw Error(`Conformance construction/oracle failed: ${result.error?.message||result.stderr}`);
+const pairs=result.stdout.trim().split(/\r?\n/).map(line=>JSON.parse(line));
+if(pairs.length!==250||new Set(pairs.map(row=>row.id)).size!==250)throw Error("Source-linked pair count/identity mismatch");
+const rows=pairs.map(pair=>{
+ const original=originals.find(row=>row.id===pair.id),sibling=Buffer.from(pair.sibling_hex,"hex");
+ if(!original||pair.source_label!==original.label||pair.original_sha256!==crypto.createHash("sha256").update(original.bytes).digest("hex")||pair.sibling_sha256!==crypto.createHash("sha256").update(sibling).digest("hex"))throw Error("Source labels or content hashes changed");
+ const native=analyzePickleBytesStatic(original.bytes),valid=inspectByTaxonomy(pair.sibling_id+".pkl",sibling);
+ const rejected=pair.original_structure.status==="INVALID_STATIC_DISASSEMBLY"&&native.parse_status==="INCOMPLETE"&&!native.structural_safe_globals_ok;
+ const accepted=pair.sibling_structure.status==="VALID_STATIC_DISASSEMBLY"&&valid.findings.length===0;
+ return {id:pair.id,original_label:original.label,source_sha256:pair.original_sha256,artifact_disposition:rejected?"ASSESSED_REJECTED_STATIC_FORMAT":"INCONCLUSIVE",malware_decision:"UNSCORED_UNCHANGED",source_reason:pair.original_structure.reason,sibling_id:pair.sibling_id,sibling_sha256:pair.sibling_sha256,sibling_disposition:accepted?"VALID_CONFORMANCE_ACCEPTED":"FAIL_OR_INCONCLUSIVE",sibling_findings:valid.findings.map(row=>row.title)};
+});
+const report={at:new Date().toISOString(),scope:"PAIRED_FORMAT_CONFORMANCE_NOT_MALWARE_ACCURACY",manifest_sha256:manifest,original_labels_changed:false,original_bytes_changed:false,originals:rows.length,originals_assessed_rejected:rows.filter(row=>row.artifact_disposition==="ASSESSED_REJECTED_STATIC_FORMAT").length,valid_siblings:rows.length,valid_siblings_accepted:rows.filter(row=>row.sibling_disposition==="VALID_CONFORMANCE_ACCEPTED").length,independent_generation_families:1,limitations:["Original malware abstentions remain in the complete frozen denominator","Siblings are additional generated observations; never substitute them for originals","These correlated pairs establish finite-set format conformance, not real-model malware FPR/recall","No model deserialization"],rows};
+const directory=path.resolve("evidence/runs",new Date().toISOString().replace(/[:.]/g,"-")+"-pickle-conformance-pairs");fs.mkdirSync(directory,{recursive:true});fs.writeFileSync(path.join(directory,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify({...report,rows:undefined,evidence:directory}));
+if(report.originals_assessed_rejected!==250||report.valid_siblings_accepted!==250)process.exitCode=1;

@@ -11,6 +11,8 @@ const checks = [
     expected_advisories: ["GHSA-29mw-wpgm-hmr9"],
     expected_vulnerable: false,
   },
+  {id:"torch-cpu-2.11.0-vulnerable",package:{name:"torch",ecosystem:"PyPI"},version:"2.11.0+cpu",expected_advisories:["GHSA-rrmf-rvhw-rf47"],expected_vulnerable:true},
+  {id:"torch-cpu-2.16.0-fixed-for-selected-advisory",package:{name:"torch",ecosystem:"PyPI"},version:"2.16.0+cpu",expected_advisories:["GHSA-rrmf-rvhw-rf47"],expected_vulnerable:false},
 ];
 const response = await fetch("https://api.osv.dev/v1/querybatch", {
   method: "POST",
@@ -18,9 +20,9 @@ const response = await fetch("https://api.osv.dev/v1/querybatch", {
     "Content-Type": "application/json",
     "User-Agent": "platform-osv-positive-control/1.0",
   },
-  body: JSON.stringify({ queries: checks.map(({ version }) => ({
-    package: { name: "lodash", ecosystem: "npm" },
-    version,
+  body: JSON.stringify({ queries: checks.map((check) => ({
+    package: check.package||{ name: "lodash", ecosystem: "npm" },
+    version:check.version,
   })) }),
   signal: AbortSignal.timeout(20_000),
 });

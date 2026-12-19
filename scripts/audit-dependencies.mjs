@@ -8,7 +8,7 @@ import {spawn} from "node:child_process";
 const root=process.cwd();
 const mode=process.argv[2];
 if(!["--python","--osv"].includes(mode))throw Error("Choose --python or --osv; missing scanners fail closed.");
-const out=path.resolve(root,"evidence/runs",`${new Date().toISOString().replace(/[:.]/g,"-")}-dependency-audit`);
+const out=path.resolve(root,"evidence/runs",`${new Date().toISOString().replace(/[:.]/g,"-")}-${mode.slice(2)}-${crypto.randomUUID().slice(0,8)}-dependency-audit`);
 fs.mkdirSync(out,{recursive:true});
 const allLocks=[
   ["bun.lock","root/bun.lock"],
@@ -26,6 +26,7 @@ function run(executable,args,name){
     const timeout=setTimeout(()=>child.kill(),300_000);
     child.stdout.pipe(stdout);child.stderr.pipe(stderr);
     let error=null;
+    for(const stream of [stdout,stderr])stream.on("error",e=>{error=e.message;child.kill();});
     child.on("error",e=>{error=e.message;});
     child.on("close",(code,signal)=>{
       clearTimeout(timeout);
@@ -59,7 +60,11 @@ try{
     report.runs.push(await run(python,["-m","pip_audit","--version"],"version"));
     for(const [original]of locks.filter(([name])=>name.endsWith(".lock.txt"))){
       const name=path.basename(original,".lock.txt");
-      const result=await run(python,["-m","pip_audit","--strict","--no-deps","--disable-pip","--require-hashes","--progress-spinner","off","-r",path.join(root,original),"--format","json","--output",path.join(out,`${name}.json`)],name);
+      // Official CPU Torch local versions are indexed by PyTorch, not PyPI.
+      // OSV accepts that exact version; do not strip +cpu or skip the package.
+      const service=name==="venv-scan"?["--vulnerability-service","osv"]:[];
+      const result=await run(python,["-m","pip_audit",...service,"--strict","--no-deps","--disable-pip","--require-hashes","--progress-spinner","off","-r",path.join(root,original),"--format","json","--output",path.join(out,`${name}.json`)],name);
+      result.advisory_service=name==="venv-scan"?"OSV_EXACT_CPU_VERSION":"PYPI";
       report.runs.push(result);
       result.inventory=validateInventory(path.join(out,`${name}.json`),"python");
     }

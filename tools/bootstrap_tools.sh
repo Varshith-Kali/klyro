@@ -40,7 +40,12 @@ provision_venv() {
   "$dir/bin/pip" install --quiet --upgrade pip
   if [[ -f "$lockfile" && -s "$lockfile" ]] && grep -q -- '--hash=sha256:' "$lockfile"; then
     log "Installing $name with strict --require-hashes from $lockfile"
-    "$dir/bin/pip" install --quiet --require-hashes -r "$lockfile"
+    if [[ "$name" == "venv-scan" ]]; then
+      command -v uv >/dev/null 2>&1 || die "Pinned uv is required for the official CPU Torch index"
+      uv pip install --python "$dir/bin/python" --no-deps --require-hashes --torch-backend cpu -r "$lockfile"
+    else
+      "$dir/bin/pip" install --quiet --require-hashes -r "$lockfile"
+    fi
   else
     log "Installing $name packages from verified upstream PyPI: $*"
     "$dir/bin/pip" install --quiet "$@"

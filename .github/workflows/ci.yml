@@ -77,6 +77,8 @@ jobs:
         run: bun run test:pickle-conformance
       - name: Independent frozen-pickle structural disposition (never relabels malware accuracy)
         run: bun run test:pickle-structure-audit
+      - name: Source-linked valid serialization counterparts (never replaces held-out samples)
+        run: bun run test:pickle-conformance-pairs
       - name: Programmatic mutation testing gate
         run: bun run test:mutation
       - name: Build production UI

@@ -3,13 +3,17 @@ import path from "node:path";
 import crypto from "node:crypto";
 
 // Windows CPython 3.11 recovery path for networks that stall on long CDN responses.
-// Only official PyPI wheels whose SHA-256 is in the reviewed lock are accepted.
+// Only official PyPI / explicitly pinned PyTorch CPU wheels whose SHA-256 is
+// in the reviewed lock are accepted. Metadata-only results are not downloads.
 const root = process.cwd();
 const output = path.resolve(process.argv[2] || "evidence/runs/wheel-recovery");
 if (!output.startsWith(path.join(root, "evidence", "runs") + path.sep)) throw new Error("Wheel output must stay under evidence/runs/.");
 fs.mkdirSync(output, { recursive: true });
 const lock = fs.readFileSync("tools/locks/venv-scan.lock.txt", "utf8");
-const packages = [...lock.matchAll(/^([\w.-]+)==([^\s\\]+)\s*\\?$/gm)].map((match) => ({ name: match[1], version: match[2] }));
+const packageFilter=process.argv.find(arg=>arg.startsWith("--package="))?.slice(10);
+const metadataOnly=process.argv.includes("--metadata-only");
+const packages = [...lock.matchAll(/^([\w.-]+)==([^\s\\]+)\s*\\?$/gm)].map((match) => ({ name: match[1], version: match[2] })).filter(row=>!packageFilter||row.name===packageFilter);
+if(!packages.length)throw Error("No matching reviewed packages selected");
 const hash = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const results = [];
 let next = 0;
@@ -29,8 +33,24 @@ async function worker() {
   while (next < packages.length) {
     const item = packages[next++];
     try {
-      const { bytes } = await fetchRetry(`https://pypi.org/pypi/${item.name}/${item.version}/json`);
-      const metadata = JSON.parse(bytes.toString("utf8"));
+      let metadata;
+      if(item.name==="torch"&&item.version==="2.16.0+cpu"){
+        const index="https://download.pytorch.org/whl/cpu/torch/";
+        const {bytes}=await fetchRetry(index);
+        const expected=`torch-${item.version}-cp311-cp311-win_amd64.whl`;
+        const url=[...bytes.toString("utf8").matchAll(/href=["']([^"']+)["']/g)].map(match=>new URL(match[1],index)).find(url=>decodeURIComponent(url.pathname.split("/").at(-1))===expected);
+        if(!url||url.protocol!=="https:"||!["download.pytorch.org","download-r2.pytorch.org"].includes(url.hostname)||!url.pathname.startsWith("/whl/cpu/"))throw Error("Official reviewed CPU Torch wheel missing");
+        const digest=/^#sha256=([a-f\d]{64})$/.exec(url.hash)?.[1];
+        if(!digest||!lock.includes(`sha256:${digest}`))throw Error("Official CPU Torch digest differs from reviewed lock");
+        url.hash="";
+        const probe=await fetchRetry(url,{headers:{Range:"bytes=0-0"}});
+        const range=/^bytes 0-0\/(\d+)$/.exec(probe.response.headers.get("content-range")||"");
+        if(probe.response.status!==206||probe.bytes.length!==1||!range)throw Error("CPU Torch range metadata invalid");
+        metadata={urls:[{filename:expected,url:url.href,size:Number(range[1]),digests:{sha256:digest},yanked:false}]};
+      }else{
+        const { bytes } = await fetchRetry(`https://pypi.org/pypi/${item.name}/${item.version}/json`);
+        metadata = JSON.parse(bytes.toString("utf8"));
+      }
       const wheel = metadata.urls.map((file) => {
         const abi = file.filename.match(/-cp(\d+)-abi3-win_amd64\.whl$/);
         const score = /-cp311-cp311-win_amd64\.whl$/.test(file.filename) ? 4
@@ -41,11 +61,13 @@ async function worker() {
       }).filter(({ file, score }) => score && !file.yanked).sort((a, b) => b.score - a.score)[0]?.file;
       if (!wheel || !lock.includes(`sha256:${wheel.digests.sha256}`)) throw new Error("No hash-locked CPython 3.11 Windows wheel.");
       const url = new URL(wheel.url);
-      if (url.protocol !== "https:" || url.hostname !== "files.pythonhosted.org" || path.basename(wheel.filename) !== wheel.filename) throw new Error("Unexpected upstream wheel URL or name.");
+      const cpuSource=item.name==="torch"&&item.version==="2.16.0+cpu"&&["download.pytorch.org","download-r2.pytorch.org"].includes(url.hostname)&&url.pathname.startsWith("/whl/cpu/");
+      if (url.protocol !== "https:" || !(url.hostname === "files.pythonhosted.org"||cpuSource) || path.basename(wheel.filename) !== wheel.filename) throw new Error("Unexpected upstream wheel URL or name.");
+      if(metadataOnly){results.push({...item,file:wheel.filename,sha256:wheel.digests.sha256,size:wheel.size,status:"METADATA_MATCHES_LOCK_NOT_DOWNLOADED",downloaded:false});continue;}
       const target = path.join(output, wheel.filename);
       let downloaded = false;
       if (!fs.existsSync(target) || hash(fs.readFileSync(target)) !== wheel.digests.sha256) {
-        if (!Number.isSafeInteger(wheel.size) || wheel.size < 1 || wheel.size > 100 * 1024 * 1024) throw new Error("Wheel exceeds recovery download size bounds.");
+        if (!Number.isSafeInteger(wheel.size) || wheel.size < 1 || wheel.size > (cpuSource?256:100) * 1024 * 1024) throw new Error("Wheel exceeds recovery download size bounds.");
         const chunks = [];
         for (let offset = 0; offset < wheel.size; offset += 512 * 1024) {
           const end = Math.min(wheel.size - 1, offset + 512 * 1024 - 1);
@@ -66,7 +88,7 @@ async function worker() {
   }
 }
 await Promise.all([worker(), worker(), worker()]);
-const report = { at: new Date().toISOString(), platform: "Windows CPython 3.11", results };
+const report = { at: new Date().toISOString(), platform: "Windows CPython 3.11",mode:metadataOnly?"METADATA_ONLY":"VERIFIED_WHEEL_DOWNLOAD",package_filter:packageFilter||null,complete_lock_selection:!packageFilter, results };
 fs.writeFileSync(path.join(output, "recovery-summary.json"), JSON.stringify(report, null, 2) + "\n");
-console.log(JSON.stringify({ packages: packages.length, verified: results.filter((item) => item.status === "VERIFIED").length, failures: results.filter((item) => item.status === "FAILED") }));
+console.log(JSON.stringify({ mode:report.mode,packages: packages.length, verified: results.filter((item) => item.status === "VERIFIED").length,metadata_matches:results.filter(item=>item.status==="METADATA_MATCHES_LOCK_NOT_DOWNLOADED").length, failures: results.filter((item) => item.status === "FAILED") }));
 if (results.some((item) => item.status === "FAILED")) process.exitCode = 1;
