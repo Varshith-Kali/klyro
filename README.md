@@ -4,6 +4,8 @@ A native Windows UI and API for static model inspection, AI SBOM generation, sco
 
 This is a **source/local preview**. General attack recall, independent judge calibration, universal-model coverage and paid-platform parity are not established. See [current status](STATUS.md) and [real remote results](LIVE_TEST_REPORT.md) before using findings for security decisions.
 
+Accuracy evaluation does not require two available reviewers to run: `bun run test:artifact-evaluation` preserves the frozen 2,200 source labels, reports unscored cases, selective metrics, conservative bounds and the original failed gate together. `bun run test:pickle-conformance` checks the static scanner against CPython-generated primitive serialization. These checks do not establish real-malware accuracy. `bun run accuracy:qualify` remains a separate, failing release gate until that evidence exists.
+
 ## Run the app
 
 ```powershell

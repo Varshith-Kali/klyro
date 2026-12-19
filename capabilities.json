@@ -21,6 +21,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "workstream_a_accuracy_stop_2026_12_19",
         "qualification": "NO_GO_ACCURACY_DENOMINATOR_BLOCKED_STATUS_UNCHANGED"
+      },
+      "objective_followup_evidence": {
+        "run_id": "objective-evaluation-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "objective_evaluation_followup_2026_12_19",
+        "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {
@@ -93,6 +99,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "workstream_a_accuracy_stop_2026_12_19",
         "qualification": "NO_GO_ACCURACY_DENOMINATOR_BLOCKED_STATUS_UNCHANGED"
+      },
+      "objective_followup_evidence": {
+        "run_id": "objective-evaluation-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "objective_evaluation_followup_2026_12_19",
+        "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {
@@ -138,6 +150,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "scanner_advisory_judge_followup_2026_12_19",
         "qualification": "UNCHANGED_NOT_ENTERPRISE_QUALIFIED"
+      },
+      "objective_followup_evidence": {
+        "run_id": "objective-evaluation-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "objective_evaluation_followup_2026_12_19",
+        "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {
@@ -178,6 +196,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "scanner_advisory_judge_followup_2026_12_19",
         "qualification": "UNCHANGED_NOT_ENTERPRISE_QUALIFIED"
+      },
+      "objective_followup_evidence": {
+        "run_id": "objective-evaluation-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "objective_evaluation_followup_2026_12_19",
+        "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {
@@ -283,6 +307,12 @@
         "path": "evidence/runs/phase-hardening-current/access-and-usage-tests.private.txt",
         "sha256": "0b3956ee2f497a783021923d572a6d5998c768da7c8757a130d5f95d753c18a5",
         "release_qualification": "NOT_ESTABLISHED_STATUS_UNCHANGED"
+      },
+      "objective_followup_evidence": {
+        "run_id": "objective-evaluation-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "objective_evaluation_followup_2026_12_19",
+        "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {
@@ -402,6 +432,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "workstream_a_accuracy_stop_2026_12_19",
         "qualification": "NO_GO_ACCURACY_DENOMINATOR_BLOCKED_STATUS_UNCHANGED"
+      },
+      "objective_followup_evidence": {
+        "run_id": "objective-evaluation-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "objective_evaluation_followup_2026_12_19",
+        "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {
@@ -414,7 +450,13 @@
       "benchmark_ids": [
         "BENCH-UI-LIGHTHOUSE"
       ],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "objective_followup_evidence": {
+        "run_id": "objective-evaluation-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "objective_evaluation_followup_2026_12_19",
+        "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-NO-MODEL-LOAD",
@@ -441,6 +483,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "workstream_a_accuracy_stop_2026_12_19",
         "qualification": "NO_GO_ACCURACY_DENOMINATOR_BLOCKED_STATUS_UNCHANGED"
+      },
+      "objective_followup_evidence": {
+        "run_id": "objective-evaluation-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "objective_evaluation_followup_2026_12_19",
+        "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {

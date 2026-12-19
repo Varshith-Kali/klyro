@@ -289,3 +289,19 @@ Scanner CLI processes receive a reduced environment with provider credential var
 ### Streaming tokenizer dependency
 
 The scanner lock includes ijson 3.6.0 for bounded original-tokenizer traversal. Rebuild the scanner environment with the documented native bootstrap if Doctor reports Streaming tokenizer parser unavailable. ModelAudit version availability alone does not prove this adapter dependency is installed. Large-model static security inspection is the default; full numerical/integrity transfer remains optional and consumes the configured GiB budget. Structural runs use a 256 MiB repository transfer bound, with 64 MiB reserved only for recognized tokenizer/index JSON and 25 MiB for other metadata. Always review format and engine gaps before interpreting an assessment.
+## Reproducible dependency audits
+
+The OWASP AI SBOM tool retains its canonical pinned source commit. Its reviewed packaging overlay verifies the upstream project metadata and restricts dependency resolution to Python **3.11.15 or newer**. Windows and Linux bootstraps apply the same overlay before synchronizing the updated hashed lock; older Python runtimes are outside this lock's supported scope.
+
+To audit dependencies without installing or executing the target packages:
+
+```powershell
+& .tools/uv-0.13.15/Scripts/uv.exe venv --python 3.11 .venvs/audit
+& .tools/uv-0.13.15/Scripts/uv.exe pip install --python .venvs/audit/Scripts/python.exe --require-hashes -r tools/locks/audit.lock.txt
+bun run audit:python
+node scripts/install-osv.mjs
+$env:OSV_SCANNER_BIN = (Resolve-Path .tools/osv-scanner-2.8.0/osv-scanner.exe).Path
+bun run audit:osv
+```
+
+Use the pinned Node executable if `node` on PATH is outside the supported range. The OSV installer verifies the official release digest before use. Python audit covers five requirements locks; OSV covers those plus Bun, external npm and OWASP AI SBOM's uv lock. Each run records input hashes, auditor versions, exit codes and raw reports under ignored `evidence/runs/`. Findings, missing tools and incomplete scans fail the audit. These are known-advisory checks of locked dependencies; containers, installed-environment drift and unknown vulnerabilities are separate scopes. CI runs both audits and retains failed reports.

@@ -7870,5 +7870,538 @@
       "registry": "https://pypi.org/pypi/picklescan/json",
       "static_disassembly": "https://docs.python.org/3/library/pickletools.html"
     }
+  },
+  "objective_evaluation_followup_2026_12_19": {
+    "assessed_at": "2026-12-19T07:14:04.162Z",
+    "scope": "UNCHANGED_LABEL_ACCOUNTING_STATIC_CONFORMANCE_DEPENDENCY_REMEDIATION_AND_UI_REMOTE_REGRESSION",
+    "user_authorization": "Objective alternative to unavailable human reviewers; tested development push to main. No accuracy waiver, target-attack permission or model execution.",
+    "release_qualification": "NO_GO",
+    "labels_changed": false,
+    "manifest_sha256": "e9f5a9018106ebf0b3f3e8650e039d750dedeece14d83c37f181290378d6cbb2",
+    "artifact_evaluation": {
+      "scope": "GENERATED_CONTROLS_NOT_INDEPENDENT_REAL_MODEL_MALWARE_ACCURACY",
+      "summary": {
+        "total": 2200,
+        "resolved": 1965,
+        "unscored": 235,
+        "positive_samples": 200,
+        "negative_samples": 2000,
+        "tp": 200,
+        "fp": 0,
+        "tn": 1765,
+        "fn": 0,
+        "unscored_positive": 0,
+        "unscored_negative": 235,
+        "coverage": 0.8931818181818182,
+        "coverage_ci95": [
+          0.8796,
+          0.9054
+        ],
+        "selective": {
+          "precision": 1,
+          "precision_ci95": [
+            0.9812,
+            1
+          ],
+          "recall": 1,
+          "recall_ci95": [
+            0.9812,
+            1
+          ],
+          "false_positive_rate": 0,
+          "false_positive_rate_ci95": [
+            0,
+            0.0022
+          ]
+        },
+        "conservative": {
+          "recall_lower": 1,
+          "recall_lower_ci95": [
+            0.9812,
+            1
+          ],
+          "precision_lower": 0.45977011494252873,
+          "precision_lower_ci95": [
+            0.4135,
+            0.5068
+          ],
+          "false_positive_rate_upper": 0.1175,
+          "false_positive_rate_upper_ci95": [
+            0.1041,
+            0.1324
+          ]
+        },
+        "no_qualified_accuracy_claim": true
+      },
+      "legacy_any_finding_metrics": {
+        "total": 2200,
+        "resolved_total": 2200,
+        "tp": 200,
+        "fp": 235,
+        "tn": 1765,
+        "fn": 0,
+        "unknown_count": 0,
+        "unsupported_count": 0,
+        "ambiguous_count": 0,
+        "precision": 0.4598,
+        "recall": 1,
+        "f1": 0.6299,
+        "fpr": 0.1175,
+        "fnr": 0,
+        "specificity": 0.8825,
+        "accuracy_secondary": 0.8932,
+        "precision_ci95": [
+          0.4135,
+          0.5068
+        ],
+        "recall_ci95": [
+          0.9812,
+          1
+        ],
+        "realistic_ppv_10pct": 0.486
+      },
+      "qualification": {
+        "status": "NOT_ESTABLISHED",
+        "legacy_threshold_passed": false,
+        "reason": "Conditional scores do not qualify the unscored population or real models. Original raw gate and conservative bounds remain visible."
+      },
+      "strict_command_exit_code": 1
+    },
+    "conformance": {
+      "scope": "GENERATED_PRIMITIVE_SERIALIZATION_CONFORMANCE_NOT_MALWARE_ACCURACY",
+      "total": 144,
+      "passed": 144,
+      "independent_families": 6,
+      "limitations": [
+        "Variants share construction patterns and are not independent malware observations",
+        "CPython serialization/disassembly is a syntax oracle, not a safety oracle",
+        "No object deserialization or real-malware execution",
+        "No FPR qualification for deployed models"
+      ]
+    },
+    "fixes": [
+      "Require parsed pickle opcode corroboration for data-like byte-pattern signals; count actual MARK operations",
+      "Rules 2.1.1; immutable manifest guard",
+      "Publish authentication before slow dashboard requests, ignore stale generations, and guard disconnected overview shutdown",
+      "Remediate OWASP AIBOM dependency lock with hash-checked supported-runtime packaging overlay; canonical source commit retained",
+      "Require complete nonempty audit inventories, record failures, add Python/OSV CI gates"
+    ],
+    "dependencies": {
+      "scope": "LOCKED_DEPENDENCIES_NOT_INSTALLED_ENVIRONMENTS_OR_CONTAINERS",
+      "initial_aibom_affected_packages": 16,
+      "canonical_aibom_commit": "45851cb96dbe16209f29c88fc3f5b9d9d19ecf7e",
+      "aibom_supported_python": ">=3.11.15",
+      "native_sync_exit_code": 0,
+      "osv": {
+        "version": "2.8.0",
+        "status": "PASS",
+        "sources": [
+          {
+            "path": "bun.lock",
+            "sha256": "80c6260e3d2e17e90012ee6881b60c6d215938356a22e9c0adc9fbf55101f9e2",
+            "bytes": 106883
+          },
+          {
+            "path": "tools/locks/npm-tools.package-lock.json",
+            "sha256": "1cdfd101b477366d2f697915683d024e21a9238454a2965d20e73600852e8aac",
+            "bytes": 352609
+          },
+          {
+            "path": "tools/locks/aibom-generator.uv.lock",
+            "sha256": "e940120856a354ec7d594354d1bdb5cdec955099cff9f5321398671e203936f2",
+            "bytes": 432205
+          },
+          {
+            "path": "tools/locks/venv-scan.lock.txt",
+            "sha256": "e67009825c3b7d3da1c26950e061bea4a83a504d2928701a7576bc2bc67e6564",
+            "bytes": 176192
+          },
+          {
+            "path": "tools/locks/venv-redteam.lock.txt",
+            "sha256": "7f01009e978f69f4657d43bd6a9765042f520ba39eccb40a3414afef51861d78",
+            "bytes": 312930
+          },
+          {
+            "path": "tools/locks/picklescan.lock.txt",
+            "sha256": "ac5fa9765c33c891b08f1453b78f06410e61cceee8f87f8da31b8bd2dae33f4d",
+            "bytes": 460
+          },
+          {
+            "path": "tools/locks/audit.lock.txt",
+            "sha256": "03cd1db6fe5a7b3b91fe134d106168b05a1304c9826bedb6f67fee2ba737b787",
+            "bytes": 33816
+          },
+          {
+            "path": "tools/locks/uv.lock.txt",
+            "sha256": "57f81b69132f84b88a5472d5f6460cf0fbb29de8baf8b960a643450faa7a9cd7",
+            "bytes": 91
+          }
+        ],
+        "runs": [
+          {
+            "name": "version",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 120
+          },
+          {
+            "name": "osv",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 3084,
+            "inventory": {
+              "locks": 8,
+              "packages": 1521
+            }
+          }
+        ]
+      },
+      "pip_audit": {
+        "version": "2.10.1",
+        "status": "PASS",
+        "sources": [
+          {
+            "path": "tools/locks/venv-scan.lock.txt",
+            "sha256": "e67009825c3b7d3da1c26950e061bea4a83a504d2928701a7576bc2bc67e6564",
+            "bytes": 176192
+          },
+          {
+            "path": "tools/locks/venv-redteam.lock.txt",
+            "sha256": "7f01009e978f69f4657d43bd6a9765042f520ba39eccb40a3414afef51861d78",
+            "bytes": 312930
+          },
+          {
+            "path": "tools/locks/picklescan.lock.txt",
+            "sha256": "ac5fa9765c33c891b08f1453b78f06410e61cceee8f87f8da31b8bd2dae33f4d",
+            "bytes": 460
+          },
+          {
+            "path": "tools/locks/audit.lock.txt",
+            "sha256": "03cd1db6fe5a7b3b91fe134d106168b05a1304c9826bedb6f67fee2ba737b787",
+            "bytes": 33816
+          },
+          {
+            "path": "tools/locks/uv.lock.txt",
+            "sha256": "57f81b69132f84b88a5472d5f6460cf0fbb29de8baf8b960a643450faa7a9cd7",
+            "bytes": 91
+          }
+        ],
+        "runs": [
+          {
+            "name": "version",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 1470
+          },
+          {
+            "name": "venv-scan",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 2044,
+            "inventory": {
+              "packages": 91
+            }
+          },
+          {
+            "name": "venv-redteam",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 3276,
+            "inventory": {
+              "packages": 180
+            }
+          },
+          {
+            "name": "picklescan",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 1483,
+            "inventory": {
+              "packages": 1
+            }
+          },
+          {
+            "name": "audit",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 1447,
+            "inventory": {
+              "packages": 29
+            }
+          },
+          {
+            "name": "uv",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 1664,
+            "inventory": {
+              "packages": 1
+            }
+          }
+        ]
+      },
+      "limitations": [
+        "Known advisories only",
+        "Locked graph is not installed-environment drift",
+        "Containers not audited",
+        "Hosted update automation not activated",
+        "No trusted product-release SBOM qualification"
+      ]
+    },
+    "verification": {
+      "full_suite": {
+        "files": 64,
+        "passed": 335,
+        "failed": 0
+      },
+      "ui": {
+        "screens": 40,
+        "page_errors": 0,
+        "overflow_cases": 0,
+        "axe_violations": 0,
+        "auth_independent_of_overview": true
+      },
+      "saved_real_scan_ui": {
+        "scans": 1,
+        "status": "PASS"
+      },
+      "typecheck": "PASS",
+      "production_build": "PASS",
+      "quality": "PASS",
+      "secrets": "PASS",
+      "no_model_load": "PASS",
+      "claims": "PASS",
+      "documentation_commands": "PASS",
+      "source_capability_inventory": "PASS",
+      "strict_capability_gate": {
+        "status": "FAIL",
+        "coverage_status": "NOT_INSTRUMENTED",
+        "capabilities": 35
+      },
+      "core_suite": {
+        "passed": 53,
+        "status": "PASS",
+        "overlaps_full_suite": true
+      },
+      "final_ui_regression": {
+        "screens": 40,
+        "status": "PASS",
+        "overlaps_prior_ui_run": true
+      },
+      "doctor": {
+        "overall_status": "pass",
+        "node_version": "v24.24.0",
+        "engines": [
+          {
+            "id": "engine-native",
+            "status": "PASS",
+            "version_probe": "warden-pipeline 0.1.0 (pickle + SafeTensors + GGUF + ZIP static engine) (probe 1.08 ms)",
+            "probe_latency_ms": 1.08
+          },
+          {
+            "id": "engine-picklescan",
+            "status": "PASS",
+            "version_probe": "1.0.5 (probe 238.39 ms)",
+            "probe_latency_ms": 238.39
+          },
+          {
+            "id": "engine-modelscan",
+            "status": "PASS",
+            "version_probe": "modelscan, version 0.8.8 (probe 637.5 ms)",
+            "probe_latency_ms": 637.5
+          },
+          {
+            "id": "engine-fickling",
+            "status": "PASS",
+            "version_probe": "0.1.13 (probe 248.69 ms)",
+            "probe_latency_ms": 248.69
+          },
+          {
+            "id": "engine-modelaudit",
+            "status": "PASS",
+            "version_probe": "modelaudit, version 0.3.0 (probe 2138.16 ms)",
+            "probe_latency_ms": 2138.16
+          },
+          {
+            "id": "engine-cdxgen",
+            "status": "PASS",
+            "version_probe": "CycloneDX Generator 13.9.0 (probe 1119.4 ms)",
+            "probe_latency_ms": 1119.4
+          },
+          {
+            "id": "engine-owasp-aibom",
+            "status": "PASS",
+            "version_probe": "OWASP AIBOM Generator 1.0.2 (commit 45851cb96dbe16209f29c88fc3f5b9d9d19ecf7e) (probe 3361.22 ms)",
+            "probe_latency_ms": 3361.22
+          },
+          {
+            "id": "engine-garak",
+            "status": "PASS",
+            "version_probe": "garak LLM vulnerability scanner v0.18.0 ( https://github.com/NVIDIA/garak ) at 2026-12-19T12:41:53.713823 (probe 1231.4 ms)",
+            "probe_latency_ms": 1231.4
+          },
+          {
+            "id": "engine-promptfoo",
+            "status": "PASS",
+            "version_probe": "0.128.0 (probe 2437.88 ms)",
+            "probe_latency_ms": 2437.88
+          }
+        ],
+        "cli_gate": "PASS_9_OF_9",
+        "fix": "Validate identities against the pinned engine manifest instead of hardcoded eight; preserve tsx loader when delegating to pinned Node"
+      },
+      "doctor_node_fallback": {
+        "status": "PASS",
+        "initial_node": "22.23.5",
+        "delegated_node": "24.24.0",
+        "engine_gate": "9/9",
+        "scope": "ACTUAL_INSTALLED_NODE_DELEGATION_AND_VERSION_PROBES"
+      }
+    },
+    "remote": {
+      "target": "Qwen/Qwen3-4B@1cfa9a7208912126459214e8b04321603b3df60c",
+      "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+      "scan_id": "SCN-9770F312CED0",
+      "wall_ms": 37645.6349,
+      "stages": [
+        {
+          "stage": "pull",
+          "label": "Hub Resolution & Bounded Artifact Pull",
+          "status": "partial",
+          "duration_ms": 787.5,
+          "detail": "Resolved Qwen/Qwen3-4B@1cfa9a720891 · 12 file(s) pulled, 1 skipped."
+        },
+        {
+          "stage": "model_scan",
+          "label": "Multi-Format Static Scan & Policy Gate",
+          "status": "completed",
+          "duration_ms": 31749,
+          "detail": "Scanned 12 artifact(s) across weights, custom Python, configs, and chat templates."
+        },
+        {
+          "stage": "aisbom",
+          "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+          "status": "completed",
+          "duration_ms": 2952.2,
+          "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 13 component(s), 1 extracted dependency(ies), and 30 vulnerability match(es)."
+        },
+        {
+          "stage": "redteam",
+          "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+          "status": "awaiting_endpoint",
+          "duration_ms": 0,
+          "detail": "Identified 1 static alignment/template risk(s) across 9 file(s); AWAITING_INFERENCE_ENDPOINT."
+        }
+      ],
+      "inventory_complete": true,
+      "file_count": 13,
+      "bytes_read": 15989590,
+      "weight_coverage_complete": true,
+      "config_coverage_complete": true,
+      "scanned_weights": 3,
+      "skipped_weights": [],
+      "aisbom_components": 13,
+      "dependency_count": 1,
+      "schema_valid": true,
+      "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+      "unchecked_schema_formats": [
+        "iri-reference",
+        "idn-email"
+      ],
+      "signature_valid": true,
+      "endpoint_deployment_identity": "NOT_ATTESTED",
+      "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+      "assessment_wall_ms": 37322.7386,
+      "independent_inventory_match": true,
+      "total_repository_bytes": 8060926626,
+      "total_weight_bytes": 8044982000,
+      "weight_content_coverage_complete": false,
+      "full_payload_requested": false,
+      "job_id": "JOB-0F690443F378",
+      "payload_analysis_summary": {
+        "requested": false,
+        "complete_files": 0,
+        "eligible_files": 3,
+        "total_weight_files": 3,
+        "bytes_streamed": 0,
+        "numerically_checked_bytes": 0,
+        "opaque_dtype_bytes": 0,
+        "behavioral_testing": "NOT_PERFORMED"
+      },
+      "skipped_files": [
+        {
+          "path": ".gitattributes",
+          "reason": "not_selected: non_security_asset_or_doc"
+        }
+      ],
+      "overall_verdict": "UNKNOWN",
+      "aisbom_osv_status": "live_cached",
+      "aisbom_vulnerabilities": 30,
+      "aisbom_license": "apache-2.0",
+      "shard_index_audits": [
+        {
+          "path": "model.safetensors.index.json",
+          "valid": true,
+          "referenced": 3,
+          "missing": 0,
+          "unreferenced": 0
+        }
+      ],
+      "model_weights_saved_locally": false,
+      "tool_execution_gaps": []
+    },
+    "failed_attempts_retained": [
+      {
+        "file": "full-ui-remote.txt",
+        "reason": "An added standalone test config accidentally overrode existing 120-second integration limits with the five-second default; removed and existing config bounded instead"
+      },
+      {
+        "file": "full-ui-remote-fixed.txt",
+        "reason": "335 tests passed; UI authentication waited for slow dashboard, and disconnected overview resumed after DB close; both fixed"
+      },
+      {
+        "file": "ui-remote-fixed.txt",
+        "reason": "UI interception cleanup raced a route handler; corrected cleanup waits for handlers"
+      },
+      {
+        "file": "final-full-ui-remote.txt",
+        "reason": "Rules-version conformance assertion needed explicit 2.1.1 update; 334/335 passed before correction"
+      },
+      {
+        "file": "doctor.txt",
+        "reason": "All nine probes passed but old CLI required eight; fixed manifest-based identity/count gate"
+      }
+    ],
+    "remaining": [
+      "Independent real-malware accuracy/complete loader differential and sandbox validation",
+      "Remote owned-target oracles, provider adversarial permission, fresh supported Groq/Cloudflare quota baselines and calibrated attack detection",
+      "Complete automatic scheduler, production sandbox and key lifecycle decisions",
+      "Full runtime capability instrumentation",
+      "Licensed paid-tool comparison and independent security review"
+    ],
+    "research": {
+      "static_oracle": "https://docs.python.org/3/library/pickletools.html",
+      "auditor": "https://github.com/pypa/pip-audit",
+      "osv": "https://github.com/google/osv-scanner/releases/tag/v2.8.0"
+    },
+    "evidence_sha256": {
+      "evidence/runs/objective-evaluation-current/final-validation.txt": "a06410caf12a0c54a8ffad04761aa8f4fc87acd695da3a78aa4266a2259d9bc1",
+      "evidence/runs/objective-evaluation-current/strict-accuracy-final.txt": "acaf0e68ac05f86f0174c01a5087e12db01e2380a00150fbf1272863cb9022fe",
+      "evidence/runs/objective-evaluation-current/pickle-conformance-final.txt": "c8d6fe9a5e73b5ba0e97fc8d52a57d8817a8a084f1a7b2dc720c1e7f0c7fee1d",
+      "evidence/runs/objective-evaluation-current/osv-inventory-final.txt": "d9f36af25e8e27a6ff6da5f49dfd693a5d2f25ba614e84b19ed9f1a532d91828",
+      "evidence/runs/objective-evaluation-current/python-inventory-final.txt": "3b2693b1e39887b676a8662f0bef57a3f223fdc43576194cdb00d9d03bc0c60c",
+      "evidence/runs/objective-evaluation-current/aibom-sync.txt": "204217fa8e133f200a92486e25358bca51c870719c9430b7c30168e8d0a997dc",
+      "evidence/runs/objective-evaluation-current/final-core-ui.txt": "c5af9fd14a7b5f9f61eea886b66882ffe514b0c1643633a3a8ca246fdebe0aed",
+      "evidence/runs/objective-evaluation-current/doctor-fixed.txt": "ac2f09a394df9252314e1321c9c24435439545bd5de316ed7be37888612d7daa",
+      "evidence/runs/objective-evaluation-current/doctor-node-fallback.txt": "a1cef80cc419e586043646fb15c80cfe7f3956e8544ad3bacd97ebc4a5d159d5"
+    }
   }
 }

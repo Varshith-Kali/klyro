@@ -1,3 +1,7 @@
+## Objective evaluation continuation — 2026-12-19 (latest)
+
+The user explicitly accepted a valid alternative to two unavailable human reviewers without changing original labels, continued feasible fixes and testing, and a tested push to main. Static CPython conformance, frozen-label accounting, official dependency metadata/auditor downloads, isolated native tool updates, authenticated local browser checks and pinned read-only remote model artifact/SBOM assessment are within scope. This supersedes the earlier two-reviewer development stop; failed accuracy/release qualification remains visible. It grants no provider adversarial permission, paid use, model execution, signature rewriting or destructive migration. No human agreement statistic or independently adjudicated malware accuracy is claimed.
+
 ## Workstream A static continuation — 2026-12-19
 
 User authorized the attached ordered workstreams and static fixes. Canonical PyPI Picklescan metadata, hash-locked isolated installation, static generated serialization controls, CPython pickletools disassembly (no object loading) and one pinned read-only Liquid LFM2 24B repository scan were performed. No weight persistence/execution, provider inference, paid route or destructive migration occurred. The unchanged generated accuracy denominator failed; two human reviewers are requested and later workstreams stop at A6. Historical labels, bytes and signatures remain unchanged. The development changes are retained for review and are not represented as a qualified main release.

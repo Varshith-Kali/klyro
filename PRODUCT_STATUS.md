@@ -1,5 +1,22 @@
 # Klyro — complete product status and evaluation
 
+## Latest continuation: objective evaluation without relabeling (2026-12-19 UTC)
+
+The user authorized an objective substitute for unavailable human reviewers and a push of tested development fixes to main. Earlier two-reviewer stop entries below are historical. They do not prevent functional development; the independent accuracy/release qualifications remain unestablished.
+
+Implemented: frozen-label signal/coverage evaluation with conservative bounds; CPython serialization-conformance checks; a real quoted-opcode false-positive fix; rules 2.1.1; hash-verified OSV and pip-audit gates; remediation of the OWASP AI SBOM lock's 16 advisory-affected packages; a deterministic, source-checked packaging overlay and updated native environment; responsive authentication despite slow overview loading; stale-refresh protection and a disconnected-overview shutdown guard. Original labels, signatures and failed measurements were preserved.
+
+| Area | Current disposition |
+| --- | --- |
+| A artifact evaluation | Objective generated-control/conformance evaluation delivered. 1,965/2,200 resolved, 235 retained unscored; original accuracy qualifier still FAILS. Complete loader equivalence, real-malware holdout and dynamic sandbox verification remain open. |
+| B red teaming | Existing governed adapters and text-signal honesty retained. Owned remote lab/connected-app oracles, attack permission, broader adapter coverage, resume and calibrated detection remain unqualified. Human-free deterministic outcome oracles are valid for narrowly specified outcomes; model consensus is not ground truth. |
+| C dependencies | Five Python locks pass pip-audit; all eight dependency locks pass OSV with inventory completeness checks. Canonical AI SBOM source is unchanged. Containers, installed drift, trusted product-release SBOM and hosted update activation remain open. |
+| D UX | Authentication no longer waits for dashboard probes; stale refreshes cannot overwrite newer state. A browser regression holds overview loading. Navigation/preset consolidation and independent usability testing remain open. |
+| E enterprise | Existing SQLite/PostgreSQL checks retained. Automatic schedules, production sandbox selection and key lifecycle/deployment decisions are not completed by these fixes. |
+| F qualification | Real artifact/SBOM and functional checks are recorded beside failed attempts. Strict artifact accuracy and runtime capability gates remain NO-GO; no paid-tool parity or production release claim. |
+
+Latest raw evidence: ignored `evidence/runs/objective-evaluation-current/`; sanitized metrics and final validation: `benchmarks/integrated-evidence-assessment.json`, record `objective_evaluation_followup_2026_12_19`. The source/local preview can receive tested fixes on main without representing a qualified enterprise release.
+
 ## Workstream A continuation and accuracy stop (2026-12-19 UTC)
 
 **Disposition: partial Workstream A, enterprise qualification NO-GO. Main is not advanced by this continuation while the required full-suite accuracy gate fails.**
