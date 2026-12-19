@@ -13,6 +13,8 @@ Review key storage/rotation, independent verifier trust anchors, restore/key-los
 
 ## Core Subsystems
 
+The scan console's `POST /api/hub/plan` is an authenticated Hugging Face model metadata/configuration preview, not an assessment. It uses the existing SSRF/DNS/redirect-protected resolver with a bounded metadata budget, no weight fetches, explicit unknown sizes, file-count limits and no fabricated duration estimate. The UI binds the subsequent run to the resolved full revision, invalidates edited/stale previews, and keeps numerical/endpoint options in Customize. Other hubs retain their current scan paths; equivalent planning is not implemented for them. Actual parser limits, external tensor discovery and transfer failures may change coverage during the run. Plan data is not signed scan evidence or independent accuracy measurement.
+
 1. **Static Model Inspection & Differential Engine**:
    - Primary local pickle analyzer: `modelaudit-picklescan` executed in-process inside persistent Python workers (`tools/python_tool_worker.py`, managed by `server/workers/tool-worker-pool.ts`) over a framed JSON stdio protocol with health pings, memory ceilings, job-count recycling, and process-tree kill on timeout [CLAIM:CLM-PERF-WORKER-WARM-P50].
    - Native TypeScript Pickle VM (`server/pickle-engine.ts`): full stack-machine evaluator for protocols 0-5 paired with exact-match PyTorch `weights_only` safe globals (`tools/pytorch-safe-globals.json`) and an expiring confirmed false-positive registry (`config/fp-registry.json`) [CLAIM:CLM-PERF-PICKLE-WARM-P50].

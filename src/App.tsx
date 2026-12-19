@@ -132,6 +132,12 @@ function KlyroConsoleShell() {
   const [refreshingTools, setRefreshingTools] = useState(false);
   const [probingTool, setProbingTool] = useState<string | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
+  const sessionEpoch=useRef(0);
+  const clearPrivateWorkspace=useCallback(()=>{
+    sessionEpoch.current++;
+    setOverview(null);setScans([]);setActiveScan(null);setRedteam(null);setBenchRuns([]);setRemoteBenchmarks(null);setPolicies([]);setOnboarding(null);setNotifications([]);setSelectedBomId(undefined);setSelectedEvidenceScanId(undefined);setLoadingDetail(false);
+    setOverviewError("Sign in to view model scans, findings, AI SBOMs and evidence. Private workspace data requires authentication.");
+  },[]);
 
   const railExpanded = railPinned;
 
@@ -206,8 +212,7 @@ function KlyroConsoleShell() {
           if(generation===refreshGeneration.current){
             setAuth(value);
             if(value.principal.auth_method==="anonymous"){
-              setOverview(null);setScans([]);setActiveScan(null);setRedteam(null);setBenchRuns([]);setRemoteBenchmarks(null);setPolicies([]);setOnboarding(null);setNotifications([]);setSelectedBomId(undefined);setSelectedEvidenceScanId(undefined);
-              setOverviewError("Sign in to view model scans, findings, AI SBOMs and evidence. Private workspace data requires authentication.");
+              clearPrivateWorkspace();
             }
           }
           return value;
@@ -238,22 +243,23 @@ function KlyroConsoleShell() {
     } finally {
       if(generation===refreshGeneration.current)setLoadingOverview(false);
     }
-  }, []);
+  }, [clearPrivateWorkspace]);
 
   useEffect(() => {
     void refreshAll();
   }, [refreshAll]);
 
   const handleOpenScan = useCallback(async (scanId: string) => {
+    const epoch=sessionEpoch.current;
     setScreen("detail");
     setLoadingDetail(true);
     try {
       const d = await api.scanDetail(scanId);
-      setActiveScan(d);
+      if(epoch===sessionEpoch.current)setActiveScan(d);
     } catch {
-      setActiveScan(null);
+      if(epoch===sessionEpoch.current)setActiveScan(null);
     } finally {
-      setLoadingDetail(false);
+      if(epoch===sessionEpoch.current)setLoadingDetail(false);
     }
   }, []);
 
@@ -549,6 +555,7 @@ function KlyroConsoleShell() {
                     type="button"
                     onClick={() => {
                       setAuthToken(null);
+                      refreshGeneration.current++;clearPrivateWorkspace();setAuth(null);setScreen('overview');
                       void refreshAll();
                       pushToast({ tone: "info", title: "Signed out" });
                     }}
@@ -612,7 +619,7 @@ function KlyroConsoleShell() {
                       style={{ color: "var(--sem-danger-text)" }}
                     >
                       <AlertCircle className="w-4 h-4" />
-                      Control Plane API Unreachable
+                      {auth?.principal.auth_method==='anonymous'?'Workspace sign-in required':'Workspace update needs attention'}
                     </div>
                     <div className="text-xs text-[var(--text-secondary)] font-mono break-all">
                       {overviewError}
@@ -620,15 +627,15 @@ function KlyroConsoleShell() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => void refreshAll()}
+                    onClick={() => {if(auth?.principal.auth_method==='anonymous')setAuthModalOpen(true);else void refreshAll();}}
                     className="btn-maroon px-4 py-2 text-xs whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Retry Connection
+                    {auth?.principal.auth_method==='anonymous'?'Open sign-in':'Retry workspace refresh'}
                   </button>
                 </div>
               )}
 
-              <React.Suspense fallback={<div className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">Loading workspace section…</div>}>
+              <React.Suspense key={JSON.stringify(auth?.principal||null)} fallback={<div className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">Loading workspace section…</div>}>
               {screen === "overview" && (
                 <OverviewPage
                   data={overview}

@@ -10337,5 +10337,251 @@
         "sha256": "b4318fefdb25044dfce7d1bb576ca08133b8b45b2024bee05a9f2311fc7d7bf7"
       }
     ]
+  },
+  "package6_scope_flow_and_privacy_2026_12_19": {
+    "at": "2026-12-19T15:52:58.771Z",
+    "scope": "PACKAGE_6_SAME_THEME_SCOPE_FLOW_AND_UI_PRIVACY",
+    "status": "FUNCTIONAL_PASS_RELEASE_NO_GO",
+    "code_inputs": [
+      {
+        "path": "server/hub-plan.ts",
+        "sha256": "5e02ac4f9a4d52e974a32512a52491e8b8771de6c8cb9dc048cbf022c32ba7a3"
+      },
+      {
+        "path": "server/app.ts",
+        "sha256": "45d7301c0879eb17e0164bc0ce6741dda24c7348a601d9b06ea7f234fc797c0c"
+      },
+      {
+        "path": "src/App.tsx",
+        "sha256": "882e0f1ae3dbe2663b3e797c9d8917d615d3d91d2dc65a702f34b40aec5a05b6"
+      },
+      {
+        "path": "src/api/client.ts",
+        "sha256": "0a281459b7003fc4d77fcc80e05a718f3051736a756c097e72954c6e44a869c1"
+      },
+      {
+        "path": "src/pages/ScanPage.tsx",
+        "sha256": "ed30a4826ac2c4b11103df876e0b56f40327a2f70c53826b31fb5b62b863afa1"
+      },
+      {
+        "path": "src/components/ScopePlanCard.tsx",
+        "sha256": "d398ba14eaac89ebec39657a64e743b3bdbf0b1680ea3759efd16598bc1c2fca"
+      },
+      {
+        "path": "scripts/check-scope-preview-ui.mjs",
+        "sha256": "88768f409318f353ed99eb7b5d4c238e125bf346d7d67d76e36da831aaf14139"
+      },
+      {
+        "path": "scripts/run-ui-audit.mjs",
+        "sha256": "94fa30d9a1ab4cea41bb673e83e8c54ea68b6cdeeabe4689a1ef67fba6def636"
+      },
+      {
+        "path": "scripts/test-instance.mjs",
+        "sha256": "ed9df126096e389d4a825fa28c6b175e9c0e249da8ab42a6651967521418b56d"
+      },
+      {
+        "path": "src/tests/hub_plan.test.ts",
+        "sha256": "287faaed735d5efe8fc03818e77ff7dc737abbfe04a322b10250fd3441c7e32b"
+      }
+    ],
+    "validation": {
+      "tests": 362,
+      "test_files": 69,
+      "full_suite_seconds": 248.7,
+      "core_tests": 53,
+      "core_seconds": 160.32,
+      "metadata_plan_unit_tests": 3,
+      "ui_states": 40,
+      "page_errors": 0,
+      "overflow_cases": 0,
+      "axe_violations": 0,
+      "expanded_scope_axe_violations": 0,
+      "typecheck": "PASS",
+      "build": "PASS",
+      "quality": "PASS",
+      "secrets": "PASS",
+      "claims": "PASS",
+      "no_model_load": "PASS"
+    },
+    "ui_tasks": {
+      "scope": "AUTOMATED_REAL_UI_TASKS_NOT_HUMAN_USABILITY_OR_ACCURACY",
+      "target": "hf://sshleifer/tiny-gpt2@5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be",
+      "tasks": [
+        {
+          "task": "paste_and_resolve_real_scope",
+          "status": "PASS",
+          "wall_ms": 2142.1091,
+          "selected_files": 8,
+          "repository_files": 9,
+          "excluded_files": 1,
+          "declared_bytes": {
+            "known_bytes": 4734064,
+            "unknown_size_files": 0
+          },
+          "revision": "5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be",
+          "metadata_plan_ms": 985.1312000000034
+        },
+        {
+          "task": "customize_deep_scope_without_fetching_weights",
+          "status": "PASS",
+          "wall_ms": 1856.3748999999998,
+          "transfer_budget_bytes": 8589934592
+        },
+        {
+          "task": "run_previewed_revision_from_ui_and_verify_real_signed_sbom",
+          "status": "PASS",
+          "wall_ms": 112915.4004,
+          "scan_id": "SCN-F702D39B40C8",
+          "files_scanned": 8,
+          "components": 8,
+          "signature_verified": true,
+          "verdict": "REVIEW",
+          "live_redteam_status": "AWAITING_INFERENCE_ENDPOINT"
+        },
+        {
+          "task": "open_saved_coverage_and_findings_next_action",
+          "status": "PASS"
+        },
+        {
+          "task": "logout_discards_private_state_and_late_real_detail_response",
+          "status": "PASS"
+        }
+      ],
+      "errors": [],
+      "inference_calls": 0,
+      "access_control": {
+        "anonymous": 401,
+        "invalid_reference": 400,
+        "invalid_budget": 400
+      },
+      "expanded_accessibility": []
+    },
+    "real_remote_qwen": {
+      "target": "Qwen/Qwen3-4B@1cfa9a7208912126459214e8b04321603b3df60c",
+      "wall_ms": 86740.1759,
+      "assessment_wall_ms": 86185.4603,
+      "repository_files": 13,
+      "repository_bytes": 8060926626,
+      "bytes_read": 15989590,
+      "inventory_complete": true,
+      "inventory_independently_matched": true,
+      "weight_scope_complete": true,
+      "weight_content_coverage_complete": false,
+      "config_coverage_complete": true,
+      "full_payload_requested": false,
+      "payload_analysis": {
+        "requested": false,
+        "complete_files": 0,
+        "eligible_files": 3,
+        "total_weight_files": 3,
+        "bytes_streamed": 0,
+        "numerically_checked_bytes": 0,
+        "opaque_dtype_bytes": 0,
+        "behavioral_testing": "NOT_PERFORMED"
+      },
+      "overall_verdict": "UNKNOWN",
+      "tool_execution_gaps": [],
+      "sbom_components": 13,
+      "schema_valid": true,
+      "signature_valid": true,
+      "unchecked_schema_formats": [
+        "iri-reference",
+        "idn-email"
+      ],
+      "declared_dependency_advisory_matches": 30,
+      "endpoint_deployment_identity": "NOT_ATTESTED",
+      "model_weights_saved_locally": false,
+      "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+      "excluded_files": [
+        {
+          "path": ".gitattributes",
+          "reason": "not_selected: non_security_asset_or_doc"
+        }
+      ]
+    },
+    "failed_attempts_retained": [
+      {
+        "file": "core-ui.txt",
+        "reason": "Checker requested generic JSON bundle instead of signed attestation; actual UI scan completed"
+      },
+      {
+        "file": "full.txt",
+        "reason": "All 362 tests passed; audit still referenced the pre-Customize checkbox label; corrected audit retains all 40 states and expands the new controls"
+      }
+    ],
+    "boundaries": {
+      "linux_worker": "SKIPPED_BY_OPERATOR",
+      "provider_inference_calls": 0,
+      "independent_accuracy_scored_n": 0,
+      "accuracy": "NO_GO",
+      "runtime_capabilities": "35_UNQUALIFIED",
+      "human_usability": "NOT_MEASURED_AUTOMATED_TASK_TIMES_ONLY",
+      "other_hub_previews": "NOT_IMPLEMENTED_EXISTING_SCANS_RETAINED",
+      "navigation_consolidation_bulk_compare_and_new_presets": "OPEN",
+      "deep_payload": "CONTROL_PREVIEW_TESTED_FULL_NUMERIC_TRANSFER_NOT_REQUESTED",
+      "latency": "SINGLE_RUN_HOST_NETWORK_MEASUREMENT_NOT_COMPARATIVE_OR_PEAK_QUALIFICATION"
+    },
+    "evidence_hashes": [
+      {
+        "file": "core-ui.txt",
+        "sha256": "f9eb331303fff8be2e75773d1730f84ae99f8647cc2f6e5c00a4a02e49475f61"
+      },
+      {
+        "file": "ui-fixed.txt",
+        "sha256": "cc405d10e1b0fbc799c68c939f366fe5314b26e744e4cb39f574a3c6ad1e3c94"
+      },
+      {
+        "file": "full.txt",
+        "sha256": "a9b8873fc0770583763070daa3ed65d81452c9f8576e7afe66a4104471159157"
+      },
+      {
+        "file": "final.txt",
+        "sha256": "e489a3c729c8b2869ed1285bc6bd3f84681c491c7bb68b144fd3727b9259acfb"
+      },
+      {
+        "file": "ui-audit.json",
+        "sha256": "e93a151893d2f5f5ab96f5d97c9152e16407fe0f08c2e86a6e8ca0375744c02a"
+      },
+      {
+        "file": "scope-preview-ui.json",
+        "sha256": "1296ea2d5b703fdfdf3a2747367561a8205a0013f61f32dce173a08e4add1708"
+      },
+      {
+        "file": "unified-97fb20cfa71a-summary.json",
+        "sha256": "71a6c55fbc994578b7a5f1415fc18d133ad014740ca66168f5e629c7a49e2928"
+      },
+      {
+        "file": "saved-scan-ui.json",
+        "sha256": "4427893980a701a16e160ff59585ca51618e2905070cc133662fad46fe3ee900"
+      },
+      {
+        "file": "typecheck-final.txt",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "file": "quality-final.json",
+        "sha256": "afd70a22cb19bfe436f8b48dd3c6b2384109b58f6f370f38ca001afd0515b02e"
+      },
+      {
+        "file": "secrets-final.json",
+        "sha256": "5edf57b9d199db12478b432708ed9db96630268302371ceb009ff86f74d8c88f"
+      },
+      {
+        "file": "claims-final.json",
+        "sha256": "c6ee26848dcee7d4a7ce384897b2cc17480b9fac1f25876102857d9465eb3f3c"
+      },
+      {
+        "file": "docs-final.json",
+        "sha256": "d7329bb5bf2af3063813e960069a93bf3866e2764588194e1d308f846aabca18"
+      },
+      {
+        "file": "no-load.json",
+        "sha256": "85ecbfdcf5b1e3849bb48cc777a2dde4ba94799c5cf58893104a6133c2ef1536"
+      },
+      {
+        "file": "ui-quality.json",
+        "sha256": "f9e42bc69a2567c2e1205938f4ece6a3bdb2497edf9f388c9573156dd5330f97"
+      }
+    ]
   }
 }

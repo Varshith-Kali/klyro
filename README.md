@@ -22,7 +22,7 @@ OpenRouter setup is documented in [the free-only configuration guide](INSTALLATI
 
 ## Start from the UI
 
-1. **Model Scanning:** keep Remote repository selected, enter `sshleifer/tiny-gpt2` and run the assessment. Open its saved details to inspect the pinned revision, file inventory, covered/skipped files and engine verdicts.
+1. **Model Scanning:** open **Scan a Model → Model repository** and paste `https://huggingface.co/sshleifer/tiny-gpt2`. Pasting starts a scope preview; **Preview scope** also works on the initial example. Review the pinned revision, planned/excluded files, declared sizes and transfer cap, then choose **Assess model repository**. Actual coverage and signed AI SBOM follow automatically. **Customize → Deep scan** enables bounded full-payload transfer/analysis for supported formats. Declared repository size is not the amount read; duration and behavioral safety are not inferred from the preview.
 2. **AI SBOM:** keep Remote repository selected and enter the same repository, or select its saved scan. Review components, provenance and advisories, then export CycloneDX and the signature proof.
 3. **AI Red Teaming / Remote model tests:** discover providers, select an available model, confirm remote-processing consent and run the connection check. Expand the scan-evidence conversation, select the saved assessment and run the read-only tool workflow. Discovery performs no inference; checks consume provider quota.
 4. **Injection detection** classifies user input or retrieved content. **Authorized research** contains scoped planning and bounded adaptive replay. **Provider setup** contains configuration diagnostics.

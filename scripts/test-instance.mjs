@@ -26,6 +26,7 @@ const runOllamaAssessment = args.includes("--ollama-assessment");
 const runEndpointTools = args.includes("--endpoint-tools");
 const runUiWorkflows = args.includes("--ui-workflows");
 const runUiAudit = args.includes("--ui-audit");
+const runUiScopePreview=args.includes('--ui-scope-preview');
 const remoteAssessment = args.find(arg => arg.startsWith("--remote-assessment="))?.slice("--remote-assessment=".length);
 const runHubSmoke = args.includes("--hub-smoke");
 const runHubCorpus = args.includes("--hub-corpus");
@@ -101,7 +102,7 @@ function runCommand(command, args, env, label, { capture = true } = {}) {
       log(`${label}_EXIT_CODE=${code ?? "null"} SIGNAL=${signal || "none"}`);
       resolve({ code: code ?? 1, stdout, stderr });
     });
-    if (["SUITE", "UI_AUDIT", "ASSESSMENT", "HUB_SMOKE", "HUB_CORPUS", "EVIDENCE_API_BENCHMARK"].includes(label)) suiteChild = child;
+    if (["SUITE", "UI_AUDIT", "UI_SCOPE_PREVIEW", "ASSESSMENT", "HUB_SMOKE", "HUB_CORPUS", "EVIDENCE_API_BENCHMARK"].includes(label)) suiteChild = child;
   });
 }
 
@@ -314,6 +315,10 @@ try {
   if (runUiAudit) {
     const audit = await runNode(["scripts/run-ui-audit.mjs"], childEnv, "UI_AUDIT");
     if (audit.code !== 0) throw new Error("UI audit failed; see raw transcript.");
+  }
+  if(runUiScopePreview){
+    const preview=await runNode(['scripts/check-scope-preview-ui.mjs'],childEnv,'UI_SCOPE_PREVIEW');
+    if(preview.code!==0)throw new Error('Real remote scope/scan UI tasks failed; partial evidence retained.');
   }
 
   if (runAssessment) {

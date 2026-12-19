@@ -608,5 +608,11 @@
     "path": "benchmarks/integrated-evidence-assessment.json",
     "status": "FUNCTIONAL_ONLY_RELEASE_NO_GO",
     "runtime_statuses_unchanged": true
+  },
+  "package6_scope_evidence": {
+    "record": "package6_scope_flow_and_privacy_2026_12_19",
+    "path": "benchmarks/integrated-evidence-assessment.json",
+    "status": "FUNCTIONAL_ONLY_RELEASE_NO_GO",
+    "runtime_statuses_unchanged": true
   }
 }

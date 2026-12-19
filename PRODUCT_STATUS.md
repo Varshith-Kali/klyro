@@ -4,6 +4,12 @@ The operator explicitly skipped the Linux sandbox worker package. Public metadat
 
 # Klyro — complete product status and evaluation
 
+## Latest: real scope flow and session privacy (2026-12-19)
+
+The same-theme scan flow now previews actual Hugging Face inventory and declared sizes, pins the assessment revision, hides advanced controls under Customize and presents a result/coverage/SBOM next action. Sign-out clears private state and rejects late prior-session detail responses. Final validation passed 362 tests, 40 UI states and five real remote UI tasks. Tiny-GPT2 produced a verified eight-component SBOM through the UI (112.92 s); Qwen3-4B covered 12 selected files in an 8.06 GB repository (15.99 MB read, 86.74 s) with a verified 13-component SBOM. Numerical payload coverage, model behavior and deployed dependency identity remain unmeasured; warnings and UNKNOWN/REVIEW are preserved. Cold/repeated tool health overhead remains a performance investigation, not a peak-speed claim.
+
+Package-by-package status is at the top of STATUS.md; scoped evidence/hashes are in `package6_scope_flow_and_privacy_2026_12_19`. Linux work is skipped; independent corpus/loader/owned-target accuracy and runtime capability qualification remain NO-GO. Navigation/preset/bulk-comparison and human-usability work are not represented as completed by these changes. Production release remains **NO-GO**.
+
 ## Latest package disposition: functional hygiene, release NO-GO (2026-12-19)
 
 Version probes are serialized, execution retries preserve failure evidence, concurrent duplicates share work and provider credentials are excluded. Actual installed-version drift checks and native bootstrap passed. The new declared product SBOM passed signing/tamper and official schema tests after correcting license projection; local ephemeral integrity is distinct from configured hosted source attestation. Container auditing and grouped updates are configured, with hosted execution unverified. Functional and independent accuracy CI are separate; the immutable malformed corpus is regression evidence, while independent qualification remains n=0/NO-GO and all 35 runtime capabilities lack qualification evidence. Full validation passed 359 tests and 40 UI states. Detailed scope, hashes and unmeasured limits are in STATUS.md and benchmark record `package5_hygiene_and_qualification_2026_12_19`.

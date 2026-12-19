@@ -1,5 +1,7 @@
 import {ScanExportLink} from "../components/ScanExportLink";
-import React, { useEffect, useState } from "react";
+import React, { useCallback,useEffect,useRef,useState } from "react";
+import {ScopePlanCard} from '../components/ScopePlanCard';
+import {findingValidationTier} from '../../shared/finding-validation.ts';
 import {
   Upload,
   ArrowRight,
@@ -70,6 +72,36 @@ export function ScanPage({
   const [liveStages, setLiveStages] = useState<StageProgressRecord[]>([]);
   const [completedScan, setCompletedScan] = useState<ScanDetail | null>(null);
   const [hubResult, setHubResult] = useState<HubAssessmentResult | null>(null);
+  const [scopePlan,setScopePlan]=useState<Awaited<ReturnType<typeof api.hubPlan>>|null>(null);
+  const [loadedPreviewKey,setLoadedPreviewKey]=useState('');
+  const [previewBusy,setPreviewBusy]=useState(false),[previewError,setPreviewError]=useState<string|null>(null);
+  const [autoPreview,setAutoPreview]=useState(false);
+  const previewSerial=useRef(0);
+  const authRequired=useRef(onRequireAuth);authRequired.current=onRequireAuth;
+  const previewKey=JSON.stringify([hubUrl.trim(),inspectPayload,verifyPayload,payloadBudget]);
+  const currentPreviewKey=useRef(previewKey);currentPreviewKey.current=previewKey;
+  const isHfReference=/^(?:hf:\/\/|https:\/\/huggingface\.co\/)/i.test(hubUrl.trim());
+  const requestPreview=useCallback(async(promptAuth=false)=>{
+    const serial=++previewSerial.current,key=previewKey;
+    setPreviewBusy(true);setPreviewError(null);
+    try {
+      const result=await api.hubPlan({hub_url:hubUrl.trim(),inspect_payload:inspectPayload,verify_payload:verifyPayload,payload_budget_gib:payloadBudget});
+      if(serial!==previewSerial.current||key!==currentPreviewKey.current)return null;
+      setScopePlan(result);setLoadedPreviewKey(key);return result;
+    }catch(error){
+      if(serial===previewSerial.current&&key===currentPreviewKey.current){setPreviewError(error instanceof Error?error.message:'Preview unavailable');if(promptAuth&&error instanceof ApiError&&error.status===401)authRequired.current();}
+      return null;
+    }finally{if(serial===previewSerial.current&&key===currentPreviewKey.current)setPreviewBusy(false);}
+  },[previewKey,hubUrl,inspectPayload,verifyPayload,payloadBudget]);
+  useEffect(()=>{
+    previewSerial.current++;setScopePlan(null);setLoadedPreviewKey('');setPreviewError(null);setPreviewBusy(false);
+    return()=>{previewSerial.current++;};
+  },[previewKey,mode]);
+  useEffect(()=>{
+    if(!autoPreview||running||mode!=='hub_url'||!isHfReference)return;
+    const timer=setTimeout(()=>{void requestPreview();},750);
+    return()=>clearTimeout(timer);
+  },[previewKey,autoPreview,running,mode,isHfReference,requestPreview]);
 
   useEffect(() => {
     api.fixtures().then((r) => setFixtures(r.fixtures)).catch(() => {});
@@ -106,13 +138,20 @@ export function ScanPage({
     setHubResult(null);
     try {
       if (mode === "hub_url") {
+        setAutoPreview(false);
         if (!hubUrl.trim()) {
           setError("Paste a Hugging Face or open-source model hub URL to assess.");
           setRunning(false);
           return;
         }
+        let reference=hubUrl.trim();
+        if(isHfReference){
+          const plan=scopePlan&&loadedPreviewKey===previewKey?scopePlan:await requestPreview(true);
+          if(!plan){setRunning(false);return;}
+          reference=plan.pinned_reference;
+        }
         const assessed = await api.hubAssess({
-          hub_url: hubUrl.trim(),
+          hub_url: reference,
           verify_payload: verifyPayload,
           inspect_payload:inspectPayload,
           payload_budget_gib:payloadBudget,
@@ -155,7 +194,7 @@ export function ScanPage({
       completeScan(result);
     } catch (err) {
       setRunning(false);
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
+      if (err instanceof ApiError && err.status === 401) onRequireAuth();
       setError(err instanceof Error ? err.message : "Assessment failed");
     }
   }
@@ -272,7 +311,8 @@ export function ScanPage({
                   <input
                     type="text"
                     value={hubUrl}
-                    onChange={(e) => setHubUrl(e.target.value)}
+                    onChange={(e) => {setHubUrl(e.target.value);setAutoPreview(true);}}
+                    aria-label="Model repository reference"
                   placeholder="https://huggingface.co/sshleifer/tiny-gpt2"
                     className="w-full pl-10 pr-3.5 py-2.5 text-sm font-mono rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
                   />
@@ -282,12 +322,21 @@ export function ScanPage({
                 </p>
               </div>
 
+              <div className="space-y-3">
+                <div className="flex items-center gap-3"><button type="button" disabled={previewBusy||running||!isHfReference} onClick={()=>{void requestPreview(true);}} className="btn-neutral px-3 py-2 text-xs disabled:opacity-50">{previewBusy?'Resolving scope…':'Preview scope'}</button><span className="text-xs text-[var(--text-muted)]">Inventory and bounded configuration only. No weights fetched.</span></div>
+                {!isHfReference&&<p className="text-xs text-[var(--text-secondary)]">Preview currently supports Hugging Face references. Other supported sources retain their existing scan workflow.</p>}
+                {previewError&&<p role="alert" className="text-xs text-[var(--text-secondary)]">Scope preview unavailable: {previewError}</p>}
+                {scopePlan&&loadedPreviewKey===previewKey&&<ScopePlanCard plan={scopePlan}/>}
+              </div>
+
               {running&&assessmentJob&&<div role="status" className="surface-subtle rounded-xl p-3 text-xs"><strong>Assessment {assessmentJob.state}</strong><p className="break-all">Job {assessmentJob.job_id} · {String(assessmentJob.checkpoint?.stage||"queued")} · {String(assessmentJob.checkpoint?.file||"")}</p>{Boolean(assessmentJob.checkpoint?.total_bytes)&&<p>{formatBytes(Number(assessmentJob.checkpoint?.bytes_received||0))} / {formatBytes(Number(assessmentJob.checkpoint?.total_bytes))} received for this file</p>}<button type="button" onClick={()=>{void api.cancelJob(assessmentJob.job_id).catch(error=>setError(error.message));}} className="mt-2 underline">Cancel assessment</button></div>}
-              {(inspectPayload||verifyPayload)&&<p className="text-xs text-[var(--text-secondary)]">Full transfers run as persisted background jobs with status polling. Run inference tests separately from AI Red Teaming after artifact assessment completes.</p>}
               <p className="text-xs text-[var(--text-secondary)]">Default: format-aware static security inspection of weights, code, tokenizer/configuration, templates, manifests and shard references. Coverage gaps are listed explicitly. Tensor behavior and learned backdoors require separate evaluation.</p>
-              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" checked={inspectPayload} onChange={event=>setInspectPayload(event.target.checked)} />Optional numerical/integrity extension: transfer every SafeTensors/ONNX byte without saving weight files, verify SHA-256, inspect supported floating values and traverse ONNX graphs and referenced tensor blobs in the pinned repository. Other dtypes remain opaque; ONNX runtime/shape validation is not performed. Uses the transfer budget below, a 60-minute assessment limit and 30 minutes per file; incomplete runs stay explicit. This is not behavioral backdoor testing. Leave off for structural inspection only.</label>
+              <details className="rounded-xl border border-[var(--border-hairline)] p-4 space-y-4"><summary className="cursor-pointer text-sm font-medium">Customize · {inspectPayload?'Deep scan':verifyPayload?'Integrity extension':'Standard static scan'}</summary>
+              {(inspectPayload||verifyPayload)&&<p className="text-xs text-[var(--text-secondary)]">Full transfers run as persisted background jobs with status polling. Run inference tests separately from AI Red Teaming after artifact assessment completes.</p>}
+              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input aria-label="Deep scan" type="checkbox" checked={inspectPayload} onChange={event=>{setInspectPayload(event.target.checked);if(event.target.checked)setVerifyPayload(false);}} />Deep scan — stream supported SafeTensors/ONNX payloads, compute complete digests and inspect supported floating values.</label>
+              <p className="text-xs text-[var(--text-muted)]">Weight files are not saved. Other dtypes remain opaque; ONNX runtime/shape validation and behavioral backdoor testing are not performed. Transfer/parser limits apply, with 60 minutes per assessment and 30 minutes per file. Incomplete runs retain their gaps.</p>
               {(inspectPayload||verifyPayload)&&<label className="block text-xs space-y-1">Maximum model data transfer (GiB)<input aria-label="Payload transfer budget in GiB" type="number" min={1} max={512} step={1} value={payloadBudget} onChange={event=>setPayloadBudget(Number(event.target.value))} className="ml-2 w-24 rounded-lg p-2 border border-[var(--border-hairline)]" /><span className="block text-[var(--text-muted)]">Every model byte must cross the network. Set enough for the repository plus metadata; insufficient budgets produce incomplete results. Weight files are not saved locally.</span></label>}
-              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" checked={verifyPayload} onChange={event => setVerifyPayload(event.target.checked)} />Verify every SafeTensors payload byte (streams full large files, within the transfer budget below; no disk copy). Structural coverage stays HEADER_ONLY; this adds a full-file digest, not neural backdoor detection.</label>
+              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input disabled={inspectPayload} type="checkbox" checked={verifyPayload} onChange={event => setVerifyPayload(event.target.checked)} />Integrity-only extension: verify every SafeTensors payload byte within the transfer budget. Structural coverage stays HEADER_ONLY; this adds a digest, not behavioral detection. Included when Deep scan is enabled.</label>
               {supportedHubs.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   <span className="text-[var(--text-muted)] font-medium">Supported Hubs:</span>
@@ -384,6 +433,7 @@ export function ScanPage({
                   </div>
                 )}
               </div>
+              </details>
             </div>
           )}
 
@@ -495,7 +545,7 @@ export function ScanPage({
             >
               {running
                 ? mode === "hub_url"
-                  ? "Pulling & Running Scan + AISBOM + Red Team…"
+                  ? "Scanning artifacts and generating AI SBOM…"
                   : "Executing Pipeline Stages…"
                 : mode === "hub_url"
                   ? "Assess model repository"
@@ -509,6 +559,18 @@ export function ScanPage({
       {/* Streamlined 3-Pillar Hub Assessment Summary */}
       {hubResult && (
         <div className="space-y-5">
+          <section aria-label="Assessment decision and next action" className="surface-card p-5 space-y-3">
+            <h2 className="text-base font-semibold break-all">{hubResult.display_name} · {hubResult.model_scan_summary.overall_verdict.toUpperCase()}</h2>
+            <p className="text-xs font-mono break-all">Pinned revision {hubResult.resolved_revision}</p>
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div><dt>Confirmed findings</dt><dd className="font-semibold">{hubResult.scan.findings.filter(finding=>findingValidationTier(finding)==='Confirmed').length}</dd></div>
+              <div><dt>Needs review</dt><dd className="font-semibold">{hubResult.scan.findings.filter(finding=>findingValidationTier(finding)==='Needs-review').length}</dd></div>
+              <div><dt>Coverage status</dt><dd className="font-semibold break-words">{hubResult.scan.hf_repository_scan?.security_scope?.status||'See per-file coverage'}</dd></div>
+              <div><dt>SBOM signature</dt><dd className="font-semibold">{hubResult.aisbom.signature_ed25519_hex?'Present · verify export':'Unavailable'}</dd></div>
+            </dl>
+            <p className="text-xs text-[var(--text-muted)]">Finding counts describe the saved primary assessment. Static completion is not sandbox verification. Repository advisories describe declared dependencies; deployed packages are not attested.</p>
+            <button type="button" onClick={()=>onOpenScan(hubResult.model_scan_summary.primary_scan_id)} className="btn-neutral px-3 py-2 text-xs">Next: review findings and coverage</button>
+          </section>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Pillar 1: Model Scan */}
             <div className="surface-card p-5 space-y-3 flex flex-col justify-between">

@@ -702,6 +702,7 @@ export const api = {
   },
   supportedHubs: () =>
     request<{ hubs: SupportedHubInfo[]; redteam_allowlist: string[] }>("/api/hub/supported-hubs"),
+  hubPlan:(body:{hub_url:string;inspect_payload?:boolean;verify_payload?:boolean;payload_budget_gib?:number})=>request<ReturnType<typeof import('../../server/hub-plan.ts').buildHfAssessmentPlan>>('/api/hub/plan',{method:'POST',body:JSON.stringify(body)}),
   importJudgeReviews: (jsonl: string) => request<{ status: string; reason: string }>("/api/redteam/judge/calibration", { method: "POST", body: JSON.stringify({ jsonl }) }),
   hubAssess: async (body: {
     verify_payload?: boolean;

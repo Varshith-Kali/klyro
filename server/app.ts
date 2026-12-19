@@ -53,6 +53,7 @@ import {
 } from "./integrations.ts";
 import { DurableJobQueue } from "./jobs.ts";
 import { HfResolverError, parseHfReference, readHfFileRange, resolveHfRepository } from "./hf-resolver.ts";
+import {buildHfAssessmentPlan} from './hub-plan.ts';
 import {
   HubOrchestratorError,
   type HubScanRecord,
@@ -1620,6 +1621,24 @@ export function createWardenApp(opts: WardenAppOptions) {
     });
   });
 
+  app.post('/api/hub/plan',requireAccess('analyst','write:scans'),async(req,res)=>{
+    if(typeof req.body?.hub_url!=='string'||req.body.hub_url.length>2048){res.status(400).json({error:'A Hugging Face model reference up to 2048 characters is required'});return;}
+    try {
+      const target=parseHfReference(req.body.hub_url.trim());
+      if(target.repo_type!=='model'){res.status(400).json({error:'Scope preview currently supports Hugging Face model repositories only; other sources can still be scanned'});return;}
+      const budget=req.body.payload_budget_gib??8;
+      if(!Number.isSafeInteger(budget)||budget<1||budget>512){res.status(400).json({error:'Payload transfer budget must be an integer from 1 to 512 GiB'});return;}
+      const started=performance.now();
+      const resolved=await resolveHfRepository(req.body.hub_url.trim(),{token:process.env.HF_TOKEN,timeoutMs:5000,maxRetries:0,maxBytes:2*1024*1024,byteBudget:{limit:8*1024*1024,used:0}});
+      const plan=buildHfAssessmentPlan(resolved,{inspect_payload:req.body.inspect_payload===true,verify_payload:req.body.verify_payload===true,payload_budget_gib:budget});
+      plan.plan_elapsed_ms=performance.now()-started;
+      res.json(plan);
+    }catch(error){
+      const status=error instanceof HfResolverError?(error.code==='invalid_ref'?400:error.code==='auth_401'||error.code==='gated_403'?403:error.code==='not_found_404'?404:502):502;
+      res.status(status).json({error:scrubSecrets(error instanceof Error?error.message:'Scope planning failed'),scope:'PLAN_UNAVAILABLE_NOT_A_SCAN_VERDICT'});
+    }
+  });
+
   app.post("/api/hub/assessments",requireAccess("analyst","write:scans"),(req,res)=>{
     const principal=(req as ReqWithPrincipal).principal;
     if(typeof req.body?.hub_url!=="string"||!req.body.hub_url.trim()){res.status(400).json({error:"hub_url is required"});return;}
@@ -2966,6 +2985,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/fixtures": { get: { summary: "List built-in inert verification fixtures" } },
         "/api/scans": { get: { summary: "List tenant scans (canonical alias: /api/assay)" }, post: { summary: "Execute Assay static scan pipeline" } },
         "/api/hub/supported-hubs": { get: { summary: "List supported open-source model hubs (Hugging Face, ModelScope, GitHub, Ollama) and active red-team allowlist" } },
+        "/api/hub/plan": { post: { summary: "Authenticated bounded Hugging Face inventory/config preview; no weight reads, scanning or duration guarantee" } },
         "/api/hub/assess": { post: { summary: "Unified open-source hub URL assessment: pull artifacts, run model scan, generate CycloneDX 1.6 AISBOM, and orchestrate AI red teaming" } },
         "/api/scans/upload": { post: { summary: "Upload artifact (up to 25 MiB) for Assay static inspection" } },
         "/api/scans/compare": { get: { summary: "Compare two scans for new, persisting, and resolved finding regressions" } },

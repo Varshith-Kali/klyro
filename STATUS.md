@@ -1,3 +1,26 @@
+## Package 6: real scope preview, scan flow and UI privacy (2026-12-19 UTC)
+
+Hugging Face scope planning now resolves a full revision, lists planned/excluded files and declared sizes (including unknowns), and exposes transfer limits/permissions without fetching weights or inventing duration. Pasting a reference starts a debounced preview; runs use the previewed revision. Stale responses are discarded. Customize contains opt-in Deep scan, integrity-only and endpoint controls, while completed assessments surface Confirmed/review counts, coverage, signature presence and a next action. Other hubs retain scanning but not this preview. The current theme and all existing sections remain.
+
+Fixed sign-out privacy: private parent state clears immediately, page-local state resets with principal changes, and late scan-detail replies cannot restore the previous session's data. A regression holds and replays an actual authenticated response after sign-out; no scan data is fabricated. Authentication/gating errors no longer always appear as an API outage.
+
+Actual validation: 53 core tests passed; final full suite **362 tests / 69 files passed** (248.70 s); 40 UI states passed with zero page errors, overflow cases or axe violations. Five automated real-remote UI tasks passed, including preview/customization, starting the pinned scan, signature verification, saved coverage and sign-out race handling. These are automated task timings, not human usability or detector accuracy. Wiring checks cover 64 client routes, 18 read endpoints and 69 fields without orphans. Typecheck/build/quality/secrets/claims/no-load checks passed. The initial export-checker format error and stale audit-selector failure remain retained.
+
+Tiny-GPT2 preview planned **8/9 files**, excluded `.gitattributes`, and declared 4,734,064 repository bytes; metadata resolution took 985 ms and the paste-to-preview task 2.14 s. Actual UI scan/SBOM verification took **112.92 s**, produced eight components with a verified signature, and retained REVIEW. Qwen3-4B's pinned **8.06 GB repository** completed in **86.74 s**, read **15,989,590 bytes**, covered all 12 selected files/13 inventory entries and produced a verified signed 13-component SBOM. Numerical payload inspection was not requested; content-byte coverage remains incomplete and the verdict remains UNKNOWN. The 30 advisory matches describe declared dependencies, not confirmed deployed vulnerabilities. No weight files were retained and no provider inference quota was spent. These single-run latencies do not qualify peak performance; repeated health-probe overhead remains under investigation. Benchmark: `package6_scope_flow_and_privacy_2026_12_19`.
+
+| Package | Disposition and remaining gate |
+| --- | --- |
+| 1 Linux worker | SKIPPED by operator; no isolation qualification |
+| 2 corpus v2 | NO-GO: licensed membership/frozen holdout and validated outcomes absent, scored n=0 |
+| 3 loader/provenance equivalence | NO-GO: no qualified loader oracle; unsupported semantics and OMS interoperability remain explicit gaps |
+| 4 owned-target safety evaluation | NO-GO: no hosted owned target/outcome holdout; wider adapters and independent calibration remain open |
+| 5 hygiene | Native functional checks passed; hosted attestation/image audit/update execution and broader installed-content integrity unmeasured |
+| 6 UX | Scan preview/controls/results/privacy delivered and automated tasks passed; full navigation consolidation, bulk compare/new presets and human usability remain open |
+| 7 enterprise expansion | Held: required Packages 1–4 measurement gates unmet; no new production SSO/KMS/runtime qualification claimed |
+| 8 qualification | Vendor-documented/unmeasured comparison and independent review plan published; all 35 runtime capability qualifications remain blocked |
+
+This is tested source/local-preview progress, **not completion of all packages or production release approval**. The original labels/bytes, signatures, failed observations and strict NO-GO gates remain unchanged. Restart an older local app process with the native launcher to load the new UI/backend.
+
 ## Package 5 hygiene and independent qualification separation (2026-12-19 UTC)
 
 Delivered process-wide serialized bounded version probes with one execution retry, retained failure diagnostics, shared simultaneous calls (no completed-result cache), and a reduced environment excluding provider credentials/custom Python import paths. Native Windows scanner bootstrap passed idempotently; POSIX changes remain unexecuted here. Installed version comparison passed for 27 root direct Node dependencies, external npm tools and four Python environments (98 scanner, 180 red-team, 1 Picklescan, 29 auditor distributions). Unmeasured integrity/platform scopes remain explicit.

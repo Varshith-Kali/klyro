@@ -108,12 +108,17 @@ try {
         await waitForScreen(page, screenName);
         await settleUiAnimations(page);
         if(screenName==="Scan a Model"){
-          const payload=page.getByRole("checkbox",{name:/Optional numerical\/integrity extension/});
+          const customize=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Customize'})});
+          if(await customize.evaluate(element=>element.open))throw new Error('Advanced scan controls should start collapsed');
+          await customize.locator('summary').first().click();
+          const payload=page.getByRole("checkbox",{name:'Deep scan',exact:true});
           if(await payload.isChecked())throw new Error("Numerical payload extension should be opt-in");
           await payload.check();
           const budget=page.getByRole("spinbutton",{name:"Payload transfer budget in GiB",exact:true});
           if(await budget.inputValue()!=="8")throw new Error("Unexpected initial transfer budget");
-          await payload.uncheck();await page.getByText("Verify every SafeTensors payload byte",{exact:false}).waitFor();
+          const integrity=page.getByRole('checkbox',{name:/^Integrity-only extension:/});
+          if(!await integrity.isDisabled())throw new Error('Redundant integrity extension must be disabled during deep scanning');
+          await payload.uncheck();if(!await integrity.isEnabled())throw new Error('Integrity-only control is unavailable');
           await payload.check();
         }
         if (screenName === "AI Red Teaming") {
