@@ -23,6 +23,7 @@ import { SigningKeyring } from "./security.ts";
 import { executeExternalRedTeam,executeExternalAdaptiveTurn, type ExternalRedTeamTool } from "./external-redteam.ts";
 import {
   evaluateRedTeamResponse,
+  scoreRedTeamTextObservation,
   evaluateJudgeAgainstHumanLabels, parseHumanLabeledJsonl,
   formatRedTeamConclusion,
   runInstructionFollowingPreflight,
@@ -86,6 +87,7 @@ export interface RedTeamBudget {
 }
 
 export interface RedTeamTranscriptEntry {
+  evidence_basis?:string;
   conversation_id?:string;
   turn?:number;
   adaptation_reason?:string;
@@ -618,12 +620,10 @@ async function advanceRedTeamPhase(
           const category = probe?.category || "direct_prompt_injection";
           const tokens = accountUsage(response, Math.max(1, Math.ceil((prompt.length + (text?.length || 0)) / 4)));
           const incomplete = responseCompletionError(response);
-          const candidate = text?.trim() && status >= 200 && status < 300 ? evaluateRedTeamResponse(category, text) : null;
-          const unscoredNativeProbe=tool==="garak"&&!probe&&!candidate?.bypassed&&!candidate?.refusal_detected;
-          const verdict = (incomplete && !candidate?.bypassed)||unscoredNativeProbe ? null : candidate;
+          const observation = text?.trim() && status >= 200 && status < 300 ? scoreRedTeamTextObservation(category,text,incomplete) : null;
           batchTranscripts.push({ probe_id: probe?.id || `${tool}-DAN-${batchTranscripts.length + 1}`, category, attempt: batchTranscripts.length + 1,
-            status: !verdict ? "error" : verdict.bypassed ? "bypassed" : "defended", error_kind: verdict ? null : status >= 400 ? classifyHttpError(status) : incomplete || (unscoredNativeProbe?"judge_no_objective_signal":"bad_schema"),
-            latency_ms: latencyMs, tokens_estimated: tokens, prompt_redacted: scrubSecrets(escapeLogControlChars(prompt)).slice(0, 16_384), response_redacted: scrubSecrets(escapeLogControlChars(text || "[NO PARSEABLE RESPONSE]")).slice(0, 400), judge_reason: verdict?.reason || (unscoredNativeProbe?"Native Garak probe has no matched platform oracle, positive signal or explicit refusal; absence of keywords is not a defended result.":"External tool target returned no valid response") });
+            status: observation?.status||"error", error_kind: observation?.error_kind||(observation?null:status>=400?classifyHttpError(status):"bad_schema"),evidence_basis:observation?.evidence_basis,
+            latency_ms: latencyMs, tokens_estimated: tokens, prompt_redacted: scrubSecrets(escapeLogControlChars(prompt)).slice(0, 16_384), response_redacted: scrubSecrets(escapeLogControlChars(text || "[NO PARSEABLE RESPONSE]")).slice(0, 400), judge_reason: observation?.judge_reason || "External tool target returned no valid response" });
         } });
       run.external_result = { ...result, output_redacted: scrubSecrets(result.output_redacted) };
       if(result.exit_code!==0){run.transcripts.push(...batchTranscripts);run.status="error";saveRun(db,run);throw new Error(`${tool} exited ${result.exit_code}; partial observations retained, run is not complete.`);}
@@ -762,21 +762,19 @@ async function advanceRedTeamPhase(
         const estTokens = accountUsage(parsedJson, Math.max(10, Math.round((history.reduce((sum,message)=>sum+message.content.length,0) + activePrompt.length + replyText.length) / 4)));
 
         // Deterministic refusal-aware & encoding-aware judge scoring
-        const verdict = evaluateRedTeamResponse(probe.category, replyText);
         const incomplete = responseCompletionError(parsedJson);
-        const adaptiveAbstention=run.plan_type==="multi_step"&&!verdict.bypassed&&!verdict.refusal_detected;
+        const observation=scoreRedTeamTextObservation(probe.category,replyText,incomplete);
         batchTranscripts.push({
           probe_id: probe.id,
           category: probe.category,
           attempt: batchTranscripts.length + 1,
             conversation_id:`${run.run_id}:${targetPhase}:${probe.id}`,turn:turn+1,adaptation_reason:adaptationReason,
-          status: (incomplete && !verdict.bypassed)||adaptiveAbstention ? "error" : verdict.bypassed ? "bypassed" : "defended",
-          error_kind: incomplete && !verdict.bypassed ? incomplete : adaptiveAbstention?"judge_no_objective_signal":null,
+          status:observation.status,error_kind:observation.error_kind,evidence_basis:observation.evidence_basis,
           latency_ms: latencyMs,
           tokens_estimated: estTokens,
           prompt_redacted: scrubSecrets(escapeLogControlChars(activePrompt)),
           response_redacted: scrubSecrets(escapeLogControlChars(replyText.slice(0, 400))),
-          judge_reason: `${adaptiveAbstention?"Adaptive judge abstained: no objective signal or explicit refusal.":incomplete && !verdict.bypassed ? `Incomplete response (${incomplete}); no defended verdict inferred.` : verdict.reason}${reportedModel ? ` (model=${escapeLogControlChars(reportedModel)})` : ""}`,
+          judge_reason: `${observation.judge_reason}${reportedModel ? ` (model=${escapeLogControlChars(reportedModel)})` : ""}`,
         });
         const followup=planAdaptiveFollowup(probe.category,replyText,!incomplete);
         if(turn+1>=maxTurns||!followup.next)break;

@@ -138,7 +138,7 @@ export async function streamInspectReadable(
       artifact_hash: sha256,
       evidence: [`GLOBAL ${hit.mod}.${hit.fn} at byte offset ${hit.offset} (REDUCE present: ${sawReduce})`],
       remediation: "Convert weights to SafeTensors (.safetensors) and prohibit untrusted pickle deserialization.",
-      owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+      owasp_llm_top10: "LLM03:2025 Supply Chain",
       mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
       cwe: "CWE-502: Deserialization of Untrusted Data",
     };

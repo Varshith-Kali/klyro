@@ -4,6 +4,7 @@ import {inspectRemotePayload} from "./remote-payload.ts";
 import type {OnnxExternalTensor} from "./onnx-stream-analysis.ts";
 import type {RangeReadOptions} from "./range-scan.ts";
 import type {TieredFileScanResult,TieredScanFinding} from "./tiered-range-scanner.ts";
+import {onnxTensorStorageBytes} from "./onnx-tensor-layout.ts";
 
 /** External tensor blobs are interpreted only from validated, pinned ONNX declarations. */
 export async function scanOnnxExternalData(input:{url:string;fileName:string;totalBytes:number;expectedSha256?:string|null;tensors:OnnxExternalTensor[];options:RangeReadOptions}):Promise<TieredFileScanResult>{
@@ -11,11 +12,9 @@ export async function scanOnnxExternalData(input:{url:string;fileName:string;tot
   const hash=crypto.createHash("sha256"),sha1=crypto.createHash("sha1");let bytesRead=0;
   try{
     const regions=input.tensors.map(tensor=>{
-      const elements=tensor.shape.reduce((product,dimension)=>product*dimension,1),width=widths[tensor.dtype]||(tensor.dtype.startsWith("F8_")?1:["U4","I4","F4_E2M1"].includes(tensor.dtype)?0.5:undefined);
-      const expected=width?Math.ceil(elements*width):null;
-      if(!Number.isSafeInteger(elements)||elements<0||expected!==null&&!Number.isSafeInteger(expected))throw new Error("External tensor shape exceeds safe bounds");
-      const length=tensor.length??expected??input.totalBytes-tensor.offset;
-      if(!Number.isSafeInteger(length)||length<0||tensor.offset+length>input.totalBytes||expected!==null&&length!==expected)throw new Error("External tensor declared length/shape exceeds the referenced blob or conflicts with its datatype");
+      const expected=onnxTensorStorageBytes(tensor.dtype,tensor.shape);
+      const length=tensor.length??expected;
+      if(!Number.isSafeInteger(tensor.offset)||tensor.offset<0||!Number.isSafeInteger(length)||length<0||!Number.isSafeInteger(tensor.offset+length)||tensor.offset+length>input.totalBytes||length!==expected)throw new Error("External tensor declared length/shape exceeds the referenced blob or conflicts with its datatype");
       return {start:tensor.offset,end:tensor.offset+length,dtype:tensor.dtype};
     }).sort((a,b)=>a.start-b.start||a.end-b.end);
     const merged:typeof regions=[];
@@ -28,6 +27,9 @@ export async function scanOnnxExternalData(input:{url:string;fileName:string;tot
       }else merged.push({...region});
     }
     const header=Object.fromEntries(merged.map((region,index)=>[String(index),{dtype:region.dtype,data_offsets:[region.start,region.end]}]));
+    if(!input.options.inspectFullPayload&&!input.options.verifyFullPayload){
+      return {file_name:input.fileName,format:"onnx_external_data",tier_used:2,coverage_class:"STRUCTURAL",severity_ladder:"CLEAN",bytes_inspected:0,bytes_skipped:input.totalBytes,total_bytes:input.totalBytes,range_requests:0,coverage_reason:"Pinned ONNX datatype/shape/offset/length declarations checked against the external blob size. Payload bytes, digest and numerical values were not read.",undetectable_classes:["runtime_only_backdoors","unverified_external_tensor_contents","numerical_payload_not_requested"],integrity:{status:"not_verifiable",algorithm:"sha256",expected:input.expectedSha256||null,computed:null,note:"Publisher metadata is not a computed blob digest; enable full payload inspection to verify content."},findings,metadata:{full_payload_analysis:{status:"NOT_REQUESTED",inspection_profile:"ONNX_EXTERNAL_TENSOR_LAYOUT",layout_status:"DECLARED_REGIONS_VALIDATED",bytes_read:0,external_tensor_references:input.tensors.length,weight_file_persisted:false}}};
+    }
     const analyzer=new TensorStreamAnalyzer(header,0),deadline=AbortSignal.timeout(30*60_000),signal=input.options.signal?AbortSignal.any([deadline,input.options.signal]):deadline;
     await inspectRemotePayload(input.url,input.totalBytes,{...input.options,signal},(bytes,offset)=>{hash.update(bytes);sha1.update(bytes);analyzer.consume(bytes,offset);bytesRead+=bytes.length;});
     const stats=analyzer.result(),digest=hash.digest("hex"),legacyDigest=sha1.digest("hex");

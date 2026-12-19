@@ -1,4 +1,6 @@
 import {summarizeStaticScope} from "./static-security-scope.ts";
+import {summarizeAdvisoryCoverage} from "./advisory-coverage.ts";
+import type {OsvBatchResult} from "./osv-client.ts";
 import crypto from "node:crypto";
 import {scanOnnxExternalData} from "./onnx-external-data.ts";
 import {safeOnnxExternalPath,type OnnxExternalTensor} from "./onnx-stream-analysis.ts";
@@ -997,7 +999,7 @@ export async function runUnifiedHubAssessment(
       const fileByteBudget=parallel?{used:0,limit:reserved}:repoByteBudget;
       try {
       req.signal?.throwIfAborted();
-      if (file.size !== null && (file.size > maxArtifactBytes || req.inspect_payload&&(/\.(safetensors|onnx)$/i.test(file.path)||externalTensorsByPath.has(file.path)))) {
+      if (file.size !== null && (file.size > maxArtifactBytes || /\.onnx$/i.test(file.path) || externalTensorsByPath.has(file.path) || req.inspect_payload&&/\.safetensors$/i.test(file.path))) {
         try {
           const typeSeg =
             resolved.parsed.repo_type === "dataset"
@@ -1007,7 +1009,7 @@ export async function runUnifiedHubAssessment(
                 : "";
           const encodedPath = file.path.split("/").map(encodeURIComponent).join("/");
           const fileUrl = `https://huggingface.co/${typeSeg}${resolved.parsed.repo_id}/resolve/${encodeURIComponent(resolved.resolved_sha)}/${encodedPath}`;
-          const tiered = externalTensorsByPath.has(file.path)?await scanOnnxExternalData({url:fileUrl,fileName:file.path,totalBytes:file.size,expectedSha256:file.expected_sha256,tensors:externalTensorsByPath.get(file.path)!,options:{allowedHosts:allowedHubHosts,timeoutMs:15000,byteBudget:fileByteBudget,signal:req.signal,onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0})}}):await scanRemoteArtifactTiered({
+          const tiered = externalTensorsByPath.has(file.path)?await scanOnnxExternalData({url:fileUrl,fileName:file.path,totalBytes:file.size,expectedSha256:file.expected_sha256,tensors:externalTensorsByPath.get(file.path)!,options:{allowedHosts:allowedHubHosts,headers:token?{Authorization:`Bearer ${token}`}:undefined,timeoutMs:15000,byteBudget:fileByteBudget,inspectFullPayload:req.inspect_payload===true,verifyFullPayload:req.verify_payload===true,signal:req.signal,onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0})}}):await scanRemoteArtifactTiered({
             url: fileUrl,
             fileName: file.path,
             totalBytes: file.size,
@@ -1018,12 +1020,12 @@ export async function runUnifiedHubAssessment(
               timeoutMs: 15_000,
               byteBudget: fileByteBudget,
               verifyFullPayload: req.verify_payload === true,
-              inspectFullPayload: req.inspect_payload===true,
+              inspectFullPayload: req.inspect_payload===true||(/\.onnx$/i.test(file.path)&&file.size<=maxArtifactBytes),
               signal:req.signal,
               onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0}),
             },
           });
-          if(req.inspect_payload&&file.path.toLowerCase().endsWith(".onnx")){
+          if(file.path.toLowerCase().endsWith(".onnx")){
             const references=(tiered.metadata?.onnx_external_tensors||[]) as OnnxExternalTensor[];
             for(const tensor of references){
               const safe=safeOnnxExternalPath(tensor.location);
@@ -1199,8 +1201,10 @@ export async function runUnifiedHubAssessment(
     for(const link of externalLinks){
       if(link.status!=="PENDING")continue;
       const result=scannedFiles.find(file=>file.path===link.resolved_path);
-      link.status=(result?.payload_analysis as {status?:string})?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"?"COMPLETE":"NOT_INSPECTED";
-      if(link.status!=="COMPLETE")Object.assign(link,{reason:skippedFiles.find(file=>file.path===link.resolved_path)?.reason||"Referenced blob inspection incomplete"});
+      const payload=result?.payload_analysis as {status?:string;layout_status?:string}|undefined;
+      link.status=payload?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"?"COMPLETE":!req.inspect_payload&&!req.verify_payload&&payload?.layout_status==="DECLARED_REGIONS_VALIDATED"?"LAYOUT_VALIDATED":"NOT_INSPECTED";
+      if(link.status==="LAYOUT_VALIDATED")Object.assign(link,{reason:"Declared datatype/shape/offset/length validated against pinned blob size; payload and content digest not read"});
+      else if(link.status!=="COMPLETE")Object.assign(link,{reason:skippedFiles.find(file=>file.path===link.resolved_path)?.reason||"Referenced blob inspection incomplete"});
     }
     const shardIndexAudits=pulledTextArtifacts.filter(file=>/\.safetensors\.index\.json$/i.test(file.path)).map(file=>{
       const directory=path.posix.dirname(file.path),prefix=directory==="."?"":directory+"/";
@@ -1220,7 +1224,7 @@ export async function runUnifiedHubAssessment(
     stages.push({
       stage: "model_scan",
       label: "Multi-Format Static Scan & Policy Gate",
-      status: allScanRecords.length === 0 ? "failed" : externalLinks.some(link=>link.status!=="COMPLETE")||toolExecutionGaps.length||scannedFiles.some(file=>req.inspect_payload&&["critical_weight","external_tensor_data"].includes(file.priority)&&file.coverage_class!=="FULL"&&(file.payload_analysis as {status?:string})?.status!=="COMPLETE_STATIC_PAYLOAD_CHECKS")||skippedFiles.some(file=>selectedWeightPaths.has(file.path)||selectedNonWeightPaths.has(file.path))||shardIndexAudits.some(audit=>!audit.valid)?"partial":"completed",
+      status: allScanRecords.length === 0 ? "failed" : externalLinks.some(link=>!["COMPLETE","LAYOUT_VALIDATED"].includes(link.status))||toolExecutionGaps.length||scannedFiles.some(file=>req.inspect_payload&&["critical_weight","external_tensor_data"].includes(file.priority)&&file.coverage_class!=="FULL"&&(file.payload_analysis as {status?:string})?.status!=="COMPLETE_STATIC_PAYLOAD_CHECKS")||skippedFiles.some(file=>selectedWeightPaths.has(file.path)||selectedNonWeightPaths.has(file.path))||shardIndexAudits.some(audit=>!audit.valid)?"partial":"completed",
       duration_ms: scanOnlyMs,
       detail: `Scanned ${scannedFiles.length} artifact(s) across weights, custom Python, configs, and chat templates.`,
     });
@@ -1249,7 +1253,7 @@ export async function runUnifiedHubAssessment(
       skipped_files: skippedFiles,
       truncated: weightFiles.length > weightScanCap || nonWeightFiles.length > nonWeightScanCap || resolved.selection_plan.truncated_listing,
       weight_coverage_complete: skippedWeightFiles.length === 0 && weightFiles.length <= weightScanCap,
-      weight_content_coverage_complete:skippedWeightFiles.length===0&&weightFiles.length<=weightScanCap&&scannedWeightFiles.every(file=>file.coverage_class==="FULL"),
+      weight_content_coverage_complete:skippedWeightFiles.length===0&&weightFiles.length<=weightScanCap&&scannedWeightFiles.every(file=>file.coverage_class==="FULL"||((file.payload_analysis as {status?:string;bytes_read?:number})?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"&&(file.payload_analysis as {bytes_read?:number}).bytes_read===file.size_bytes)),
       payload_analysis_summary:{requested:req.inspect_payload===true,complete_files:scannedWeightFiles.filter(file=>(file.payload_analysis as {status?:string})?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS").length,eligible_files:weightFiles.filter(file=>(/\.(safetensors|onnx)$/i.test(file.path)||externalTensorsByPath.has(file.path))).length,total_weight_files:weightFiles.length,bytes_streamed:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {bytes_read?:number})?.bytes_read||0),0),numerically_checked_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {numerically_checked_bytes?:number})?.numerically_checked_bytes||0),0),opaque_dtype_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {opaque_dtype_bytes?:number})?.opaque_dtype_bytes||0),0),behavioral_testing:"NOT_PERFORMED"},
       config_and_code_coverage_complete: skippedNonWeightFiles.length === 0 && nonWeightFiles.length <= nonWeightScanCap,
       selected_non_weight_files_not_scanned: skippedNonWeightFiles.map((file) => file.path),
@@ -1601,15 +1605,15 @@ export async function runUnifiedHubAssessment(
 
   let osvStatus = "not_queried";
   let osvVulns: CycloneDxAiSbom["vulnerabilities"] = [];
-  let osvUpdatedAt: string | null = null;
+  let advisoryResult:OsvBatchResult|null=null;
   if (extractedDeps.length > 0) {
     try {
       const osv = await queryOsvBatch(extractedDeps.filter(dep => dep.version_kind !== "constraint"), {
         store: new SqliteOsvCacheStore(deps.db),
         timeoutMs: 3500,
       });
+      advisoryResult=osv;
       osvStatus = osv.freshness;
-      osvUpdatedAt = osv.fetched_at;
       for (const pkgEval of osv.results) {
         for (const adv of pkgEval.advisories) {
           osvVulns.push({
@@ -1691,11 +1695,7 @@ export async function runUnifiedHubAssessment(
     timestamp: new Date().toISOString(),
     components: mergedComponents,
     vulnerabilities: [...primaryScan.sbom.vulnerabilities, ...osvVulns],
-    osv_cache_status: {
-      status: osvStatus === "live_cached" || osvStatus === "no_vulnerabilities_found" ? "live_checked" : osvStatus === "not_queried" ? "not_configured" : "offline_cache",
-      updated_at: osvUpdatedAt,
-      advisory_count: osvVulns.length,
-    },
+    osv_cache_status: summarizeAdvisoryCoverage(extractedDeps.length,extractedDeps.filter(dep=>dep.version_kind==="constraint").length,advisoryResult),
   };
 
   // Preserve the signed per-artifact scan and append the enriched repository BOM separately.

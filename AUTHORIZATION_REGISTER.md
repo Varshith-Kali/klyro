@@ -1,3 +1,7 @@
+## Additional scoped follow-up — 2026-12-19
+
+User authorized continued fixes, real remote tests within free-tier limits and direct main push. Read-only pinned Qwen3 4B and MiniLM ONNX artifact assessments, public OSV dependency metadata, provider catalog/readiness checks and fixed benign OpenRouter conformance are within scope. The existing shared free request ledger and limits remain unchanged. Liquid shared-pool 429 and incomplete framework output are retained; Nemotron was explicitly selected as a separate model evaluation. No automatic model fallback, paid routing, target attacks, untrusted model execution, signing-history rewrite or destructive migration is authorized by these test results. Groq/Cloudflare inference remains blocked without fresh prior-usage evidence. Results and residual gaps are in STATUS.md and benchmarks/integrated-evidence-assessment.json.
+
 # Authorization register
 
 ## Access/readiness hardening — 2026-12-19

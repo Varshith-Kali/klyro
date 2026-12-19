@@ -1,4 +1,6 @@
+import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useMemo, useState } from "react";
+import {displayOwaspLabel} from "../../shared/owasp.ts";
 import {
   ArrowLeft,
   Download,
@@ -173,7 +175,7 @@ export function ScanDetailPage({
           f.tool.toLowerCase().includes(q) ||
           f.category.toLowerCase().includes(q) ||
           (f.cwe || "").toLowerCase().includes(q) ||
-          (f.owasp_llm_top10 || "").toLowerCase().includes(q)
+          (displayOwaspLabel(f.owasp_llm_top10) || "").toLowerCase().includes(q)
         );
       })
       .sort((a, b) =>
@@ -287,20 +289,20 @@ export function ScanDetailPage({
               }))}
             />
           )}
-          <a
+          <ScanExportLink
             href={`/api/scans/${encodeURIComponent(scan.scan_id)}/bundle?format=sarif`}
             className="px-3 py-1.5 text-xs font-medium rounded-xl border border-[var(--border-hairline)] hover:bg-[var(--bg-subtle)] inline-flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
             SARIF
-          </a>
-          <a
+          </ScanExportLink>
+          <ScanExportLink
             href={`/api/scans/${encodeURIComponent(scan.scan_id)}/bundle?format=json`}
             className="px-3 py-1.5 text-xs font-medium rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] inline-flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
             Signed Bundle
-          </a>
+          </ScanExportLink>
         </div>
       </div>
 
@@ -399,7 +401,7 @@ export function ScanDetailPage({
             </span>
           </div>
           {scan.hf_repository_scan.security_scope&&<div className="surface-subtle rounded-xl p-4 space-y-2" aria-label="Static security inspection scope"><strong>Static security inspection · {scan.hf_repository_scan.security_scope.status==="INCOMPLETE"?"Coverage gaps require review":"Selected format scope reviewed"}</strong><p>{scan.hf_repository_scan.security_scope.inspected_files} / {scan.hf_repository_scan.security_scope.selected_files} selected security-relevant files inspected. Repository inventory: {scan.hf_repository_scan.security_scope.inventory_complete?"complete":"incomplete"}.</p><p className="text-xs text-[var(--text-muted)]">{scan.hf_repository_scan.security_scope.definition} This does not establish 100% vulnerability detection or behavioral safety.</p>{!!scan.hf_repository_scan.security_scope.format_scope_gaps.length&&<details><summary className="cursor-pointer">{scan.hf_repository_scan.security_scope.format_scope_gaps.length} analysis gaps</summary><div className="max-h-64 overflow-auto">{scan.hf_repository_scan.security_scope.format_scope_gaps.map((gap,index)=><p key={index} className="text-xs py-1 break-words">{gap.path}: {gap.reason}</p>)}</div></details>}</div>}
-          {!!scan.hf_repository_scan.onnx_external_data?.length&&<details className="surface-subtle rounded-xl p-4" aria-label="ONNX external tensor coverage"><summary className="cursor-pointer font-medium">ONNX external tensor coverage: {scan.hf_repository_scan.onnx_external_data.filter(link=>link.status==="COMPLETE").length} / {scan.hf_repository_scan.onnx_external_data.length} references inspected</summary><p className="text-xs text-[var(--text-muted)] my-2">Only safe paths in the pinned repository are followed. Missing or budget-limited blobs remain explicit gaps. Runtime and full shape validation are not performed.</p><div className="max-h-72 overflow-auto space-y-2">{onnxReferenceGroups.map((link,index)=><div key={index} className="text-xs border-t border-[var(--border)] py-2 break-all"><strong>{link.graph}</strong> to {link.resolved_path}: {link.status} ({link.count} tensor references){link.reason&&<p>{link.reason}</p>}</div>)}</div></details>}
+          {!!scan.hf_repository_scan.onnx_external_data?.length&&<details className="surface-subtle rounded-xl p-4" aria-label="ONNX external tensor coverage"><summary className="cursor-pointer font-medium">ONNX external tensor coverage: {scan.hf_repository_scan.onnx_external_data.filter(link=>link.status==="COMPLETE").length} / {scan.hf_repository_scan.onnx_external_data.length} references fully streamed; {scan.hf_repository_scan.onnx_external_data.filter(link=>link.status==="LAYOUT_VALIDATED").length} layout-only</summary><p className="text-xs text-[var(--text-muted)] my-2">Only safe paths in the pinned repository are followed. Layout-only checks validate declarations against pinned blob sizes without reading payload bytes. Missing or budget-limited blobs remain explicit gaps. Runtime and full shape validation are not performed.</p><div className="max-h-72 overflow-auto space-y-2">{onnxReferenceGroups.map((link,index)=><div key={index} className="text-xs border-t border-[var(--border)] py-2 break-all"><strong>{link.graph}</strong> to {link.resolved_path}: {link.status} ({link.count} tensor references){link.reason&&<p>{link.reason}</p>}</div>)}</div></details>}
           {scan.hf_repository_scan.payload_analysis_summary&&<div className="surface-subtle rounded-xl p-4 space-y-2" aria-label="Full payload analysis coverage"><strong>{scan.hf_repository_scan.payload_analysis_summary.requested?"Full streamed payload inspection requested":"Additional payload transfer not requested"}</strong><p>{scan.hf_repository_scan.payload_analysis_summary.requested?`${scan.hf_repository_scan.payload_analysis_summary.complete_files} / ${scan.hf_repository_scan.payload_analysis_summary.eligible_files} supported files completed the additional streamed checks`:"Numerical weight inspection not requested; static security inspection is reported above."} · {formatBytes(scan.hf_repository_scan.payload_analysis_summary.bytes_streamed)} additional payload stream received</p><p>{formatBytes(scan.hf_repository_scan.payload_analysis_summary.numerically_checked_bytes)} numerically checked · {formatBytes(scan.hf_repository_scan.payload_analysis_summary.opaque_dtype_bytes)} opaque dtype bytes. Behavioral/backdoor tests: not performed.</p><p className="text-[var(--text-muted)]">Layout/header inspection, full-byte hashing, numerical checks and model behavior are separate coverage dimensions. File verdicts and engine failures below remain authoritative.</p></div>}
           {!!scan.hf_repository_scan.tool_execution_gaps?.length&&<div role="status" className="surface-subtle rounded-xl p-3"><strong>Scanner execution gaps</strong><p className="mt-1">Files may have native inspection while an external engine failed. These are not clean engine results.</p>{scan.hf_repository_scan.tool_execution_gaps.map((gap,index)=><p key={index} className="mt-1 break-words">{gap.path} · {gap.tool} · {gap.outcome} · {gap.diagnostic}</p>)}</div>}
           {!!scan.hf_repository_scan.shard_index_audits?.length&&<div className="surface-subtle rounded-xl p-3 space-y-2" aria-label="Weight shard index consistency">{scan.hf_repository_scan.shard_index_audits.map(audit=><div key={audit.path}><strong>{audit.valid?"Index consistent":"Index needs review"}</strong> · {audit.path} · {audit.referenced_shards.length} referenced shards · {audit.missing_shards.length} missing · {audit.extra_shards.length} extra{!audit.valid&&<p className="mt-1">{audit.findings.map(finding=>finding.title).join("; ")}</p>}<p className="text-[var(--text-muted)]">Publisher tree consistency; full weight digests and tensor behavior are separate checks.</p></div>)}</div>}
@@ -425,7 +427,7 @@ export function ScanDetailPage({
                     </span>
                     {!wf.integrity_status&&<span className="text-[var(--text-muted)]">{wf.checksum_status ? `Integrity ${wf.checksum_status}` : "Publisher digest comparison not reported"}</span>}
                     {wf.integrity_status&&<span>Full digest: {wf.integrity_status}</span>}
-                    {wf.payload_analysis&&<span className="max-w-sm break-words">Payload: {wf.payload_analysis.status} · {formatBytes(wf.payload_analysis.bytes_read)} streamed · {formatBytes(wf.payload_analysis.numerically_checked_bytes||0)} numerical · {formatBytes(wf.payload_analysis.opaque_dtype_bytes||0)} opaque · NaN {wf.payload_analysis.nan_values??"not measured"}, Infinity {wf.payload_analysis.infinite_values??"not measured"}{wf.payload_analysis.reason?` · ${wf.payload_analysis.reason}`:""}</span>}
+                    {wf.payload_analysis&&<span className="max-w-sm break-words">Payload: {wf.payload_analysis.status} · {formatBytes(wf.payload_analysis.bytes_read)} streamed · {formatBytes(wf.payload_analysis.numerically_checked_bytes||0)} numerical · {formatBytes(wf.payload_analysis.opaque_dtype_bytes||0)} opaque · NaN {wf.payload_analysis.nan_values??"not measured"}, Infinity {wf.payload_analysis.infinite_values??"not measured"}{wf.payload_analysis.layout_status?` · ${wf.payload_analysis.layout_status} (payload not read)`:""}{wf.payload_analysis.reason?` · ${wf.payload_analysis.reason}`:""}</span>}
                     {wf.payload_analysis?.nodes_inspected!==undefined&&<details className="max-w-sm text-[var(--text-secondary)]"><summary className="cursor-pointer">ONNX: {wf.payload_analysis.graphs_inspected} graphs · {wf.payload_analysis.nodes_inspected} nodes · {wf.payload_analysis.tensors_inspected} tensors · {wf.payload_analysis.external_tensors_declared} external references</summary><p className="break-words mt-1">Operators: {wf.payload_analysis.operators?.join(", ")||"none"}. Domains: {wf.payload_analysis.domains?.map(domain=>domain||"ONNX default").join(", ")}. Semantic/shape checker: {wf.payload_analysis.semantic_onnx_checker||"NOT_RUN"}.</p></details>}
                     {wf.bytes_inspected !== undefined && (
                       <span className="text-[var(--text-muted)]">
@@ -713,7 +715,7 @@ export function ScanDetailPage({
                     </td>
                     <td className="px-4 py-3.5 font-mono text-[var(--text-secondary)]">{f.tool}</td>
                     <td className="px-4 py-3.5 font-mono text-[11px] text-[var(--text-muted)]">
-                      <div>{f.owasp_llm_top10 || "—"}</div>
+                      <div title={`Original recorded label: ${f.owasp_llm_top10 || "Not mapped"}`}>{displayOwaspLabel(f.owasp_llm_top10) || "—"}</div>
                       <div>{f.cwe || f.mitre_atlas || ""}</div>
                     </td>
                     <td className="px-6 py-3.5 text-right font-medium text-[var(--accent)]">Inspect</td>

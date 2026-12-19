@@ -33,12 +33,20 @@
       "name": "ONNX static analysis",
       "owner": "Detection",
       "tests": [
-        "tests/qa/model_scan_validation.test.ts"
+        "tests/qa/model_scan_validation.test.ts",
+        "src/tests/onnx_stream.test.ts",
+        "src/tests/static_security_scope.test.ts"
       ],
       "benchmark_ids": [
         "BENCH-SCAN-ONNX"
       ],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "followup_local_evidence": {
+        "run_id": "scanner-advisory-judge-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "scanner_advisory_judge_followup_2026_12_19",
+        "qualification": "UNCHANGED_NOT_ENTERPRISE_QUALIFIED"
+      }
     },
     {
       "capability_id": "CAP-SCAN-GGUF",
@@ -111,6 +119,12 @@
         "path": "evidence/runs/phase-hardening-current/live-proof.json",
         "sha256": "c4958d1822e1f0333ca4826f36cbdf5db7177f80edc0ccc624e216171660e1c2",
         "release_qualification": "NOT_ESTABLISHED_STATUS_UNCHANGED"
+      },
+      "followup_local_evidence": {
+        "run_id": "scanner-advisory-judge-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "scanner_advisory_judge_followup_2026_12_19",
+        "qualification": "UNCHANGED_NOT_ENTERPRISE_QUALIFIED"
       }
     },
     {
@@ -118,10 +132,17 @@
       "name": "Offline OSV matching",
       "owner": "Inventory",
       "tests": [
-        "src/tests/redteam_osv_and_security.test.ts"
+        "src/tests/redteam_osv_and_security.test.ts",
+        "src/tests/advisory_coverage.test.ts"
       ],
       "benchmark_ids": [],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "followup_local_evidence": {
+        "run_id": "scanner-advisory-judge-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "scanner_advisory_judge_followup_2026_12_19",
+        "qualification": "UNCHANGED_NOT_ENTERPRISE_QUALIFIED"
+      }
     },
     {
       "capability_id": "CAP-SBOM-SIGN",
@@ -138,6 +159,12 @@
         "path": "evidence/runs/phase-hardening-current/live-proof.json",
         "sha256": "c4958d1822e1f0333ca4826f36cbdf5db7177f80edc0ccc624e216171660e1c2",
         "release_qualification": "NOT_ESTABLISHED_STATUS_UNCHANGED"
+      },
+      "followup_local_evidence": {
+        "run_id": "scanner-advisory-judge-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "scanner_advisory_judge_followup_2026_12_19",
+        "qualification": "UNCHANGED_NOT_ENTERPRISE_QUALIFIED"
       }
     },
     {
@@ -165,10 +192,18 @@
       "name": "Red-team outcome judge calibration",
       "owner": "RedTeam",
       "tests": [
-        "src/tests/redteam_v2.test.ts"
+        "src/tests/redteam_v2.test.ts",
+        "src/tests/adaptive_followup.test.ts",
+        "src/tests/external_run_integrity.test.ts"
       ],
       "benchmark_ids": [],
-      "status": "NOT_ESTABLISHED"
+      "status": "NOT_ESTABLISHED",
+      "followup_local_evidence": {
+        "run_id": "scanner-advisory-judge-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "scanner_advisory_judge_followup_2026_12_19",
+        "qualification": "UNCHANGED_NOT_ENTERPRISE_QUALIFIED"
+      }
     },
     {
       "capability_id": "CAP-POLICY-EVAL",
@@ -335,7 +370,13 @@
         "tests/e2e/klyro.spec.ts"
       ],
       "benchmark_ids": [],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "followup_local_evidence": {
+        "run_id": "scanner-advisory-judge-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "scanner_advisory_judge_followup_2026_12_19",
+        "qualification": "UNCHANGED_NOT_ENTERPRISE_QUALIFIED"
+      }
     },
     {
       "capability_id": "CAP-UI-A11Y",

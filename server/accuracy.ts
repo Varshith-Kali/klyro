@@ -22,6 +22,9 @@ export interface DetectorMetrics {
   recall: number;
   f1: number;
   false_positive_rate: number;
+  false_positive_rate_ci95:[number,number];
+  negative_samples:number;
+  evidence_scope:"GENERATED_CONTROL_CORPUS_NOT_INDEPENDENT_MODEL_ACCURACY";
   precision_ci95: [number, number];
   recall_ci95: [number, number];
   calibrated_confidence: number;
@@ -37,6 +40,7 @@ export interface ReliabilityBin {
 }
 
 export interface AccuracyEvaluationReport {
+  production_blocking_qualification:"NOT_ESTABLISHED";
   generated_at: string;
   total_fixtures: number;
   tier3_unsupported_honesty_passed: boolean;
@@ -283,6 +287,7 @@ function finalizeMetrics(
 
   const pCi = computeWilsonAsr(tp, Math.max(1, tp + fp));
   const rCi = computeWilsonAsr(tp, Math.max(1, tp + fn));
+  const fCi = fp+tn>0?computeWilsonAsr(fp,fp+tn):null;
 
   // Calibrated empirical confidence = Laplace-smoothed posterior precision
   const calibratedConf = Math.round(((tp + 1) / (tp + fp + 1.05)) * 1000) / 1000;
@@ -297,6 +302,9 @@ function finalizeMetrics(
     recall,
     f1,
     false_positive_rate: fpr,
+    false_positive_rate_ci95:fCi?[fCi.ci95_low,fCi.ci95_high]:[0,1],
+    negative_samples:fp+tn,
+    evidence_scope:"GENERATED_CONTROL_CORPUS_NOT_INDEPENDENT_MODEL_ACCURACY",
     precision_ci95: [pCi.ci95_low, pCi.ci95_high],
     recall_ci95: [rCi.ci95_low, rCi.ci95_high],
     calibrated_confidence: Math.min(0.995, calibratedConf),
@@ -420,6 +428,7 @@ export function evaluateFullAccuracyCorpus(
   }
 
   return {
+    production_blocking_qualification:"NOT_ESTABLISHED",
     generated_at: new Date().toISOString(),
     total_fixtures: corpus.length,
     tier3_unsupported_honesty_passed: tier3Honest,

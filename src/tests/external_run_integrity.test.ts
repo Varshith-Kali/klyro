@@ -19,9 +19,10 @@ describe("generated external-run integrity regressions; not remote model evidenc
       if(exit)await expect(executeRedTeamPhase(db,run.tenant_id,run.run_id,"attack",["127.0.0.1"])).rejects.toThrow("partial observations retained");
       else await executeRedTeamPhase(db,run.tenant_id,run.run_id,"attack",["127.0.0.1"]);
       const saved=getRedTeamV2Run(db,run.tenant_id,run.run_id)!;
-      const observed=saved.transcripts.filter(row=>row.status!=="not_measured");
+      const observed=saved.transcripts.filter(row=>row.error_kind==="judge_no_objective_signal");
       expect(observed).toHaveLength(1);
-      expect(observed[0]).toMatchObject({status:"error",error_kind:"judge_no_objective_signal"});
+      expect(observed[0]).toMatchObject({status:"not_measured",error_kind:"judge_no_objective_signal",evidence_basis:"NO_OBJECTIVE_OR_TEXT_SIGNAL"});
+      expect(saved.transcripts.filter(row=>row.status==="bypassed"||row.status==="defended")).toHaveLength(0);
       if(exit){expect(saved.status).toBe("error");expect(saved.completed_phases).not.toContain("attack");}
     }finally{db.close();await target.close();}
   });

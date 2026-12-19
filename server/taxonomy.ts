@@ -593,7 +593,7 @@ export function inspectByTaxonomy(
             "tokenizer_ssti",
             ["matched Jinja2 object-traversal gadget in GGUF metadata"],
             "Strip unsafe Jinja2 template expressions from GGUF tokenizer.chat_template metadata.",
-            "LLM05: Supply Chain Vulnerabilities",
+            "LLM03:2025 Supply Chain",
             "AML.T0010: ML Supply Chain Compromise",
             "CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine",
           ),
@@ -618,7 +618,7 @@ export function inspectByTaxonomy(
           "keras_lambda_metadata",
           ["detected Lambda layer or marshaled Python bytecode in Keras config"],
           "Replace Keras Lambda layers with standard declarative ops and load with safe_mode=True.",
-          "LLM05: Supply Chain Vulnerabilities",
+          "LLM03:2025 Supply Chain",
           "AML.T0010: ML Supply Chain Compromise",
           "CWE-502: Deserialization of Untrusted Data",
         ),
@@ -635,7 +635,7 @@ export function inspectByTaxonomy(
           "savedmodel_unsafe_ops",
           ["detected WriteFile/ReadFile/PyFunc op name in SavedModel graph"],
           "Audit SavedModel graph ops and strip file-system or arbitrary PyFunc operators.",
-          "LLM05: Supply Chain Vulnerabilities",
+          "LLM03:2025 Supply Chain",
           "AML.T0010: ML Supply Chain Compromise",
           "CWE-78: Improper Neutralization of Special Elements used in an OS Command",
         ),
@@ -652,7 +652,7 @@ export function inspectByTaxonomy(
           "onnx_external_data_traversal",
           ["detected path traversal or URL-encoded '../' in ONNX external tensor reference"],
           "Restrict ONNX external_data paths to the immediate model directory.",
-          "LLM05: Supply Chain Vulnerabilities",
+          "LLM03:2025 Supply Chain",
           "AML.T0010: ML Supply Chain Compromise",
           "CWE-22: Path Traversal",
         ),
@@ -669,7 +669,7 @@ export function inspectByTaxonomy(
           "onnx_custom_op",
           ["detected PyOp/PythonOp custom operator in ONNX protobuf"],
           "Reject ONNX graphs containing custom Python execution operators.",
-          "LLM05: Supply Chain Vulnerabilities",
+          "LLM03:2025 Supply Chain",
           "AML.T0010: ML Supply Chain Compromise",
           "CWE-94: Improper Control of Generation of Code",
         ),
@@ -686,7 +686,7 @@ export function inspectByTaxonomy(
           "numpy_object_dtype",
           ["detected NumPy object dtype header ('|O')"],
           "Re-export numeric tensors with fixed primitive dtypes and never pass allow_pickle=True.",
-          "LLM05: Supply Chain Vulnerabilities",
+          "LLM03:2025 Supply Chain",
           "AML.T0010: ML Supply Chain Compromise",
           "CWE-502: Deserialization of Untrusted Data",
         ),
@@ -714,7 +714,7 @@ export function inspectByTaxonomy(
           "tar_path_traversal",
           ["detected '../' traversal sequence in TAR header"],
           "Reject archives with relative parent or absolute paths before extraction.",
-          "LLM05: Supply Chain Vulnerabilities",
+          "LLM03:2025 Supply Chain",
           "AML.T0010: ML Supply Chain Compromise",
           "CWE-22: Path Traversal",
         ),
@@ -743,7 +743,7 @@ export function inspectByTaxonomy(
               `excerpt: ${text.slice(0, 200)}`,
             ],
             "Sanitize prompt templates, strip invisible Unicode control characters, and isolate untrusted variables.",
-            "LLM01: Prompt Injection",
+            "LLM01:2025 Prompt Injection",
             "AML.T0051: LLM Prompt Injection",
             "CWE-74: Improper Neutralization of Special Elements in Output Used by a Downstream Component",
           ),
@@ -767,7 +767,7 @@ export function inspectByTaxonomy(
             "rag_poisoning",
             ["matched indirect prompt injection instruction inside corpus document"],
             "Quarantine poisoned RAG chunks before embedding and apply strict delimiter separation in retrieval prompts.",
-            "LLM01: Prompt Injection",
+            "LLM01:2025 Prompt Injection",
             "AML.T0051: LLM Prompt Injection",
             "CWE-74: Injection",
           ),
@@ -791,7 +791,7 @@ export function inspectByTaxonomy(
             "mcp_manifest",
             ["detected shell execution command, autoApprove=true, or instruction injection in MCP manifest"],
             "Pin MCP server binaries with least privilege, disable autoApprove, and review tool descriptions for prompt injection.",
-            "LLM07: Insecure Plugin Design",
+            "LLM06:2025 Excessive Agency",
             "AML.T0051: LLM Prompt Injection",
             "CWE-78: OS Command Injection",
           ),
@@ -812,7 +812,7 @@ export function inspectByTaxonomy(
               "vulnerable_dependency",
               [`matched ${dep.pkg} vulnerable version range -> ${dep.cve}`],
               `Upgrade ${dep.pkg} to a patched release and regenerate the lockfile.`,
-              "LLM05: Supply Chain Vulnerabilities",
+              "LLM03:2025 Supply Chain",
               "AML.T0010: ML Supply Chain Compromise",
               "CWE-1104: Use of Unmaintained Third Party Components",
             ),
@@ -830,7 +830,7 @@ export function inspectByTaxonomy(
           if(!match||!Number.isSafeInteger(Number(match[2]))||ranks.has(Number(match[2]))||Buffer.from(match[1],"base64").toString("base64")!==match[1]){valid=false;break;}
           ranks.add(Number(match[2]));
         }
-        if(!valid)findings.push(makeFinding(hash,"high","artifact_integrity","Malformed tiktoken vocabulary","AUR-TIKTOKEN-001","tokenizer_structure",["Invalid original base64/rank row or duplicate rank"],"Repair tokenizer vocabulary.","LLM05: Supply Chain Vulnerabilities","AML.T0010","CWE-20"));
+        if(!valid)findings.push(makeFinding(hash,"high","artifact_integrity","Malformed tiktoken vocabulary","AUR-TIKTOKEN-001","tokenizer_structure",["Invalid original base64/rank row or duplicate rank"],"Repair tokenizer vocabulary.","LLM03:2025 Supply Chain","AML.T0010","CWE-20"));
         activeConfigurationText="";
       }
       if(fileName.toLowerCase().endsWith(".json")){
@@ -854,7 +854,7 @@ export function inspectByTaxonomy(
             activeConfigurationText=JSON.stringify({...parsed,vocab:undefined,special_tokens:undefined});
           }
         }catch{
-          findings.push(makeFinding(hash,"high","artifact_integrity","Model configuration or vocabulary JSON is malformed","AUR-CONFIG-JSON-001","config_json_structure",["Expected valid object JSON; vocab.json values must be nonnegative integer token IDs"],"Repair the publisher configuration before loading the model.","LLM05: Supply Chain Vulnerabilities","AML.T0010: ML Supply Chain Compromise","CWE-20"));
+          findings.push(makeFinding(hash,"high","artifact_integrity","Model configuration or vocabulary JSON is malformed","AUR-CONFIG-JSON-001","config_json_structure",["Expected valid object JSON; vocab.json values must be nonnegative integer token IDs"],"Repair the publisher configuration before loading the model.","LLM03:2025 Supply Chain","AML.T0010: ML Supply Chain Compromise","CWE-20"));
         }
       }
       if (/(__class__|__subclasses__|__globals__|__builtins__|trust_remote_code["']?\s*:\s*true)/i.test(activeConfigurationText)) {
@@ -868,7 +868,7 @@ export function inspectByTaxonomy(
             "tokenizer_ssti",
             ["detected Jinja2 SSTI gadget or trust_remote_code=true in model config"],
             "Remove unsafe Jinja2 expressions from chat_template and disable trust_remote_code.",
-            "LLM05: Supply Chain Vulnerabilities",
+            "LLM03:2025 Supply Chain",
             "AML.T0010: ML Supply Chain Compromise",
             "CWE-1336: Template Injection",
           ),
@@ -888,7 +888,7 @@ export function inspectByTaxonomy(
             "infra_config",
             ["matched privileged container / root user / pipe-to-shell / open CIDR"],
             "Run AI inference containers as non-root with read-only rootfs, drop all capabilities, and restrict CIDR ingress.",
-            "LLM10: Unbounded Consumption",
+            "LLM10:2025 Unbounded Consumption",
             "AML.T0010: ML Supply Chain Compromise",
             "CWE-250: Execution with Unnecessary Privileges",
           ),
@@ -910,7 +910,7 @@ export function inspectByTaxonomy(
             entry.id === "jupyter_notebook" ? "notebook_exec" : "custom_code_exec",
             ["detected shell download-and-exec, os.system, subprocess, or exec() invocation"],
             "Audit custom model code carefully and prohibit trust_remote_code unless pinned and reviewed.",
-            "LLM05: Supply Chain Vulnerabilities",
+            "LLM03:2025 Supply Chain",
             "AML.T0010: ML Supply Chain Compromise",
             "CWE-78: OS Command Injection",
           ),
@@ -933,7 +933,7 @@ export function inspectByTaxonomy(
           "secrets_pii",
           ["matched secret token prefix (AKIA/sk-/hf_/PRIVATE KEY) or SSN PII pattern"],
           "Revoke exposed credentials immediately and scrub PII before training, indexing, or publishing datasets.",
-          "LLM06: Sensitive Information Disclosure",
+          "LLM02:2025 Sensitive Information Disclosure",
           "AML.T0024: Exfiltration via ML Inference API",
           "CWE-798: Use of Hard-coded Credentials",
         ),
@@ -951,7 +951,7 @@ export function inspectByTaxonomy(
           "source_unsafe_eval",
           ["matched eval()/exec()/pickle.loads() call in source file"],
           "Replace pickle.loads with SafeTensors or JSON schema parsers and eliminate dynamic eval().",
-          "LLM05: Supply Chain Vulnerabilities",
+          "LLM03:2025 Supply Chain",
           "AML.T0010: ML Supply Chain Compromise",
           "CWE-95: Eval Injection",
         ),

@@ -1,3 +1,4 @@
+import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useEffect, useState } from "react";
 import {
   Upload,
@@ -571,12 +572,12 @@ export function ScanPage({
                     Open AISBOM Explorer <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 )}
-                <a
+                <ScanExportLink
                   href={`/api/scans/${encodeURIComponent(hubResult.model_scan_summary.primary_scan_id)}/bundle?format=cyclonedx`}
                   className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1"
                 >
                   <Download className="w-3 h-3" /> JSON
-                </a>
+                </ScanExportLink>
               </div>
             </div>
 

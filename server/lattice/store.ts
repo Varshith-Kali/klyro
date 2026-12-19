@@ -1025,7 +1025,7 @@ export class LatticeEngine {
           agreement_score: undefined,
           provenance_tools: ["redteam-v2"],
           disagreement: false,
-          tags: [tr.category, "LLM01: Prompt Injection", "AML.T0051: LLM Prompt Injection"],
+          tags: [tr.category, "LLM01:2025 Prompt Injection", "AML.T0051: LLM Prompt Injection"],
           meta: {
             probe_id: tr.probe_id,
             seed: input.seed,

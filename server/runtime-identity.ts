@@ -19,8 +19,9 @@ export function runtimeIdentity(root:string){
     }
   };
   if(fs.existsSync(path.join(root,"server")))visit(path.join(root,"server"));
+  if(fs.existsSync(path.join(root,"shared")))visit(path.join(root,"shared"));
   if(fs.existsSync(path.join(root,"server.ts")))files.push(path.join(root,"server.ts"));
   const hash=crypto.createHash("sha256");
   for(const file of files.sort())hash.update(path.relative(root,file).replaceAll("\\","/")).update("\0").update(fs.readFileSync(file)).update("\0");
-  return {revision,working_tree_dirty:dirty,backend_source_sha256:hash.digest("hex"),backend_source_files:files.length,started_at:new Date().toISOString(),scope:"BACKEND_TYPESCRIPT_SOURCE_AT_APP_CREATION_NOT_DEPENDENCY_ATTESTATION"};
+  return {revision,working_tree_dirty:dirty,backend_source_sha256:hash.digest("hex"),backend_source_files:files.length,started_at:new Date().toISOString(),scope:"BACKEND_AND_SHARED_TYPESCRIPT_SOURCE_AT_APP_CREATION_NOT_DEPENDENCY_ATTESTATION"};
 }

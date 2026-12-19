@@ -131,7 +131,7 @@ export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): Ex
       artifact_hash: fp.sha256,
       evidence: ["size_bytes=0", "failure_mode=FM-SCAN-01"],
       remediation: "Re-download or re-export the model file and verify its SHA-256 checksum.",
-      owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+      owasp_llm_top10: "LLM03:2025 Supply Chain",
       mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
       cwe: "CWE-345: Insufficient Verification of Data Authenticity",
     });
@@ -146,7 +146,7 @@ export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): Ex
       artifact_hash: fp.sha256,
       evidence: [`size_bytes=${bytes.length}`, "min_header_bytes=8", "failure_mode=FM-SCAN-01"],
       remediation: "Reject truncated SafeTensors artifacts before loading into inference runtimes.",
-      owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+      owasp_llm_top10: "LLM03:2025 Supply Chain",
       mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
       cwe: "CWE-20: Improper Input Validation",
     });
@@ -207,7 +207,7 @@ export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): Ex
         ],
         remediation:
           "Quarantine this artifact immediately. Never rely solely on file extensions; inspect magic bytes and convert untrusted formats to verified SafeTensors.",
-        owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+        owasp_llm_top10: "LLM03:2025 Supply Chain",
         mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
         cwe: "CWE-434: Unrestricted Upload of File with Dangerous Type",
       });
@@ -239,7 +239,7 @@ export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): Ex
           artifact_hash: fp.sha256,
           evidence: [`declared_header_len=${headerLen}`],
           remediation: "Reject SafeTensors artifacts with excessive metadata headers.",
-          owasp_llm_top10: "LLM10: Unbounded Consumption",
+          owasp_llm_top10: "LLM10:2025 Unbounded Consumption",
           mitre_atlas: "AML.T0029: Denial of ML Service",
           cwe: "CWE-770: Allocation of Resources Without Limits or Throttling",
         });
@@ -268,7 +268,7 @@ export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): Ex
                 artifact_hash: fp.sha256,
                 evidence: ["matched SSTI/script/override gadget inside SafeTensors __metadata__"],
                 remediation: "Strip untrusted template or script expressions from SafeTensors __metadata__.",
-                owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+                owasp_llm_top10: "LLM03:2025 Supply Chain",
                 mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
                 cwe: "CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine",
               });
@@ -294,7 +294,7 @@ export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): Ex
                   artifact_hash: fp.sha256,
                   evidence: [`tensor=${escapeLogControlChars(k)}, offsets=[${offsets[0]},${offsets[1]}], payload_len=${payloadLen}`],
                   remediation: "Reject malformed SafeTensors tensor offset table before loading.",
-                  owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+                  owasp_llm_top10: "LLM03:2025 Supply Chain",
                   mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
                   cwe: "CWE-125: Out-of-bounds Read",
                 });
@@ -327,7 +327,7 @@ export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): Ex
                 `tensor_b=${escapeLogControlChars(curr.name)}:[${curr.start},${curr.end}]`,
               ],
               remediation: "Reject SafeTensors files with overlapping tensor offset ranges.",
-              owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+              owasp_llm_top10: "LLM03:2025 Supply Chain",
               mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
               cwe: "CWE-787: Out-of-bounds Write",
             });
@@ -357,7 +357,7 @@ export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): Ex
               artifact_hash: fp.sha256,
               evidence: [`trailing_offset=${trailingStart}`, `trailing_bytes=${trailing.length}`],
               remediation: "Quarantine polyglot artifacts with trailing executable/archive payloads beyond declared tensor bounds.",
-              owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+              owasp_llm_top10: "LLM03:2025 Supply Chain",
               mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
               cwe: "CWE-434: Unrestricted Upload of File with Dangerous Type",
             });
@@ -395,7 +395,7 @@ export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): Ex
           artifact_hash: fp.sha256,
           evidence: [`nested_entry=${escapeLogControlChars(entryName)}, offset=${offset}`],
           remediation: "Flatten or unpack nested archives in an isolated sandbox before scanning and deployment.",
-          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+          owasp_llm_top10: "LLM03:2025 Supply Chain",
           mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
           cwe: "CWE-502: Deserialization of Untrusted Data",
         });
@@ -432,7 +432,7 @@ export function staticInspectBytesV2(fp: ArtifactFingerprint, bytes: Buffer): Ex
           artifact_hash: fp.sha256,
           evidence: [`cd_entry=${escapeLogControlChars(entryName)}, unix_mode=0${((extAttr >>> 16) & 0xffff).toString(8)}`],
           remediation: "Reject model archives containing symbolic links; symlinks can escape extraction directories.",
-          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+          owasp_llm_top10: "LLM03:2025 Supply Chain",
           mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
           cwe: "CWE-59: Improper Link Resolution Before File Access",
         });
@@ -810,7 +810,7 @@ export function inspectShardedModelIndex(
         "failure_mode=FM-SCAN-03",
       ],
       remediation: "Re-fetch model.safetensors.index.json and ensure valid JSON structure.",
-      owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+      owasp_llm_top10: "LLM03:2025 Supply Chain",
       mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
       cwe: "CWE-20: Improper Input Validation",
     };
@@ -848,7 +848,7 @@ export function inspectShardedModelIndex(
         "failure_mode=FM-SCAN-03",
       ],
       remediation: "Download all referenced weight shards and re-run the WARDEN scan on the complete model directory.",
-      owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+      owasp_llm_top10: "LLM03:2025 Supply Chain",
       mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
       cwe: "CWE-345: Insufficient Verification of Data Authenticity",
     };

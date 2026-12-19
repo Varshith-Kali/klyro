@@ -1,4 +1,4 @@
-export interface PayloadAnalysis {graphs_inspected?:number;nodes_inspected?:number;tensors_inspected?:number;operators?:string[];domains?:string[];external_tensors_declared?:number;semantic_onnx_checker?:string;non_tensor_or_padding_bytes?:number;status:string;bytes_read:number;tensor_bytes_observed?:number;numerically_checked_bytes?:number;opaque_dtype_bytes?:number;values_checked?:number;nan_values?:number;infinite_values?:number;reason?:string;}
+export interface PayloadAnalysis {inspection_profile?:string;layout_status?:string;graphs_inspected?:number;nodes_inspected?:number;tensors_inspected?:number;operators?:string[];domains?:string[];external_tensors_declared?:number;semantic_onnx_checker?:string;non_tensor_or_padding_bytes?:number;status:string;bytes_read:number;tensor_bytes_observed?:number;numerically_checked_bytes?:number;opaque_dtype_bytes?:number;values_checked?:number;nan_values?:number;infinite_values?:number;reason?:string;}
 export type Severity = "info" | "low" | "medium" | "high" | "critical";
 export interface CloudflareBudget {
   requests:number; request_cap:number; reserved_neurons:number; budget_neurons:number;
@@ -103,9 +103,17 @@ export interface CycloneDxAiSbom {
     summary: string;
   }>;
   osv_cache_status?: {
-    status: "offline_cache" | "live_checked" | "not_configured";
+    status: "offline_cache" | "live_checked" | "not_configured" | "partial";
     updated_at: string | null;
     advisory_count: number;
+    query_scope?:string;
+    declared_packages?:number;
+    queried_packages?:number;
+    completed_packages?:number;
+    unresolved_constraints?:number;
+    incomplete_packages?:number;
+    package_results?:Array<{ecosystem:string;name:string;version:string;freshness:string;error?:string}>;
+    warnings?:string[];
   };
 }
 
@@ -584,6 +592,15 @@ export function setAuthToken(token: string | null) {
   inMemoryBearerToken = token;
 }
 
+export async function fetchScanExport(scanId:string,format:string):Promise<Blob>{
+  if(!scanId||!["json","sarif","cyclonedx","attestation","html"].includes(format))throw new Error("Choose a saved scan and supported export format.");
+  const headers=new Headers();
+  if(inMemoryBearerToken)headers.set("Authorization",`Bearer ${inMemoryBearerToken}`);
+  const response=await fetch(`${API_BASE}/api/scans/${encodeURIComponent(scanId)}/bundle?format=${format}`,{headers,redirect:"error"});
+  if(!response.ok)throw new ApiError(response.status,response.status===401?"Sign in again to download this private scan export.":`Export failed (HTTP ${response.status}).`);
+  return response.blob();
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -1052,6 +1069,7 @@ export interface DiagnosticsSnapshot {
 }
 
 export interface RedTeamV2RunRecord {
+  transcripts?:Array<{probe_id:string;category:string;status:string;error_kind:string|null;judge_reason:string;evidence_basis?:string;response_redacted:string;turn?:number}>;
   garak_profile?:"dan11"|"dan_classic";
   target_profile?:TargetProbeProfile;
   probe_plan?:{plan_sha256:string;selected_categories:string[];rows:Array<{category:string;status:string;reason:string}>;limitations:string[]};

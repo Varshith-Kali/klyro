@@ -10,7 +10,8 @@ export type OsvFreshnessState =
   | "no_vulnerabilities_found"
   | "not_queried"
   | "data_stale"
-  | "offline_snapshot";
+  | "offline_snapshot"
+  | "partial";
 
 export interface OsvQueryPackage {
   ecosystem: OsvEcosystem;
@@ -44,6 +45,7 @@ export interface OsvVulnerabilityRecord {
   published?: string;
   modified?: string;
   affected: OsvAffectedEntry[];
+  withdrawn?: string;
 }
 
 export interface OsvPackageEvaluation {
@@ -344,7 +346,7 @@ export async function queryOsvBatch(
           cacheHits++;
           results[i] = {
             ...parsed,
-            freshness: parsed.advisories.length > 0 ? "live_cached" : "no_vulnerabilities_found",
+            freshness: parsed.freshness === "partial" ? "partial" : parsed.advisories.length > 0 ? "live_cached" : "no_vulnerabilities_found",
             fetched_at: cached.fetched_at,
           };
           continue;
@@ -395,13 +397,36 @@ export async function queryOsvBatch(
           timeoutMs,
         )) as { results?: Array<{ vulns?: Array<{ id: string; modified?: string }> }> };
 
-        const batchEntries = batchResp.results || [];
+        if(!Array.isArray(batchResp?.results)||batchResp.results.length!==toFetch.length)throw new Error("OSV batch result cardinality does not match requested packages");
+        const parsePage=(raw:unknown)=>{
+          if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error("Invalid OSV result entry");
+          const page=raw as {vulns?:Array<{id:string}>;next_page_token?:string};
+          if(page.vulns!==undefined&&(!Array.isArray(page.vulns)||page.vulns.some(v=>!v||typeof v.id!=="string"||!v.id||v.id.length>256)))throw new Error("Invalid OSV advisory list");
+          if(page.next_page_token!==undefined&&(typeof page.next_page_token!=="string"||page.next_page_token.length>8192))throw new Error("Invalid OSV pagination token");
+          return {vulns:page.vulns||[],token:page.next_page_token||""};
+        };
+        const batchEntries=batchResp.results.map(raw=>({...parsePage(raw),incomplete:false}));
+        // Querybatch pagination preserves each package/version; never treat page one as complete.
+        for(let index=0;index<batchEntries.length;index++){
+          const entry=batchEntries[index],seen=new Set<string>();
+          try{
+            for(let page=0;entry.token;page++){
+              if(page>=8||seen.has(entry.token)||entry.vulns.length>4096)throw new Error("OSV pagination bound or repeated token reached");
+              seen.add(entry.token);const item=toFetch[index];
+              const next=await fetchJsonWithRetry(`${apiBase}/v1/querybatch`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({queries:[{package:{ecosystem:item.pkg.ecosystem,name:item.pkg.name},version:item.pkg.version,page_token:entry.token}]})},timeoutMs) as {results?:unknown[]};
+              if(!Array.isArray(next?.results)||next.results.length!==1)throw new Error("Invalid OSV pagination response cardinality");
+              const parsed=parsePage(next.results[0]);entry.vulns.push(...parsed.vulns);entry.token=parsed.token;
+            }
+          }catch(error){entry.incomplete=true;warnings.push(`osv_pagination_incomplete:${index}:${scrubSecrets(error instanceof Error?error.message:"failed")}`);}
+          entry.vulns=[...new Map(entry.vulns.map(v=>[v.id,v])).values()];
+        }
         const uniqueIds = new Set<string>();
         for (const entry of batchEntries) {
           for (const v of entry.vulns || []) {
             if (v.id) uniqueIds.add(v.id);
           }
         }
+        if(uniqueIds.size>4096)throw new Error("OSV advisory detail bound exceeded; query incomplete");
 
         // Fetch full advisory details with bounded concurrency (8)
         const detailsById = new Map<string, OsvVulnerabilityRecord>();
@@ -416,6 +441,7 @@ export async function queryOsvBatch(
                   { method: "GET" },
                   timeoutMs,
                 )) as Record<string, unknown>;
+                if(raw.id!==id||!Array.isArray(raw.affected))throw new Error("OSV advisory detail identity/schema mismatch");
                 detailsById.set(id, {
                   id,
                   aliases: Array.isArray(raw.aliases) ? (raw.aliases as string[]) : [],
@@ -424,6 +450,7 @@ export async function queryOsvBatch(
                   published: typeof raw.published === "string" ? raw.published : undefined,
                   modified: typeof raw.modified === "string" ? raw.modified : undefined,
                   affected: Array.isArray(raw.affected) ? (raw.affected as OsvAffectedEntry[]) : [],
+                  withdrawn:typeof raw.withdrawn==="string"?raw.withdrawn:undefined,
                 });
               } catch (err) {
                 warnings.push(`osv_vuln_detail_fetch_failed:${id}:${scrubSecrets(escapeLogControlChars(err instanceof Error ? err.message : "error"))}`);
@@ -438,11 +465,13 @@ export async function queryOsvBatch(
           const rawList = batchEntries[k]?.vulns || [];
           liveFetches++;
           const advisories: OsvPackageEvaluation["advisories"] = [];
+          let incomplete=batchEntries[k].incomplete;
           for (const stub of rawList) {
             const full = detailsById.get(stub.id);
             if (full) {
+              if(full.withdrawn)continue;
               // Confirm affected-range match locally as well as trusting OSV batch return
-              const confirmed = full.affected.length === 0 || isVersionAffectedByOsvRecord(item.pkg, full);
+              const confirmed = isVersionAffectedByOsvRecord(item.pkg, full);
               if (confirmed) {
                 advisories.push({
                   id: full.id,
@@ -453,11 +482,12 @@ export async function queryOsvBatch(
                 });
               }
             } else {
+              incomplete=true;
               advisories.push({
                 id: stub.id,
                 aliases: [],
-                severity: "medium",
-                summary: stub.id,
+                severity: "info",
+                summary: `Unverified OSV batch signal; advisory details/range validation unavailable: ${stub.id}`,
                 url: `https://osv.dev/vulnerability/${stub.id}`,
               });
             }
@@ -467,7 +497,7 @@ export async function queryOsvBatch(
             ecosystem: item.pkg.ecosystem,
             name: item.pkg.name,
             version: item.pkg.version,
-            freshness: advisories.length > 0 ? "live_cached" : "no_vulnerabilities_found",
+            freshness: incomplete ? "partial" : advisories.length > 0 ? "live_cached" : "no_vulnerabilities_found",
             fetched_at: nowIso,
             advisories,
           };
@@ -504,7 +534,8 @@ export async function queryOsvBatch(
   const finalResults = results.filter((r): r is OsvPackageEvaluation => r !== null);
   const states = new Set(finalResults.map((r) => r.freshness));
   let overallFreshness: OsvFreshnessState = "not_queried";
-  if (states.has("data_stale")) overallFreshness = "data_stale";
+  if (states.has("partial")||(states.has("not_queried")&&states.size>1)) overallFreshness = "partial";
+  else if (states.has("data_stale")) overallFreshness = "data_stale";
   else if (states.has("offline_snapshot")) overallFreshness = "offline_snapshot";
   else if (states.has("not_queried") && liveFetches === 0 && cacheHits === 0) overallFreshness = "not_queried";
   else if (finalResults.some((r) => r.advisories.length > 0)) overallFreshness = "live_cached";

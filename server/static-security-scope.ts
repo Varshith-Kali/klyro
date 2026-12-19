@@ -6,6 +6,8 @@ export function summarizeStaticScope(input:{listing_complete:boolean;inventory:A
  for(const file of selected){const result=scanned.get(file.path);
   if(!result){gaps.push({path:file.path,reason:input.skipped.find(skip=>skip.path===file.path)?.reason||"Selected artifact was not inspected"});continue;}
   if(result.coverage_class==="FULL")continue;
+  const payload=result.payload_analysis as {inspection_profile?:string;layout_status?:string}|undefined;
+  if(payload?.inspection_profile==="ONNX_EXTERNAL_TENSOR_LAYOUT"&&payload.layout_status==="DECLARED_REGIONS_VALIDATED")continue;
   if(/\.safetensors$/i.test(file.path)&&result.coverage_class==="HEADER_ONLY")continue;
   if(/\.(onnx|onnx_data)$/i.test(file.path)&&(result.payload_analysis as {status?:string})?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS")continue;
   gaps.push({path:file.path,reason:`${result.coverage_class||"UNKNOWN"}: required format inspection remains bounded or incomplete`});

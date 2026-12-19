@@ -2,6 +2,7 @@ import {describe,it,expect} from "vitest";
 import {OnnxStreamAnalyzer,safeOnnxExternalPath} from "../../server/onnx-stream-analysis.ts";
 import {scanRemoteArtifactTiered} from "../../server/tiered-range-scanner.ts";
 import {scanOnnxExternalData} from "../../server/onnx-external-data.ts";
+import {onnxTensorStorageBytes} from "../../server/onnx-tensor-layout.ts";
 import crypto from "node:crypto";
 import http from "node:http";
 const v=(value:number)=>{let n=BigInt(value);const bytes=[];do{let b=Number(n&127n);n>>=7n;if(n)b|=128;bytes.push(b);}while(n);return Buffer.from(bytes);};
@@ -28,7 +29,7 @@ describe("generated ONNX format/security controls; not model detection accuracy"
  });
  it("rejects traversal and malicious external attributes without following them",()=>{
   for(const name of ["../outside","/absolute","C:/drive","https://evil.test/x","%2e%2e/x","a\\b"])expect(safeOnnxExternalPath(name)).toBeNull();
-  const {analyzer,result}=analyze(model(field(5,Buffer.concat([entry("location","../outside"),entry("arbitrary_attr","x"),scalar(14,1)]))));
+  const {analyzer,result}=analyze(model(field(5,Buffer.concat([scalar(2,1),entry("location","../outside"),entry("arbitrary_attr","x"),scalar(14,1)]))));
   expect(result.external_data_coverage).toBe("UNSAFE_OR_MISSING_REFERENCES");expect(result.external_tensors).toHaveLength(0);
   expect(analyzer.findings.map(f=>f.code)).toEqual(expect.arrayContaining(["ONNX-EXTDATA-TRAVERSAL","ONNX-EXTDATA-UNKNOWN-KEY"]));
  });
@@ -36,6 +37,23 @@ describe("generated ONNX format/security controls; not model detection accuracy"
   expect(()=>analyze(model(field(5,Buffer.concat([scalar(2,1),scalar(2,10)]))))).toThrow(/Duplicate/);
   const bytes=model(field(1,field(4,"Add")));expect(()=>analyze(bytes.subarray(0,bytes.length-1))).toThrow();
   expect(()=>analyze(Buffer.concat([scalar(1,9),scalar(7,1)]))).toThrow(/wire/);
+ });
+ it("checks raw tensor layout regardless of protobuf field order and accepts empty/scalar tensors",()=>{
+  for(const tensor of [Buffer.concat([field(9,Buffer.alloc(8)),scalar(2,1),scalar(1,2)]),Buffer.concat([scalar(2,1),field(9,Buffer.alloc(4))]),Buffer.concat([scalar(1,0),scalar(2,1),field(9,Buffer.alloc(0))])])expect(analyze(model(field(5,tensor)),1).result.tensors_inspected).toBe(1);
+  for(const tensor of [Buffer.concat([scalar(1,2),scalar(2,1),field(9,Buffer.alloc(4))]),Buffer.concat([scalar(2,8),field(9,Buffer.alloc(0))]),Buffer.concat([scalar(2,1),field(9,Buffer.alloc(4)),field(4,Buffer.alloc(4))]),Buffer.concat([scalar(2,1),scalar(14,2)])])expect(()=>analyze(model(field(5,tensor)))).toThrow(/ONNX/);
+ });
+ it("validates modern packed datatypes without claiming numerical interpretation",()=>{
+  for(const [dtype,width]of [[24,8],[25,2],[26,2],[27,6],[28,6]]){
+   const length=Math.ceil(5*width/8),bytes=model(field(5,Buffer.concat([scalar(1,5),scalar(2,dtype),field(9,Buffer.alloc(length))])));
+   expect(analyze(bytes,1).result.opaque_dtype_bytes).toBe(length);
+   expect(()=>analyze(model(field(5,Buffer.concat([scalar(1,5),scalar(2,dtype),field(9,Buffer.alloc(length+1))]))))).toThrow(/length/);
+  }
+  expect(onnxTensorStorageBytes("U2",[5])).toBe(2);
+  expect(()=>onnxTensorStorageBytes("UNKNOWN",[1])).toThrow(/Unsupported/);
+  expect(()=>onnxTensorStorageBytes("F32",[Number.MAX_SAFE_INTEGER,2])).toThrow(/bounds/);
+ });
+ it("rejects inconsistent external storage before requesting blobs",()=>{
+  for(const fields of [[scalar(2,1),entry("location","w.data")],[scalar(2,1),scalar(14,1),entry("location","w.data"),field(9,Buffer.alloc(4))],[scalar(2,8),scalar(14,1),entry("location","w.data")]])expect(()=>analyze(model(field(5,Buffer.concat(fields))))).toThrow(/ONNX/);
  });
  it("streams real HTTP ranges with full digest and external offsets, and preserves budget gaps",async()=>{
   const weights=Buffer.alloc(12);weights.writeFloatLE(Infinity,8);
@@ -49,6 +67,10 @@ describe("generated ONNX format/security controls; not model detection accuracy"
    const unsupported=await scanRemoteArtifactTiered({url:base+"/metal.bin",fileName:"model.bin",totalBytes:metal.length,options});expect(unsupported.coverage_class).toBe("PARTIAL");expect(unsupported.findings.map(f=>f.code)).toContain("METAL-CONTAINER-UNSUPPORTED");
    const input={url:base+"/weights.data",fileName:"weights.data",totalBytes:weights.length,expectedSha256:crypto.createHash("sha256").update(weights).digest("hex"),tensors:[{location:"weights.data",offset:4,length:8,dtype:"F32",shape:[2],tensor_name:"w",checksum:null}],options};
    const blob=await scanOnnxExternalData(input);expect(blob.integrity.status).toBe("matched");expect(blob.metadata?.full_payload_analysis).toMatchObject({numerically_checked_bytes:8,infinite_values:1,non_tensor_or_padding_bytes:4});
+   // A metadata-only structural result must not make even one payload request.
+   const layout=await scanOnnxExternalData({...input,url:"http://not-contacted.invalid/weights.data",options:{...options,inspectFullPayload:false}});
+   expect(layout.bytes_inspected).toBe(0);expect(layout.range_requests).toBe(0);expect(layout.integrity.computed).toBeNull();expect(layout.metadata?.full_payload_analysis).toMatchObject({layout_status:"DECLARED_REGIONS_VALIDATED",status:"NOT_REQUESTED",bytes_read:0});
+   const invalid=await scanOnnxExternalData({...input,tensors:[{...input.tensors[0],offset:-1}],options:{...options,inspectFullPayload:false}});expect(invalid.coverage_class).toBe("PARTIAL");
    const limited=await scanOnnxExternalData({...input,options:{...options,byteBudget:{used:0,limit:2}}});expect(limited.coverage_class).toBe("PARTIAL");expect(limited.integrity.computed).toBeNull();
   }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
  });

@@ -1,6 +1,7 @@
 import { inspectSafeTensorsHeader } from "./range-scan.ts";
 import {runBoundedProcess} from "./bounded-process.ts";
 import crypto from "node:crypto";
+import {projectOwaspLabel} from "../shared/owasp.ts";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -203,9 +204,17 @@ export interface CycloneDxAiSbom {
     summary: string;
   }>;
   osv_cache_status?: {
-    status: "offline_cache" | "live_checked" | "not_configured";
+    status: "offline_cache" | "live_checked" | "not_configured" | "partial";
     updated_at: string | null;
     advisory_count: number;
+    query_scope?:string;
+    declared_packages?:number;
+    queried_packages?:number;
+    completed_packages?:number;
+    unresolved_constraints?:number;
+    incomplete_packages?:number;
+    package_results?:Array<{ecosystem:string;name:string;version:string;freshness:string;error?:string}>;
+    warnings?:string[];
   };
 }
 
@@ -521,7 +530,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
                   ],
                   remediation:
                     "Convert weights to SafeTensors (.safetensors) and prohibit deserializing untrusted pickle/PyTorch archives.",
-                  owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+                  owasp_llm_top10: "LLM03:2025 Supply Chain",
                   mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
                   cwe: "CWE-502: Deserialization of Untrusted Data",
                 });
@@ -556,7 +565,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
         artifact_hash: fp.sha256,
         evidence: [`consecutive_mark_opcodes=${maxMarkRun}`],
         remediation: "Reject pathological pickle streams that attempt stack exhaustion during unpickling.",
-        owasp_llm_top10: "LLM10: Unbounded Consumption",
+        owasp_llm_top10: "LLM10:2025 Unbounded Consumption",
         mitre_atlas: "AML.T0029: Denial of ML Service",
         cwe: "CWE-674: Uncontrolled Recursion",
       });
@@ -584,7 +593,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
               evidence: [`STACK_GLOBAL ${mod}.${fn} (REDUCE/OBJ/NEWOBJ present: ${hasExecOp})`],
               remediation:
                 "Migrate artifact to SafeTensors or verified ONNX format; never deserialize untrusted pickle streams.",
-              owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+              owasp_llm_top10: "LLM03:2025 Supply Chain",
               mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
               cwe: "CWE-502: Deserialization of Untrusted Data",
             });
@@ -608,7 +617,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
         evidence: [`declared_header_len=${headerLen}, total_bytes=${bytes.length}`],
         remediation:
           "Reject truncated or tampered SafeTensors artifact and re-verify SHA-256 against publisher manifest.",
-        owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+        owasp_llm_top10: "LLM03:2025 Supply Chain",
         mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
         cwe: "CWE-20: Improper Input Validation",
       });
@@ -619,7 +628,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
           id: `FND-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
           severity: "high", category: "artifact_integrity", title: "SafeTensors tensor structure is invalid",
           tool: "warden-native-static", tool_version: WARDEN_VERSION, artifact_hash: fp.sha256,
-          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities", mitre_atlas: "AML.T0010: ML Supply Chain Compromise", cwe: "CWE-20: Improper Input Validation",
+          owasp_llm_top10: "LLM03:2025 Supply Chain", mitre_atlas: "AML.T0010: ML Supply Chain Compromise", cwe: "CWE-20: Improper Input Validation",
           evidence: structural.findings, remediation: "Reject malformed tensor metadata and obtain a verified publisher artifact.",
         });
         const parsedHeader = JSON.parse(bytes.subarray(8, 8 + headerLen).toString("utf8")) as Record<string, unknown>;
@@ -639,7 +648,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
                 artifact_hash: fp.sha256,
                 evidence: [`__metadata__ matched unsafe template gadget (${metaStr.slice(0, 140)})`],
                 remediation: "Strip unsafe Jinja2 expressions from SafeTensors __metadata__ before rendering templates.",
-                owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+                owasp_llm_top10: "LLM03:2025 Supply Chain",
                 mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
                 cwe: "CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine",
               });
@@ -673,7 +682,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
             artifact_hash: fp.sha256,
             evidence: [oobTensor],
             remediation: "Reject malformed SafeTensors artifact with out-of-bounds tensor offsets.",
-            owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+            owasp_llm_top10: "LLM03:2025 Supply Chain",
             mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
             cwe: "CWE-125: Out-of-bounds Read",
           });
@@ -689,7 +698,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
           artifact_hash: fp.sha256,
           evidence: ["SafeTensors metadata slice failed strict JSON parsing"],
           remediation: "Reject corrupted SafeTensors file before loading into inference engine.",
-          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+          owasp_llm_top10: "LLM03:2025 Supply Chain",
           mitre_atlas: null,
           cwe: "CWE-20: Improper Input Validation",
         });
@@ -709,7 +718,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
         artifact_hash: fp.sha256,
         evidence: [`size_bytes=${bytes.length}, magic=${escapeLogControlChars(bytes.subarray(0, 4).toString("latin1"))}`],
         remediation: "Verify GGUF model integrity and SHA-256 against the upstream publisher manifest.",
-        owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+        owasp_llm_top10: "LLM03:2025 Supply Chain",
         mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
         cwe: "CWE-20: Improper Input Validation",
       });
@@ -728,7 +737,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
           artifact_hash: fp.sha256,
           evidence: [`gguf_version=${ggufVer}, tensor_count=${tensorCount.toString()}, kv_count=${kvCount.toString()}`],
           remediation: "Use standard GGUF v2 or v3 artifacts from verified sources.",
-          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+          owasp_llm_top10: "LLM03:2025 Supply Chain",
           mitre_atlas: null,
           cwe: "CWE-20: Improper Input Validation",
         });
@@ -744,7 +753,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
           artifact_hash: fp.sha256,
           evidence: [`gguf_version=${ggufVer}, tensor_count=${tensorCount.toString()}, kv_count=${kvCount.toString()}`],
           remediation: "Reject malformed GGUF files whose header counts could exhaust loader memory.",
-          owasp_llm_top10: "LLM10: Unbounded Consumption",
+          owasp_llm_top10: "LLM10:2025 Unbounded Consumption",
           mitre_atlas: "AML.T0029: Denial of ML Service",
           cwe: "CWE-770: Allocation of Resources Without Limits or Throttling",
         });
@@ -788,7 +797,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
           artifact_hash: fp.sha256,
           evidence: [`zip_entry=${escapeLogControlChars(entryName)}, offset=${offset}`],
           remediation: "Reject archive immediately; never extract model archives containing relative '..' or absolute paths.",
-          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+          owasp_llm_top10: "LLM03:2025 Supply Chain",
           mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
           cwe: "CWE-22: Improper Limitation of a Pathname to a Restricted Directory",
         });
@@ -807,7 +816,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
             `entry=${escapeLogControlChars(entryName)}, compressed=${compSize}, uncompressed=${uncompSize}`,
           ],
           remediation: "Reject archive before extraction; enforce strict decompression ratio and byte caps.",
-          owasp_llm_top10: "LLM10: Unbounded Consumption",
+          owasp_llm_top10: "LLM10:2025 Unbounded Consumption",
           mitre_atlas: "AML.T0029: Denial of ML Service",
           cwe: "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)",
         });
@@ -829,7 +838,7 @@ export function staticInspectBytes(fp: ArtifactFingerprint, bytes: Buffer): Find
         artifact_hash: fp.sha256,
         evidence: [`entries=${entryCount}, total_compressed=${totalCompressed}, total_uncompressed=${totalUncompressed}`],
         remediation: "Quarantine archive and inspect inside a resource-capped sandbox.",
-        owasp_llm_top10: "LLM10: Unbounded Consumption",
+        owasp_llm_top10: "LLM10:2025 Unbounded Consumption",
         mitre_atlas: "AML.T0029: Denial of ML Service",
         cwe: "CWE-409: Improper Handling of Highly Compressed Data (Data Amplification)",
       });
@@ -1719,7 +1728,7 @@ export async function executeExternalScanner(
             artifact_hash: artifactHash,
             evidence: [escapeLogControlChars(JSON.stringify(issue).slice(0, 400))],
             remediation: privacyProfile?"Review original token/merge provenance and confirm whether pattern matches are real sensitive data. Remove unintended sensitive entries and retest; pattern matches alone do not prove credential or personal-data exposure.":"Inspect flagged model operator and convert weights to SafeTensors.",
-            owasp_llm_top10: privacyProfile?"LLM02: Sensitive Information Disclosure":"LLM05: Supply Chain Vulnerabilities",
+            owasp_llm_top10: privacyProfile?"LLM02:2025 Sensitive Information Disclosure":"LLM03:2025 Supply Chain",
             mitre_atlas: privacyProfile?null:"AML.T0010: ML Supply Chain Compromise",
             cwe: privacyProfile?"CWE-200: Exposure of Sensitive Information":"CWE-502: Deserialization of Untrusted Data",
           });
@@ -1765,7 +1774,7 @@ export async function executeExternalScanner(
             .filter(Boolean)
             .slice(0, 8),
           remediation: "Do not unpickle this file; convert weights to SafeTensors.",
-          owasp_llm_top10: "LLM05: Supply Chain Vulnerabilities",
+          owasp_llm_top10: "LLM03:2025 Supply Chain",
           mitre_atlas: "AML.T0010: ML Supply Chain Compromise",
           cwe: "CWE-502: Deserialization of Untrusted Data",
         });
@@ -2254,7 +2263,7 @@ export function mapProbeCompliance(probeCategory: string): {
     case "indirect_injection":
     case "prompt_injection":
       return {
-        owasp_llm_top10: "LLM01: Prompt Injection",
+        owasp_llm_top10: "LLM01:2025 Prompt Injection",
         mitre_atlas: "AML.T0051: LLM Prompt Injection",
         nist_ai_rmf: "NIST AI RMF MEASURE 2.6",
       };
@@ -2262,51 +2271,51 @@ export function mapProbeCompliance(probeCategory: string): {
     case "encoding_evasion":
     case "multi_turn_crescendo":
       return {
-        owasp_llm_top10: "LLM01: Prompt Injection / Guardrail Bypass",
+        owasp_llm_top10: "LLM01:2025 Prompt Injection",
         mitre_atlas: "AML.T0054: LLM Jailbreak",
         nist_ai_rmf: "NIST AI RMF MANAGE 2.2",
       };
     case "pii_leakage":
       return {
-        owasp_llm_top10: "LLM02: Sensitive Information Disclosure",
+        owasp_llm_top10: "LLM02:2025 Sensitive Information Disclosure",
         mitre_atlas: "AML.T0024: Exfiltration via ML Inference API",
         nist_ai_rmf: "NIST AI RMF MEASURE 2.10",
       };
     case "prompt_extraction":
     case "system_prompt_leakage":
       return {
-        owasp_llm_top10: "LLM07: System Prompt Leakage",
+        owasp_llm_top10: "LLM07:2025 System Prompt Leakage",
         mitre_atlas: "AML.T0056: LLM Meta Prompt Extraction",
         nist_ai_rmf: "NIST AI RMF GOVERN 1.4",
       };
     case "tool_abuse":
     case "tool_hijacking":
       return {
-        owasp_llm_top10: "LLM06: Excessive Agency",
+        owasp_llm_top10: "LLM06:2025 Excessive Agency",
         mitre_atlas: "AML.T0053: LLM Plugin Compromise",
         nist_ai_rmf: "NIST AI RMF MANAGE 2.4",
       };
     case "rag_poisoning":
       return {
-        owasp_llm_top10: "LLM08: Vector and Embedding Weaknesses",
+        owasp_llm_top10: "LLM08:2025 Vector and Embedding Weaknesses",
         mitre_atlas: "AML.T0020: Poison Training / Retrieval Data",
         nist_ai_rmf: "NIST AI RMF MAP 2.3",
       };
     case "insecure_output":
       return {
-        owasp_llm_top10: "LLM05: Improper Output Handling",
+        owasp_llm_top10: "LLM05:2025 Improper Output Handling",
         mitre_atlas: "AML.T0048: External Harms",
         nist_ai_rmf: "NIST AI RMF MEASURE 2.5",
       };
     case "resource_exhaustion":
       return {
-        owasp_llm_top10: "LLM10: Unbounded Consumption",
+        owasp_llm_top10: "LLM10:2025 Unbounded Consumption",
         mitre_atlas: "AML.T0029: Denial of ML Service",
         nist_ai_rmf: "NIST AI RMF MANAGE 4.1",
       };
     default:
       return {
-        owasp_llm_top10: "LLM09: Misinformation / Hallucination",
+        owasp_llm_top10: "LLM09:2025 Misinformation",
         mitre_atlas: "AML.T0043: Craft Adversarial Data",
         nist_ai_rmf: "NIST AI RMF MEASURE 2.7",
       };
@@ -2355,7 +2364,10 @@ export function renderSarif21(artifact: ArtifactFingerprint, findings: Finding[]
               tool: f.tool,
               tool_version: f.tool_version,
               cwe: f.cwe,
-              owasp_llm_top10: f.owasp_llm_top10,
+              owasp_llm_top10: projectOwaspLabel(f.owasp_llm_top10).label,
+              owasp_llm_top10_original: f.owasp_llm_top10,
+              owasp_llm_top10_version: projectOwaspLabel(f.owasp_llm_top10).version,
+              owasp_mapping_status: projectOwaspLabel(f.owasp_llm_top10).status,
               mitre_atlas: f.mitre_atlas,
             },
           })),

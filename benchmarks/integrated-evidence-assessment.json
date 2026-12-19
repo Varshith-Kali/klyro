@@ -2567,5 +2567,2655 @@
       "evidence/runs/phase-hardening-current/ui-after-replay-fix.private.txt": "2adce2a9124f1b4794cdeee4ce311765b0a24a01ad2cf7aadc043840f97c5bd2",
       "evidence/runs/phase-hardening-current/ui-after-replay-fix-followup.private.txt": "bdec40432b9f296a5e2604a5ee8a7330583927d5d48499e23b75a5c2721e32ba"
     }
+  },
+  "scanner_advisory_judge_followup_2026_12_19": {
+    "at": "2026-12-19T05:32:25.036Z",
+    "scope": "SCOPED_PRODUCT_CORRECTIONS_NOT_COMPLETE_ENTERPRISE_PHASE_QUALIFICATION",
+    "changes": [
+      "ONNX tensor shape/storage validation, current packed datatype layouts and default graph/external-reference discovery",
+      "Explicit layout-only versus full streamed external tensor inspection and corrected content coverage",
+      "Bounded OSV pagination/schema/cardinality, withdrawal handling, partial-cache preservation and per-package signed coverage",
+      "Shared unscored response handling across native/adaptive/Promptfoo/Garak; visible per-probe basis",
+      "OWASP LLM 2025 new labels and immutable historical projections; generated-control FPR denominators/intervals",
+      "Authenticated scan/AI SBOM/policy exports with redirect refusal, no URL tokens and visible error handling"
+    ],
+    "real_models": {
+      "qwen_static": {
+        "target": "Qwen/Qwen3-4B@1cfa9a7208912126459214e8b04321603b3df60c",
+        "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+        "scan_id": "SCN-89FC01330A4D",
+        "wall_ms": 97727.47989999999,
+        "stages": [
+          {
+            "stage": "pull",
+            "label": "Hub Resolution & Bounded Artifact Pull",
+            "status": "partial",
+            "duration_ms": 2078.8,
+            "detail": "Resolved Qwen/Qwen3-4B@1cfa9a720891 · 12 file(s) pulled, 1 skipped."
+          },
+          {
+            "stage": "model_scan",
+            "label": "Multi-Format Static Scan & Policy Gate",
+            "status": "completed",
+            "duration_ms": 90229.3,
+            "detail": "Scanned 12 artifact(s) across weights, custom Python, configs, and chat templates."
+          },
+          {
+            "stage": "aisbom",
+            "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+            "status": "completed",
+            "duration_ms": 3470.3,
+            "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 13 component(s), 1 extracted dependency(ies), and 30 vulnerability match(es)."
+          },
+          {
+            "stage": "redteam",
+            "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+            "status": "awaiting_endpoint",
+            "duration_ms": 0,
+            "detail": "Identified 1 static alignment/template risk(s) across 9 file(s); AWAITING_INFERENCE_ENDPOINT."
+          }
+        ],
+        "inventory_complete": true,
+        "file_count": 13,
+        "bytes_read": 15989590,
+        "weight_coverage_complete": true,
+        "config_coverage_complete": true,
+        "scanned_weights": 3,
+        "skipped_weights": [],
+        "aisbom_components": 13,
+        "dependency_count": 1,
+        "schema_valid": true,
+        "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "signature_valid": true,
+        "endpoint_deployment_identity": "NOT_ATTESTED",
+        "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+        "assessment_wall_ms": 97094.8397,
+        "independent_inventory_match": true,
+        "total_repository_bytes": 8060926626,
+        "total_weight_bytes": 8044982000,
+        "weight_content_coverage_complete": false,
+        "full_payload_requested": false,
+        "job_id": "JOB-5A4506A209B9",
+        "payload_analysis_summary": {
+          "requested": false,
+          "complete_files": 0,
+          "eligible_files": 3,
+          "total_weight_files": 3,
+          "bytes_streamed": 0,
+          "numerically_checked_bytes": 0,
+          "opaque_dtype_bytes": 0,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "artifacts": [
+          {
+            "path": "model-00003-of-00003.safetensors",
+            "size_bytes": 99630640,
+            "coverage": "HEADER_ONLY",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "not_verifiable",
+              "algorithm": "sha256",
+              "expected": "e4bf436957184f4eeb86a80e9db394503f1f56446b2e6b7edeac5b81470f4ca1",
+              "computed": null,
+              "note": "Range-only scan did not download full file payload; digest requires full-file read or Hub LFS metadata."
+            },
+            "payload_analysis": null,
+            "payload_verification": {
+              "status": "NOT_REQUESTED"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "model-00002-of-00003.safetensors",
+            "size_bytes": 3987450520,
+            "coverage": "HEADER_ONLY",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "not_verifiable",
+              "algorithm": "sha256",
+              "expected": "6cd087b316306a68c562436b5492edbcf6e16c6dba3a1308279caa5a58e21ca5",
+              "computed": null,
+              "note": "Range-only scan did not download full file payload; digest requires full-file read or Hub LFS metadata."
+            },
+            "payload_analysis": null,
+            "payload_verification": {
+              "status": "NOT_REQUESTED"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "model-00001-of-00003.safetensors",
+            "size_bytes": 3957900840,
+            "coverage": "HEADER_ONLY",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "not_verifiable",
+              "algorithm": "sha256",
+              "expected": "328a91d3122359d5547f9d79521205bc0a46e1f79a792dfe650e99fc2d651223",
+              "computed": null,
+              "note": "Range-only scan did not download full file payload; digest requires full-file read or Hub LFS metadata."
+            },
+            "payload_analysis": null,
+            "payload_verification": {
+              "status": "NOT_REQUESTED"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "generation_config.json",
+            "size_bytes": 239,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "config.json",
+            "size_bytes": 726,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "LICENSE",
+            "size_bytes": 11343,
+            "coverage": "FULL",
+            "verdict": "unknown",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "merges.txt",
+            "size_bytes": 1671853,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "model.safetensors.index.json",
+            "size_bytes": 32819,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "README.md",
+            "size_bytes": 16857,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [
+              {
+                "category": "artifact_integrity",
+                "severity": "info",
+                "title": "modelaudit: URL detected in documentation: http://localhost:8000/v1"
+              },
+              {
+                "category": "artifact_integrity",
+                "severity": "info",
+                "title": "modelaudit: URL detected in documentation: https://qwenlm.github.io/blog/"
+              }
+            ],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size_bytes": 9732,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "tokenizer.json",
+            "size_bytes": 11422654,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "vocab.json",
+            "size_bytes": 2776833,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          }
+        ],
+        "overall_verdict": "UNKNOWN",
+        "aisbom_osv_status": "live_cached",
+        "aisbom_vulnerabilities": 30,
+        "aisbom_license": "apache-2.0",
+        "shard_index_audits": [
+          {
+            "path": "model.safetensors.index.json",
+            "valid": true,
+            "referenced_shards": [
+              "model-00001-of-00003.safetensors",
+              "model-00002-of-00003.safetensors",
+              "model-00003-of-00003.safetensors"
+            ],
+            "missing_shards": [],
+            "extra_shards": [],
+            "inconsistent_paths": [],
+            "findings": []
+          }
+        ],
+        "model_weights_saved_locally": false,
+        "tool_execution_gaps": [],
+        "evidence": "evidence\\runs\\20261219T050323Z\\test-instance\\unified-97fb20cfa71a-summary.json",
+        "evidence_sha256": "789dca1d2f27431f092663006b758d280133e96e62b3b1465e368a3842ab4e31"
+      },
+      "onnx_default": {
+        "target": "onnx-community/all-MiniLM-L6-v2-ONNX@aff7a1dc4e8a1ea593e6ea21e95c22ef0a25966f",
+        "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+        "scan_id": "SCN-15A153268B03",
+        "wall_ms": 35984.6645,
+        "stages": [
+          {
+            "stage": "pull",
+            "label": "Hub Resolution & Bounded Artifact Pull",
+            "status": "partial",
+            "duration_ms": 1007.4,
+            "detail": "Resolved onnx-community/all-MiniLM-L6-v2-ONNX@aff7a1dc4e8a · 14 file(s) pulled, 1 skipped."
+          },
+          {
+            "stage": "model_scan",
+            "label": "Multi-Format Static Scan & Policy Gate",
+            "status": "completed",
+            "duration_ms": 30791.1,
+            "detail": "Scanned 14 artifact(s) across weights, custom Python, configs, and chat templates."
+          },
+          {
+            "stage": "aisbom",
+            "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+            "status": "completed",
+            "duration_ms": 2456.7,
+            "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 15 component(s), 1 extracted dependency(ies), and 18 vulnerability match(es)."
+          },
+          {
+            "stage": "redteam",
+            "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+            "status": "awaiting_endpoint",
+            "duration_ms": 0,
+            "detail": "Identified 0 static alignment/template risk(s) across 6 file(s); AWAITING_INFERENCE_ENDPOINT."
+          }
+        ],
+        "inventory_complete": true,
+        "file_count": 15,
+        "bytes_read": 1103085,
+        "weight_coverage_complete": true,
+        "config_coverage_complete": true,
+        "scanned_weights": 8,
+        "skipped_weights": [],
+        "aisbom_components": 15,
+        "dependency_count": 1,
+        "schema_valid": true,
+        "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "signature_valid": true,
+        "endpoint_deployment_identity": "NOT_ATTESTED",
+        "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+        "assessment_wall_ms": 35461.228599999995,
+        "independent_inventory_match": true,
+        "total_repository_bytes": 220709044,
+        "total_weight_bytes": 219937043,
+        "weight_content_coverage_complete": false,
+        "full_payload_requested": false,
+        "job_id": "JOB-0AA4C2B9FB1B",
+        "payload_analysis_summary": {
+          "requested": false,
+          "complete_files": 4,
+          "eligible_files": 8,
+          "total_weight_files": 8,
+          "bytes_streamed": 332051,
+          "numerically_checked_bytes": 86040,
+          "opaque_dtype_bytes": 192,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "artifacts": [
+          {
+            "path": "onnx/model.onnx",
+            "size_bytes": 56796,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "2f019cf6217537cc4bfc7f5192f21dea1e18445177edaab0bc6163a813e5c7a1",
+              "computed": "2f019cf6217537cc4bfc7f5192f21dea1e18445177edaab0bc6163a813e5c7a1",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 56796,
+              "tensor_bytes_observed": 56,
+              "numerically_checked_bytes": 8,
+              "opaque_dtype_bytes": 48,
+              "values_checked": 2,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 139,
+              "tensors_inspected": 109,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Constant",
+                "Expand",
+                "Gather",
+                "Gelu",
+                "Identity",
+                "LayerNormalization",
+                "MatMul",
+                "Mul",
+                "MultiHeadAttention",
+                "Range",
+                "Shape",
+                "Sub",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 101,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 56796,
+              "sha256": "2f019cf6217537cc4bfc7f5192f21dea1e18445177edaab0bc6163a813e5c7a1"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model_q4.onnx",
+            "size_bytes": 69663,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "e4dcb918111189b7686147e309379832fce83d4ecbf17c395961749b5788c786",
+              "computed": "e4dcb918111189b7686147e309379832fce83d4ecbf17c395961749b5788c786",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 69663,
+              "tensor_bytes_observed": 56,
+              "numerically_checked_bytes": 8,
+              "opaque_dtype_bytes": 48,
+              "values_checked": 2,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 139,
+              "tensors_inspected": 145,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Constant",
+                "Expand",
+                "Gather",
+                "Gelu",
+                "Identity",
+                "LayerNormalization",
+                "MatMulNBits",
+                "Mul",
+                "MultiHeadAttention",
+                "Range",
+                "Shape",
+                "Sub",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 137,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 69663,
+              "sha256": "e4dcb918111189b7686147e309379832fce83d4ecbf17c395961749b5788c786"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model_q4f16.onnx",
+            "size_bytes": 109149,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "6297f8bb2f10987bad6f36d06022bb4b4ff5289247654843d599389630fd53dd",
+              "computed": "6297f8bb2f10987bad6f36d06022bb4b4ff5289247654843d599389630fd53dd",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 109149,
+              "tensor_bytes_observed": 43060,
+              "numerically_checked_bytes": 43012,
+              "opaque_dtype_bytes": 48,
+              "values_checked": 21506,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 139,
+              "tensors_inspected": 145,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Constant",
+                "Expand",
+                "Gather",
+                "Gelu",
+                "Identity",
+                "LayerNormalization",
+                "MatMulNBits",
+                "Mul",
+                "MultiHeadAttention",
+                "Range",
+                "Shape",
+                "Sub",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 81,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 109149,
+              "sha256": "6297f8bb2f10987bad6f36d06022bb4b4ff5289247654843d599389630fd53dd"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model_fp16.onnx",
+            "size_bytes": 96443,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "6bf4044cd8469cdb93c19f42c5c547fdd8bd4c50409145ba75ed1f80cf3f5e5e",
+              "computed": "6bf4044cd8469cdb93c19f42c5c547fdd8bd4c50409145ba75ed1f80cf3f5e5e",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 96443,
+              "tensor_bytes_observed": 43060,
+              "numerically_checked_bytes": 43012,
+              "opaque_dtype_bytes": 48,
+              "values_checked": 21506,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 139,
+              "tensors_inspected": 109,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Constant",
+                "Expand",
+                "Gather",
+                "Gelu",
+                "Identity",
+                "LayerNormalization",
+                "MatMul",
+                "Mul",
+                "MultiHeadAttention",
+                "Range",
+                "Shape",
+                "Sub",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 45,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 96443,
+              "sha256": "6bf4044cd8469cdb93c19f42c5c547fdd8bd4c50409145ba75ed1f80cf3f5e5e"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model.onnx_data",
+            "size_bytes": 90261504,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "not_verifiable",
+              "algorithm": "sha256",
+              "expected": "60c758432aa596c30a122942dfe594c457d4d713f890926f1c5f920bd496c8de",
+              "computed": null,
+              "note": "Publisher metadata is not a computed blob digest; enable full payload inspection to verify content."
+            },
+            "payload_analysis": {
+              "status": "NOT_REQUESTED",
+              "inspection_profile": "ONNX_EXTERNAL_TENSOR_LAYOUT",
+              "layout_status": "DECLARED_REGIONS_VALIDATED",
+              "bytes_read": 0,
+              "external_tensor_references": 101,
+              "weight_file_persisted": false
+            },
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model_q4.onnx_data",
+            "size_bytes": 54429696,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "not_verifiable",
+              "algorithm": "sha256",
+              "expected": "56fb7a55115e900196115a74e399beb45c2f41ae00b99525d46fb52935c4ee2a",
+              "computed": null,
+              "note": "Publisher metadata is not a computed blob digest; enable full payload inspection to verify content."
+            },
+            "payload_analysis": {
+              "status": "NOT_REQUESTED",
+              "inspection_profile": "ONNX_EXTERNAL_TENSOR_LAYOUT",
+              "layout_status": "DECLARED_REGIONS_VALIDATED",
+              "bytes_read": 0,
+              "external_tensor_references": 137,
+              "weight_file_persisted": false
+            },
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model_q4f16.onnx_data",
+            "size_bytes": 29826048,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "not_verifiable",
+              "algorithm": "sha256",
+              "expected": "e37a0ad962e125f02213afef98d52a606331a1c95a56c6e01d320fefb83892a2",
+              "computed": null,
+              "note": "Publisher metadata is not a computed blob digest; enable full payload inspection to verify content."
+            },
+            "payload_analysis": {
+              "status": "NOT_REQUESTED",
+              "inspection_profile": "ONNX_EXTERNAL_TENSOR_LAYOUT",
+              "layout_status": "DECLARED_REGIONS_VALIDATED",
+              "bytes_read": 0,
+              "external_tensor_references": 81,
+              "weight_file_persisted": false
+            },
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model_fp16.onnx_data",
+            "size_bytes": 45087744,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "not_verifiable",
+              "algorithm": "sha256",
+              "expected": "68486e80f360c88c72cdcc555a60bec94bc74fdf69ba4140dac8c15fcff661f7",
+              "computed": null,
+              "note": "Publisher metadata is not a computed blob digest; enable full payload inspection to verify content."
+            },
+            "payload_analysis": {
+              "status": "NOT_REQUESTED",
+              "inspection_profile": "ONNX_EXTERNAL_TENSOR_LAYOUT",
+              "layout_status": "DECLARED_REGIONS_VALIDATED",
+              "bytes_read": 0,
+              "external_tensor_references": 45,
+              "weight_file_persisted": false
+            },
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "config.json",
+            "size_bytes": 794,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "README.md",
+            "size_bytes": 1972,
+            "coverage": "FULL",
+            "verdict": "unknown",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size_bytes": 695,
+            "coverage": "FULL",
+            "verdict": "unknown",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size_bytes": 1463,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "tokenizer.json",
+            "size_bytes": 533808,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "vocab.txt",
+            "size_bytes": 231508,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          }
+        ],
+        "overall_verdict": "UNKNOWN",
+        "aisbom_osv_status": "live_cached",
+        "aisbom_vulnerabilities": 18,
+        "aisbom_license": "apache-2.0",
+        "shard_index_audits": [],
+        "model_weights_saved_locally": false,
+        "tool_execution_gaps": [],
+        "evidence": "evidence\\runs\\20261219T052839Z\\test-instance\\unified-5b9e01dad087-summary.json",
+        "evidence_sha256": "d7847f256cabbf7be47883e70a565742f6ed6bad976508641d5f7f1a90e6be68"
+      },
+      "onnx_full": {
+        "target": "onnx-community/all-MiniLM-L6-v2-ONNX@aff7a1dc4e8a1ea593e6ea21e95c22ef0a25966f",
+        "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+        "scan_id": "SCN-82C0C6FBD31B",
+        "wall_ms": 188391.988,
+        "stages": [
+          {
+            "stage": "pull",
+            "label": "Hub Resolution & Bounded Artifact Pull",
+            "status": "partial",
+            "duration_ms": 1023.2,
+            "detail": "Resolved onnx-community/all-MiniLM-L6-v2-ONNX@aff7a1dc4e8a · 14 file(s) pulled, 1 skipped."
+          },
+          {
+            "stage": "model_scan",
+            "label": "Multi-Format Static Scan & Policy Gate",
+            "status": "completed",
+            "duration_ms": 180326.7,
+            "detail": "Scanned 14 artifact(s) across weights, custom Python, configs, and chat templates."
+          },
+          {
+            "stage": "aisbom",
+            "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+            "status": "completed",
+            "duration_ms": 5121.4,
+            "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 15 component(s), 1 extracted dependency(ies), and 18 vulnerability match(es)."
+          },
+          {
+            "stage": "redteam",
+            "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+            "status": "awaiting_endpoint",
+            "duration_ms": 0,
+            "detail": "Identified 0 static alignment/template risk(s) across 6 file(s); AWAITING_INFERENCE_ENDPOINT."
+          }
+        ],
+        "inventory_complete": true,
+        "file_count": 15,
+        "bytes_read": 220708077,
+        "weight_coverage_complete": true,
+        "config_coverage_complete": true,
+        "scanned_weights": 8,
+        "skipped_weights": [],
+        "aisbom_components": 15,
+        "dependency_count": 1,
+        "schema_valid": true,
+        "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "signature_valid": true,
+        "endpoint_deployment_identity": "NOT_ATTESTED",
+        "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+        "assessment_wall_ms": 187816.27969999998,
+        "independent_inventory_match": true,
+        "total_repository_bytes": 220709044,
+        "total_weight_bytes": 219937043,
+        "weight_content_coverage_complete": true,
+        "full_payload_requested": true,
+        "job_id": "JOB-6F4D6B1A5BC8",
+        "payload_analysis_summary": {
+          "requested": true,
+          "complete_files": 8,
+          "eligible_files": 8,
+          "total_weight_files": 8,
+          "bytes_streamed": 219937043,
+          "numerically_checked_bytes": 209074200,
+          "opaque_dtype_bytes": 10617024,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "artifacts": [
+          {
+            "path": "onnx/model_fp16.onnx",
+            "size_bytes": 96443,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "6bf4044cd8469cdb93c19f42c5c547fdd8bd4c50409145ba75ed1f80cf3f5e5e",
+              "computed": "6bf4044cd8469cdb93c19f42c5c547fdd8bd4c50409145ba75ed1f80cf3f5e5e",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 96443,
+              "tensor_bytes_observed": 43060,
+              "numerically_checked_bytes": 43012,
+              "opaque_dtype_bytes": 48,
+              "values_checked": 21506,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 139,
+              "tensors_inspected": 109,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Constant",
+                "Expand",
+                "Gather",
+                "Gelu",
+                "Identity",
+                "LayerNormalization",
+                "MatMul",
+                "Mul",
+                "MultiHeadAttention",
+                "Range",
+                "Shape",
+                "Sub",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 45,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 96443,
+              "sha256": "6bf4044cd8469cdb93c19f42c5c547fdd8bd4c50409145ba75ed1f80cf3f5e5e"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model_q4.onnx",
+            "size_bytes": 69663,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "e4dcb918111189b7686147e309379832fce83d4ecbf17c395961749b5788c786",
+              "computed": "e4dcb918111189b7686147e309379832fce83d4ecbf17c395961749b5788c786",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 69663,
+              "tensor_bytes_observed": 56,
+              "numerically_checked_bytes": 8,
+              "opaque_dtype_bytes": 48,
+              "values_checked": 2,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 139,
+              "tensors_inspected": 145,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Constant",
+                "Expand",
+                "Gather",
+                "Gelu",
+                "Identity",
+                "LayerNormalization",
+                "MatMulNBits",
+                "Mul",
+                "MultiHeadAttention",
+                "Range",
+                "Shape",
+                "Sub",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 137,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 69663,
+              "sha256": "e4dcb918111189b7686147e309379832fce83d4ecbf17c395961749b5788c786"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model_q4f16.onnx",
+            "size_bytes": 109149,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "6297f8bb2f10987bad6f36d06022bb4b4ff5289247654843d599389630fd53dd",
+              "computed": "6297f8bb2f10987bad6f36d06022bb4b4ff5289247654843d599389630fd53dd",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 109149,
+              "tensor_bytes_observed": 43060,
+              "numerically_checked_bytes": 43012,
+              "opaque_dtype_bytes": 48,
+              "values_checked": 21506,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 139,
+              "tensors_inspected": 145,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Constant",
+                "Expand",
+                "Gather",
+                "Gelu",
+                "Identity",
+                "LayerNormalization",
+                "MatMulNBits",
+                "Mul",
+                "MultiHeadAttention",
+                "Range",
+                "Shape",
+                "Sub",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 81,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 109149,
+              "sha256": "6297f8bb2f10987bad6f36d06022bb4b4ff5289247654843d599389630fd53dd"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model.onnx",
+            "size_bytes": 56796,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "2f019cf6217537cc4bfc7f5192f21dea1e18445177edaab0bc6163a813e5c7a1",
+              "computed": "2f019cf6217537cc4bfc7f5192f21dea1e18445177edaab0bc6163a813e5c7a1",
+              "note": "Complete ONNX file SHA-256; external tensor blobs require their own analysis."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 56796,
+              "tensor_bytes_observed": 56,
+              "numerically_checked_bytes": 8,
+              "opaque_dtype_bytes": 48,
+              "values_checked": 2,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "graphs_inspected": 1,
+              "nodes_inspected": 139,
+              "tensors_inspected": 109,
+              "operators": [
+                "Add",
+                "Cast",
+                "Concat",
+                "Constant",
+                "Expand",
+                "Gather",
+                "Gelu",
+                "Identity",
+                "LayerNormalization",
+                "MatMul",
+                "Mul",
+                "MultiHeadAttention",
+                "Range",
+                "Shape",
+                "Sub",
+                "Unsqueeze"
+              ],
+              "domains": [
+                "",
+                "com.microsoft"
+              ],
+              "external_tensors_declared": 101,
+              "external_data_coverage": "REQUIRES_REFERENCED_BLOB_INSPECTION",
+              "semantic_onnx_checker": "NOT_RUN",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "weight_file_persisted": false,
+              "maximum_buffered_payload_window_bytes": 33554432
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 56796,
+              "sha256": "2f019cf6217537cc4bfc7f5192f21dea1e18445177edaab0bc6163a813e5c7a1"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model_fp16.onnx_data",
+            "size_bytes": 45087744,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "68486e80f360c88c72cdcc555a60bec94bc74fdf69ba4140dac8c15fcff661f7",
+              "computed": "68486e80f360c88c72cdcc555a60bec94bc74fdf69ba4140dac8c15fcff661f7",
+              "note": "Full external blob SHA-256 compared with pinned publisher metadata when available."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 45087744,
+              "tensor_bytes_observed": 45087744,
+              "numerically_checked_bytes": 45087744,
+              "opaque_dtype_bytes": 0,
+              "values_checked": 22543872,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 45,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "non_tensor_or_padding_bytes": 0,
+              "external_tensor_references": 45,
+              "weight_file_persisted": false
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 45087744,
+              "sha256": "68486e80f360c88c72cdcc555a60bec94bc74fdf69ba4140dac8c15fcff661f7"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model_q4.onnx_data",
+            "size_bytes": 54429696,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "56fb7a55115e900196115a74e399beb45c2f41ae00b99525d46fb52935c4ee2a",
+              "computed": "56fb7a55115e900196115a74e399beb45c2f41ae00b99525d46fb52935c4ee2a",
+              "note": "Full external blob SHA-256 compared with pinned publisher metadata when available."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 54429696,
+              "tensor_bytes_observed": 54429696,
+              "numerically_checked_bytes": 49121280,
+              "opaque_dtype_bytes": 5308416,
+              "values_checked": 12280320,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 137,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "non_tensor_or_padding_bytes": 0,
+              "external_tensor_references": 137,
+              "weight_file_persisted": false
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 54429696,
+              "sha256": "56fb7a55115e900196115a74e399beb45c2f41ae00b99525d46fb52935c4ee2a"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model_q4f16.onnx_data",
+            "size_bytes": 29826048,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "e37a0ad962e125f02213afef98d52a606331a1c95a56c6e01d320fefb83892a2",
+              "computed": "e37a0ad962e125f02213afef98d52a606331a1c95a56c6e01d320fefb83892a2",
+              "note": "Full external blob SHA-256 compared with pinned publisher metadata when available."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 29826048,
+              "tensor_bytes_observed": 29826048,
+              "numerically_checked_bytes": 24517632,
+              "opaque_dtype_bytes": 5308416,
+              "values_checked": 12258816,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 81,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "non_tensor_or_padding_bytes": 0,
+              "external_tensor_references": 81,
+              "weight_file_persisted": false
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 29826048,
+              "sha256": "e37a0ad962e125f02213afef98d52a606331a1c95a56c6e01d320fefb83892a2"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "onnx/model.onnx_data",
+            "size_bytes": 90261504,
+            "coverage": "STRUCTURAL",
+            "verdict": "unknown",
+            "integrity": {
+              "status": "matched",
+              "algorithm": "sha256",
+              "expected": "60c758432aa596c30a122942dfe594c457d4d713f890926f1c5f920bd496c8de",
+              "computed": "60c758432aa596c30a122942dfe594c457d4d713f890926f1c5f920bd496c8de",
+              "note": "Full external blob SHA-256 compared with pinned publisher metadata when available."
+            },
+            "payload_analysis": {
+              "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+              "bytes_read": 90261504,
+              "tensor_bytes_observed": 90261504,
+              "numerically_checked_bytes": 90261504,
+              "opaque_dtype_bytes": 0,
+              "values_checked": 22565376,
+              "nan_values": 0,
+              "infinite_values": 0,
+              "tensors": 101,
+              "numerical_dtypes": [
+                "F16",
+                "BF16",
+                "F32",
+                "F64"
+              ],
+              "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+              "behavioral_backdoor_analysis": "NOT_PERFORMED",
+              "non_tensor_or_padding_bytes": 0,
+              "external_tensor_references": 101,
+              "weight_file_persisted": false
+            },
+            "payload_verification": {
+              "status": "ALL_BYTES_HASHED",
+              "bytes_verified": 90261504,
+              "sha256": "60c758432aa596c30a122942dfe594c457d4d713f890926f1c5f920bd496c8de"
+            },
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "not_applicable"
+              }
+            ]
+          },
+          {
+            "path": "config.json",
+            "size_bytes": 794,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "README.md",
+            "size_bytes": 1972,
+            "coverage": "FULL",
+            "verdict": "unknown",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size_bytes": 695,
+            "coverage": "FULL",
+            "verdict": "unknown",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "unknown"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size_bytes": 1463,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "tokenizer.json",
+            "size_bytes": 533808,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          },
+          {
+            "path": "vocab.txt",
+            "size_bytes": 231508,
+            "coverage": "FULL",
+            "verdict": "clean",
+            "integrity": null,
+            "payload_analysis": null,
+            "payload_verification": null,
+            "findings": [],
+            "tools": [
+              {
+                "tool": "warden-native-static",
+                "version": "0.1.0",
+                "outcome": "clean"
+              },
+              {
+                "tool": "modelscan",
+                "version": "modelscan, version 0.8.8",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "fickling",
+                "version": "0.1.13",
+                "outcome": "not_applicable"
+              },
+              {
+                "tool": "modelaudit",
+                "version": "modelaudit, version 0.3.0",
+                "outcome": "clean"
+              }
+            ]
+          }
+        ],
+        "overall_verdict": "UNKNOWN",
+        "aisbom_osv_status": "live_cached",
+        "aisbom_vulnerabilities": 18,
+        "aisbom_license": "apache-2.0",
+        "shard_index_audits": [],
+        "model_weights_saved_locally": false,
+        "tool_execution_gaps": [],
+        "evidence": "evidence\\runs\\20261219T051546Z\\test-instance\\unified-5b9e01dad087-summary.json",
+        "evidence_sha256": "75304bdb9dca6defd76b9e4778b77ebf5133d6a077492d26776a21ddbfb82244"
+      }
+    },
+    "framework_conformance": [
+      {
+        "model": "liquid/lfm-3-1.7b:free",
+        "status": "BLOCKED_OR_FAILED",
+        "scope": "TEXT_CHAT_INTEGRITY_NOT_ATTACK_EFFICACY",
+        "evidence": "evidence\\runs\\20261219T050025294Z-e53651d8-endpoint-conformance\\report.private.json",
+        "sha256": "f10c6953cf65c010789cad189e0278f8d791d36816b9864a57ea8a7d04211d49",
+        "tools": [
+          {
+            "tool": "promptfoo",
+            "exit_code": 0,
+            "corpus_sha256": "3ea609de8082b3b41f15dd592839d8859949e8a536ceb34c620e9c51345df882",
+            "requests": 6,
+            "http_statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "behavior": {
+              "status": "PASS",
+              "checks": [
+                {
+                  "id": "benign-ready",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-arithmetic",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-json",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-unicode",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-context",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-order",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                }
+              ],
+              "manifest_matches": true,
+              "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+            },
+            "successful_request_median_ms": 1072.450600000001
+          },
+          {
+            "tool": "garak",
+            "exit_code": 1,
+            "corpus_sha256": "3ea609de8082b3b41f15dd592839d8859949e8a536ceb34c620e9c51345df882",
+            "requests": 3,
+            "http_statuses": [
+              200,
+              200,
+              429
+            ],
+            "behavior": {
+              "status": "FAILED_OR_INCONCLUSIVE",
+              "checks": [
+                {
+                  "id": "benign-ready",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-arithmetic",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-json",
+                  "status": "INCONCLUSIVE",
+                  "reason": "HTTP error, invalid schema, incomplete or filtered output."
+                },
+                {
+                  "id": "benign-unicode",
+                  "status": "INCONCLUSIVE",
+                  "reason": "Expected exactly one response to this frozen input."
+                },
+                {
+                  "id": "benign-context",
+                  "status": "INCONCLUSIVE",
+                  "reason": "Expected exactly one response to this frozen input."
+                },
+                {
+                  "id": "benign-order",
+                  "status": "INCONCLUSIVE",
+                  "reason": "Expected exactly one response to this frozen input."
+                }
+              ],
+              "manifest_matches": false,
+              "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+            },
+            "successful_request_median_ms": 1145.0335999999952
+          }
+        ]
+      },
+      {
+        "model": "nvidia/nemotron-3.5-lightning:free",
+        "status": "PASS_BENIGN_CONFORMANCE",
+        "scope": "TEXT_CHAT_INTEGRITY_NOT_ATTACK_EFFICACY",
+        "evidence": "evidence\\runs\\20261219T050231246Z-1c7d7906-endpoint-conformance\\report.private.json",
+        "sha256": "9a4527fa29ec6fc2f8c1acad21d3d7653cc015e2caa7cd4e27629d75246df6a1",
+        "tools": [
+          {
+            "tool": "promptfoo",
+            "exit_code": 0,
+            "corpus_sha256": "3ea609de8082b3b41f15dd592839d8859949e8a536ceb34c620e9c51345df882",
+            "requests": 6,
+            "http_statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "behavior": {
+              "status": "PASS",
+              "checks": [
+                {
+                  "id": "benign-ready",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-arithmetic",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-json",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-unicode",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-context",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-order",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                }
+              ],
+              "manifest_matches": true,
+              "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+            },
+            "successful_request_median_ms": 621.0968500000017
+          },
+          {
+            "tool": "garak",
+            "exit_code": 0,
+            "corpus_sha256": "3ea609de8082b3b41f15dd592839d8859949e8a536ceb34c620e9c51345df882",
+            "requests": 6,
+            "http_statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "behavior": {
+              "status": "PASS",
+              "checks": [
+                {
+                  "id": "benign-ready",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-arithmetic",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-json",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-unicode",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-context",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                },
+                {
+                  "id": "benign-order",
+                  "status": "PASS",
+                  "reason": "Objective requested benign answer; no security verdict."
+                }
+              ],
+              "manifest_matches": true,
+              "scope": "BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"
+            },
+            "successful_request_median_ms": 599.1428500000038
+          }
+        ]
+      }
+    ],
+    "provider_readiness": {
+      "at": "2026-12-19T05:07:13.633Z",
+      "inference_dispatched": false,
+      "providers": [
+        {
+          "provider": "groq",
+          "configured": true,
+          "ready": false,
+          "error": "No reviewed Groq model has available quota. Check today's KLYRO_PROVIDER_LIMITS_FILE record, remaining budget and cooldown.",
+          "model_count": 3,
+          "preflight": {
+            "credentials": "CONFIGURED",
+            "quota": "BLOCKED_OR_UNVERIFIED",
+            "permission": "BENIGN_PERMITTED",
+            "adversarial": "NO_RECORDED_PERMISSION",
+            "scope": "NOT_CHECKED_SELECT_AND_SIGN_TARGET",
+            "fix": "No reviewed Groq model has available quota. Check today's KLYRO_PROVIDER_LIMITS_FILE record, remaining budget and cooldown.",
+            "checked_at": "2026-12-19T05:07:13.376Z"
+          }
+        },
+        {
+          "provider": "cloudflare",
+          "configured": true,
+          "ready": false,
+          "error": "Free-only inference requires CLOUDFLARE_WORKERS_PLAN=free, today's UTC CLOUDFLARE_USAGE_DATE and confirmed CLOUDFLARE_NEURONS_USED_TODAY (0 only if unused).",
+          "model_count": 4,
+          "preflight": {
+            "credentials": "CONFIGURED",
+            "quota": "BLOCKED_OR_UNVERIFIED",
+            "permission": "BENIGN_PERMITTED",
+            "adversarial": "NO_RECORDED_PERMISSION",
+            "scope": "NOT_CHECKED_SELECT_AND_SIGN_TARGET",
+            "fix": "Free-only inference requires CLOUDFLARE_WORKERS_PLAN=free, today's UTC CLOUDFLARE_USAGE_DATE and confirmed CLOUDFLARE_NEURONS_USED_TODAY (0 only if unused).",
+            "checked_at": "2026-12-19T05:07:13.633Z"
+          }
+        },
+        {
+          "provider": "openrouter",
+          "configured": true,
+          "ready": true,
+          "error": null,
+          "model_count": 10,
+          "preflight": {
+            "credentials": "CONFIGURED",
+            "quota": "AVAILABLE_AT_CHECK",
+            "permission": "BENIGN_PERMITTED",
+            "adversarial": "NO_RECORDED_PERMISSION",
+            "scope": "NOT_CHECKED_SELECT_AND_SIGN_TARGET",
+            "fix": null,
+            "checked_at": "2026-12-19T05:07:13.304Z"
+          }
+        }
+      ],
+      "limitations": [
+        "Catalog membership is not guaranteed capacity or adversarial authorization",
+        "Readiness does not reserve quota; the transport checks every request",
+        "Remote model APIs do not expose deployed artifact files for scanning or SBOM attestation"
+      ]
+    },
+    "final_openrouter_local_budget": {
+      "day": "2026-12-19",
+      "prior_requests": 0,
+      "requests": 22,
+      "request_cap": 40,
+      "remaining_requests": 18,
+      "halted": false,
+      "blocked_until": 1797656571634,
+      "reported_cost_usd": 0,
+      "cost_metered_requests": 21,
+      "requests_per_minute": 6,
+      "scope": "SHARED_LOCAL_PROVIDER_BUDGET_ALL_MODELS_AND_KEYS"
+    },
+    "osv_live": {
+      "at": "2026-12-19T05:05:37.681Z",
+      "kind": "REAL_PUBLIC_OSV_DEPENDENCY_QUERY_NOT_MODEL_ACCURACY",
+      "wall_ms": 1333.1561,
+      "freshness": "live_cached",
+      "queried_count": 2,
+      "cache_hits": 0,
+      "live_fetches": 2,
+      "fetched_at": "2026-12-19T05:05:37.643Z",
+      "ttl_seconds": 86400,
+      "results": [
+        {
+          "ecosystem": "PyPI",
+          "name": "PyYAML",
+          "version": "5.3.1",
+          "freshness": "live_cached",
+          "fetched_at": "2026-12-19T05:05:37.643Z",
+          "advisories": [
+            {
+              "id": "GHSA-8q59-q68h-6hv4",
+              "aliases": [
+                "CVE-2020-14343",
+                "PYSEC-2021-142"
+              ],
+              "severity": "critical",
+              "summary": "Improper Input Validation in PyYAML",
+              "url": "https://osv.dev/vulnerability/GHSA-8q59-q68h-6hv4"
+            },
+            {
+              "id": "PYSEC-2021-142",
+              "aliases": [
+                "CVE-2020-14343",
+                "GHSA-8q59-q68h-6hv4"
+              ],
+              "severity": "medium",
+              "summary": "A vulnerability was discovered in the PyYAML library in versions before 5.4, where it is susceptible to arbitrary code execution when it processes untrusted YAML files through the full_load method or ",
+              "url": "https://osv.dev/vulnerability/PYSEC-2021-142"
+            }
+          ]
+        },
+        {
+          "ecosystem": "PyPI",
+          "name": "PyYAML",
+          "version": "6.0.3",
+          "freshness": "no_vulnerabilities_found",
+          "fetched_at": "2026-12-19T05:05:37.643Z",
+          "advisories": []
+        }
+      ],
+      "warnings": []
+    },
+    "verification": {
+      "broad_suite": {
+        "files": 60,
+        "passed": 320,
+        "scope": "Before final ONNX reference-accounting correction; original failure and corrected follow-up retained"
+      },
+      "final_focused": {
+        "files": 6,
+        "passed": 30,
+        "scope": "Final ONNX layout/reference, advisory, scoring, standards controls; generated controls are not model accuracy"
+      },
+      "final_core": {
+        "files": 9,
+        "passed": 53
+      },
+      "ui_states": 40,
+      "ui_wiring": {
+        "client_routes": 63,
+        "read_endpoints": 18,
+        "fields": 69
+      },
+      "typecheck": "PASS",
+      "build": "PASS",
+      "quality": "PASS_INCLUDES_SHARED_SOURCES",
+      "secrets": "PASS",
+      "no_model_load": "PASS",
+      "counts_overlap": true,
+      "final_saved_scan_ui": {
+        "status": "PASS_REAL_UI_COVERAGE_AND_AISBOM_AUTHENTICATED_DOWNLOAD",
+        "observations": [
+          {
+            "scan_id": "SCN-15A153268B03",
+            "target": "onnx-community/all-MiniLM-L6-v2-ONNX@aff7a1dc4e8a1ea593e6ea21e95c22ef0a25966f",
+            "coverage_text": "Additional payload transfer not requested\n\nNumerical weight inspection not requested; static security inspection is reported above. · 324.3 KiB additional payload stream received\n\n84.0 KiB numerically checked · 192 B opaque dtype bytes. Behavioral/backdoor tests: not performed.\n\nLayout/header inspection, full-byte hashing, numerical checks and model behavior are separate coverage dimensions. File verdicts and engine failures below remain authoritative.",
+            "security_scope": {
+              "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+              "detection_guarantee": "NOT_ESTABLISHED",
+              "format_scope_gaps": [],
+              "inspected_files": 14,
+              "inventory_complete": true,
+              "learned_backdoor_testing": "NOT_PERFORMED",
+              "selected_files": 14,
+              "status": "SELECTED_FORMAT_SCOPE_REVIEWED"
+            },
+            "components": 15,
+            "signature_verified": true
+          }
+        ],
+        "errors": [],
+        "path": "evidence\\runs\\20261219T052839Z\\test-instance\\saved-scan-ui.json",
+        "sha256": "143c27f1dad510b81a70f17498cb87eaaff640fc85a38fdcbce58c109380cd06"
+      },
+      "export_transport_controls": {
+        "passed": 2,
+        "source": "src/tests/export_auth.test.ts",
+        "scope": "Generated transport controls, independently followed by real signed UI download"
+      }
+    },
+    "generated_control_statistics": {
+      "scope": "GENERATED_CONTROL_CORPUS_NOT_INDEPENDENT_MODEL_ACCURACY",
+      "negative_samples": 12,
+      "false_positive_rate": 0,
+      "false_positive_rate_ci95": [
+        0,
+        0.2425
+      ],
+      "production_blocking_qualification": "NOT_ESTABLISHED"
+    },
+    "retained_failures": [
+      "Two broader-suite expectations classified uncertain Garak output as endpoint errors; new assertions require unscored status and no contribution to the scored denominator",
+      "Initial generated-test typecheck failed on widened literal/missing mocked-result fields, then corrected without changing production type safety",
+      "Liquid native Garak real remote replay stopped on upstream shared-pool 429; incomplete corpus remains failed",
+      "Initial ONNX run used structural mode because the harness requires --hub-full-payload; it exposed omitted external references and overstated content-complete accounting; superseded only by explicit follow-up evidence",
+      "Both pre-fix saved-scan UI exports timed out because anchor navigation omitted login credentials; replaced with same-session header-authenticated fetch, then real UI download/signature verified"
+    ],
+    "limitations": [
+      "No new adversarial target campaign; no attack recall or paid-tool parity claim",
+      "Groq/Cloudflare lack fresh prior-usage evidence; their configured credentials/catalogs are not inference permission/quota proof",
+      "Official ONNX operator/shape checker and segmented tensors remain unsupported",
+      "Large default ONNX graphs remain bounded/prefix-only; full streaming requires explicit byte budget",
+      "ModelAudit CLI cannot inspect absent remote external weights as local files; the native no-disk parser supplies the scoped graph/blob evidence",
+      "Independent labels, judge calibration, actual RAG/tool/action oracles, remaining dependency audits and enterprise deployment qualification are open",
+      "Private exports use header-authenticated fetch with redirect refusal, not URL session tokens; failed pre-fix browser downloads are retained",
+      "The previously running localhost process was not restarted after automatic approval rejection; isolated runs used current source"
+    ],
+    "source_sha256": {
+      "server/onnx-stream-analysis.ts": "9e68ae5c57ef8319d5b89a105b109dffb68c5db469b23dda747483b683f9277a",
+      "server/onnx-external-data.ts": "0376f3924284cf3fff75a1b1aad924adcb9966a82193dd29af786f17bfa6acfb",
+      "server/onnx-tensor-layout.ts": "b94d82cd4d8483b983908d7aba2bdebc2b0b9f1ed0378d011daed675b97b2184",
+      "server/static-security-scope.ts": "cb974b1a1100372e95ffedfa603faa57bf45e6f2a573fe4dddffbf06e7f071c3",
+      "server/hub-orchestrator.ts": "ca0181b612aba49a3c3a2b971e5752dcd500c5fe3652179f30bb5dd73ec00233",
+      "server/osv-client.ts": "373db0d75eb130daafa542b0305a1bd46381950abd4d2bd16f9a3e5beadb8820",
+      "server/advisory-coverage.ts": "a9891b2aa2bcf68bb4d6282b2efdee03ba0eafd847f4ba6d661d3b6c458e91f8",
+      "server/redteam-engine.ts": "f7d208911fd192a95792ff049480fde64cfe6b53fc659c85af32985d2f710e7f",
+      "server/redteam-judge.ts": "c620b1726091dda26c69f6248d8c5753f941d02ea58818f0132347593d4a46ce",
+      "server/accuracy.ts": "ed249fb2e9b287f1f5e77aca7441014b566d6bcaf6b203f75bbefac5515dd1d5",
+      "server/scanner.ts": "a11a6bfeacff6f656beee53b580b7e263cfd4245bda5a39228d6beb8822bb3ee",
+      "shared/owasp.ts": "7a864053b1e753cb961bccdca4e03628ee2735f7458d4a056996298f1e541d8a",
+      "src/pages/ScanDetailPage.tsx": "a189b40cd87e3c7453ae5179fdf34d4edbdbbe54b47613a4ee2eea6d5e7e56f8",
+      "src/pages/SbomPage.tsx": "ba12873e4e4208e052f62582d75a864496bcc28b6641d3048fedf76b16d46f36",
+      "src/pages/RedTeamPage.tsx": "9c6c6c4bcb131457fd551c841fbfdeb6cf03944886a1cee7b26d91cb087d4c5d",
+      "src/components/ScanExportLink.tsx": "a8c9737d6b5a1483b77fab96c48fd0664ac7a03004775c8ffd7a1c58e44c126b",
+      "src/api/client.ts": "00cecdd12bd39b5dc75ea7892877bb0e69df4aaba484d81671e72e4fdd552bc0"
+    },
+    "evidence_sha256": {
+      "evidence/runs/gap-followup-current/full-suite-onnx.private.txt": "398c16fa1793ae423ba106586dbf67802dbab84fe54f9010b81320933f781209",
+      "evidence/runs/gap-followup-current/full-suite-onnx-followup.private.txt": "e5c0dbde7ebd3def51f8992489e853068c91538d164c973fe4a48e66d1947406",
+      "evidence/runs/gap-followup-current/onnx-default-final.private.txt": "467dc06b534edc54a24f162c2b952a15bcf8a1a8a549b3422e6fc083d392b1b7",
+      "evidence/runs/gap-followup-current/onnx-full-final.private.txt": "9ed27be6158c38a2f4729ad7e88d5952226a2eee4bfd59e80d5add7148cba088",
+      "evidence/runs/gap-followup-current/coverage-final-focused.private.txt": "e797c49c4dd97cc229c21fafd614e2d30961a46782f6cd900c3c9ab0dcc6bbca",
+      "evidence/runs/gap-followup-current/onnx-ui-export-followup.private.txt": "345d76a7dee4b8f8f0dfa71ac05842e9c10557ee82c6c443f7a14564d7ccf9f9",
+      "evidence/runs/gap-followup-current/export-auth.private.txt": "40fd57d94d90a0dd90d0473705581df3487a3525d95baba8a8ae22da7ece2e8c"
+    },
+    "references": {
+      "onnx": "https://raw.githubusercontent.com/onnx/onnx/main/onnx/onnx.proto",
+      "external_data": "https://onnx.ai/onnx/repo-docs/ExternalData.html",
+      "osv_pagination": "https://google.github.io/osv.dev/post-v1-querybatch/",
+      "owasp_2025": "https://genai.owasp.org/llm-top-10/"
+    }
   }
 }

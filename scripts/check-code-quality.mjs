@@ -2,7 +2,7 @@
 /**
  * Phase 5 — Code Quality, Circular Dependency, Type Hygiene & SPDX License Gate
  *
- * 1. Builds static ESM import graph across `server/` and `src/` (non-test) and detects circular imports.
+ * 1. Builds static ESM import graph across `server/`, `shared/` and `src/` (non-test) and detects circular imports.
  * 2. Audits hardened core modules for zero explicit `: any` or `as any` type escapes.
  * 3. Inventories SPDX licenses of every direct runtime dependency in `package.json` from `node_modules/`.
  * 4. Writes machine-readable report to `evidence/cloud-runs/code-quality.json`.
@@ -156,6 +156,7 @@ function auditLicenses() {
 function main() {
   const codeFiles = [
     ...walkCodeFiles(path.join(ROOT, "server")),
+    ...walkCodeFiles(path.join(ROOT, "shared")),
     ...walkCodeFiles(path.join(ROOT, "src")),
   ];
 

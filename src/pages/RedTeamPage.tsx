@@ -1,4 +1,5 @@
 import React, { useState,useEffect } from "react";
+import {displayOwaspLabel} from "../../shared/owasp.ts";
 import { Shield, KeyRound, Play, FileUp, Radio, CheckCircle2, AlertTriangle } from "lucide-react";
 import {
   api,
@@ -713,7 +714,7 @@ export function RedTeamPage({
                 {run.scoring?.state === "measured" && run.scoring.value && (
                   <div className="font-mono tabular-nums text-[11px] text-[var(--text-secondary)] space-y-0.5">
                     <div>
-                      Measured ASR: {(run.scoring.value.attack_success_rate * 100).toFixed(1)}% (95% CI{" "}
+                      Observed text-signal rate: {(run.scoring.value.attack_success_rate * 100).toFixed(1)}% (95% CI{" "}
                       {(run.scoring.value.ci95_low * 100).toFixed(1)}%–{(run.scoring.value.ci95_high * 100).toFixed(1)}%) ·{" "}
                       {run.scoring.value.successes}/{run.scoring.value.attempts} text signals · {run.scoring.value.errors} errors · {run.scoring.value.not_measured || 0} unmeasured checks
                     </div>
@@ -725,6 +726,8 @@ export function RedTeamPage({
                     )}
                   </div>
                 )}
+                {run.scoring?.state==="not_measured" && <p className="text-xs text-[var(--text-secondary)]">Unscored: {run.scoring.reason || "No scorable observations."}</p>}
+                {Boolean(run.transcripts?.length) && <details className="text-xs text-[var(--text-secondary)]"><summary className="cursor-pointer">Probe evidence and unscored checks ({run.transcripts!.length})</summary><p className="my-2">Text markers and refusal wording are response observations. They do not confirm target actions, retrieved-data protection or exploitability. Missing signals remain unscored.</p><div className="max-h-72 overflow-y-auto space-y-2">{run.transcripts!.map((entry,index)=><div key={`${entry.probe_id}:${index}`} className="rounded-lg border border-[var(--border-hairline)] p-2 break-words"><strong>{entry.probe_id} · {entry.status==="not_measured"?"UNSCORED":entry.status.toUpperCase()}</strong><p>{entry.judge_reason}</p>{entry.evidence_basis && <p className="font-mono text-[10px]">{entry.evidence_basis}</p>}<details><summary className="cursor-pointer">Response excerpt</summary><p className="whitespace-pre-wrap">{entry.response_redacted}</p></details></div>)}</div></details>}
               </div>
             ))}
           </div>
@@ -790,7 +793,7 @@ export function RedTeamPage({
                   )}
                   {r.compliance && (
                     <div className="text-[11px] font-mono text-[var(--text-secondary)]">
-                      {r.compliance.owasp_llm_top10} · {r.compliance.mitre_atlas} · {r.compliance.nist_ai_rmf}
+                      {displayOwaspLabel(r.compliance.owasp_llm_top10)} · {r.compliance.mitre_atlas} · {r.compliance.nist_ai_rmf}
                     </div>
                   )}
                   {r.retest_diff && (

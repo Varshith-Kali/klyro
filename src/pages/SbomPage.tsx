@@ -1,3 +1,4 @@
+import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useEffect, useRef, useState } from "react";
 import { Download, GitCompare, Package, ShieldAlert, Database } from "lucide-react";
 import { api, formatShortTime, type ProjectMlBomRecord, type ScanDetail, type ScanSummary } from "../api/client";
@@ -152,20 +153,20 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
           )}
           {selectedId && (
             <div className="flex flex-wrap gap-2">
-              <a
+              <ScanExportLink
                 href={`/api/scans/${encodeURIComponent(selectedId)}/bundle?format=cyclonedx`}
                 className="px-3.5 py-2 text-xs font-medium rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 Export CycloneDX 1.6 AISBOM
-              </a>
-              <a
+              </ScanExportLink>
+              <ScanExportLink
                 href={`/api/scans/${encodeURIComponent(selectedId)}/bundle?format=attestation`}
                 className="px-3.5 py-2 text-xs font-medium rounded-xl border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 Export Signed Evidence
-              </a>
+              </ScanExportLink>
             </div>
           )}
         </div>
@@ -279,17 +280,21 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
               <div className="text-base font-semibold font-mono text-[var(--text-primary)]">
                 {osvStatus?.status === "live_checked"
                   ? "LIVE CHECKED"
+                  : osvStatus?.status === "partial"
+                    ? "PARTIAL CHECK"
                   : osvStatus?.status === "offline_cache"
                     ? "OFFLINE CACHE"
                     : "NOT CHECKED"}
               </div>
               <div className="text-xs text-[var(--text-muted)]">
                 {osvStatus?.status === "not_configured"
-                  ? "This artifact-only BOM has no advisory matches."
+                  ? "No completed versioned advisory check is established. An empty list does not mean vulnerability-free."
                   : osvStatus?.updated_at
                     ? `Updated ${formatShortTime(osvStatus.updated_at)}`
                     : "No advisory feed timestamp available."}
               </div>
+              {osvStatus?.declared_packages !== undefined && <div className="text-xs text-[var(--text-secondary)]">{osvStatus.completed_packages || 0}/{osvStatus.declared_packages} declared packages checked with fresh results · {osvStatus.unresolved_constraints || 0} unresolved constraints · {osvStatus.incomplete_packages || 0} incomplete checks. Hosted runtime presence is unverified.</div>}
+              {osvStatus?.package_results?.some(item=>!["live_cached","no_vulnerabilities_found"].includes(item.freshness)) && <details className="text-xs text-[var(--text-secondary)]"><summary className="cursor-pointer">View advisory coverage gaps</summary>{osvStatus.package_results.filter(item=>!["live_cached","no_vulnerabilities_found"].includes(item.freshness)).map(item=><p key={`${item.ecosystem}:${item.name}@${item.version}`} className="mt-1 break-words">{item.name}@{item.version}: {item.freshness}{item.error?` — ${item.error}`:""}</p>)}</details>}
             </div>
 
             <div className="surface-card p-5 space-y-1.5">
@@ -301,7 +306,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
                 {detail.sbom.vulnerabilities.length}
               </div>
               <div className="text-xs text-[var(--text-muted)]">
-                {osvStatus?.status === "not_configured" ? "No OSV query was run for this artifact BOM." : "Advisory matches for declared components; presence in a hosted runtime is not verified."}
+                {osvStatus?.status === "not_configured" ? "No completed OSV query is established for this BOM." : "Advisory matches for declared components; presence in a hosted runtime is not verified."}
               </div>
             </div>
 

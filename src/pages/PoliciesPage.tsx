@@ -1,3 +1,4 @@
+import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, Download, ShieldCheck, AlertCircle, Play, SlidersHorizontal } from "lucide-react";
 import {
@@ -423,14 +424,14 @@ export function PoliciesPage({
               </button>
 
               {(["json", "sarif", "cyclonedx", "html"] as const).map((fmt) => (
-                <a
+                <ScanExportLink
                   key={fmt}
                   href={`/api/scans/${encodeURIComponent(selectedScanId)}/bundle?format=${fmt}`}
                   className="btn-neutral px-3 py-2 text-xs inline-flex items-center gap-1.5 uppercase"
                 >
                   <Download className="w-3.5 h-3.5" />
                   {fmt}
-                </a>
+                </ScanExportLink>
               ))}
             </div>
 

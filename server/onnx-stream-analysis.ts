@@ -1,11 +1,11 @@
 import path from "node:path";
 import {TensorStreamAnalyzer} from "./tensor-stream-analysis.ts";
+import {ONNX_TENSOR_TYPES as types, onnxTensorStorageBytes} from "./onnx-tensor-layout.ts";
 
 type Kind="model"|"graph"|"node"|"attribute"|"tensor"|"external"|"sparse"|"training"|"function";
-interface Frame {kind:Kind;end:number;parent?:Frame;name:string;dtype:number;dims:number[];op:string;domain:string;external:Map<string,string>;key:string;value:string;location:number;seen:Set<number>}
+interface Frame {kind:Kind;end:number;parent?:Frame;name:string;dtype:number;dims:number[];op:string;domain:string;external:Map<string,string>;key:string;value:string;location:number;seen:Set<number>;rawBytes:number|null;typedData:boolean;segment:boolean}
 export interface OnnxExternalTensor {location:string;offset:number;length:number|null;dtype:string;shape:number[];tensor_name:string;checksum:string|null}
 export interface OnnxFinding {code:string;severity:"info"|"medium"|"high"|"critical";category:string;title:string;evidence:string[]}
-const types:Record<number,string>={1:"F32",2:"U8",3:"I8",4:"U16",5:"I16",6:"I32",7:"I64",8:"STRING",9:"BOOL",10:"F16",11:"F64",12:"U32",13:"U64",14:"COMPLEX64",15:"COMPLEX128",16:"BF16",17:"F8_E4M3FN",18:"F8_E4M3FNUZ",19:"F8_E5M2",20:"F8_E5M2FNUZ",21:"U4",22:"I4",23:"F4_E2M1"};
 const children:Partial<Record<Kind,Record<number,Kind>>>={model:{7:"graph",20:"training",25:"function"},graph:{1:"node",5:"tensor",15:"sparse"},node:{5:"attribute"},attribute:{5:"tensor",6:"graph",10:"tensor",11:"graph",22:"sparse",23:"sparse"},tensor:{13:"external"},sparse:{1:"tensor",2:"tensor"},training:{1:"graph",2:"graph"},function:{7:"node",11:"attribute"}};
 export function safeOnnxExternalPath(value:string):string|null{
   if(!value||value.length>4096||/[\\:\x00-\x1f\x7f%]/.test(value)||path.posix.isAbsolute(value)||value.split("/").includes(".."))return null;
@@ -26,7 +26,7 @@ export class OnnxStreamAnalyzer {
   readonly findings:OnnxFinding[]=[];
   readonly external:OnnxExternalTensor[]=[];
   constructor(private totalBytes:number){this.frames=[this.frame("model",totalBytes)];}
-  private frame(kind:Kind,end:number,parent?:Frame):Frame{return {kind,end,parent,name:"",dtype:0,dims:[],op:"",domain:"",external:new Map(),key:"",value:"",location:0,seen:new Set()};}
+  private frame(kind:Kind,end:number,parent?:Frame):Frame{return {kind,end,parent,name:"",dtype:0,dims:[],op:"",domain:"",external:new Map(),key:"",value:"",location:0,seen:new Set(),rawBytes:null,typedData:false,segment:false};}
   private finding(code:string,severity:OnnxFinding["severity"],title:string,evidence:string){
     const key=code+":"+evidence;if(this.emitted.has(key))return;
     if(this.findings.length>=256)throw new Error("ONNX finding bound exceeded; analysis incomplete");
@@ -57,7 +57,17 @@ export class OnnxStreamAnalyzer {
     }
     if(frame.kind==="tensor"){
       this.tensors++;
+      if(!types[frame.dtype])throw new Error("Missing or unsupported ONNX tensor datatype");
+      if(![0,1].includes(frame.location))throw new Error("Invalid ONNX tensor data_location");
+      if(frame.segment)throw new Error("Segmented ONNX tensor layout is not implemented; analysis incomplete");
+      if(frame.rawBytes!==null){
+        if(frame.typedData||frame.external.size||frame.location===1)throw new Error("ONNX tensor mixes raw, typed or external storage");
+        if(frame.rawBytes!==onnxTensorStorageBytes(types[frame.dtype],frame.dims))throw new Error("ONNX raw tensor byte length conflicts with its shape/datatype");
+      }
+      if(frame.rawBytes===null&&!frame.typedData&&!frame.external.size&&frame.location!==1&&types[frame.dtype]!=="STRING"&&onnxTensorStorageBytes(types[frame.dtype],frame.dims)>0)throw new Error("ONNX tensor has no data for its declared shape");
       if(frame.external.size||frame.location===1){
+        if(frame.location!==1||frame.typedData)throw new Error("ONNX external tensor has inconsistent storage declarations");
+        onnxTensorStorageBytes(types[frame.dtype],frame.dims);
         this.externalDeclared++;
         const location=safeOnnxExternalPath(frame.external.get("location")||"");
         if(!location){this.finding("ONNX-EXTDATA-TRAVERSAL","critical","ONNX external-data path is missing or unsafe",frame.external.get("location")||"missing");return;}
@@ -92,6 +102,8 @@ export class OnnxStreamAnalyzer {
     this.pending=null;
   }
   private payload(frame:Frame,field:number,length:number){
+    if(frame.kind==="tensor"&&field===9)frame.rawBytes=length;
+    if(frame.kind==="tensor"&&((field===4&&length%4)||(field===10&&length%8)))throw new Error("Misaligned ONNX typed floating-point payload");
     const end=this.position+length;
     if(!Number.isSafeInteger(end)||end>frame.end)throw new Error("ONNX field exceeds its enclosing message");
     const child=children[frame.kind]?.[field];
@@ -130,7 +142,13 @@ export class OnnxStreamAnalyzer {
         if(!Number.isSafeInteger(tag)||this.field<1||this.field>536870911||++this.fields>5000000)throw new Error("Invalid ONNX field tag or field-count bound exceeded");
         const singular=(frame.kind==="model"&&[1,7].includes(this.field))||(frame.kind==="tensor"&&[2,8,9,14].includes(this.field))||(frame.kind==="node"&&[3,4,7].includes(this.field))||(frame.kind==="external"&&[1,2].includes(this.field));
         if(singular){if(frame.seen.has(this.field))throw new Error("Duplicate singular ONNX field; interpretation ambiguous");frame.seen.add(this.field);}
+        if(frame.kind==="tensor"){
+          if(this.field===3)frame.segment=true;
+          if(this.field===9)frame.rawBytes=0;
+          if([4,5,6,7,10,11].includes(this.field))frame.typedData=true;
+        }
         const scalarField=(frame.kind==="model"&&this.field===1)||(frame.kind==="tensor"&&[2,14].includes(this.field));
+        if(frame.kind==="tensor"&&this.field===1&&![0,2].includes(this.wire))throw new Error("Invalid wire type for ONNX tensor dimensions");
         const messageField=Boolean(children[frame.kind]?.[this.field]);
         const textOrRaw=(frame.kind==="node"&&[3,4,7].includes(this.field))||(frame.kind==="tensor"&&[8,9].includes(this.field))||(frame.kind==="external"&&[1,2].includes(this.field));
         if(scalarField&&this.wire!==0||(messageField||textOrRaw)&&this.wire!==2)throw new Error("Invalid wire type for known ONNX field");
