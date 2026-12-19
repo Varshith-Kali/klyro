@@ -70,10 +70,25 @@ try {
       throw new Error("Fresh test-instance credentials are required to exercise the authenticated UI.");
     }
     await page.getByRole("button", { name: "Sign In", exact: true }).click();
+    await page.getByRole("heading",{name:"Authenticate for Write Access",exact:true}).waitFor();
     await page.locator('input[type="text"]').fill(process.env.TEST_INSTANCE_USERNAME);
     await page.locator('input[type="password"]').fill(process.env.TEST_INSTANCE_PASSWORD);
-    await page.getByRole("button", { name: "Sign In", exact: true }).last().click();
-    await page.getByText(`${process.env.TEST_INSTANCE_USERNAME} · admin`, { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+    let releaseOverview;
+    const overviewBarrier=new Promise(resolve=>{releaseOverview=resolve;});
+    let recordOverviewBlocked;
+    let overviewWaitTimer;
+    const overviewBlocked=new Promise(resolve=>{recordOverviewBlocked=resolve;});
+    const holdOverview=async route=>{recordOverviewBlocked();await overviewBarrier;await route.continue();};
+    await page.route("**/api/overview",holdOverview);
+    try{
+      const loginResponse=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/auth/login");
+      await page.getByRole("button", { name: "Sign In", exact: true }).last().click();
+      const login=await loginResponse;
+      if(!login.ok())throw Error(`UI login failed with HTTP ${login.status()}`);
+      await Promise.race([overviewBlocked,new Promise((_,reject)=>{overviewWaitTimer=setTimeout(()=>reject(Error("Post-login overview request did not start")),15000);})]);
+      await page.getByText(`${process.env.TEST_INSTANCE_USERNAME} · admin`, { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+      report.auth_independent_of_overview=true;
+    }finally{clearTimeout(overviewWaitTimer);releaseOverview();await page.unrouteAll({behavior:"wait"});}
     await waitForScreen(page,"Overview");
     await settleUiAnimations(page);
     await page.locator("main").waitFor({ state: "visible", timeout: 20000 });

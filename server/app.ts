@@ -205,6 +205,7 @@ export function createWardenApp(opts: WardenAppOptions) {
       .filter(Boolean);
 
   const db = initDatabase(dbPath);
+  let closing=false;
   const keyring = new SigningKeyring(db);
   const evidence = new EvidenceStore(db, keyring);
   const obs = new ObservabilityHub();
@@ -1071,6 +1072,10 @@ export function createWardenApp(opts: WardenAppOptions) {
     }>;
 
     const tools = await getToolHealth();
+    // A disconnected overview may finish its bounded CLI probes after shutdown.
+    // Do not resume database reads against a closed workspace.
+    if(res.destroyed)return;
+    if(closing){res.status(503).json({error:"Workspace is shutting down"});return;}
     const severityCounts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
     const trend: Array<{ scan_id: string; timestamp: string; findings: number; verdict: string }> = [];
 
@@ -3057,6 +3062,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     jobQueue,
     obs,
     close: async () => {
+      closing=true;
       clearInterval(hubJobPump);
       await jobQueue.shutdown(2000);
       db.close();

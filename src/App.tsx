@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard,
   ScanLine,
@@ -195,12 +195,23 @@ function KlyroConsoleShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const refreshGeneration = useRef(0);
   const refreshAll = useCallback(async () => {
+    const generation=++refreshGeneration.current;
     setLoadingOverview(true);
     setOverviewError(null);
     try {
       const [authRes, ovRes, scansRes, rtRes, benchRes, polRes, onbRes, ntfRes] = await Promise.allSettled([
-        api.authStatus(),
+        api.authStatus().then(value=>{
+          if(generation===refreshGeneration.current){
+            setAuth(value);
+            if(value.principal.auth_method==="anonymous"){
+              setOverview(null);setScans([]);setActiveScan(null);setRedteam(null);setBenchRuns([]);setRemoteBenchmarks(null);setPolicies([]);setOnboarding(null);setNotifications([]);setSelectedBomId(undefined);setSelectedEvidenceScanId(undefined);
+              setOverviewError("Sign in to view model scans, findings, AI SBOMs and evidence. Private workspace data requires authentication.");
+            }
+          }
+          return value;
+        }),
         api.overview(),
         api.scans(),
         api.redteam(),
@@ -209,10 +220,8 @@ function KlyroConsoleShell() {
         api.onboarding(),
         api.notificationsList(),
       ]);
-      if(authRes.status==="fulfilled")setAuth(authRes.value);
+      if(generation!==refreshGeneration.current)return;
       if(authRes.status==="fulfilled"&&authRes.value.principal.auth_method==="anonymous"){
-        setOverview(null);setScans([]);setActiveScan(null);setRedteam(null);setBenchRuns([]);setRemoteBenchmarks(null);setPolicies([]);setOnboarding(null);setNotifications([]);setSelectedBomId(undefined);setSelectedEvidenceScanId(undefined);
-        setOverviewError("Sign in to view model scans, findings, AI SBOMs and evidence. Private workspace data requires authentication.");
         return;
       }
       if(ovRes.status==="fulfilled")setOverview(ovRes.value);
@@ -225,9 +234,9 @@ function KlyroConsoleShell() {
       const failed=[authRes,ovRes,scansRes,rtRes,benchRes,polRes,onbRes,ntfRes].flatMap((result,index)=>result.status==="rejected"?[["Authentication","Overview","Scans","Red teaming","Benchmarks","Policies","Onboarding","Notifications"][index]]:[]);
       if(failed.length)setOverviewError(`Some workspace sections could not refresh: ${failed.join(", ")}. Successfully loaded sections remain available.`);
     } catch (err) {
-      setOverviewError(err instanceof Error ? err.message : `Unable to connect to ${BRAND.name} API`);
+      if(generation===refreshGeneration.current)setOverviewError(err instanceof Error ? err.message : `Unable to connect to ${BRAND.name} API`);
     } finally {
-      setLoadingOverview(false);
+      if(generation===refreshGeneration.current)setLoadingOverview(false);
     }
   }, []);
 
