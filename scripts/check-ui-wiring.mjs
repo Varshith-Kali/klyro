@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getEvidenceOutputDirectory, getRunLocation } from "./evidence-location.mjs";
 import { createWardenApp } from "../server/app.ts";
+import {createScopedApiKey} from "../server/security.ts";
 
 function getPath(obj, dotPath) {
   let cur = obj;
@@ -43,9 +44,9 @@ const ENDPOINT_FIELD_SPECS = [
     endpoint: "/ready",
     fields: [
       ["ready", "boolean"],
-      ["migrations", "number"],
-      ["active_signing_key", "string"],
-      ["disk.status", "string"],
+      ["runtime.backend_source_sha256", "string"],
+      ["runtime.backend_source_files", "number"],
+      ["runtime.started_at", "string"],
     ],
   },
   {
@@ -198,6 +199,8 @@ function checkType(val, expected) {
 async function main() {
   const rootDir = process.cwd();
   const instance = createWardenApp({ rootDir, dbPath: ":memory:" });
+  const credential=createScopedApiKey(instance.db,{tenant_id:"default",name:"isolated-ui-wiring",role:"admin",scopes:["*"],created_by:"ui-wiring-check"});
+  const headers={"x-api-key":credential.api_key_plaintext};
   const srv = await new Promise((resolve) => {
     const s = instance.app.listen(0, "127.0.0.1", () => resolve(s));
   });
@@ -223,7 +226,7 @@ async function main() {
 
     // 2. Probe every UI read endpoint and verify field existence + JSON types
     for (const spec of ENDPOINT_FIELD_SPECS) {
-      const resp = await fetch(`${baseUrl}${spec.endpoint}`);
+      const resp = await fetch(`${baseUrl}${spec.endpoint}`,{headers});
       let json = null;
       try {
         json = await resp.json();

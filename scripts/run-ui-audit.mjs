@@ -64,7 +64,8 @@ try {
     const response = await page.goto(report.url, { waitUntil: "domcontentloaded", timeout: 120000 });
     if (!response?.ok()) throw new Error(`UI returned HTTP ${response?.status() ?? "no response"}`);
     await page.addScriptTag({ path: axePath });
-    await waitForScreen(page, "Overview");
+    // Private overview data intentionally stays unavailable before sign-in.
+    await page.getByRole("button", { name: "Sign In", exact: true }).waitFor();
     if (!process.env.TEST_INSTANCE_USERNAME || !process.env.TEST_INSTANCE_PASSWORD) {
       throw new Error("Fresh test-instance credentials are required to exercise the authenticated UI.");
     }
@@ -73,6 +74,7 @@ try {
     await page.locator('input[type="password"]').fill(process.env.TEST_INSTANCE_PASSWORD);
     await page.getByRole("button", { name: "Sign In", exact: true }).last().click();
     await page.getByText(`${process.env.TEST_INSTANCE_USERNAME} · admin`, { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+    await waitForScreen(page,"Overview");
     await settleUiAnimations(page);
     await page.locator("main").waitFor({ state: "visible", timeout: 20000 });
     const nav = page.locator('nav[aria-label="Primary navigation"] button');

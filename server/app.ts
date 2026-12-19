@@ -107,6 +107,11 @@ import {
   type ToolMeasured,
 } from "./scanner.ts";
 import {
+  isPublicApiRequest,
+} from "./api-access.ts";
+import {runtimeIdentity} from "./runtime-identity.ts";
+import {refreshOpenRouterUsage} from "./openrouter-usage.ts";
+import {
   createScopedApiKey,
   createSessionToken,
   csrfProtectionMiddleware,
@@ -188,6 +193,7 @@ export interface ScanRecordFull {
 
 export function createWardenApp(opts: WardenAppOptions) {
   const rootDir = opts.rootDir;
+  const runningSource=runtimeIdentity(rootDir);
   const dbPath = opts.dbPath || resolveEnv("KLYRO_DB_PATH", "WARDEN_DB_PATH", "/tmp/klyro-enterprise.db").value;
   const scanBaseDir = path.resolve(opts.scanBaseDir || resolveEnv("KLYRO_SCAN_BASE_DIR", "WARDEN_SCAN_BASE_DIR", rootDir).value);
   const redteamAllowlist =
@@ -702,7 +708,6 @@ export function createWardenApp(opts: WardenAppOptions) {
   app.disable("x-powered-by");
   app.use(securityHeadersMiddleware);
   app.use(brandAliasMiddleware);
-  app.use(express.json({ limit: "2mb" }));
   app.use((req, res, next) => {
     res.on("finish", () => obs.recordHttpRequest(res.statusCode));
     next();
@@ -710,6 +715,11 @@ export function createWardenApp(opts: WardenAppOptions) {
   app.use("/api", csrfProtectionMiddleware);
   app.use("/api", rateLimitApi);
   app.use("/api", attachPrincipal);
+  app.use("/api", (req,res,next)=>{
+    if(isPublicApiRequest(req.method,req.path)){next();return;}
+    void requireAccess("viewer")(req,res,next);
+  });
+  app.use(express.json({ limit: "2mb" }));
 
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -723,7 +733,7 @@ export function createWardenApp(opts: WardenAppOptions) {
 
   // Liveness, Readiness, Prometheus Metrics & Diagnostics
   app.get("/health", (_req, res) => {
-    res.json({ status: "ok", service: "klyro-enterprise-api", version: WARDEN_VERSION });
+    res.json({ status: "ok", service: "klyro-enterprise-api", version: WARDEN_VERSION,runtime:runningSource });
   });
 
   app.get("/ready", (_req, res) => {
@@ -731,17 +741,14 @@ export function createWardenApp(opts: WardenAppOptions) {
       db.prepare("SELECT 1").get();
       res.json({
         ready: true,
-        migrations: getAppliedMigrations(db).length,
-        active_signing_key: keyring.getActiveKey().key_id,
-        queue_depth: jobQueue.getQueueDepth(),
-        disk: getDiskStatus(platformScratchDir()),
+        runtime:runningSource,
       });
     } catch (err) {
-      res.status(503).json({ ready: false, error: err instanceof Error ? err.message : "DB unavailable" });
+      res.status(503).json({ ready: false, error: "Readiness check failed" });
     }
   });
 
-  app.get("/metrics", (_req, res) => {
+  app.get("/metrics", attachPrincipal,requireAccess("viewer"), (_req, res) => {
     res.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
     res.send(obs.renderPrometheusMetrics(jobQueue.getQueueDepth()));
   });
@@ -754,6 +761,7 @@ export function createWardenApp(opts: WardenAppOptions) {
       rules_version: loadRulesV2().rules_version,
       data_source: "live_api",
       timestamp: new Date().toISOString(),
+      runtime:runningSource,
     });
   });
 
@@ -910,7 +918,7 @@ export function createWardenApp(opts: WardenAppOptions) {
       principal: p,
       active_key_id: activeKey.key_id,
       verifying_key_hex: activeKey.public_key_der_hex,
-      redteam_allowlist: redteamAllowlist,
+      redteam_allowlist: p.auth_method==="anonymous"?[]:redteamAllowlist,
       oidc_configured: Boolean(process.env.KLYRO_OIDC_ISSUER && process.env.KLYRO_OIDC_AUDIENCE && process.env.KLYRO_OIDC_JWKS_URL),
     });
   });
@@ -2327,6 +2335,14 @@ export function createWardenApp(opts: WardenAppOptions) {
   app.get("/api/providers/cloudflare", requireAccess("admin", "run:redteam"), (_req,res)=>res.json(cloudflareStatus()));
   app.get("/api/providers/openrouter",requireAccess("admin","run:redteam"),(_req,res)=>res.json(openRouterStatus()));
   app.get("/api/providers/workspace",requireAccess("admin","run:redteam"),async(_req,res)=>res.json(await remoteWorkspace()));
+  app.post("/api/providers/openrouter/usage/refresh",requireAccess("admin","run:redteam"),async(req,res)=>{
+    try{
+      const result=await refreshOpenRouterUsage(rootDir);
+      const principal=(req as ReqWithPrincipal).principal;
+      appendAudit(principal.tenant_id,principal.username,principal.role,"PROVIDER_USAGE_REFRESH","openrouter",200);
+      res.json(result);
+    }catch(error){res.status(409).json({error:scrubSecrets(error instanceof Error?error.message:"Usage refresh failed; baseline unchanged")});}
+  });
   app.post("/api/providers/connection-check",requireAccess("admin","run:redteam"),async(req,res)=>{
     if(req.body?.consent_remote_processing!==true||typeof req.body.model!=="string"||!["groq","cloudflare","openrouter"].includes(req.body.provider)){res.status(400).json({error:"Select a provider/model and confirm remote-processing consent."});return;}
     try{res.json(await remoteConnectionCheck(req.body.provider,req.body.model));}catch(error){res.status(502).json({error:scrubSecrets(error instanceof Error?error.message:"Remote check failed")});}
@@ -2909,13 +2925,13 @@ export function createWardenApp(opts: WardenAppOptions) {
 
   // Full OpenAPI 3.1 Specification
   app.get("/api/openapi.json", (_req, res) => {
-    res.json({
+    const document={
       openapi: "3.1.0",
       info: {
         title: "Klyro Enterprise AI Security Platform API",
         version: WARDEN_VERSION,
         description:
-          "Multi-tenant AI security platform: Assay (tiered static scanning), Lattice (compressed Merkle findings graph), Ledger (CycloneDX 1.6 AI SBOM), Crucible (human-gated 7-phase red teaming), Charter (Policy-as-Code v2), and Seal (Ed25519 signed evidence).",
+          "AI security preview: format-aware static scanning, relational evidence, signed CycloneDX inventory, scoped red teaming and policy evaluation. Route/access inventory; full request/response schemas are not established for every operation.",
       },
       paths: {
         "/health": { get: { summary: "Service liveness probe" } },
@@ -3008,11 +3024,28 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/tenants/{id}/export": { get: { summary: "Export all tenant data as JSON" } },
         "/api/tenants/{id}/data": { delete: { summary: "Erase all data belonging to the authenticated tenant" } },
       },
-    });
+    };
+    const paths=document.paths as Record<string,Record<string,unknown>>;
+    const layers=app.router.stack as Array<{route?:{path:string;methods:Record<string,boolean>}}>;
+    for(const layer of layers){
+      if(!layer.route||typeof layer.route.path!=="string")continue;
+      const route=layer.route,normalized=route.path.replace(/:([a-zA-Z_]+)/g,"{$1}");
+      const operations=paths[normalized]||(paths[normalized]={});
+      for(const method of Object.keys(route.methods).filter(value=>["get","post","put","patch","delete","head"].includes(value))){
+        const operation=(operations[method]||{summary:`${method.toUpperCase()} ${normalized}`}) as Record<string,unknown>;
+        const publicRoute=["/health","/ready"].includes(route.path)||(route.path.startsWith("/api/")&&isPublicApiRequest(method.toUpperCase(),route.path.slice(4)));
+        operation.security=publicRoute?[]:[{bearerAuth:[]},{apiKey:[]}];
+        operation.responses||={default:{description:"Operation-specific result or explicit error; consult the endpoint contract."}};
+        if(route.path.includes(":"))operation.parameters=[...route.path.matchAll(/:([a-zA-Z_]+)/g)].map(match=>({name:match[1],in:"path",required:true,schema:{type:"string"}}));
+        operations[method]=operation;
+      }
+    }
+    res.json({...document,security:[{bearerAuth:[]},{apiKey:[]}],components:{securitySchemes:{bearerAuth:{type:"http",scheme:"bearer"},apiKey:{type:"apiKey",in:"header",name:"x-api-key"}}},"x-klyro-contract-scope":"ROUTE_ACCESS_INVENTORY_NOT_FULL_REQUEST_RESPONSE_SCHEMA"});
   });
 
   return {
     app,
+    runtime:runningSource,
     db,
     keyring,
     evidence,

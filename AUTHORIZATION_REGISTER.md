@@ -1,5 +1,11 @@
 # Authorization register
 
+## Access/readiness hardening — 2026-12-19
+
+Under the user's instruction to complete the feasible work, performed local API/UI access-control and failure-contract checks, official npm/PyPI registry and advisory reads, provider catalog/usage metadata reads, and one read-only pinned Liquid LFM2 24B artifact assessment (`20052c41d2a7ccca3d5325331dd54de0c4d9021e`). The real worker inspected selected artifact surfaces and exported a signed AI SBOM without loading/persisting weights. OpenRouter returned actual 0/50 free daily request counts before one explicit benign Liquid LFM3 1.7B connection check; it completed successfully. Existing free-only caps/receipts were preserved. Groq/Cloudflare usage baselines were not invented or refreshed without evidence.
+
+No provider adversarial permission, attack-generation/grading exception, paid/commercial comparator access, destructive migration, messaging integration delivery or untrusted dynamic model execution was introduced. Generated HTTP/serialization/file-selection controls remain clearly separated from model accuracy. The failed first full suite and corrected follow-up are retained privately; original independent classifier/holdout labels and results are unchanged. Current details: benchmarks/integrated-evidence-assessment.json, December 19 access/readiness follow-up.
+
 ## Remote product follow-up — 2026-12-18
 
 User authorized varied remote model artifact assessments, AI SBOM, provider evaluation and localhost admin testing. Read-only pinned Liquid LFM2 24B, Qwen3 4B and all-MiniLM ONNX repository assessments completed without persisting or executing weights. A second Liquid scan ran through visible UI controls and generated its signed AI SBOM automatically. The default ONNX run remains partial, not a full-graph claim.

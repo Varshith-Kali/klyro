@@ -85,7 +85,14 @@
       "benchmark_ids": [
         "BENCH-HUB-RANGE"
       ],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "recent_local_evidence": {
+        "run_id": "access-and-readiness-2026-12-19",
+        "scope": "Pinned public Liquid 24B remote scan via the live durable worker",
+        "path": "evidence/runs/phase-hardening-current/live-proof.json",
+        "sha256": "c4958d1822e1f0333ca4826f36cbdf5db7177f80edc0ccc624e216171660e1c2",
+        "release_qualification": "NOT_ESTABLISHED_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-SBOM-GENERATE",
@@ -97,7 +104,14 @@
       "benchmark_ids": [
         "BENCH-SBOM-GENERATE"
       ],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "recent_local_evidence": {
+        "run_id": "access-and-readiness-2026-12-19",
+        "scope": "Actual nine-component automatic remote inventory; not universal metadata completeness",
+        "path": "evidence/runs/phase-hardening-current/live-proof.json",
+        "sha256": "c4958d1822e1f0333ca4826f36cbdf5db7177f80edc0ccc624e216171660e1c2",
+        "release_qualification": "NOT_ESTABLISHED_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-SBOM-OSV",
@@ -117,7 +131,14 @@
         "tests/qa/sbom_validation.test.ts"
       ],
       "benchmark_ids": [],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "recent_local_evidence": {
+        "run_id": "access-and-readiness-2026-12-19",
+        "scope": "Actual export digest and Ed25519 verification for the example model",
+        "path": "evidence/runs/phase-hardening-current/live-proof.json",
+        "sha256": "c4958d1822e1f0333ca4826f36cbdf5db7177f80edc0ccc624e216171660e1c2",
+        "release_qualification": "NOT_ESTABLISHED_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-REDTEAM-GATE",
@@ -195,10 +216,19 @@
       "owner": "Identity",
       "tests": [
         "src/tests/security_tenant_db.test.ts",
-        "src/tests/platform_security_audit.test.ts"
+        "src/tests/platform_security_audit.test.ts",
+        "src/tests/api_access_inventory.test.ts",
+        "src/tests/local_admin.test.ts"
       ],
       "benchmark_ids": [],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "recent_local_evidence": {
+        "run_id": "access-and-readiness-2026-12-19",
+        "scope": "Default-deny API inventory and actual local admin controls; broader independent auth qualification remains open",
+        "path": "evidence/runs/phase-hardening-current/access-and-usage-tests.private.txt",
+        "sha256": "0b3956ee2f497a783021923d572a6d5998c768da7c8757a130d5f95d753c18a5",
+        "release_qualification": "NOT_ESTABLISHED_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-OIDC-JWKS",
@@ -278,7 +308,14 @@
         "src/tests/failure_modes_and_contracts.test.ts"
       ],
       "benchmark_ids": [],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "recent_local_evidence": {
+        "run_id": "access-and-readiness-2026-12-19",
+        "scope": "63 client routes and 18 authenticated read endpoints; full request/response schemas not established",
+        "path": "evidence/runs/phase-hardening-current/ui-wiring-final.private.txt",
+        "sha256": "f8d08168f2a2e1569d1418b040a4e31f39ec502889169f43f6e822a7694fa117",
+        "release_qualification": "NOT_ESTABLISHED_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-API-INPUT",

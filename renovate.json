@@ -1,0 +1,16 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "enabledManagers": ["bun", "npm", "pip_requirements", "github-actions"],
+  "automerge": false,
+  "dependencyDashboard": true,
+  "pip_requirements": {
+    "managerFilePatterns": ["/^tools/requirements/.*\\.in$/"]
+  },
+  "packageRules": [
+    {
+      "matchManagers": ["pip_requirements"],
+      "groupName": "scanner requirements require hash-lock regeneration and integration review"
+    }
+  ]
+}

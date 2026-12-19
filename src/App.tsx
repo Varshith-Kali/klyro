@@ -210,6 +210,11 @@ function KlyroConsoleShell() {
         api.notificationsList(),
       ]);
       if(authRes.status==="fulfilled")setAuth(authRes.value);
+      if(authRes.status==="fulfilled"&&authRes.value.principal.auth_method==="anonymous"){
+        setOverview(null);setScans([]);setActiveScan(null);setRedteam(null);setBenchRuns([]);setRemoteBenchmarks(null);setPolicies([]);setOnboarding(null);setNotifications([]);setSelectedBomId(undefined);setSelectedEvidenceScanId(undefined);
+        setOverviewError("Sign in to view model scans, findings, AI SBOMs and evidence. Private workspace data requires authentication.");
+        return;
+      }
       if(ovRes.status==="fulfilled")setOverview(ovRes.value);
       if(scansRes.status==="fulfilled")setScans(scansRes.value.scans);
       if(rtRes.status==="fulfilled")setRedteam(rtRes.value);

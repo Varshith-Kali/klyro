@@ -1060,13 +1060,13 @@ export interface InertFixture {
 }
 
 export function buildInertCorpus(paddingBytes = 16384): InertFixture[] {
-  const stHeader = Buffer.from(
-    '{"weight":{"dtype":"F32","shape":[16,16],"data_offsets":[0,1024]}}',
-    "utf8",
-  );
+  if(!Number.isSafeInteger(paddingBytes)||paddingBytes<0||paddingBytes>64*1024*1024)throw new Error("Generated corpus padding must be an integer from 0 to 64 MiB");
+  const payloadBytes=Math.ceil((1024+paddingBytes)/4)*4;
+  const headerJson=JSON.stringify({weight:{dtype:"F32",shape:[payloadBytes/4],data_offsets:[0,payloadBytes]}});
+  const stHeader=Buffer.from(headerJson.padEnd(Math.ceil(Buffer.byteLength(headerJson)/8)*8," "),"utf8");
   const stLen = Buffer.alloc(8);
   stLen.writeBigUInt64LE(BigInt(stHeader.length), 0);
-  const stBytes = Buffer.concat([stLen, stHeader, Buffer.alloc(1024 + paddingBytes, 0)]);
+  const stBytes = Buffer.concat([stLen, stHeader, Buffer.alloc(payloadBytes, 0)]);
 
   const ggufHeader = Buffer.alloc(24);
   ggufHeader.write("GGUF", 0, "ascii");

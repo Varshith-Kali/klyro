@@ -116,7 +116,7 @@ describe("Part 1 Independent Validation: File Selection, Single-Engine Proof & H
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
   });
 
-  it("VAL-P1-01..06: selects >= 40/40 security-relevant files (incl. mcp_config.json, agent/plugin/tool schemas, auto_map, Jinja templates) with Wilson lower bound >= 0.90", () => {
+  it("VAL-P1-01..06: selects generated security and inventory policy controls; not field detection accuracy", () => {
     expect(SECURITY_RELEVANT_FILE_PATTERNS.length).toBeGreaterThanOrEqual(5);
 
     const positives: HfRepoFileEntry[] = [
@@ -164,6 +164,8 @@ describe("Part 1 Independent Validation: File Selection, Single-Engine Proof & H
       { path: "Dockerfile", size: 1024 },
       { path: "serve.dockerfile", size: 1024 },
       { path: "eval.ipynb", size: 4096 },
+      { path: "LICENSE", size: 11000 },
+      { path: "NOTICE", size: 4000 },
     ];
 
     const negatives: HfRepoFileEntry[] = [
@@ -173,8 +175,6 @@ describe("Part 1 Independent Validation: File Selection, Single-Engine Proof & H
       { path: "media/demo.mp4", size: 2000000 },
       { path: "media/sample.wav", size: 120000 },
       { path: "figures/loss.pdf", size: 80000 },
-      { path: "LICENSE", size: 11000 },
-      { path: "NOTICE", size: 4000 },
       { path: ".gitattributes", size: 512 },
       { path: ".gitignore", size: 256 },
       { path: "docs/guide.md", size: 8192 },
@@ -205,10 +205,10 @@ describe("Part 1 Independent Validation: File Selection, Single-Engine Proof & H
     ];
 
     const m = computeBinaryMetrics(records, 0.5);
-    expect(m.tp).toBe(40);
+    expect(m.tp).toBe(42);
     expect(m.fp).toBe(0);
     expect(m.fn).toBe(0);
-    expect(m.tn).toBe(16);
+    expect(m.tn).toBe(14);
     expect(m.recall_ci95[0]).toBeGreaterThanOrEqual(0.9);
     expect(m.precision_ci95[0]).toBeGreaterThanOrEqual(0.9);
   });

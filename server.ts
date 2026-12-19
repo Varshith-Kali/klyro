@@ -28,8 +28,14 @@ if (isProd && fs.existsSync(path.join(__dirname, "dist"))) {
 }
 
 const HOST = process.env.HOST?.trim() || "127.0.0.1";
+if(!["127.0.0.1","::1","localhost"].includes(HOST)){
+  const configured=Boolean((process.env.KLYRO_API_KEY||process.env.WARDEN_API_KEY)?.trim())||Boolean(process.env.KLYRO_OIDC_ISSUER&&process.env.KLYRO_OIDC_AUDIENCE&&process.env.KLYRO_OIDC_JWKS_URL)||(warden.db.prepare("SELECT COUNT(*) AS n FROM auth_users WHERE role='admin'").get() as {n:number}).n>0;
+  if(!configured)console.warn("SECURITY: non-loopback listener has no configured administrator/API key/OIDC. Private APIs remain locked; provision authentication before exposing this listener.");
+  if(process.env.KLYRO_LOCAL_ADMIN==="1")console.warn("Local testing admin is disabled for a non-loopback listener.");
+}
 const server = app.listen(PORT, HOST, () => {
   console.log(`WARDEN Enterprise AI Security Platform listening on http://${HOST}:${PORT}`);
+  console.log(JSON.stringify({event:"runtime_identity",...warden.runtime}));
 });
 
 async function gracefulShutdown(signal: string) {

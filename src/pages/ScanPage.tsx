@@ -81,36 +81,18 @@ export function ScanPage({
       .catch(() => {});
   }, []);
 
-  function streamStages(scan: ScanDetail) {
-    setLiveStages([]);
-    setCompletedScan(null);
-    const es = new EventSource(`/api/scans/${encodeURIComponent(scan.scan_id)}/stream`);
-    es.addEventListener("stage", (ev) => {
-      try {
-        const parsed = JSON.parse((ev as MessageEvent).data) as StageProgressRecord;
-        setLiveStages((prev) => [...prev, parsed]);
-      } catch {
-        // ignore
-      }
+  function completeScan(scan: ScanDetail) {
+    // The scan POST returns the completed persisted result. Render its actual stages
+    // immediately instead of replaying them through a second event connection.
+    setLiveStages(scan.stages);
+    setCompletedScan(scan);
+    setRunning(false);
+    onScanComplete();
+    pushToast({
+      tone: scan.policy_result.verdict === "PASS" ? "success" : scan.policy_result.verdict === "WARN" ? "warning" : "danger",
+      title: `Scan complete: ${scan.artifact.file_name}`,
+      detail: `Verdict ${scan.consensus.merged_verdict.toUpperCase()} / Policy ${scan.policy_result.verdict}`,
     });
-    es.addEventListener("complete", () => {
-      es.close();
-      setCompletedScan(scan);
-      setRunning(false);
-      onScanComplete();
-      pushToast({
-        tone: scan.policy_result.verdict === "PASS" ? "success" : scan.policy_result.verdict === "WARN" ? "warning" : "danger",
-        title: `Scan complete: ${scan.artifact.file_name}`,
-        detail: `Verdict ${scan.consensus.merged_verdict.toUpperCase()} · Policy ${scan.policy_result.verdict}`,
-      });
-    });
-    es.onerror = () => {
-      es.close();
-      setLiveStages(scan.stages);
-      setCompletedScan(scan);
-      setRunning(false);
-      onScanComplete();
-    };
   }
 
   async function handleRunScan(e: React.FormEvent) {
@@ -169,7 +151,7 @@ export function ScanPage({
       } else {
         result = await api.createScan({ source_type: "local_path", local_path: localPath });
       }
-      streamStages(result);
+      completeScan(result);
     } catch (err) {
       setRunning(false);
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();

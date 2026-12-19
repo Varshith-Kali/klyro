@@ -96,16 +96,17 @@ describe("B8 Security Hardening, Multi-Tenant IDOR Isolation, Key Rotation, B9 O
 
     const ready = await fetch(`${baseUrl}/ready`);
     expect(ready.status).toBe(200);
-    const readyJson = (await ready.json()) as { ready: boolean; active_signing_key: string };
+    const readyJson = (await ready.json()) as { ready: boolean; runtime:{backend_source_sha256:string} };
     expect(readyJson.ready).toBe(true);
-    expect(readyJson.active_signing_key).toMatch(/^KEY-/);
+    expect(readyJson.runtime.backend_source_sha256).toMatch(/^[a-f0-9]{64}$/);expect(readyJson).not.toHaveProperty("active_signing_key");
 
-    const metrics = await fetch(`${baseUrl}/metrics`);
+    expect((await fetch(`${baseUrl}/metrics`)).status).toBe(401);
+    const metrics = await fetch(`${baseUrl}/metrics`,{headers:{Authorization:`Bearer ${tenantAKey}`}});
     expect(metrics.status).toBe(200);
     const metricsText = await metrics.text();
     expect(metricsText).toContain("warden_");
 
-    const diag = await fetch(`${baseUrl}/api/diagnostics`);
+    const diag = await fetch(`${baseUrl}/api/diagnostics`,{headers:{Authorization:`Bearer ${tenantAKey}`}});
     expect(diag.status).toBe(200);
     const diagJson = (await diag.json()) as { migrations: unknown[]; recent_spans: unknown[] };
     expect(diagJson.migrations.length).toBeGreaterThanOrEqual(3);
@@ -119,7 +120,7 @@ describe("B8 Security Hardening, Multi-Tenant IDOR Isolation, Key Rotation, B9 O
 
   it("enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle", async () => {
     // Discover live inert fixture name from /api/fixtures
-    const fixturesRes = (await (await fetch(`${baseUrl}/api/fixtures`)).json()) as {
+    const fixturesRes = (await (await fetch(`${baseUrl}/api/fixtures`,{headers:{Authorization:`Bearer ${tenantAKey}`}})).json()) as {
       fixtures: Array<{ name: string }>;
     };
     const fixtureName = fixturesRes.fixtures[0].name;
@@ -257,7 +258,7 @@ describe("B8 Security Hardening, Multi-Tenant IDOR Isolation, Key Rotation, B9 O
   });
 
   it("rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI", async () => {
-    const fixturesRes = (await (await fetch(`${baseUrl}/api/fixtures`)).json()) as {
+    const fixturesRes = (await (await fetch(`${baseUrl}/api/fixtures`,{headers:{Authorization:`Bearer ${tenantAKey}`}})).json()) as {
       fixtures: Array<{ name: string }>;
     };
     const fixtureName = fixturesRes.fixtures[0].name;
@@ -308,7 +309,7 @@ describe("B8 Security Hardening, Multi-Tenant IDOR Isolation, Key Rotation, B9 O
       const verRes = (await (
         await fetch(`${baseUrl}/api/bundles/verify`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json",Authorization:`Bearer ${tenantAKey}` },
           body: JSON.stringify({
             chain_sha256: bundle.chain_sha256,
             signature_ed25519_hex: bundle.signature_ed25519_hex,

@@ -4,6 +4,7 @@ import {openRouterStatus,openRouterCatalog,runOpenRouterBenign} from "./openrout
 import {cloudflareStatus,cloudflareLiveModels,runCloudflareBenign} from "./cloudflare-provider.ts";
 import {readProviderLimits,ProviderQuotaGovernor} from "./provider-quota.ts";
 import path from "node:path";
+import {providerPolicyFor} from "./provider-policy.ts";
 const GROQ_CHAT_MODELS=["openai/gpt-oss-20b","openai/gpt-oss-120b","qwen/qwen3.8-27b"];
 export async function remoteWorkspace(){
   const rows=await Promise.all(["groq","cloudflare","openrouter"].map(async provider=>{
@@ -30,7 +31,12 @@ export async function remoteWorkspace(){
       }
       if(base.configured&&!base.ready&&!base.error)base.error="Provider budget exhausted, halted or cooling down. Check usage before running a model.";
     }catch(error){base.error=error instanceof Error?error.message:"Provider catalog unavailable";base.ready=false;}
-    return base;
+    const host=provider==="groq"?"api.groq.com":provider==="cloudflare"?"api.cloudflare.com":"openrouter.ai";
+    let allowed:string[]=[];
+    try{allowed=providerPolicyFor(`https://${host}`).allowed_test_classes;}catch(error){base.ready=false;base.error=error instanceof Error?error.message:"Provider permission unavailable";}
+    base.adversarial_allowed=allowed.includes("ADVERSARIAL");
+    if(!allowed.includes("BENIGN")){base.ready=false;base.error=base.error||"Provider permission does not permit connection checks.";}
+    return {...base,allowed_test_classes:allowed,preflight:{credentials:base.configured?"CONFIGURED":"MISSING",quota:base.ready?"AVAILABLE_AT_CHECK":"BLOCKED_OR_UNVERIFIED",permission:allowed.includes("BENIGN")?"BENIGN_PERMITTED":"BLOCKED",adversarial:base.adversarial_allowed?"PERMISSION_RECORDED_SCOPE_REQUIRED":"NO_RECORDED_PERMISSION",scope:"NOT_CHECKED_SELECT_AND_SIGN_TARGET",fix:base.error,checked_at:new Date().toISOString()}};
   }));
   return {checked_at:new Date().toISOString(),inference_dispatched:false,providers:rows,limitations:["Catalog membership is not guaranteed capacity or adversarial authorization","Readiness does not reserve quota; the transport checks every request","Remote model APIs do not expose deployed artifact files for scanning or SBOM attestation"]};
 }

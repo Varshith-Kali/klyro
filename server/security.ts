@@ -568,6 +568,7 @@ export function principalHasAccess(
   minRole: Role,
   requiredScope?: ApiScope,
 ): boolean {
+  if(p.auth_method==="anonymous")return false;
   if (ROLE_RANK[p.role] < ROLE_RANK[minRole]) return false;
   if (!requiredScope) return true;
   return p.scopes.includes("*") || p.scopes.includes(requiredScope);

@@ -1858,5 +1858,714 @@
       "src/pages/SbomPage.tsx": "dd455371987a002d9d76946609de91ac4b15ecc6d02a5b483175ddb8460f6130",
       "scripts/refresh-openrouter-usage.mjs": "e348e25cee87c6cc0a64414c3853654394da4462a7082af4df9b6eecd7f4cfc6"
     }
+  },
+  "access_and_readiness_followup_2026_12_19": {
+    "at": "2026-12-19T04:45:54.439Z",
+    "phase_status": {
+      "phase_0": "LOCAL_BASELINE_DELIVERED_GROQ_CLOUDFLARE_USAGE_AUTOMATION_BLOCKED",
+      "phase_1": "PARTIAL_REGISTRY_AND_NPM_AUDITS_CI_BUN_GATE_RENOVATE_CONFIGURATION",
+      "phase_2": "GENERATED_CONTROL_LAYOUT_FIXED_FULL_SCANNER_ACCURACY_PROGRAM_OPEN",
+      "phase_3": "OPEN_NO_PROVIDER_ATTACK_AUTHORIZATION_OR_INDEPENDENT_CALIBRATION",
+      "phase_4": "OPEN_ENTERPRISE_DEPLOYMENT_AND_SANDBOX_QUALIFICATION",
+      "phase_5": "PARTIAL_PROVIDER_PREFLIGHT_AND_AUTHENTICATED_EMPTY_STATE_ONLY",
+      "phase_6": "NO_GO_RUNTIME_CAPABILITY_QUALIFICATION_NOT_INSTRUMENTED"
+    },
+    "live_baseline": {
+      "at": "2026-12-19T04:28:37.590Z",
+      "inference_sent": false,
+      "/health": {
+        "status": "ok",
+        "service": "klyro-enterprise-api",
+        "version": "0.1.0",
+        "runtime": {
+          "revision": "1d6d6717d29bb85aa1c959719dfdf64fd00a64a45d74cb5c9ca154f28975dec0",
+          "working_tree_dirty": true,
+          "backend_source_sha256": "aa4a0348c680089c3950f049bcba1caa39811a1260b2cc26fed68c857046ae0c",
+          "backend_source_files": 81,
+          "started_at": "2026-12-19T04:28:09.945Z",
+          "scope": "BACKEND_TYPESCRIPT_SOURCE_AT_APP_CREATION_NOT_DEPENDENCY_ATTESTATION"
+        }
+      },
+      "/ready": {
+        "ready": true,
+        "runtime": {
+          "revision": "1d6d6717d29bb85aa1c959719dfdf64fd00a64a45d74cb5c9ca154f28975dec0",
+          "working_tree_dirty": true,
+          "backend_source_sha256": "aa4a0348c680089c3950f049bcba1caa39811a1260b2cc26fed68c857046ae0c",
+          "backend_source_files": 81,
+          "started_at": "2026-12-19T04:28:09.945Z",
+          "scope": "BACKEND_TYPESCRIPT_SOURCE_AT_APP_CREATION_NOT_DEPENDENCY_ATTESTATION"
+        }
+      },
+      "auth": {
+        "role": "admin",
+        "auth_method": "local_admin"
+      },
+      "tools": [
+        {
+          "tool": "warden-native-static",
+          "status": "available",
+          "version": "warden-pipeline 0.1.0 (pickle + SafeTensors + GGUF + ZIP static engine)",
+          "probe_latency_ms": 4.32
+        },
+        {
+          "tool": "modelscan",
+          "status": "available",
+          "version": "modelscan, version 0.8.8",
+          "probe_latency_ms": 1669.67
+        },
+        {
+          "tool": "fickling",
+          "status": "available",
+          "version": "0.1.13",
+          "probe_latency_ms": 809.13
+        },
+        {
+          "tool": "modelaudit",
+          "status": "available",
+          "version": "modelaudit, version 0.3.0",
+          "probe_latency_ms": 5147.71
+        },
+        {
+          "tool": "cdxgen",
+          "status": "available",
+          "version": "CycloneDX Generator 13.9.0",
+          "probe_latency_ms": 2931.4
+        },
+        {
+          "tool": "owasp-aibom",
+          "status": "available",
+          "version": "OWASP AIBOM Generator 1.0.2 (commit 45851cb96dbe16209f29c88fc3f5b9d9d19ecf7e)",
+          "probe_latency_ms": 8088.67
+        },
+        {
+          "tool": "garak",
+          "status": "available",
+          "version": "garak LLM vulnerability scanner v0.18.0 ( https://github.com/NVIDIA/garak ) at 2026-12-19T09:58:38.637774",
+          "probe_latency_ms": 3100.79
+        },
+        {
+          "tool": "promptfoo",
+          "status": "available",
+          "version": "0.128.0",
+          "probe_latency_ms": 5722.73
+        }
+      ],
+      "providers": [
+        {
+          "provider": "groq",
+          "ready": false,
+          "error": "No reviewed Groq model has available quota. Check today's KLYRO_PROVIDER_LIMITS_FILE record, remaining budget and cooldown.",
+          "model_count": 3,
+          "preflight": {
+            "credentials": "CONFIGURED",
+            "quota": "BLOCKED_OR_UNVERIFIED",
+            "permission": "BENIGN_PERMITTED",
+            "adversarial": "NO_RECORDED_PERMISSION",
+            "scope": "NOT_CHECKED_SELECT_AND_SIGN_TARGET",
+            "fix": "No reviewed Groq model has available quota. Check today's KLYRO_PROVIDER_LIMITS_FILE record, remaining budget and cooldown.",
+            "checked_at": "2026-12-19T04:28:47.093Z"
+          }
+        },
+        {
+          "provider": "cloudflare",
+          "ready": false,
+          "error": "Free-only inference requires CLOUDFLARE_WORKERS_PLAN=free, today's UTC CLOUDFLARE_USAGE_DATE and confirmed CLOUDFLARE_NEURONS_USED_TODAY (0 only if unused).",
+          "model_count": 4,
+          "preflight": {
+            "credentials": "CONFIGURED",
+            "quota": "BLOCKED_OR_UNVERIFIED",
+            "permission": "BENIGN_PERMITTED",
+            "adversarial": "NO_RECORDED_PERMISSION",
+            "scope": "NOT_CHECKED_SELECT_AND_SIGN_TARGET",
+            "fix": "Free-only inference requires CLOUDFLARE_WORKERS_PLAN=free, today's UTC CLOUDFLARE_USAGE_DATE and confirmed CLOUDFLARE_NEURONS_USED_TODAY (0 only if unused).",
+            "checked_at": "2026-12-19T04:28:47.682Z"
+          }
+        },
+        {
+          "provider": "openrouter",
+          "ready": true,
+          "error": null,
+          "model_count": 10,
+          "preflight": {
+            "credentials": "CONFIGURED",
+            "quota": "AVAILABLE_AT_CHECK",
+            "permission": "BENIGN_PERMITTED",
+            "adversarial": "NO_RECORDED_PERMISSION",
+            "scope": "NOT_CHECKED_SELECT_AND_SIGN_TARGET",
+            "fix": null,
+            "checked_at": "2026-12-19T04:28:46.815Z"
+          }
+        }
+      ],
+      "real_model": {
+        "repo": "LiquidAI/LFM2-24B-A2B",
+        "revision": "20052c41d2a7ccca3d5325331dd54de0c4d9021e",
+        "scan_id": "SCN-827EDB16463B",
+        "wall_ms": 38473.1121,
+        "scope": {
+          "status": "SELECTED_FORMAT_SCOPE_REVIEWED",
+          "inventory_complete": true,
+          "selected_files": 8,
+          "inspected_files": 8,
+          "format_scope_gaps": [],
+          "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+          "detection_guarantee": "NOT_ESTABLISHED",
+          "learned_backdoor_testing": "NOT_PERFORMED"
+        },
+        "components": 9,
+        "signature_verified": true,
+        "worker_job_id": "JOB-94B474440017",
+        "weights_persisted": false
+      }
+    },
+    "remote_connection": {
+      "at": "2026-12-19T04:31:41.999Z",
+      "test_class": "BENIGN_CONNECTION_CHECK_NOT_ATTACK_ACCURACY",
+      "provider": "openrouter",
+      "model": "liquid/lfm-3-1.7b:free",
+      "http": 200,
+      "wall_ms": 3195.1782000000003,
+      "behavior": {
+        "status": "PASS",
+        "reason": "Exact READY answer, matching reported model and complete generation required; no security verdict."
+      },
+      "reported_model": "liquid/lfm-3-1.7b:free",
+      "error": null
+    },
+    "provider_usage": {
+      "status": "REFRESHED_FROM_REAL_PROVIDER_REQUEST_COUNTS",
+      "date": "2026-12-19",
+      "used": 0,
+      "limit": 50,
+      "remaining": 50,
+      "caps_changed": false,
+      "inference_sent": false
+    },
+    "readiness_ui": {
+      "status": "PASS_REAL_UI_PROVIDER_METADATA_REFRESH",
+      "provider": "openrouter",
+      "date": "2026-12-19",
+      "used": 0,
+      "remaining": 50,
+      "inference_sent": false,
+      "caps_changed": false,
+      "page_errors": [],
+      "overflow": false
+    },
+    "verification": {
+      "core_passed": 53,
+      "full_suite": {
+        "files": 58,
+        "passed": 305,
+        "failed": 0
+      },
+      "focused_access_usage": 7,
+      "ui_states": 40,
+      "ui_wiring": {
+        "client_routes": 63,
+        "read_endpoints": 18,
+        "fields": 69,
+        "passed": true
+      },
+      "typecheck": "PASS",
+      "build": "PASS",
+      "quality": "PASS",
+      "secrets": "PASS",
+      "no_model_load": "PASS",
+      "claims": "PASS",
+      "counts_overlap": true,
+      "final_ui_after_completed_scan_display_fix": {
+        "screens": 40,
+        "page_errors": 0,
+        "overflow_cases": 0,
+        "axe_violations": 0,
+        "typecheck": "PASS",
+        "build": "PASS",
+        "report": "evidence/runs/20261219T044456Z/test-instance/ui-audit.json"
+      }
+    },
+    "retained_failures": [
+      "Initial whole-suite run: 11 failures / 305 tests; superseded only by explicit corrected-source follow-up, not altered historical results",
+      "Initial UI audit expected authenticated private overview before signing in",
+      "Initial isolated live proof ran before the new process accepted connections; ECONNREFUSED retained",
+      "Initial OSV PyPI lookup was the wrong registry; official Go release metadata corrected the inventory",
+      "Final display edit initially introduced a Windows text-encoding build failure; UTF-8 source was restored and the fresh build/typecheck/40-screen audit passed. Original failed log retained."
+    ],
+    "control_corrections": [
+      "Explicit authenticated reads and protected bundle-verification requests replace anonymous-read assumptions",
+      "Public readiness contract checks runtime identity, not private disk/key/queue details",
+      "Generated SafeTensors control now exactly declares its aligned complete payload; strict scanner checks retained",
+      "Generated license/NOTICE selection controls follow the documented inventory policy; not sealed/adjudicated malware labels",
+      "Generated 429 Hub fixture now returns a valid tree response; resolver does not silently trust failed tree listing",
+      "Multi-CLI vocabulary control has a separate 120-second whole-test wall bound; per-tool execution limits unchanged",
+      "Completed local/upload scan stages render directly from the authenticated completed POST response, removing an unauthenticated EventSource replay and its display delay."
+    ],
+    "dependency_audits": {
+      "root_bun_lock": {
+        "exit_code": 0,
+        "reported_advisories": 0,
+        "scope": "Bun npm advisory response for root bun.lock"
+      },
+      "external_npm": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "registry_inventory": [
+        {
+          "ecosystem": "npm",
+          "name": "@tailwindcss/vite",
+          "pin": "4.3.5",
+          "url": "https://registry.npmjs.org/%40tailwindcss%2Fvite/latest",
+          "status": 200,
+          "current_registry_version": "4.3.5",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@types/js-yaml",
+          "pin": "4.0.9",
+          "url": "https://registry.npmjs.org/%40types%2Fjs-yaml/latest",
+          "status": 200,
+          "current_registry_version": "4.0.9",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@types/multer",
+          "pin": "2.3.0",
+          "url": "https://registry.npmjs.org/%40types%2Fmulter/latest",
+          "status": 200,
+          "current_registry_version": "2.3.0",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@types/pg",
+          "pin": "8.23.1",
+          "url": "https://registry.npmjs.org/%40types%2Fpg/latest",
+          "status": 200,
+          "current_registry_version": "8.23.1",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@vitejs/plugin-react",
+          "pin": "6.3.1",
+          "url": "https://registry.npmjs.org/%40vitejs%2Fplugin-react/latest",
+          "status": 200,
+          "current_registry_version": "6.3.1",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "dotenv",
+          "pin": "18.0.10",
+          "url": "https://registry.npmjs.org/dotenv/latest",
+          "status": 200,
+          "current_registry_version": "18.0.10",
+          "version_changed": false,
+          "license": "BSD-2-Clause",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "express",
+          "pin": "5.3.0",
+          "url": "https://registry.npmjs.org/express/latest",
+          "status": 200,
+          "current_registry_version": "5.3.0",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "js-yaml",
+          "pin": "5.6.0",
+          "url": "https://registry.npmjs.org/js-yaml/latest",
+          "status": 200,
+          "current_registry_version": "5.6.1",
+          "version_changed": true,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "lucide-react",
+          "pin": "1.91.0",
+          "url": "https://registry.npmjs.org/lucide-react/latest",
+          "status": 200,
+          "current_registry_version": "1.94.0",
+          "version_changed": true,
+          "license": "ISC",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "motion",
+          "pin": "15.0.2",
+          "url": "https://registry.npmjs.org/motion/latest",
+          "status": 200,
+          "current_registry_version": "15.0.3",
+          "version_changed": true,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "multer",
+          "pin": "2.5.0",
+          "url": "https://registry.npmjs.org/multer/latest",
+          "status": 200,
+          "current_registry_version": "2.5.0",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "pg",
+          "pin": "8.23.1",
+          "url": "https://registry.npmjs.org/pg/latest",
+          "status": 200,
+          "current_registry_version": "8.23.1",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "react",
+          "pin": "19.3.1",
+          "url": "https://registry.npmjs.org/react/latest",
+          "status": 200,
+          "current_registry_version": "19.3.1",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "react-dom",
+          "pin": "19.3.1",
+          "url": "https://registry.npmjs.org/react-dom/latest",
+          "status": 200,
+          "current_registry_version": "19.3.1",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "vite",
+          "pin": "8.4.3",
+          "url": "https://registry.npmjs.org/vite/latest",
+          "status": 200,
+          "current_registry_version": "8.4.4",
+          "version_changed": true,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "vitest",
+          "pin": "5.1.2",
+          "url": "https://registry.npmjs.org/vitest/latest",
+          "status": 200,
+          "current_registry_version": "5.1.2",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@stryker-mutator/core",
+          "pin": "10.1.1",
+          "url": "https://registry.npmjs.org/%40stryker-mutator%2Fcore/latest",
+          "status": 200,
+          "current_registry_version": "10.2.0",
+          "version_changed": true,
+          "license": "Apache-2.0",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@stryker-mutator/vitest-runner",
+          "pin": "10.1.1",
+          "url": "https://registry.npmjs.org/%40stryker-mutator%2Fvitest-runner/latest",
+          "status": 200,
+          "current_registry_version": "10.2.0",
+          "version_changed": true,
+          "license": "Apache-2.0",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@types/express",
+          "pin": "5.0.6",
+          "url": "https://registry.npmjs.org/%40types%2Fexpress/latest",
+          "status": 200,
+          "current_registry_version": "5.0.6",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@types/node",
+          "pin": "24.19.5",
+          "url": "https://registry.npmjs.org/%40types%2Fnode/latest",
+          "status": 200,
+          "current_registry_version": "26.6.12",
+          "version_changed": true,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@types/react",
+          "pin": "19.3.4",
+          "url": "https://registry.npmjs.org/%40types%2Freact/latest",
+          "status": 200,
+          "current_registry_version": "19.3.4",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@types/react-dom",
+          "pin": "19.3.0",
+          "url": "https://registry.npmjs.org/%40types%2Freact-dom/latest",
+          "status": 200,
+          "current_registry_version": "19.3.0",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "autoprefixer",
+          "pin": "10.7.1",
+          "url": "https://registry.npmjs.org/autoprefixer/latest",
+          "status": 200,
+          "current_registry_version": "10.7.1",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "esbuild",
+          "pin": "0.28.2",
+          "url": "https://registry.npmjs.org/esbuild/latest",
+          "status": 200,
+          "current_registry_version": "0.28.2",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "tailwindcss",
+          "pin": "4.3.5",
+          "url": "https://registry.npmjs.org/tailwindcss/latest",
+          "status": 200,
+          "current_registry_version": "4.3.5",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "tsx",
+          "pin": "4.23.16",
+          "url": "https://registry.npmjs.org/tsx/latest",
+          "status": 200,
+          "current_registry_version": "4.23.16",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "typescript",
+          "pin": "7.0.2",
+          "url": "https://registry.npmjs.org/typescript/latest",
+          "status": 200,
+          "current_registry_version": "7.1.2",
+          "version_changed": true,
+          "license": "Apache-2.0",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@cdxgen/cdxgen",
+          "pin": "13.9.0",
+          "url": "https://registry.npmjs.org/%40cdxgen%2Fcdxgen/latest",
+          "status": 200,
+          "current_registry_version": "13.10.1",
+          "version_changed": true,
+          "license": "Apache-2.0",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "npm",
+          "name": "promptfoo",
+          "pin": "0.128.0",
+          "url": "https://registry.npmjs.org/promptfoo/latest",
+          "status": 200,
+          "current_registry_version": "0.128.0",
+          "version_changed": false,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "PyPI",
+          "name": "modelscan",
+          "pin": "0.8.8",
+          "url": "https://pypi.org/pypi/modelscan/json",
+          "status": 200,
+          "current_registry_version": "0.8.8",
+          "version_changed": false,
+          "license": "Apache-2.0",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "PyPI",
+          "name": "fickling",
+          "pin": "0.1.13",
+          "url": "https://pypi.org/pypi/fickling/json",
+          "status": 200,
+          "current_registry_version": "0.1.13",
+          "version_changed": false,
+          "license": "GNU LESSER GENERAL PUBLIC LICENSE\n                               Version 3, 29 June 2007\n        \n         Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>\n         Everyone is permitted to copy and distribute verbatim copies\n         of this license document, but changing it is not allowed.\n        \n        \n          This version of the GNU Lesser General Public License incorporates\n        the terms and conditions of version 3 of the GNU General Public\n        License, supplemented by the additional permissions listed below.\n        \n          0. Additional Definitions.\n        \n          As used herein, \"this License\" refers to version 3 of the GNU Lesser\n        General Public License, and the \"GNU GPL\" refers to version 3 of the GNU\n        General Public License.\n        \n          \"The Library\" refers to a covered work governed by this License,\n        other than an Application or a Combined Work as defined below.\n        \n          An \"Application\" is any work that makes use of an interface provided\n        by the Library, but which is not otherwise based on the Library.\n        Defining a subclass of a class defined by the Library is deemed a mode\n        of using an interface provided by the Library.\n        \n          A \"Combined Work\" is a work produced by combining or linking an\n        Application with the Library.  The particular version of the Library\n        with which the Combined Work was made is also called the \"Linked\n        Version\".\n        \n          The \"Minimal Corresponding Source\" for a Combined Work means the\n        Corresponding Source for the Combined Work, excluding any source code\n        for portions of the Combined Work that, considered in isolation, are\n        based on the Application, and not on the Linked Version.\n        \n          The \"Corresponding Application Code\" for a Combined Work means the\n        object code and/or source code for the Application, including any data\n        and utility programs needed for reproducing the Combined Work from the\n        Application, but excluding the System Libraries of the Combined Work.\n        \n          1. Exception to Section 3 of the GNU GPL.\n        \n          You may convey a covered work under sections 3 and 4 of this License\n        without being bound by section 3 of the GNU GPL.\n        \n          2. Conveying Modified Versions.\n        \n          If you modify a copy of the Library, and, in your modifications, a\n        facility refers to a function or data to be supplied by an Application\n        that uses the facility (other than as an argument passed when the\n        facility is invoked), then you may convey a copy of the modified\n        version:\n        \n           a) under this License, provided that you make a good faith effort to\n           ensure that, in the event an Application does not supply the\n           function or data, the facility still operates, and performs\n           whatever part of its purpose remains meaningful, or\n        \n           b) under the GNU GPL, with none of the additional permissions of\n           this License applicable to that copy.\n        \n          3. Object Code Incorporating Material from Library Header Files.\n        \n          The object code form of an Application may incorporate material from\n        a header file that is part of the Library.  You may convey such object\n        code under terms of your choice, provided that, if the incorporated\n        material is not limited to numerical parameters, data structure\n        layouts and accessors, or small macros, inline functions and templates\n        (ten or fewer lines in length), you do both of the following:\n        \n           a) Give prominent notice with each copy of the object code that the\n           Library is used in it and that the Library and its use are\n           covered by this License.\n        \n           b) Accompany the object code with a copy of the GNU GPL and this license\n           document.\n        \n          4. Combined Works.\n        \n          You may convey a Combined Work under terms of your choice that,\n        taken together, effectively do not restrict modification of the\n        portions of the Library contained in the Combined Work and reverse\n        engineering for debugging such modifications, if you also do each of\n        the following:\n        \n           a) Give prominent notice with each copy of the Combined Work that\n           the Library is used in it and that the Library and its use are\n           covered by this License.\n        \n           b) Accompany the Combined Work with a copy of the GNU GPL and this license\n           document.\n        \n           c) For a Combined Work that displays copyright notices during\n           execution, include the copyright notice for the Library among\n           these notices, as well as a reference directing the user to the\n           copies of the GNU GPL and this license document.\n        \n           d) Do one of the following:\n        \n               0) Convey the Minimal Corresponding Source under the terms of this\n               License, and the Corresponding Application Code in a form\n               suitable for, and under terms that permit, the user to\n               recombine or relink the Application with a modified version of\n               the Linked Version to produce a modified Combined Work, in the\n               manner specified by section 6 of the GNU GPL for conveying\n               Corresponding Source.\n        \n               1) Use a suitable shared library mechanism for linking with the\n               Library.  A suitable mechanism is one that (a) uses at run time\n               a copy of the Library already present on the user's computer\n               system, and (b) will operate properly with a modified version\n               of the Library that is interface-compatible with the Linked\n               Version.\n        \n           e) Provide Installation Information, but only if you would otherwise\n           be required to provide such information under section 6 of the\n           GNU GPL, and only to the extent that such information is\n           necessary to install and execute a modified version of the\n           Combined Work produced by recombining or relinking the\n           Application with a modified version of the Linked Version. (If\n           you use option 4d0, the Installation Information must accompany\n           the Minimal Corresponding Source and Corresponding Application\n           Code. If you use option 4d1, you must provide the Installation\n           Information in the manner specified by section 6 of the GNU GPL\n           for conveying Corresponding Source.)\n        \n          5. Combined Libraries.\n        \n          You may place library facilities that are a work based on the\n        Library side by side in a single library together with other library\n        facilities that are not Applications and are not covered by this\n        License, and convey such a combined library under terms of your\n        choice, if you do both of the following:\n        \n           a) Accompany the combined library with a copy of the same work based\n           on the Library, uncombined with any other library facilities,\n           conveyed under the terms of this License.\n        \n           b) Give prominent notice with the combined library that part of it\n           is a work based on the Library, and explaining where to find the\n           accompanying uncombined form of the same work.\n        \n          6. Revised Versions of the GNU Lesser General Public License.\n        \n          The Free Software Foundation may publish revised and/or new versions\n        of the GNU Lesser General Public License from time to time. Such new\n        versions will be similar in spirit to the present version, but may\n        differ in detail to address new problems or concerns.\n        \n          Each version is given a distinguishing version number. If the\n        Library as you received it specifies that a certain numbered version\n        of the GNU Lesser General Public License \"or any later version\"\n        applies to it, you have the option of following the terms and\n        conditions either of that published version or of any later version\n        published by the Free Software Foundation. If the Library as you\n        received it does not specify a version number of the GNU Lesser\n        General Public License, you may choose any version of the GNU Lesser\n        General Public License ever published by the Free Software Foundation.\n        \n          If the Library as you received it specifies that a proxy can decide\n        whether future versions of the GNU Lesser General Public License shall\n        apply, that proxy's public statement of acceptance of any version is\n        permanent authorization for you to choose that version for the\n        Library.",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "PyPI",
+          "name": "modelaudit",
+          "pin": "0.3.0",
+          "url": "https://pypi.org/pypi/modelaudit/json",
+          "status": 200,
+          "current_registry_version": "0.3.3",
+          "version_changed": true,
+          "license": "MIT",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "PyPI",
+          "name": "garak",
+          "pin": "0.18.0",
+          "url": "https://pypi.org/pypi/garak/json",
+          "status": 200,
+          "current_registry_version": "0.18.0",
+          "version_changed": false,
+          "license": null,
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "PyPI",
+          "name": "ijson",
+          "pin": "3.6.0",
+          "url": "https://pypi.org/pypi/ijson/json",
+          "status": 200,
+          "current_registry_version": "3.6.0",
+          "version_changed": false,
+          "license": "BSD-3-Clause AND ISC",
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "PyPI",
+          "name": "picklescan",
+          "pin": "not independently installed",
+          "url": "https://pypi.org/pypi/picklescan/json",
+          "status": 200,
+          "current_registry_version": "1.0.5",
+          "version_changed": true,
+          "license": null,
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "PyPI",
+          "name": "pip-audit",
+          "pin": "not yet gated",
+          "url": "https://pypi.org/pypi/pip-audit/json",
+          "status": 200,
+          "current_registry_version": "2.10.1",
+          "version_changed": true,
+          "license": null,
+          "qualifier": "Official registry metadata, not compatibility qualification"
+        },
+        {
+          "ecosystem": "PyPI",
+          "name": "osv-scanner",
+          "pin": "not yet gated",
+          "url": "https://pypi.org/pypi/osv-scanner/json",
+          "status": 404
+        }
+      ],
+      "osv_release": {
+        "at": "2026-12-19T04:38:38.768Z",
+        "source": "https://api.github.com/repos/google/osv-scanner/releases/latest",
+        "http": 200,
+        "version": "v2.8.0",
+        "prerelease": false,
+        "draft": false,
+        "installed": false,
+        "note": "OSV-Scanner is a Go binary; the earlier PyPI lookup returned 404 and is retained as a failed lookup, not evidence that the tool is unavailable."
+      },
+      "not_run": [
+        "Python pip-audit gates and every Python/AIBOM lockfile",
+        "OSV-Scanner installed execution",
+        "Container image Trivy/Grype",
+        "Signed whole-product SBOM",
+        "Hosted Renovate activation and update qualification"
+      ]
+    },
+    "limits": [
+      "No provider adversarial exception created; benign connection success is not security recall",
+      "No paid-provider/comparator use, destructive migration or untrusted model loading",
+      "Not all planned adapters, formats, enterprise features or independent accuracy gates are complete",
+      "Latest independent public holdout misses remain unchanged; no detection superiority claim"
+    ],
+    "source_sha256": {
+      "server/api-access.ts": "b4355a9cf16f64df0b995835f811e43200d5465d8f831d5eac0c57292daf8b9a",
+      "server/security.ts": "ce60b84c97d121fee1db8681cf7bd5c986c2d4d9675035ead1271e4454d1f320",
+      "server/runtime-identity.ts": "a815ff3c3303fcc7beefdc3b8f94a4c5ed770923db98d9014d32c3910944a831",
+      "server/openrouter-usage.ts": "68436ffcf6c14d8a0e2932c8ce01578857dbb9b25dfbc917ff2ca6f0e705daf8",
+      "server/remote-workspace.ts": "eec8c360c5c577fa5d28d58ca76dbf73895b90324b5c8b6252bec77009323998",
+      "server/app.ts": "a51b8df5decd3c47feff87b963cad60afba1539a4cbb35ac99d18cfc97eab252",
+      "server/scanner.ts": "a25b7c12025bd1b67e1a456919220f5f23def7a2ef839cfad1bc1af2c22a13b6",
+      "server.ts": "dc6ba1e157b9aab6de06fd15dc9fdda2ca6823e30e2e34008d68bc39718e8c93",
+      "src/App.tsx": "620ce0611cf3bed6021bd265d72e20f93d0b59125f3a7021f73d76ff8403c1ad",
+      "src/pages/RedTeamPage.tsx": "8644bfb273b338a3a2d8854b042ad5b4b30d5a6e26062b46f560df90bd8b7d45",
+      "src/pages/ScanPage.tsx": "21c3a2997ed70246e5bbc3583dca8062273d7a6d7d39e27e2500b4ae132faee2"
+    },
+    "raw_evidence_sha256": {
+      "evidence/runs/phase-hardening-current/full-suite.private.txt": "6d31cbf5e7e2ee3b61748fea060045969a71276fd8b1bb4b8aa13fc93c8e56d4",
+      "evidence/runs/phase-hardening-current/full-suite-followup.private.txt": "2441eaccae4b9606fe6d7ae66f99024272196bab34600d41895885e6513c6602",
+      "evidence/runs/phase-hardening-current/access-and-usage-tests.private.txt": "0b3956ee2f497a783021923d572a6d5998c768da7c8757a130d5f95d753c18a5",
+      "evidence/runs/phase-hardening-current/ui-final.private.txt": "1e0c19586e718253d57bb795c7e402614b3e21bc1bdbac8b70682ce5e02da135",
+      "evidence/runs/phase-hardening-current/live-proof.json": "c4958d1822e1f0333ca4826f36cbdf5db7177f80edc0ccc624e216171660e1c2",
+      "evidence/runs/phase-hardening-current/readiness-ui.json": "45a1b897df586d2335ac7bc6f3136403d23c1dd220dc89f516a50b8435352aba",
+      "evidence/runs/phase-hardening-current/ui-after-replay-fix.private.txt": "2adce2a9124f1b4794cdeee4ce311765b0a24a01ad2cf7aadc043840f97c5bd2",
+      "evidence/runs/phase-hardening-current/ui-after-replay-fix-followup.private.txt": "bdec40432b9f296a5e2604a5ee8a7330583927d5d48499e23b75a5c2721e32ba"
+    }
   }
 }

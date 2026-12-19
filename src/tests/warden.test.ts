@@ -211,7 +211,7 @@ describe("WARDEN AI Security Pipeline (static engine & provenance)", () => {
     expect(safe).toContain("\\n");
   });
 
-  it("executes real hardware benchmark with 100% precision/recall on inert corpus", () => {
+  it("measures actual CPU execution on generated controls without implying real-model accuracy", () => {
     const report = runRealHardwareBenchmark(3);
     expect(report.throughput_mb_s.state).toBe("measured");
     expect(report.throughput_mb_s.value!).toBeGreaterThan(0);

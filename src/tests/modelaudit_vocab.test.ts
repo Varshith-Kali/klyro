@@ -23,5 +23,6 @@ describe.skipIf(!fs.existsSync(python))("real installed ModelAudit vocabulary ad
   const duplicate=await scan('{"hello":0,"hello":1}');expect(duplicate.verdict.outcome).toBe("error");expect(duplicate.verdict.diagnostic).toContain("Duplicate");
   const config=await scan('{"vocab":{"nested":1}}');expect(config.verdict.outcome).toBe("error");
   const tekken=await scan(JSON.stringify({config:{},vocab:[{rank:0,token_bytes:Buffer.from("hello").toString("base64"),token_str:"hello"},{rank:1,token_bytes:"/w=="}],special_tokens:[],image:{image_patch_size:14,max_image_size:1540,spatial_merge_size:2}}),"tekken.json");expect(tekken.verdict.outcome,tekken.verdict.diagnostic).toBe("clean");
- },60000);
+ // Several separately bounded CLI cold starts share this test; keep the suite wall bound distinct.
+ },120000);
 });

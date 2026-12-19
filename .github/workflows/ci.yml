@@ -29,6 +29,8 @@ jobs:
         run: bun run check:lockfile
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
+      - name: Known npm advisory gate (all reported severities)
+        run: bun audit
       - name: Secrets hygiene check
         run: bun run check:secrets
       - name: Static scanner-input no-load guard

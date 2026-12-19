@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createWardenApp } from "../../server/app.ts";
 import { initDatabase } from "../../server/db.ts";
+import {createScopedApiKey} from "../../server/security.ts";
 import { findSuggestedFreePort, runWardenDoctor } from "../../server/doctor.ts";
 import { fingerprintBuffer } from "../../server/scanner.ts";
 import {
@@ -35,9 +36,11 @@ describe("Failure-Mode Guards, Live Preflight Doctor, Contracts & WCAG AA Contra
   let server: http.Server;
   let baseUrl = "";
   let closeApp: () => Promise<void>;
+  let readCredential="";
 
   beforeAll(async () => {
     const instance = createWardenApp({ dbPath: ":memory:", rootDir: process.cwd() });
+    readCredential=createScopedApiKey(instance.db,{tenant_id:"contract-check",name:"contract-check",role:"viewer",scopes:["read:scans"],created_by:"test"}).api_key_plaintext;
     closeApp = instance.close;
     server = http.createServer(instance.app);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -178,7 +181,7 @@ describe("Failure-Mode Guards, Live Preflight Doctor, Contracts & WCAG AA Contra
     const missing = clientRoutes.filter((r) => !specPaths.has(r));
     expect(missing).toEqual([]);
 
-    const docRes = await fetch(`${baseUrl}/api/doctor?skip_network=1`);
+    const docRes = await fetch(`${baseUrl}/api/doctor?skip_network=1`,{headers:{"x-api-key":readCredential}});
     expect(docRes.ok).toBe(true);
     const docJson = (await docRes.json()) as { checks: unknown[]; host: { os: string } };
     expect(Array.isArray(docJson.checks)).toBe(true);

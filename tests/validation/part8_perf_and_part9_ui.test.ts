@@ -347,7 +347,7 @@ describe("Part 8 (Performance, Scaling, DB Backup/Migrations) & Part 9 (UI Wirin
       expect(scan.evidence_record.record_hash).toMatch(/^[a-f0-9]{64}$/);
       const verifyResp = await fetch(`${base}/api/seal/verify`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json",Authorization:`Bearer ${tok}` },
         body: JSON.stringify({
           chain_sha256: scan.evidence_bundle.chain_sha256,
           signature_ed25519_hex: scan.evidence_bundle.signature_ed25519_hex,
