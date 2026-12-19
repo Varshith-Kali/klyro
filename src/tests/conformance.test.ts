@@ -16,7 +16,7 @@ describe("B1: Single Source of Truth Schema, Rules v2 & Cross-Engine Conformance
     expect(schema.title).toContain("WARDEN");
 
     const rules = loadRulesV2();
-    expect(rules.rules_version).toBe("2.1.1");
+    expect(rules.rules_version).toBe("2.2.0");
     expect(Object.keys(rules.tool_weights).length).toBeGreaterThanOrEqual(4);
     expect(rules.rules.length).toBeGreaterThanOrEqual(5);
   });

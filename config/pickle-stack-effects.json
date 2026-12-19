@@ -1,0 +1,545 @@
+{
+  "source": "CPython 3.11.15 pickletools opcode descriptors",
+  "scope": "STATIC_STACK_EFFECTS_NOT_LOADER_EXECUTION",
+  "opcodes": {
+    "73": {
+      "name": "INT",
+      "before": [],
+      "after": [
+        "int_or_bool"
+      ]
+    },
+    "74": {
+      "name": "BININT",
+      "before": [],
+      "after": [
+        "int"
+      ]
+    },
+    "75": {
+      "name": "BININT1",
+      "before": [],
+      "after": [
+        "int"
+      ]
+    },
+    "77": {
+      "name": "BININT2",
+      "before": [],
+      "after": [
+        "int"
+      ]
+    },
+    "76": {
+      "name": "LONG",
+      "before": [],
+      "after": [
+        "int"
+      ]
+    },
+    "138": {
+      "name": "LONG1",
+      "before": [],
+      "after": [
+        "int"
+      ]
+    },
+    "139": {
+      "name": "LONG4",
+      "before": [],
+      "after": [
+        "int"
+      ]
+    },
+    "83": {
+      "name": "STRING",
+      "before": [],
+      "after": [
+        "bytes_or_str"
+      ]
+    },
+    "84": {
+      "name": "BINSTRING",
+      "before": [],
+      "after": [
+        "bytes_or_str"
+      ]
+    },
+    "85": {
+      "name": "SHORT_BINSTRING",
+      "before": [],
+      "after": [
+        "bytes_or_str"
+      ]
+    },
+    "66": {
+      "name": "BINBYTES",
+      "before": [],
+      "after": [
+        "bytes"
+      ]
+    },
+    "67": {
+      "name": "SHORT_BINBYTES",
+      "before": [],
+      "after": [
+        "bytes"
+      ]
+    },
+    "142": {
+      "name": "BINBYTES8",
+      "before": [],
+      "after": [
+        "bytes"
+      ]
+    },
+    "150": {
+      "name": "BYTEARRAY8",
+      "before": [],
+      "after": [
+        "bytearray"
+      ]
+    },
+    "151": {
+      "name": "NEXT_BUFFER",
+      "before": [],
+      "after": [
+        "buffer"
+      ]
+    },
+    "152": {
+      "name": "READONLY_BUFFER",
+      "before": [
+        "buffer"
+      ],
+      "after": [
+        "buffer"
+      ]
+    },
+    "78": {
+      "name": "NONE",
+      "before": [],
+      "after": [
+        "None"
+      ]
+    },
+    "136": {
+      "name": "NEWTRUE",
+      "before": [],
+      "after": [
+        "bool"
+      ]
+    },
+    "137": {
+      "name": "NEWFALSE",
+      "before": [],
+      "after": [
+        "bool"
+      ]
+    },
+    "86": {
+      "name": "UNICODE",
+      "before": [],
+      "after": [
+        "str"
+      ]
+    },
+    "140": {
+      "name": "SHORT_BINUNICODE",
+      "before": [],
+      "after": [
+        "str"
+      ]
+    },
+    "88": {
+      "name": "BINUNICODE",
+      "before": [],
+      "after": [
+        "str"
+      ]
+    },
+    "141": {
+      "name": "BINUNICODE8",
+      "before": [],
+      "after": [
+        "str"
+      ]
+    },
+    "70": {
+      "name": "FLOAT",
+      "before": [],
+      "after": [
+        "float"
+      ]
+    },
+    "71": {
+      "name": "BINFLOAT",
+      "before": [],
+      "after": [
+        "float"
+      ]
+    },
+    "93": {
+      "name": "EMPTY_LIST",
+      "before": [],
+      "after": [
+        "list"
+      ]
+    },
+    "97": {
+      "name": "APPEND",
+      "before": [
+        "list",
+        "any"
+      ],
+      "after": [
+        "list"
+      ]
+    },
+    "101": {
+      "name": "APPENDS",
+      "before": [
+        "list",
+        "mark",
+        "stackslice"
+      ],
+      "after": [
+        "list"
+      ]
+    },
+    "108": {
+      "name": "LIST",
+      "before": [
+        "mark",
+        "stackslice"
+      ],
+      "after": [
+        "list"
+      ]
+    },
+    "41": {
+      "name": "EMPTY_TUPLE",
+      "before": [],
+      "after": [
+        "tuple"
+      ]
+    },
+    "116": {
+      "name": "TUPLE",
+      "before": [
+        "mark",
+        "stackslice"
+      ],
+      "after": [
+        "tuple"
+      ]
+    },
+    "133": {
+      "name": "TUPLE1",
+      "before": [
+        "any"
+      ],
+      "after": [
+        "tuple"
+      ]
+    },
+    "134": {
+      "name": "TUPLE2",
+      "before": [
+        "any",
+        "any"
+      ],
+      "after": [
+        "tuple"
+      ]
+    },
+    "135": {
+      "name": "TUPLE3",
+      "before": [
+        "any",
+        "any",
+        "any"
+      ],
+      "after": [
+        "tuple"
+      ]
+    },
+    "125": {
+      "name": "EMPTY_DICT",
+      "before": [],
+      "after": [
+        "dict"
+      ]
+    },
+    "100": {
+      "name": "DICT",
+      "before": [
+        "mark",
+        "stackslice"
+      ],
+      "after": [
+        "dict"
+      ]
+    },
+    "115": {
+      "name": "SETITEM",
+      "before": [
+        "dict",
+        "any",
+        "any"
+      ],
+      "after": [
+        "dict"
+      ]
+    },
+    "117": {
+      "name": "SETITEMS",
+      "before": [
+        "dict",
+        "mark",
+        "stackslice"
+      ],
+      "after": [
+        "dict"
+      ]
+    },
+    "143": {
+      "name": "EMPTY_SET",
+      "before": [],
+      "after": [
+        "set"
+      ]
+    },
+    "144": {
+      "name": "ADDITEMS",
+      "before": [
+        "set",
+        "mark",
+        "stackslice"
+      ],
+      "after": [
+        "set"
+      ]
+    },
+    "145": {
+      "name": "FROZENSET",
+      "before": [
+        "mark",
+        "stackslice"
+      ],
+      "after": [
+        "frozenset"
+      ]
+    },
+    "48": {
+      "name": "POP",
+      "before": [
+        "any"
+      ],
+      "after": []
+    },
+    "50": {
+      "name": "DUP",
+      "before": [
+        "any"
+      ],
+      "after": [
+        "any",
+        "any"
+      ]
+    },
+    "40": {
+      "name": "MARK",
+      "before": [],
+      "after": [
+        "mark"
+      ]
+    },
+    "49": {
+      "name": "POP_MARK",
+      "before": [
+        "mark",
+        "stackslice"
+      ],
+      "after": []
+    },
+    "103": {
+      "name": "GET",
+      "before": [],
+      "after": [
+        "any"
+      ]
+    },
+    "104": {
+      "name": "BINGET",
+      "before": [],
+      "after": [
+        "any"
+      ]
+    },
+    "106": {
+      "name": "LONG_BINGET",
+      "before": [],
+      "after": [
+        "any"
+      ]
+    },
+    "112": {
+      "name": "PUT",
+      "before": [],
+      "after": []
+    },
+    "113": {
+      "name": "BINPUT",
+      "before": [],
+      "after": []
+    },
+    "114": {
+      "name": "LONG_BINPUT",
+      "before": [],
+      "after": []
+    },
+    "148": {
+      "name": "MEMOIZE",
+      "before": [
+        "any"
+      ],
+      "after": [
+        "any"
+      ]
+    },
+    "130": {
+      "name": "EXT1",
+      "before": [],
+      "after": [
+        "any"
+      ]
+    },
+    "131": {
+      "name": "EXT2",
+      "before": [],
+      "after": [
+        "any"
+      ]
+    },
+    "132": {
+      "name": "EXT4",
+      "before": [],
+      "after": [
+        "any"
+      ]
+    },
+    "99": {
+      "name": "GLOBAL",
+      "before": [],
+      "after": [
+        "any"
+      ]
+    },
+    "147": {
+      "name": "STACK_GLOBAL",
+      "before": [
+        "str",
+        "str"
+      ],
+      "after": [
+        "any"
+      ]
+    },
+    "82": {
+      "name": "REDUCE",
+      "before": [
+        "any",
+        "any"
+      ],
+      "after": [
+        "any"
+      ]
+    },
+    "98": {
+      "name": "BUILD",
+      "before": [
+        "any",
+        "any"
+      ],
+      "after": [
+        "any"
+      ]
+    },
+    "105": {
+      "name": "INST",
+      "before": [
+        "mark",
+        "stackslice"
+      ],
+      "after": [
+        "any"
+      ]
+    },
+    "111": {
+      "name": "OBJ",
+      "before": [
+        "mark",
+        "any",
+        "stackslice"
+      ],
+      "after": [
+        "any"
+      ]
+    },
+    "129": {
+      "name": "NEWOBJ",
+      "before": [
+        "any",
+        "any"
+      ],
+      "after": [
+        "any"
+      ]
+    },
+    "146": {
+      "name": "NEWOBJ_EX",
+      "before": [
+        "any",
+        "any",
+        "any"
+      ],
+      "after": [
+        "any"
+      ]
+    },
+    "128": {
+      "name": "PROTO",
+      "before": [],
+      "after": []
+    },
+    "46": {
+      "name": "STOP",
+      "before": [
+        "any"
+      ],
+      "after": []
+    },
+    "149": {
+      "name": "FRAME",
+      "before": [],
+      "after": []
+    },
+    "80": {
+      "name": "PERSID",
+      "before": [],
+      "after": [
+        "any"
+      ]
+    },
+    "81": {
+      "name": "BINPERSID",
+      "before": [
+        "any"
+      ],
+      "after": [
+        "any"
+      ]
+    }
+  }
+}

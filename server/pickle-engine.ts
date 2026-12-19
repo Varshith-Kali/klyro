@@ -185,7 +185,6 @@ export function analyzePickleBytesStatic(
   const findings: WorkerFinding[] = [];
   const stack: StackVal[] = [];
   const memo = new Map<number, StackVal>();
-  let nextMemoIdx = 0;
   let offset = 0;
   let opcodes = 0;
   let truncatedBudget = false;
@@ -292,7 +291,6 @@ export function analyzePickleBytesStatic(
         // STOP — continue scanning if concatenated/split pickle streams exist after STOP
         stack.length = 0;
         memo.clear();
-        nextMemoIdx = 0;
         break;
       }
       case 0x28: // MARK '('
@@ -526,7 +524,7 @@ export function analyzePickleBytesStatic(
       }
       case 0x94: {
         // MEMOIZE
-        if (stack.length > 0) memo.set(nextMemoIdx++, stack[stack.length - 1]);
+        if (stack.length > 0) memo.set(memo.size, stack[stack.length - 1]);
         break;
       }
       case 0x67: {
@@ -678,12 +676,14 @@ export function analyzePickleBytesStatic(
   const disallowedGlobals = uniqueGlobals.filter((g) => !exactSet.has(g));
   const resolvedDangerous = callSites.filter((c) => c.dangerous);
   const wire=inspectPickleWire(bytes,maxOpcodes);
+  const structure=wire.valid?inspectPickleWire(bytes,maxOpcodes,true):wire;
   if(wire.max_consecutive_marks>=64)findings.push({code:"PKL-STACK-BOUND",severity:"high",category:"deserialization",title:"Pickle opcode stream contains excessive consecutive MARK operations",evidence:[`consecutive_mark_opcodes=${wire.max_consecutive_marks}`]});
   const unresolvedCalls=callSites.filter(call=>!call.allowlisted&&!call.dangerous);
-  if(!wire.valid)findings.push({code:"PKL-PARSE-INCOMPLETE",severity:"medium",category:"coverage_gap",title:"Pickle scan failed or evaded: incomplete opcode/framing analysis",evidence:[wire.error||"Unknown parse error"]});
+  if(!wire.valid)findings.push({code:"PKL-PARSE-INCOMPLETE",severity:"medium",category:"coverage_gap",title:"Pickle opcode/framing validation rejected; no clean verdict",evidence:[wire.error||"Unknown parse error","Structural rejection is not by itself a malware label"]});
+  if(wire.valid&&!structure.valid)findings.push({code:"PKL-STACK-INVALID",severity:"medium",category:"coverage_gap",title:"Pickle static stack/memo structure rejected; no clean verdict",evidence:[structure.error||"Invalid static structure","This is a static conformance rejection, not proof of malicious behavior or complete loader equivalence"]});
   if(wire.requiresExternalContext)findings.push({code:"PKL-EXTERNAL-CONTEXT",severity:"medium",category:"coverage_gap",title:"Pickle requires unverified persistent-ID callbacks or out-of-band buffers",evidence:["Static bytes cannot verify the loader's persistent_load or buffer bindings"]});
   for(const call of unresolvedCalls)findings.push({code:"PKL-UNVERIFIED-CALL",severity:"medium",category:"deserialization",title:`Unverified-risky pickle callable via ${call.opcode}`,globals:[call.callable],evidence:[`offset=${call.offset}`,`callable=${call.callable}`,`risk_list_version=${riskySpec.version}`]});
-  const structuralSafeGlobalsOk = wire.valid && !wire.requiresExternalContext && disallowedGlobals.length === 0 && unresolvedCalls.length === 0 && !truncatedBudget;
+  const structuralSafeGlobalsOk = structure.valid && !wire.requiresExternalContext && disallowedGlobals.length === 0 && unresolvedCalls.length === 0 && !truncatedBudget;
 
   for (const cs of resolvedDangerous) {
     findings.push({
@@ -725,15 +725,15 @@ export function analyzePickleBytesStatic(
     severityLadder = "MALICIOUS";
   } else if (disallowedGlobals.some(isDangerousCallable)) {
     severityLadder = "SUSPICIOUS";
-  } else if (disallowedGlobals.length > 0 || unresolvedCalls.length>0 || !wire.valid || wire.requiresExternalContext || truncatedBudget) {
+  } else if (disallowedGlobals.length > 0 || unresolvedCalls.length>0 || !structure.valid || wire.requiresExternalContext || truncatedBudget) {
     severityLadder = "REVIEW";
   } else if (allowlistedGlobals.length > 0) {
     severityLadder = "CLEAN";
   }
 
   return {
-    parse_status:wire.valid?"COMPLETE_WIRE_SCAN":"INCOMPLETE",
-    parse_error:wire.error,
+    parse_status:structure.valid?"COMPLETE_WIRE_SCAN":"INCOMPLETE",
+    parse_error:structure.error,
     risk_list_version:riskySpec.version,
     engine: "ts_pickle_vm",
     protocols_seen: Array.from(protocolsSeen).sort((a, b) => a - b),

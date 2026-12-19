@@ -531,6 +531,9 @@ export interface RedTeamData {
     sample_count: number;
     real_model_count: number;
     cohens_kappa: number | null;
+    scored_count?:number;
+    unscored_count?:number;
+    decision_coverage?:number|null;
   };
   runs: Array<{
     run_id: string;

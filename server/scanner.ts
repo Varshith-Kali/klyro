@@ -1692,6 +1692,7 @@ export async function executeExternalScanner(
     let modelscanErrorCount = 0;
     let modelauditErrorCount = 0;
     let modelauditNotApplicable=false;
+    let toolIncompleteCoverage=false;
     let structuredErrorDiagnostic = "";
     let structuredReportParsed = false;
 
@@ -1704,15 +1705,23 @@ export async function executeExternalScanner(
           success?:boolean;files_scanned?:number;bytes_scanned?:number;incomplete_coverage?:boolean;has_errors?:boolean;
           summary?: { scanned?: { total_scanned?: number } };
           metadata?:{execution_profile?:string;token_observations_examined?:number;source_sha256?:string};
+          coverage?:{status?:string;streams?:number;metadata_bytes?:number;opaque_tensor_bytes?:number};
         } | null;
       if (parsed) {
         structuredReportParsed = true;
         if (toolName === "modelaudit" || toolName === "picklescan") {
           modelauditErrorCount = parsed.errors?.length || 0;
+          // Upstream has_errors may mean security findings, not process failure.
+          if(parsed.success===false)modelauditErrorCount=Math.max(1,modelauditErrorCount);
+          toolIncompleteCoverage=parsed.incomplete_coverage===true;
           modelauditNotApplicable=parsed.success===true&&parsed.files_scanned===0&&parsed.bytes_scanned===0&&!parsed.incomplete_coverage&&!parsed.has_errors&&!modelauditErrorCount&&!(parsed.issues?.length);
-          if(modelauditNotApplicable)structuredErrorDiagnostic="Installed ModelAudit reports no applicable scanner for this original format; native source/config inspection is separate.";
-          if(modelauditErrorCount)structuredErrorDiagnostic=`ModelAudit scan error: ${JSON.stringify(parsed.errors?.slice(0,2)).slice(0,1200)}`;
+          if(modelauditNotApplicable)structuredErrorDiagnostic=`Installed ${toolName} reports no applicable scanner for this original format; native source/config inspection is separate.`;
+          if(modelauditErrorCount){
+            const reasons=parsed.errors?.length?parsed.errors.slice(0,2):parsed.issues?.slice(0,2).map(issue=>({message:issue.message||issue.description,why:issue.why,rule_code:issue.rule_code}));
+            structuredErrorDiagnostic=`${toolName} incomplete/failed scan (success=${parsed.success??"unknown"}): ${JSON.stringify(reasons||[{message:"Upstream did not provide a failure diagnostic"}]).slice(0,1600)}`;
+          }
           else if(parsed.metadata?.execution_profile)structuredErrorDiagnostic=`${parsed.metadata.execution_profile}; token_observations=${parsed.metadata.token_observations_examined}; source_sha256=${parsed.metadata.source_sha256}`;
+          else if(parsed.coverage?.status)structuredErrorDiagnostic=`${parsed.coverage.status}; metadata_streams=${parsed.coverage.streams??"not_applicable"}; metadata_bytes=${parsed.coverage.metadata_bytes??"not_applicable"}; opaque_tensor_bytes=${parsed.coverage.opaque_tensor_bytes??0}; raw tensor bytes are outside pickle-structure validation`;
         }
         if (toolName === "modelscan") {
           modelscanScannedCount = Number(parsed.summary?.scanned?.total_scanned ?? 0);
@@ -1838,7 +1847,7 @@ export async function executeExternalScanner(
             ? "malicious"
             : findings.some(finding=>toolName!=="modelaudit"||finding.severity!=="info")
               ? "suspicious"
-              : exitCode!==0 ? "unknown" : "clean";
+              : toolIncompleteCoverage?"unknown":exitCode!==0 ? "unknown" : "clean";
 
     return {
       verdict: {

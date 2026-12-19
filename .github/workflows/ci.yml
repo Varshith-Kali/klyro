@@ -75,6 +75,8 @@ jobs:
         run: bun run test:artifact-evaluation
       - name: CPython static serialization conformance
         run: bun run test:pickle-conformance
+      - name: Independent frozen-pickle structural disposition (never relabels malware accuracy)
+        run: bun run test:pickle-structure-audit
       - name: Programmatic mutation testing gate
         run: bun run test:mutation
       - name: Build production UI

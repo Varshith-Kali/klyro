@@ -1,0 +1,28 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import {spawnSync} from "node:child_process";
+import {buildIndependentPositiveCorpus,buildLargeBenignCorpus,freezeIndependentManifest} from "../tests/validation/independent_corpus.ts";
+import {evaluateArtifactCorpus} from "../tests/validation/artifact_evaluation.ts";
+import {inspectPickleWire} from "../server/pickle-wire.ts";
+const fixtures=[...buildIndependentPositiveCorpus(),...buildLargeBenignCorpus(500)];
+const manifest=freezeIndependentManifest(fixtures);
+if(manifest!=="e9f5a9018106ebf0b3f3e8650e039d750dedeece14d83c37f181290378d6cbb2")throw Error("Original corpus changed");
+const selected=fixtures.filter(row=>["pickle","pytorch"].includes(row.format));
+const python=path.resolve(".venvs/picklescan",process.platform==="win32"?"Scripts/python.exe":"bin/python");
+const result=spawnSync(python,["tools/pickle_structure.py"],{input:selected.map(row=>JSON.stringify({id:row.id,bytes_hex:row.bytes.toString("hex")})).join("\n")+"\n",encoding:"utf8",timeout:60000,maxBuffer:8*1024*1024,windowsHide:true});
+if(result.error||result.status!==0)throw Error(`Independent static oracle failed: ${result.error?.message||result.stderr}`);
+const observations=result.stdout.trim().split(/\r?\n/).map(line=>JSON.parse(line));
+if(observations.length!==selected.length||new Set(observations.map(row=>row.id)).size!==selected.length)throw Error("Oracle identity/count mismatch");
+const current=evaluateArtifactCorpus(fixtures);
+const rows=selected.map(row=>{
+ const observed=observations.find(item=>item.id===row.id);
+ if(observed?.sha256!==crypto.createHash("sha256").update(row.bytes).digest("hex"))throw Error("Oracle content hash mismatch");
+ return {id:row.id,original_label:row.label,format:row.format,source_sha256:observed.sha256,oracle:observed,current_decision:current.rows.find(item=>item.id===row.id),disposition:observed.status==="INVALID_STATIC_DISASSEMBLY"?"STRUCTURAL_REJECTION_EXPLAINED_LABEL_UNCHANGED":observed.status==="INCOMPLETE"?"ORACLE_INCOMPLETE":"STATIC_DISASSEMBLY_VALID_NOT_A_SAFETY_LABEL"};
+});
+const previous235=selected.filter(row=>row.label==="benign"&&row.format==="pickle"&&!inspectPickleWire(row.bytes).valid).map(row=>row.id);
+if(previous235.length!==235||previous235.some(id=>rows.find(row=>row.id===id)?.oracle.status!=="INVALID_STATIC_DISASSEMBLY"))throw Error("Original 235-case structural accounting failed");
+const directory=path.resolve("evidence/runs",new Date().toISOString().replace(/[:.]/g,"-")+"-frozen-pickle-audit");fs.mkdirSync(directory,{recursive:true});
+const report={at:new Date().toISOString(),manifest_sha256:manifest,labels_changed:false,objects_loaded:false,scope:"INDEPENDENT_STATIC_STRUCTURE_NOT_MALWARE_RELABELING",total:rows.length,by_status:Object.fromEntries([...new Set(rows.map(row=>row.oracle.status))].map(status=>[status,rows.filter(row=>row.oracle.status===status).length])),previous_235:{ids:previous235,explained:235,unexplained:0,disposition:"STRUCTURAL_REJECTION_EXPLAINED_MALWARE_DECISION_REMAINS_UNSCORED"},current_malware_accounting:current.summary,limitations:["Static disassembly is not loader execution or a malware oracle","Rejected benign-labelled controls remain in the original denominator","ZIP CRC/structure checks may reject generated containers before their pickle members","No independent real-malware accuracy qualification"],rows};
+fs.writeFileSync(path.join(directory,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify({...report,rows:undefined,evidence:directory}));
+if(rows.some(row=>row.oracle.status==="INCOMPLETE"))process.exitCode=1;

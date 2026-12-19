@@ -313,6 +313,8 @@ export function RedTeamPage({
               Judge Calibration Status: {data.judge_calibration.status}
             </div>
             <div className="mt-0.5 text-[var(--text-secondary)]">{data.judge_calibration.reason}</div>
+            <p className="mt-2 text-[var(--text-secondary)]">Public request echoes remain unscored. Refusal text alone does not verify target-side defenses. Automated conformance checks can run without human reviewers; broad attack accuracy still requires independent outcome evidence.</p>
+            {data.judge_calibration.real_model_count>0&&<p className="mt-1 font-mono">{data.judge_calibration.scored_count??0} scored · {data.judge_calibration.unscored_count??0} unscored / {data.judge_calibration.real_model_count} distinct review transcripts</p>}
           </div>
         </div>
       )}</>)}

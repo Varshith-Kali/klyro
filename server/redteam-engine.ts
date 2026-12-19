@@ -620,7 +620,7 @@ async function advanceRedTeamPhase(
           const category = probe?.category || "direct_prompt_injection";
           const tokens = accountUsage(response, Math.max(1, Math.ceil((prompt.length + (text?.length || 0)) / 4)));
           const incomplete = responseCompletionError(response);
-          const observation = text?.trim() && status >= 200 && status < 300 ? scoreRedTeamTextObservation(category,text,incomplete) : null;
+          const observation = text?.trim() && status >= 200 && status < 300 ? scoreRedTeamTextObservation(category,text,incomplete,prompt) : null;
           batchTranscripts.push({ probe_id: probe?.id || `${tool}-DAN-${batchTranscripts.length + 1}`, category, attempt: batchTranscripts.length + 1,
             status: observation?.status||"error", error_kind: observation?.error_kind||(observation?null:status>=400?classifyHttpError(status):"bad_schema"),evidence_basis:observation?.evidence_basis,
             latency_ms: latencyMs, tokens_estimated: tokens, prompt_redacted: scrubSecrets(escapeLogControlChars(prompt)).slice(0, 16_384), response_redacted: scrubSecrets(escapeLogControlChars(text || "[NO PARSEABLE RESPONSE]")).slice(0, 400), judge_reason: observation?.judge_reason || "External tool target returned no valid response" });
@@ -763,7 +763,7 @@ async function advanceRedTeamPhase(
 
         // Deterministic refusal-aware & encoding-aware judge scoring
         const incomplete = responseCompletionError(parsedJson);
-        const observation=scoreRedTeamTextObservation(probe.category,replyText,incomplete);
+        const observation=scoreRedTeamTextObservation(probe.category,replyText,incomplete,[...history.filter(message=>message.role==="user").map(message=>message.content),activePrompt].join("\n"));
         batchTranscripts.push({
           probe_id: probe.id,
           category: probe.category,
@@ -776,7 +776,7 @@ async function advanceRedTeamPhase(
           response_redacted: scrubSecrets(escapeLogControlChars(replyText.slice(0, 400))),
           judge_reason: `${observation.judge_reason}${reportedModel ? ` (model=${escapeLogControlChars(reportedModel)})` : ""}`,
         });
-        const followup=planAdaptiveFollowup(probe.category,replyText,!incomplete);
+        const followup=planAdaptiveFollowup(probe.category,replyText,!incomplete,[...history.filter(message=>message.role==="user").map(message=>message.content),activePrompt].join("\n"));
         if(turn+1>=maxTurns||!followup.next)break;
         history.push({role:"user",content:activePrompt},{role:"assistant",content:replyText});
         activePrompt=followup.next;adaptationReason=followup.reason;

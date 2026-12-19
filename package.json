@@ -40,6 +40,7 @@
     "test:core": "node --import tsx scripts/test-instance.mjs --suite=core",
     "test:artifact-evaluation": "node --import tsx scripts/evaluate-artifact-corpus.mjs",
     "test:pickle-conformance": "node --import tsx scripts/run-pickle-conformance.mjs",
+    "test:pickle-structure-audit": "node --import tsx scripts/audit-frozen-pickles.mjs",
     "accuracy:qualify": "node --import tsx scripts/evaluate-artifact-corpus.mjs --qualify",
     "audit:python": "node scripts/audit-dependencies.mjs --python",
     "audit:osv": "node scripts/audit-dependencies.mjs --osv",
