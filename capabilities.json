@@ -595,5 +595,12 @@
       "benchmark_ids": [],
       "status": "UNVERIFIED"
     }
-  ]
+  ],
+  "corpus_v2_source_readiness": {
+    "run_id": "20261219T144245872Z-corpus-v2-source-review",
+    "status": "NO_GO",
+    "capability_statuses_unchanged": true,
+    "evidence": "benchmarks/corpus-v2-source-review.json",
+    "independently_scored_n": 0
+  }
 }

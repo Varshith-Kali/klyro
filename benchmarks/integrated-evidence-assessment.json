@@ -9714,5 +9714,92 @@
       "evidence/runs/torch-source-current/strict-accuracy.txt": "b240e376ba68e41d7ae71bd2a2f979b247a20aa9ecf1b989bd00742659b901cc",
       "evidence/runs/torch-source-current/pip-check-cpu.txt": "a326e9a94dfae67146eb68efdd184e9eb71b6ce33609702262f6282d5ee61c47"
     }
+  },
+  "corpus_v2_source_readiness_2026_12_19": {
+    "run_id": "20261219T144245872Z-corpus-v2-source-review",
+    "at": "2026-12-19T14:42:49.496Z",
+    "scope": "PACKAGE_2_PUBLIC_METADATA_READINESS_ONLY",
+    "status": "NO_GO",
+    "package_1": "SKIPPED_BY_EXPLICIT_USER_INSTRUCTION",
+    "source_review": "benchmarks/corpus-v2-source-review.json",
+    "source_review_sha256": "83b758ee20c7e9f465eacb4a4eb208f0c3cc36ab70b66cbf7aa66f3c1db52ba1",
+    "metadata_only": true,
+    "independently_scored_n": 0,
+    "samples_downloaded": 0,
+    "samples_loaded": 0,
+    "original_corpus_modified": false,
+    "original_labels_modified": false,
+    "stored_signatures_modified": false,
+    "curated_listed_paths": {
+      "benign": 648,
+      "malicious": 256,
+      "relation_to_paper_subset": "UNRESOLVED"
+    },
+    "blockers": [
+      "No qualified sandbox or loader observations",
+      "No independently labelled frozen holdout",
+      "Repository or archive license metadata does not establish every embedded model license"
+    ],
+    "packages_not_completed": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "next_decision": "Whether to proceed with independent hygiene/UX packages while dynamic qualification stays blocked",
+    "validation": {
+      "typecheck": "PASS",
+      "core": {
+        "passed": 53,
+        "files": 9
+      },
+      "full_suite": {
+        "passed": 346,
+        "skipped": 2,
+        "files": 66,
+        "source": "Observed Vitest command stdout; separate full-suite raw stdout was not persisted"
+      },
+      "build": "PASS",
+      "secrets": "PASS",
+      "quality": "PASS",
+      "claims": "PASS",
+      "no_model_load": "PASS",
+      "capability_inventory": "PASS_SOURCE_ONLY",
+      "ui": {
+        "screens": 40,
+        "page_errors": 0,
+        "overflow_cases": 0,
+        "axe_violations": 0
+      },
+      "evidence": [
+        {
+          "path": "scripts/review-corpus-v2-sources.mjs",
+          "sha256": "aeca6b0cd6501295608cbe7ef08e553bf685eb9d7eef3de5d958d77cd3edb05a"
+        },
+        {
+          "path": "benchmarks/corpus-v2-source-review.json",
+          "sha256": "83b758ee20c7e9f465eacb4a4eb208f0c3cc36ab70b66cbf7aa66f3c1db52ba1"
+        },
+        {
+          "path": "evidence/runs/20261219T144254Z/test-instance/instance.raw.txt",
+          "sha256": "ee9adca7f825850ba7af50cc52edf7eb52251161d285ac7cb4feffbbeae8ecc8"
+        },
+        {
+          "path": "evidence/runs/20261219T144758Z/test-instance/instance.raw.txt",
+          "sha256": "3a1fd2175fd757451ad79ce96c17155a47d496089b4b6a807cdc529fb8f0268e"
+        },
+        {
+          "path": "evidence/runs/20261219T144758Z/test-instance/ui-audit.json",
+          "sha256": "1ae3887196332fcac5a57b03305a7eb0ca32a34da01161eda5b7b068be405f51"
+        },
+        {
+          "path": "evidence/runs/2026-12-19T14-47-56-768Z-12584/code-quality.json",
+          "sha256": "ca48136c7b1ea7f283363b57a41a9a67f987d44baa55816e56279da21e198c1e"
+        }
+      ]
+    }
   }
 }

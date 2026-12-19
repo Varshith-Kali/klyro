@@ -1,3 +1,7 @@
+## Corpus v2 source readiness — sandbox skipped by operator (2026-12-19 UTC)
+
+The operator explicitly skipped the Linux sandbox worker package. Public metadata review located pinned SafePickle datasets and the released PickleBall archive. The curated repository lists 648 benign paths and 256 malicious paths; membership relative to the paper's 727-file subset is unresolved. Hugging Face license declarations and the original Hide-and-Seek license remain unresolved; PickleBall archive metadata declares CC-BY-4.0. No samples were acquired or loaded, no original corpus bytes/labels or signatures were changed, and independently scored n remains 0. General accuracy, loader equivalence and sandbox qualification remain **NO-GO**. This is not completion of Packages 2–8. Details: [CORPUS_V2_READINESS.md](CORPUS_V2_READINESS.md) and benchmark record `corpus_v2_source_readiness_2026_12_19`.
+
 # Klyro — complete product status and evaluation
 
 ## Latest: ModelAudit source dependency fixed (2026-12-19 UTC)
