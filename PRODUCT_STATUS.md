@@ -4,6 +4,25 @@ The operator explicitly skipped the Linux sandbox worker package. Public metadat
 
 # Klyro — complete product status and evaluation
 
+## Latest package disposition: functional hygiene, release NO-GO (2026-12-19)
+
+Version probes are serialized, execution retries preserve failure evidence, concurrent duplicates share work and provider credentials are excluded. Actual installed-version drift checks and native bootstrap passed. The new declared product SBOM passed signing/tamper and official schema tests after correcting license projection; local ephemeral integrity is distinct from configured hosted source attestation. Container auditing and grouped updates are configured, with hosted execution unverified. Functional and independent accuracy CI are separate; the immutable malformed corpus is regression evidence, while independent qualification remains n=0/NO-GO and all 35 runtime capabilities lack qualification evidence. Full validation passed 359 tests and 40 UI states. Detailed scope, hashes and unmeasured limits are in STATUS.md and benchmark record `package5_hygiene_and_qualification_2026_12_19`.
+
+The operator skipped Linux sandbox work. This does not establish loader equivalence, independent malware/safety accuracy, sandbox verification or Package 7 prerequisites. No provider campaign or payload acquisition was performed. Current production-release decision remains **NO-GO**.
+
+## Vendor feature comparison: documented, unmeasured (2026-12-19)
+
+This is a feature-level documentation comparison, not a detection, speed, cost or accuracy benchmark. No comparator credentials, matched corpus or licensed testing access were used.
+
+| Area | Prisma AIRS | HiddenLayer | Cisco AI Defense | Mindgard | Klyro measurement gap |
+| --- | --- | --- | --- | --- | --- |
+| Model supply-chain inspection | Model/file and agent artifact scanning documented | Model scanning documented | Model/data/file supply-chain validation documented | Not established from the evaluated safety-testing page | Real static artifact runs and signed inventory exist; independent accuracy and loader equivalence unqualified |
+| Model/application safety evaluation | AI red teaming documented | Model/agent red teaming documented | Automated model/application security validation documented | Automated application/agent red teaming documented | Existing governed adapters; owned-target oracle holdout and calibrated recall/FPR absent |
+| Production protection/governance | Runtime protection and posture/identity controls documented | Platform runtime policy/project controls documented | Runtime guardrails and deployment controls documented | No parity assertion from this review | Runtime blocking qualification, production key/SSO/operations and end-to-end capability evidence remain open |
+| Matched accuracy/performance comparison | Unmeasured | Unmeasured | Unmeasured | Unmeasured | NO-GO for comparative superiority or parity claims |
+
+Sources: [Prisma AIRS architecture](https://docs.paloaltonetworks.com/prisma-airs/getting-started/prisma-airs-platform-architecture), [HiddenLayer model scanning](https://www.hiddenlayer.com/solutions/model-scanning) and [platform](https://www.hiddenlayer.com/platform), [Cisco validation](https://www.cisco.com/site/us/en/products/security/ai-defense/ai-model-application-validation/index.html), [Mindgard automated testing](https://mindgard.ai/automated-ai-red-teaming). Vendor descriptions are not Klyro measurements. The independent review plan is in ARCHITECTURE.md.
+
 ## Latest: ModelAudit source dependency fixed (2026-12-19 UTC)
 
 The native scanner now installs the documented ModelAudit PyTorch extra with a hash-locked CPU Torch analysis runtime. Real Tiny-GPT2 scanning completed without the previous missing-source notice or engine error, including under the no-model-load guard. Its import-initialization warning remains visible. Doctor verifies readable source integrity, and source identity participates in evidence/cache identity. Both native provisioning and dependency audits passed.

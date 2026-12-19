@@ -28,6 +28,8 @@ extract_semver() {
 
 require_python() {
   command -v "${PYTHON_BIN:-python3.11}" >/dev/null 2>&1 || die "Python 3.11 is required to provision isolated scanner virtual environments."
+  command -v uv >/dev/null 2>&1 || die "Provision reviewed uv 0.13.15 before installing tools."
+  [[ "$(uv --version)" == "uv 0.13.15"* ]] || die "Expected reviewed uv 0.13.15; do not silently substitute an unreviewed installer."
 }
 
 provision_venv() {
@@ -36,20 +38,19 @@ provision_venv() {
   shift
   local dir="$VENV_ROOT/$name"
   log "Provisioning isolated environment: $name"
-  "${PYTHON_BIN:-python3.11}" -m venv "$dir"
-  "$dir/bin/pip" install --quiet --upgrade pip
+  if [[ ! -x "$dir/bin/python" ]]; then
+    uv venv --python "${PYTHON_BIN:-python3.11}" "$dir"
+  fi
   if [[ -f "$lockfile" && -s "$lockfile" ]] && grep -q -- '--hash=sha256:' "$lockfile"; then
     log "Installing $name with strict --require-hashes from $lockfile"
     if [[ "$name" == "venv-scan" ]]; then
       command -v uv >/dev/null 2>&1 || die "Pinned uv is required for the official CPU Torch index"
       uv pip install --python "$dir/bin/python" --no-deps --require-hashes --torch-backend cpu -r "$lockfile"
     else
-      "$dir/bin/pip" install --quiet --require-hashes -r "$lockfile"
+      uv pip install --python "$dir/bin/python" --no-deps --require-hashes -r "$lockfile"
     fi
   else
-    log "Installing $name packages from verified upstream PyPI: $*"
-    "$dir/bin/pip" install --quiet "$@"
-    "$dir/bin/pip" freeze > "$LOCK_DIR/${name}.versions.txt"
+    die "Missing reviewed hash lock: $lockfile; refusing an unpinned fallback."
   fi
 }
 

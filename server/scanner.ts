@@ -1,5 +1,6 @@
 import { inspectSafeTensorsHeader } from "./range-scan.ts";
 import {runBoundedProcess} from "./bounded-process.ts";
+import {runVersionCommand} from "./version-probe.ts";
 import crypto from "node:crypto";
 import {projectOwaspLabel} from "../shared/owasp.ts";
 import {findingMayBlock,findingValidationTier,type FindingValidation} from "../shared/finding-validation.ts";
@@ -1505,19 +1506,16 @@ export async function probeExternalTools(
       for (const bin of c.paths) {
         if (path.isAbsolute(bin) && !fs.existsSync(bin)) continue;
         try {
-          const { stdout, stderr } = await execFileAsync(bin, c.args, {
-            timeout: 15_000,
-            maxBuffer: 256 * 1024,
-            env: { ...process.env, PROMPTFOO_DISABLE_TELEMETRY: "1" },
-          });
+          const { stdout, stderr, attempts } = await runVersionCommand(bin, c.args);
+          if (attempts.length > 1) failures.push(`${path.basename(bin)}: recovered after retry; first attempt exit=${attempts[0].exit_code}, failure=${attempts[0].failure || 'nonzero exit'}`);
           const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
           let line = selectVersionOutputLine(`${stdout || ""}\n${stderr || ""}`);
           if (c.tool === "owasp-aibom") {
             const pythonPath = path.join(venvRoot, "venv-aibom", pythonScripts, `python${pythonExe}`);
-            const versionInfo = await execFileAsync(
+            const versionInfo = await runVersionCommand(
               pythonPath,
               ["-c", "import importlib.metadata as m; print(m.version('owasp-aibom-generator'))"],
-              { timeout: 10_000, maxBuffer: 32 * 1024 },
+              10_000,
             );
             const commitFile = path.join(rootDir, "tools", "locks", "owasp-aibom.commit");
             const commit = fs.existsSync(commitFile) ? fs.readFileSync(commitFile, "utf8").trim() : "commit-unlocked";
@@ -1557,7 +1555,7 @@ export async function probeExternalTools(
           if(c.tool==="modelaudit"){
             try{
               const pythonPath=path.join(path.dirname(bin),process.platform==="win32"?"python.exe":"python");
-              const source=await execFileAsync(pythonPath,[path.join(rootDir,"tools/torch_source_probe.py")],{timeout:5000,maxBuffer:8192});
+              const source=await runVersionCommand(pythonPath,[path.join(rootDir,"tools/torch_source_probe.py")],5000);
               const profile=JSON.parse(source.stdout);
               reportedVersion+=profile.status==="AVAILABLE_ANALYSIS_SOURCE"?` [analysis-source torch=${profile.version}; sha256=${profile.source_sha256}]`:" [analysis-source unavailable]";
             }catch{reportedVersion+=" [analysis-source unavailable]";}
@@ -1571,12 +1569,13 @@ export async function probeExternalTools(
             probe_latency_ms: Math.round((performance.now()-t0)*100)/100,
             source_repo: c.sourceRepo,
             fix_command: null,
-            reason: null,
+            reason: failures.length ? failures.join('; ') : null,
             checked_at: now,
           };
         } catch(error) {
-          const failure=error as {code?:string|number;killed?:boolean};
-          if(failure.code!=="ENOENT")failures.push(`${path.basename(bin)}: ${failure.killed?"version probe timed out":String(failure.code||"version probe failed")}`);
+          const failure=error as {code?:string|number;killed?:boolean;probeAttempts?:Array<{attempt:number;exit_code:number|null;failure:string|null}>};
+          if(failure.probeAttempts) failures.push(`${path.basename(bin)}: ${JSON.stringify(failure.probeAttempts)}`);
+          else if(failure.code!=="ENOENT")failures.push(`${path.basename(bin)}: ${failure.killed?"version probe timed out":String(failure.code||"version probe failed")}`);
         }
       }
       const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
@@ -1593,12 +1592,9 @@ export async function probeExternalTools(
         checked_at: now,
       };
     };
-  // Heavy Python imports and Node CLIs should not all cold-start at once.
-  // Preserve per-tool limits and result order; queue time is not probe latency.
-  const results:ToolHealthStatus[]=new Array(filtered.length);let next=0;
-  await Promise.all(Array.from({length:Math.min(2,filtered.length)},async()=>{
-    for(;;){const index=next++;if(index>=filtered.length)return;results[index]=await probeCandidate(filtered[index]);}
-  }));
+  // Each process is serialized globally, including requests from concurrent doctor calls.
+  const results:ToolHealthStatus[]=[];
+  for (const candidate of filtered) results.push(await probeCandidate(candidate));
 
   if (onlyTool === "warden-native-static") return [native];
   if (onlyTool) return results;

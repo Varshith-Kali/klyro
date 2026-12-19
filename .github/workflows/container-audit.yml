@@ -1,0 +1,39 @@
+name: Operator-selected container image audit
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Public release image pinned by sha256 digest (never executed)
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  image-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require an immutable image identity
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          if [[ ! "$IMAGE" =~ ^[a-z0-9][a-z0-9./_-]*@sha256:[a-f0-9]{64}$ ]]; then
+            echo 'Supply a public repository@sha256:digest; tags and shell syntax are rejected.' >&2
+            exit 1
+          fi
+      - name: Scan OS and application vulnerabilities without launching image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0, reviewed live
+        with:
+          version: v0.77.0
+          image-ref: ${{ inputs.image }}
+          scanners: vuln
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: false
+          format: json
+          output: container-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: container-image-audit
+          path: container-audit.json
+          if-no-files-found: error

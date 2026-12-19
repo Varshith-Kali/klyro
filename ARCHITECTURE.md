@@ -1,5 +1,13 @@
 # Platform Architecture
 
+## Independent security review before production release
+
+The Windows static path does not provide Linux behavioral isolation. The operator has skipped sandbox implementation; no sample may be executed on this basis. A future independent reviewer must examine the worker runtime, host boundary, no-network configuration, credential isolation, resource exhaustion, output framing, per-sample disposal and failed-self-test behavior on a real Linux host before loader results become usable evidence.
+
+Review authentication and tenancy with two isolated tenants: first-run ownership, role/scoped-key enforcement, cross-tenant scan/job/export/evidence access, redirects and DNS rebinding, queue cancellation, and stored/DOM injection. Verify that missing tools, incomplete ranges, unsupported formats and unscored judgments cannot produce clean or blocking-qualified findings. Review new observations separately from immutable legacy signatures and codecs.
+
+Review key storage/rotation, independent verifier trust anchors, restore/key-loss behavior, archive/export leakage and signing-context binding. A local self-verified ephemeral SBOM signature establishes integrity only; GitHub OIDC attestation and operator-key identity need their own verification. The reviewer should deliver reproducible findings and severity, remediation/retest evidence and an explicit residual-risk acceptance. No independent review or production approval is claimed by this plan. Hosted lab/account, qualified isolation, licensed datasets, comparator access and organizational key/identity decisions remain operator prerequisites.
+
 > Historical measurement references resolve through `claims/claims.json`; current acceptance is maintained in `STATUS.md`.
 > These are cloud-evidence documents, not current local release acceptance. Current local decision: **NO-GO**; see `STATUS.md`.
 

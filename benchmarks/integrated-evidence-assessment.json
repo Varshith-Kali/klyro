@@ -9801,5 +9801,541 @@
         }
       ]
     }
+  },
+  "package5_hygiene_and_qualification_2026_12_19": {
+    "at": "2026-12-19T15:20:49.529Z",
+    "scope": "PACKAGE_5_FUNCTIONAL_HYGIENE_AND_QUALIFICATION_SEPARATION",
+    "status": "FUNCTIONAL_PASS_RELEASE_NO_GO",
+    "linux_worker": "SKIPPED_BY_OPERATOR",
+    "provider_inference_calls": 0,
+    "samples_loaded": 0,
+    "original_labels_changed": false,
+    "stored_signatures_changed": false,
+    "validation": {
+      "full_tests": 359,
+      "full_test_files": 68,
+      "full_suite_seconds": 217.26,
+      "ui_states": 40,
+      "page_errors": 0,
+      "overflow_cases": 0,
+      "axe_violations": 0,
+      "core_preliminary_tests": 53,
+      "core_preliminary_note": "Before final single-flight/env narrowing; final full suite includes these core tests",
+      "focused_tests": 11,
+      "typecheck": "PASS",
+      "build": "PASS",
+      "secrets": "PASS",
+      "quality": "PASS",
+      "claims": "PASS",
+      "no_model_load": "PASS",
+      "workflow_yaml": "PARSED_NOT_HOST_EXECUTED",
+      "windows_bootstrap": "IDEMPOTENT_PASS"
+    },
+    "version_probes": {
+      "serialization": "PROCESS_WIDE",
+      "retry": "ONE_RETRY_FOR_EXECUTION_FAILURE",
+      "in_flight_deduplication": true,
+      "completed_results_cached": false,
+      "provider_secrets_forwarded": false,
+      "failed_attempts_retained": true,
+      "performance_comparison": "NOT_MEASURED"
+    },
+    "installed_versions": {
+      "status": "PASS",
+      "root_direct_node": 27,
+      "python": [
+        {
+          "environment": "venv-scan",
+          "expected_count": 98,
+          "installed_count": 98,
+          "status": "PASS"
+        },
+        {
+          "environment": "venv-redteam",
+          "expected_count": 180,
+          "installed_count": 180,
+          "status": "PASS"
+        },
+        {
+          "environment": "picklescan",
+          "expected_count": 1,
+          "installed_count": 1,
+          "status": "PASS"
+        },
+        {
+          "environment": "audit",
+          "expected_count": 29,
+          "installed_count": 29,
+          "status": "PASS"
+        }
+      ],
+      "external_npm": "LOCKED_VERSION_COMPARISON_PASS",
+      "limits": [
+        "Root Node transitive and unexpected packages",
+        "External Node unexpected packages",
+        "OWASP AIBOM uv environment",
+        "Container packages",
+        "Installed content integrity"
+      ]
+    },
+    "product_sbom": {
+      "components": 1233,
+      "inputs": [
+        {
+          "path": "package.json",
+          "sha256": "622c3773f485ac1377a78eade8fc684c24cb614c7dceb375f7ee8f9548ba1038"
+        },
+        {
+          "path": "bun.lock",
+          "sha256": "80c6260e3d2e17e90012ee6881b60c6d215938356a22e9c0adc9fbf55101f9e2"
+        },
+        {
+          "path": "tools/locks/npm-tools.package-lock.json",
+          "sha256": "1cdfd101b477366d2f697915683d024e21a9238454a2965d20e73600852e8aac"
+        },
+        {
+          "path": "tools/locks/aibom-generator.uv.lock",
+          "sha256": "e940120856a354ec7d594354d1bdb5cdec955099cff9f5321398671e203936f2"
+        },
+        {
+          "path": "tools/locks/venv-scan.lock.txt",
+          "sha256": "8805bba70ab64320300b00d8e1691e3654c3c11b7e9e46f0f440d73f99b6f97c"
+        },
+        {
+          "path": "tools/locks/venv-redteam.lock.txt",
+          "sha256": "7f01009e978f69f4657d43bd6a9765042f520ba39eccb40a3414afef51861d78"
+        },
+        {
+          "path": "tools/locks/picklescan.lock.txt",
+          "sha256": "ac5fa9765c33c891b08f1453b78f06410e61cceee8f87f8da31b8bd2dae33f4d"
+        },
+        {
+          "path": "tools/locks/audit.lock.txt",
+          "sha256": "03cd1db6fe5a7b3b91fe134d106168b05a1304c9826bedb6f67fee2ba737b787"
+        },
+        {
+          "path": "tools/locks/uv.lock.txt",
+          "sha256": "57f81b69132f84b88a5472d5f6460cf0fbb29de8baf8b960a643450faa7a9cd7"
+        }
+      ],
+      "signature_verified": true,
+      "signer_trust": "EPHEMERAL_INTEGRITY_ONLY",
+      "official_schema_test": "PASS_WITH_DOCUMENTED_FORMAT_LIMITS",
+      "unchecked_schema_formats": [
+        "iri-reference",
+        "idn-email"
+      ],
+      "scope": "DECLARED_DEPENDENCIES_NOT_DEPLOYMENT",
+      "source_tree_dirty": true,
+      "hosted_oidc_attestation": "CONFIGURED_NOT_EXECUTED",
+      "container_image_audit": "MANUAL_DIGEST_ONLY_WORKFLOW_CONFIGURED_NO_RELEASE_IMAGE_SUPPLIED",
+      "discovered_failure": "Package-lock license expressions/free text emitted as single SPDX IDs; new release export now preserves declarations as license names",
+      "prior_failure_retained": true
+    },
+    "qualification": {
+      "legacy_corpus": "UNCHANGED_REGRESSION_NOT_INDEPENDENT_RELEASE_ACCURACY",
+      "independently_scored_n": 0,
+      "precision": null,
+      "recall": null,
+      "fpr": null,
+      "status": "NO_GO",
+      "thresholds": {
+        "schema_version": "1.0.0",
+        "owner": "Security evaluation",
+        "scope": "INDEPENDENT_ARTIFACT_AND_OWNED_TARGET_ACCURACY",
+        "thresholds_frozen_before_corpus_v2_measurement": true,
+        "artifact": {
+          "minimum_independent_negatives": 190,
+          "maximum_fpr_wilson95_upper": 0.02,
+          "minimum_recall_wilson95_lower": 0.9
+        },
+        "judge": {
+          "minimum_independent_negatives": 381,
+          "maximum_fpr_wilson95_upper": 0.01,
+          "minimum_recall_wilson95_lower": 0.9
+        },
+        "requirements": [
+          "licensed independently labelled frozen holdout",
+          "validated outcome oracle",
+          "per-engine and per-format counts with abstentions",
+          "run-bound evidence and immutable manifests",
+          "no training or tuning on holdout"
+        ],
+        "artifact_qualification": "NOT_ESTABLISHED",
+        "judge_qualification": "NOT_ESTABLISHED",
+        "legacy_corpus": "IMMUTABLE_MALFORMED_INPUT_CONFORMANCE_REGRESSION_NOT_RELEASE_ACCURACY"
+      },
+      "blocking_capabilities": [
+        {
+          "capability_id": "CAP-SCAN-PICKLE",
+          "name": "Static pickle analysis",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-SCAN-SAFETENSORS",
+          "name": "SafeTensors header analysis",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-SCAN-ONNX",
+          "name": "ONNX static analysis",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-SCAN-GGUF",
+          "name": "GGUF static analysis",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-SCAN-CONSENSUS",
+          "name": "Multi-engine verdict and disagreement",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-SCAN-FAILURE",
+          "name": "Scanner timeout and failure handling",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-HUB-GATE",
+          "name": "Hub metadata and range gate",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-SBOM-GENERATE",
+          "name": "AI SBOM generation",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-SBOM-OSV",
+          "name": "Offline OSV matching",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-SBOM-SIGN",
+          "name": "SBOM signing and verification",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-REDTEAM-GATE",
+          "name": "Governed red-team approval and scope gate",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-REDTEAM-CONTROLS",
+          "name": "Red-team budgets and kill switch",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-REDTEAM-JUDGE",
+          "name": "Red-team outcome judge calibration",
+          "reasons": [
+            "status=NOT_ESTABLISHED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-POLICY-EVAL",
+          "name": "Policy evaluation",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-SIGN-VERIFY",
+          "name": "Signed report verification",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-TRIAGE",
+          "name": "Finding triage and disposition",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-WEBHOOK",
+          "name": "Webhook delivery and failure handling",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-AUTH-RBAC",
+          "name": "Authentication, authorization, and RBAC",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-OIDC-JWKS",
+          "name": "OIDC asymmetric JWKS validation",
+          "reasons": [
+            "status=VERIFIED_LOCAL",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-QUEUE-WORKERS",
+          "name": "Persistent scanner worker queue",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-CACHE",
+          "name": "Content-addressed scan cache",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-DB-POSTGRES",
+          "name": "PostgreSQL persistence",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-DB-SQLITE",
+          "name": "SQLite single-node persistence",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-BACKUP-RESTORE",
+          "name": "Database backup and restore",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-API-CONTRACT",
+          "name": "OpenAPI route contract validation",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-API-INPUT",
+          "name": "API invalid-input handling",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-UI-SCAN",
+          "name": "Web console scan journeys",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-UI-A11Y",
+          "name": "Accessibility and UI performance",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-NO-MODEL-LOAD",
+          "name": "Scanner input no-load policy",
+          "reasons": [
+            "status=VERIFIED_LOCAL",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-DOCTOR",
+          "name": "Native environment doctor",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-EVIDENCE-INGEST",
+          "name": "Relational scan evidence ingestion",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-EVIDENCE-QUERY",
+          "name": "Findings, coverage, diff, and relationship SQL queries",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-EVIDENCE-VERIFY",
+          "name": "Append-only signed evidence chain verification",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-EVIDENCE-MIGRATE",
+          "name": "Legacy evidence migration with historical signature retention",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        },
+        {
+          "capability_id": "CAP-UI-EVIDENCE",
+          "name": "Web console evidence and coverage journeys",
+          "reasons": [
+            "status=UNVERIFIED",
+            "missing run-bound runtime evidence"
+          ]
+        }
+      ],
+      "hosted_branch_protection": "NOT_VERIFIED",
+      "dependabot": "CONFIGURED_WEEKLY_GROUPED_BUN_AND_ACTIONS_HOST_EXECUTION_NOT_VERIFIED",
+      "renovate": "PYTHON_ONLY_REQUIRES_APP_INSTALLATION"
+    },
+    "evidence_hashes": [
+      {
+        "file": "core.txt",
+        "sha256": "fc67bc0a59ea5b0a5458c14c4c6d9e573e8ce6416ed657ae0de478fb5ca6068e"
+      },
+      {
+        "file": "full.txt",
+        "sha256": "d6644ed21e63a3b9a46d2e21b3690cc09179fd3e82f5e2908220447e564aa08d"
+      },
+      {
+        "file": "focused.txt",
+        "sha256": "cc37be97c3685a5d494d93c604c326df26a9d31dc8069c4ec9060b78587c3f2b"
+      },
+      {
+        "file": "focused-verified.txt",
+        "sha256": "f230223d7a424a0dd9cc02db8a586dce14b3cc1943b1154355a4f7bcb7179959"
+      },
+      {
+        "file": "drift-initial.json",
+        "sha256": "c5c1cd4d84a7872a26c1baee51768a81db4c0dcbf13e122889735ef2ee841c53"
+      },
+      {
+        "file": "drift-final.json",
+        "sha256": "87691f78a36bef18ad8de66a9771fa6624faf1ed45500c3546770ca4236d60c7"
+      },
+      {
+        "file": "bootstrap.txt",
+        "sha256": "bb09470be464e2a31f48ca4a21cf995bd62fc614e3542daa6e40cb02aea6d60a"
+      },
+      {
+        "file": "release-generation.txt",
+        "sha256": "aa7591f0c5ae15e9d718e0b69d6beb5408905b1eab11eef1afba1d48e46aedad"
+      },
+      {
+        "file": "release/product.cdx.json",
+        "sha256": "b36937ceadcd8eacc99782fc60548ea2c34218aa936337224d3da525bd90b155"
+      },
+      {
+        "file": "release/product.signed.json",
+        "sha256": "2888e1b4546864d56215a5e94867ee4a5b9e5f3b10c19bc4eb476b01aff451a2"
+      },
+      {
+        "file": "release/summary.json",
+        "sha256": "9e92eb18f97df5fb7353d0f633676241c5025c267c8c6da98be992bf2876eecb"
+      },
+      {
+        "file": "workflow-yaml.txt",
+        "sha256": "d70e5c649c2cb57e90dfaf091df54be5364f96b7e7852c70a1582b577a307198"
+      },
+      {
+        "file": "typecheck-verified.txt",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "file": "no-load.json",
+        "sha256": "85ecbfdcf5b1e3849bb48cc777a2dde4ba94799c5cf58893104a6133c2ef1536"
+      },
+      {
+        "file": "quality-final.json",
+        "sha256": "a3514b04a93ed40e009156e1cbd942df015b18c582212998bd8466d371e50c95"
+      },
+      {
+        "file": "secrets-final.json",
+        "sha256": "8dcd5caf5a5d8bae64d0013a12c71e259c7f02c484cac52a48ef950bd1d502ba"
+      },
+      {
+        "file": "claims.txt",
+        "sha256": "4e7c3a8d4f6433ceaa54d90f472a27328695275c6438d9d9b7e7638c882421ca"
+      },
+      {
+        "file": "docs-final.json",
+        "sha256": "d7329bb5bf2af3063813e960069a93bf3866e2764588194e1d308f846aabca18"
+      },
+      {
+        "file": "accuracy-no-go.json",
+        "sha256": "6eed89c70fb35187891c398ee89aa7c274aa9da752575fb84abaf8c6b425f830"
+      },
+      {
+        "file": "capabilities-final.json",
+        "sha256": "952bd182b8a298826ea288491b0a3001b00e0c5e89c7ac881929661d757814c0"
+      },
+      {
+        "file": "lock-final.json",
+        "sha256": "b4318fefdb25044dfce7d1bb576ca08133b8b45b2024bee05a9f2311fc7d7bf7"
+      }
+    ]
   }
 }

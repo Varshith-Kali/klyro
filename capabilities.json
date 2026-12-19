@@ -602,5 +602,11 @@
     "capability_statuses_unchanged": true,
     "evidence": "benchmarks/corpus-v2-source-review.json",
     "independently_scored_n": 0
+  },
+  "package5_hygiene_evidence": {
+    "record": "package5_hygiene_and_qualification_2026_12_19",
+    "path": "benchmarks/integrated-evidence-assessment.json",
+    "status": "FUNCTIONAL_ONLY_RELEASE_NO_GO",
+    "runtime_statuses_unchanged": true
   }
 }

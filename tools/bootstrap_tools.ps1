@@ -68,7 +68,7 @@ function Install-LockedVenv([string]$Name, [string]$LockFile) {
     Write-Host "[tools] Previous scanner environment preserved at $backupDir"
   }
   if (-not (Test-Path $py)) {
-    & $pythonCmd.Source -m venv $dir
+    & $uvExe venv --python $pythonCmd.Source $dir
     if ($LASTEXITCODE -ne 0) { throw "Environment creation failed: $Name" }
   }
   if ($Name -eq "venv-scan") {

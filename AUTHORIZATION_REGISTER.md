@@ -1,4 +1,8 @@
-## Torch-source and unchanged-label conformance continuation — 2026-12-19 (latest)
+## Defensive continuation with Linux worker skipped — 2026-12-19 (latest)
+
+The latest operator attachment restricts evaluation to licensed/operator-supplied data, inert fixtures and owned or permissioned targets. The operator then explicitly instructed skipping the Linux sandbox and proceeding with independent work. Static Windows scanning remains supported; no behavioral loader execution, working payload acquisition, new authorized target, provider campaign, quota refresh, paid use, or destructive data/signature migration is performed. Probe reliability, version-drift inspection, declared dependency SBOM integrity, CI separation and same-theme usability changes are within scope. Linux isolation and behavioral/independent accuracy remain NO-GO. Generated conformance checks never substitute for independent accuracy measurements.
+
+## Torch-source and unchanged-label conformance continuation — 2026-12-19
 
 User authorized fixing the 250 unscored cases and ModelAudit Torch-source limitation, preserving labels, remote free-tier testing and pushing tested fixes to main. This continuation installed the hash-locked official CPU Torch analysis dependency in the isolated scanner environment, verified trusted callable source without framework/model loading, and tested pinned read-only Tiny-GPT2 and Qwen3 4B remote artifact/SBOM assessments. Additional valid serialization counterparts do not replace or relabel originals. No provider inference quota was consumed, no model weights were retained, and no production-accuracy qualification is claimed. Exact scope and remaining limitations are recorded in STATUS.md and the integrated evidence assessment.
 
