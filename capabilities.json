@@ -27,6 +27,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "objective_evaluation_followup_2026_12_19",
         "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
+      },
+      "frozen_case_calibration_evidence": {
+        "run_id": "frozen-cases-echo-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "frozen_cases_and_echo_calibration_2026_12_19",
+        "qualification": "NARROW_FUNCTIONAL_EVIDENCE_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {
@@ -105,6 +111,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "objective_evaluation_followup_2026_12_19",
         "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
+      },
+      "frozen_case_calibration_evidence": {
+        "run_id": "frozen-cases-echo-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "frozen_cases_and_echo_calibration_2026_12_19",
+        "qualification": "NARROW_FUNCTIONAL_EVIDENCE_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {
@@ -240,6 +252,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "scanner_advisory_judge_followup_2026_12_19",
         "qualification": "UNCHANGED_NOT_ENTERPRISE_QUALIFIED"
+      },
+      "frozen_case_calibration_evidence": {
+        "run_id": "frozen-cases-echo-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "frozen_cases_and_echo_calibration_2026_12_19",
+        "qualification": "NARROW_FUNCTIONAL_EVIDENCE_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {
@@ -438,6 +456,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "objective_evaluation_followup_2026_12_19",
         "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
+      },
+      "frozen_case_calibration_evidence": {
+        "run_id": "frozen-cases-echo-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "frozen_cases_and_echo_calibration_2026_12_19",
+        "qualification": "NARROW_FUNCTIONAL_EVIDENCE_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {

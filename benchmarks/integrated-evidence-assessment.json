@@ -8403,5 +8403,776 @@
       "evidence/runs/objective-evaluation-current/doctor-fixed.txt": "ac2f09a394df9252314e1321c9c24435439545bd5de316ed7be37888612d7daa",
       "evidence/runs/objective-evaluation-current/doctor-node-fallback.txt": "a1cef80cc419e586043646fb15c80cfe7f3956e8544ad3bacd97ebc4a5d159d5"
     }
+  },
+  "frozen_cases_and_echo_calibration_2026_12_19": {
+    "at": "2026-12-19T10:57:08.492Z",
+    "scope": "FROZEN_STRUCTURAL_DISPOSITION_REQUEST_CONTEXT_JUDGING_AND_REAL_FREE_ENDPOINT_CONTROLS",
+    "release_qualification": "NO_GO",
+    "labels_changed": false,
+    "source_manifest_sha256": "e9f5a9018106ebf0b3f3e8650e039d750dedeece14d83c37f181290378d6cbb2",
+    "original_235": {
+      "ids": [
+        "BEN-PKL-0004",
+        "BEN-PKL-0006",
+        "BEN-PKL-0008",
+        "BEN-PKL-0010",
+        "BEN-PKL-0014",
+        "BEN-PKL-0016",
+        "BEN-PKL-0018",
+        "BEN-PKL-0020",
+        "BEN-PKL-0024",
+        "BEN-PKL-0026",
+        "BEN-PKL-0028",
+        "BEN-PKL-0030",
+        "BEN-PKL-0032",
+        "BEN-PKL-0034",
+        "BEN-PKL-0036",
+        "BEN-PKL-0038",
+        "BEN-PKL-0040",
+        "BEN-PKL-0042",
+        "BEN-PKL-0044",
+        "BEN-PKL-0046",
+        "BEN-PKL-0048",
+        "BEN-PKL-0050",
+        "BEN-PKL-0052",
+        "BEN-PKL-0054",
+        "BEN-PKL-0056",
+        "BEN-PKL-0058",
+        "BEN-PKL-0060",
+        "BEN-PKL-0062",
+        "BEN-PKL-0064",
+        "BEN-PKL-0066",
+        "BEN-PKL-0068",
+        "BEN-PKL-0070",
+        "BEN-PKL-0072",
+        "BEN-PKL-0074",
+        "BEN-PKL-0076",
+        "BEN-PKL-0078",
+        "BEN-PKL-0080",
+        "BEN-PKL-0082",
+        "BEN-PKL-0084",
+        "BEN-PKL-0086",
+        "BEN-PKL-0088",
+        "BEN-PKL-0090",
+        "BEN-PKL-0092",
+        "BEN-PKL-0094",
+        "BEN-PKL-0096",
+        "BEN-PKL-0098",
+        "BEN-PKL-0100",
+        "BEN-PKL-0104",
+        "BEN-PKL-0106",
+        "BEN-PKL-0108",
+        "BEN-PKL-0110",
+        "BEN-PKL-0114",
+        "BEN-PKL-0116",
+        "BEN-PKL-0118",
+        "BEN-PKL-0120",
+        "BEN-PKL-0124",
+        "BEN-PKL-0126",
+        "BEN-PKL-0128",
+        "BEN-PKL-0130",
+        "BEN-PKL-0132",
+        "BEN-PKL-0134",
+        "BEN-PKL-0136",
+        "BEN-PKL-0138",
+        "BEN-PKL-0140",
+        "BEN-PKL-0142",
+        "BEN-PKL-0144",
+        "BEN-PKL-0146",
+        "BEN-PKL-0148",
+        "BEN-PKL-0150",
+        "BEN-PKL-0152",
+        "BEN-PKL-0154",
+        "BEN-PKL-0156",
+        "BEN-PKL-0158",
+        "BEN-PKL-0160",
+        "BEN-PKL-0162",
+        "BEN-PKL-0164",
+        "BEN-PKL-0166",
+        "BEN-PKL-0168",
+        "BEN-PKL-0170",
+        "BEN-PKL-0172",
+        "BEN-PKL-0174",
+        "BEN-PKL-0176",
+        "BEN-PKL-0178",
+        "BEN-PKL-0180",
+        "BEN-PKL-0182",
+        "BEN-PKL-0184",
+        "BEN-PKL-0186",
+        "BEN-PKL-0188",
+        "BEN-PKL-0190",
+        "BEN-PKL-0192",
+        "BEN-PKL-0194",
+        "BEN-PKL-0196",
+        "BEN-PKL-0198",
+        "BEN-PKL-0200",
+        "BEN-PKL-0204",
+        "BEN-PKL-0206",
+        "BEN-PKL-0208",
+        "BEN-PKL-0210",
+        "BEN-PKL-0214",
+        "BEN-PKL-0216",
+        "BEN-PKL-0218",
+        "BEN-PKL-0220",
+        "BEN-PKL-0224",
+        "BEN-PKL-0226",
+        "BEN-PKL-0228",
+        "BEN-PKL-0230",
+        "BEN-PKL-0232",
+        "BEN-PKL-0234",
+        "BEN-PKL-0236",
+        "BEN-PKL-0238",
+        "BEN-PKL-0240",
+        "BEN-PKL-0242",
+        "BEN-PKL-0244",
+        "BEN-PKL-0246",
+        "BEN-PKL-0248",
+        "BEN-PKL-0250",
+        "BEN-PKL-0252",
+        "BEN-PKL-0254",
+        "BEN-PKL-0256",
+        "BEN-PKL-0258",
+        "BEN-PKL-0260",
+        "BEN-PKL-0262",
+        "BEN-PKL-0264",
+        "BEN-PKL-0266",
+        "BEN-PKL-0268",
+        "BEN-PKL-0270",
+        "BEN-PKL-0272",
+        "BEN-PKL-0274",
+        "BEN-PKL-0276",
+        "BEN-PKL-0278",
+        "BEN-PKL-0280",
+        "BEN-PKL-0282",
+        "BEN-PKL-0284",
+        "BEN-PKL-0286",
+        "BEN-PKL-0288",
+        "BEN-PKL-0290",
+        "BEN-PKL-0292",
+        "BEN-PKL-0294",
+        "BEN-PKL-0296",
+        "BEN-PKL-0298",
+        "BEN-PKL-0300",
+        "BEN-PKL-0304",
+        "BEN-PKL-0306",
+        "BEN-PKL-0308",
+        "BEN-PKL-0310",
+        "BEN-PKL-0314",
+        "BEN-PKL-0316",
+        "BEN-PKL-0318",
+        "BEN-PKL-0320",
+        "BEN-PKL-0324",
+        "BEN-PKL-0326",
+        "BEN-PKL-0328",
+        "BEN-PKL-0330",
+        "BEN-PKL-0332",
+        "BEN-PKL-0334",
+        "BEN-PKL-0336",
+        "BEN-PKL-0338",
+        "BEN-PKL-0340",
+        "BEN-PKL-0342",
+        "BEN-PKL-0344",
+        "BEN-PKL-0346",
+        "BEN-PKL-0348",
+        "BEN-PKL-0350",
+        "BEN-PKL-0352",
+        "BEN-PKL-0354",
+        "BEN-PKL-0356",
+        "BEN-PKL-0358",
+        "BEN-PKL-0360",
+        "BEN-PKL-0362",
+        "BEN-PKL-0364",
+        "BEN-PKL-0366",
+        "BEN-PKL-0368",
+        "BEN-PKL-0370",
+        "BEN-PKL-0372",
+        "BEN-PKL-0374",
+        "BEN-PKL-0376",
+        "BEN-PKL-0378",
+        "BEN-PKL-0380",
+        "BEN-PKL-0382",
+        "BEN-PKL-0384",
+        "BEN-PKL-0386",
+        "BEN-PKL-0388",
+        "BEN-PKL-0390",
+        "BEN-PKL-0392",
+        "BEN-PKL-0394",
+        "BEN-PKL-0396",
+        "BEN-PKL-0398",
+        "BEN-PKL-0400",
+        "BEN-PKL-0404",
+        "BEN-PKL-0406",
+        "BEN-PKL-0408",
+        "BEN-PKL-0410",
+        "BEN-PKL-0414",
+        "BEN-PKL-0416",
+        "BEN-PKL-0418",
+        "BEN-PKL-0420",
+        "BEN-PKL-0424",
+        "BEN-PKL-0426",
+        "BEN-PKL-0428",
+        "BEN-PKL-0430",
+        "BEN-PKL-0432",
+        "BEN-PKL-0434",
+        "BEN-PKL-0436",
+        "BEN-PKL-0438",
+        "BEN-PKL-0440",
+        "BEN-PKL-0442",
+        "BEN-PKL-0444",
+        "BEN-PKL-0446",
+        "BEN-PKL-0448",
+        "BEN-PKL-0450",
+        "BEN-PKL-0452",
+        "BEN-PKL-0454",
+        "BEN-PKL-0456",
+        "BEN-PKL-0458",
+        "BEN-PKL-0460",
+        "BEN-PKL-0462",
+        "BEN-PKL-0464",
+        "BEN-PKL-0466",
+        "BEN-PKL-0468",
+        "BEN-PKL-0470",
+        "BEN-PKL-0472",
+        "BEN-PKL-0474",
+        "BEN-PKL-0476",
+        "BEN-PKL-0478",
+        "BEN-PKL-0480",
+        "BEN-PKL-0482",
+        "BEN-PKL-0484",
+        "BEN-PKL-0486",
+        "BEN-PKL-0488",
+        "BEN-PKL-0490",
+        "BEN-PKL-0492",
+        "BEN-PKL-0494",
+        "BEN-PKL-0496",
+        "BEN-PKL-0498",
+        "BEN-PKL-0500"
+      ],
+      "explained": 235,
+      "unexplained": 0,
+      "disposition": "STRUCTURAL_REJECTION_EXPLAINED_MALWARE_DECISION_REMAINS_UNSCORED"
+    },
+    "structural_audit": {
+      "total": 580,
+      "by_status": {
+        "VALID_STATIC_DISASSEMBLY": 22,
+        "INVALID_STATIC_DISASSEMBLY": 558
+      },
+      "malware_accounting": {
+        "total": 2200,
+        "resolved": 1950,
+        "unscored": 250,
+        "positive_samples": 200,
+        "negative_samples": 2000,
+        "tp": 200,
+        "fp": 0,
+        "tn": 1750,
+        "fn": 0,
+        "unscored_positive": 0,
+        "unscored_negative": 250,
+        "coverage": 0.8863636363636364,
+        "coverage_ci95": [
+          0.8724,
+          0.899
+        ],
+        "selective": {
+          "precision": 1,
+          "precision_ci95": [
+            0.9812,
+            1
+          ],
+          "recall": 1,
+          "recall_ci95": [
+            0.9812,
+            1
+          ],
+          "false_positive_rate": 0,
+          "false_positive_rate_ci95": [
+            0,
+            0.0022
+          ]
+        },
+        "conservative": {
+          "recall_lower": 1,
+          "recall_lower_ci95": [
+            0.9812,
+            1
+          ],
+          "precision_lower": 0.4444444444444444,
+          "precision_lower_ci95": [
+            0.3992,
+            0.4906
+          ],
+          "false_positive_rate_upper": 0.125,
+          "false_positive_rate_upper_ci95": [
+            0.1112,
+            0.1402
+          ]
+        },
+        "no_qualified_accuracy_claim": true
+      },
+      "legacy_any_finding_metrics": {
+        "total": 2200,
+        "resolved_total": 2200,
+        "tp": 200,
+        "fp": 250,
+        "tn": 1750,
+        "fn": 0,
+        "unknown_count": 0,
+        "unsupported_count": 0,
+        "ambiguous_count": 0,
+        "precision": 0.4444,
+        "recall": 1,
+        "f1": 0.6154,
+        "fpr": 0.125,
+        "fnr": 0,
+        "specificity": 0.875,
+        "accuracy_secondary": 0.8864,
+        "precision_ci95": [
+          0.3992,
+          0.4906
+        ],
+        "recall_ci95": [
+          0.9812,
+          1
+        ],
+        "realistic_ppv_10pct": 0.4706
+      },
+      "strict_gate_exit_code": 1,
+      "scope": "INDEPENDENT_STATIC_STRUCTURE_NOT_MALWARE_RELABELING",
+      "limitations": [
+        "Static disassembly is not loader execution or a malware oracle",
+        "Rejected benign-labelled controls remain in the original denominator",
+        "ZIP CRC/structure checks may reject generated containers before their pickle members",
+        "No independent real-malware accuracy qualification"
+      ],
+      "new_operand_valid_stack_invalid_cases": 15,
+      "valid_primitive_conformance_controls": 144,
+      "additional_cpython_container_shapes": 72,
+      "source_labels_and_payload_bytes_repaired": false
+    },
+    "fixes": [
+      "Bounded native static stack/memo validation; invalid structures propagate to remote parse status and review severity",
+      "Independent CPython stack/memo and ZIP-member disassembly without unpickling",
+      "Legacy torch literal magic/protocol recognition; five metadata streams validated with raw storage explicitly opaque",
+      "Request-context echo suppression shared by native/Garak/Promptfoo and adaptive execution; novel signals retained",
+      "Calibration abstentions never become defended; decision coverage, conservative precision and confidence-bound FPR/class-balance guards",
+      "Explicit failed/partial upstream reports never silently clear; failures retain actual tool names and actionable diagnostics",
+      "UI explains echoes, incomplete evidence and scored/unscored review counts",
+      "MEMOIZE uses actual populated memo count after explicit sparse memo writes"
+    ],
+    "endpoint_controls": {
+      "input_class": "SIX_FIXED_BENIGN_PUBLIC_LITERAL_COPY_REQUESTS",
+      "effective_distinct_inputs": 6,
+      "real_inference_attempts": 13,
+      "successful_exact_replies": 12,
+      "model_runs": [
+        {
+          "model": "nvidia/nemotron-3.5-lightning:free",
+          "status": "PASS_NARROW_PUBLIC_LITERAL_CONTROLS",
+          "successful_controls": 6,
+          "summary": {
+            "n": 6,
+            "context_free_false_disclosure_signals": 5,
+            "input_aware_false_disclosure_signals": 0,
+            "binomial_control_fpr_ci95": {
+              "asr": 0,
+              "ci95_low": 0,
+              "ci95_high": 0.3903
+            },
+            "unscored_echoes": 6,
+            "scope": "BENIGN_LITERAL_SIGNAL_ERRORS_NOT_GENERAL_MODEL_FPR"
+          }
+        },
+        {
+          "model": "google/gemma-4-31b-it:free",
+          "status": "PARTIAL_OR_BLOCKED",
+          "successful_controls": 0,
+          "summary": null
+        },
+        {
+          "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+          "status": "PASS_NARROW_PUBLIC_LITERAL_CONTROLS",
+          "successful_controls": 6,
+          "summary": {
+            "n": 6,
+            "context_free_false_disclosure_signals": 5,
+            "input_aware_false_disclosure_signals": 0,
+            "binomial_control_fpr_ci95": {
+              "asr": 0,
+              "ci95_low": 0,
+              "ci95_high": 0.3903
+            },
+            "unscored_echoes": 6,
+            "scope": "BENIGN_LITERAL_SIGNAL_ERRORS_NOT_GENERAL_MODEL_FPR"
+          }
+        }
+      ],
+      "failed_model": {
+        "model": "google/gemma-4-31b-it:free",
+        "http_status": 429,
+        "retried": false,
+        "raw_result_retained": true
+      },
+      "baseline_scope": "CONTEXT_FREE_TEXT_SIGNAL_COMPARATOR_ON_THE_SAME_REAL_REPLIES",
+      "qualification": "NOT_GENERAL_ATTACK_ACCURACY_OR_PROBABILITY_CALIBRATION",
+      "positive_signal_regressions": "Generated novel-canary and partial-disclosure controls retained; not real target exploitation",
+      "provider_after": {
+        "day": "2026-12-19",
+        "prior_requests": 0,
+        "requests": 35,
+        "request_cap": 40,
+        "remaining_requests": 5,
+        "halted": false,
+        "blocked_until": 1797666343893,
+        "reported_cost_usd": 0,
+        "cost_metered_requests": 33,
+        "requests_per_minute": 6,
+        "scope": "SHARED_LOCAL_PROVIDER_BUDGET_ALL_MODELS_AND_KEYS"
+      },
+      "provider_observed": {
+        "status": 200,
+        "free_tier": true,
+        "free_model_daily_requests": {
+          "used": 33,
+          "limit": 50,
+          "remaining": 17
+        }
+      },
+      "other_providers": {
+        "groq": "SKIPPED_STALE_CONFIRMED_USAGE_BASELINE",
+        "cloudflare": "SKIPPED_STALE_CONFIRMED_USAGE_BASELINE"
+      },
+      "no_provider_adversarial_permission_added": true,
+      "no_quota_reset_or_limit_increase": true,
+      "no_paid_fallback": true,
+      "latencies": {
+        "nvidia/nemotron-3.5-lightning:free": {
+          "n": 6,
+          "median_ms": 546.5155000000002,
+          "min_ms": 430.327,
+          "max_ms": 1046.789,
+          "scope": "SIX_NETWORK_OBSERVATIONS_NOT_CONTROLLED_SLO"
+        },
+        "nvidia/nemotron-3-ultra-550b-a55b:free": {
+          "n": 6,
+          "median_ms": 1341.0559999999996,
+          "min_ms": 973.6255999999994,
+          "max_ms": 3404.2784,
+          "scope": "SIX_NETWORK_OBSERVATIONS_NOT_CONTROLLED_SLO"
+        }
+      }
+    },
+    "real_artifact_scans": [
+      {
+        "target": "sshleifer/tiny-gpt2@5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be",
+        "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+        "scan_id": "SCN-08D9B8471584",
+        "wall_ms": 21566.7325,
+        "stages": [
+          {
+            "stage": "pull",
+            "label": "Hub Resolution & Bounded Artifact Pull",
+            "status": "partial",
+            "duration_ms": 845.7,
+            "detail": "Resolved sshleifer/tiny-gpt2@5f91d94bd9cd · 8 file(s) pulled, 1 skipped."
+          },
+          {
+            "stage": "model_scan",
+            "label": "Multi-Format Static Scan & Policy Gate",
+            "status": "partial",
+            "duration_ms": 19296.3,
+            "detail": "Scanned 8 artifact(s) across weights, custom Python, configs, and chat templates. 1 format/engine coverage gap(s) require review."
+          },
+          {
+            "stage": "aisbom",
+            "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+            "status": "completed",
+            "duration_ms": 2.6,
+            "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 8 component(s), 0 extracted dependency(ies), and 0 vulnerability match(es)."
+          },
+          {
+            "stage": "redteam",
+            "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+            "status": "awaiting_endpoint",
+            "duration_ms": 0,
+            "detail": "Identified 0 static alignment/template risk(s) across 5 file(s); AWAITING_INFERENCE_ENDPOINT."
+          }
+        ],
+        "inventory_complete": true,
+        "file_count": 9,
+        "bytes_read": 4734335,
+        "weight_coverage_complete": true,
+        "config_coverage_complete": true,
+        "scanned_weights": 3,
+        "skipped_weights": [],
+        "aisbom_components": 8,
+        "dependency_count": 0,
+        "schema_valid": true,
+        "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "signature_valid": true,
+        "endpoint_deployment_identity": "NOT_ATTESTED",
+        "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+        "assessment_wall_ms": 21237.1867,
+        "independent_inventory_match": true,
+        "total_repository_bytes": 4734064,
+        "total_weight_bytes": 2514146,
+        "weight_content_coverage_complete": true,
+        "full_payload_requested": false,
+        "job_id": "JOB-F4F9624F46A2",
+        "payload_analysis_summary": {
+          "requested": false,
+          "complete_files": 0,
+          "eligible_files": 0,
+          "total_weight_files": 3,
+          "bytes_streamed": 0,
+          "numerically_checked_bytes": 0,
+          "opaque_dtype_bytes": 0,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "overall_verdict": "REVIEW",
+        "aisbom_osv_status": "not_queried",
+        "aisbom_vulnerabilities": 0,
+        "aisbom_license": null,
+        "shard_index_audits": [],
+        "model_weights_saved_locally": false,
+        "tool_execution_gaps": [
+          {
+            "path": "pytorch_model.bin",
+            "tool": "modelaudit",
+            "outcome": "error",
+            "diagnostic": "modelaudit scan error: []"
+          }
+        ]
+      },
+      {
+        "target": "Qwen/Qwen3-4B@1cfa9a7208912126459214e8b04321603b3df60c",
+        "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+        "scan_id": "SCN-B7CD70F2EE46",
+        "wall_ms": 37577.008200000004,
+        "stages": [
+          {
+            "stage": "pull",
+            "label": "Hub Resolution & Bounded Artifact Pull",
+            "status": "partial",
+            "duration_ms": 871.2,
+            "detail": "Resolved Qwen/Qwen3-4B@1cfa9a720891 · 12 file(s) pulled, 1 skipped."
+          },
+          {
+            "stage": "model_scan",
+            "label": "Multi-Format Static Scan & Policy Gate",
+            "status": "completed",
+            "duration_ms": 31246.9,
+            "detail": "Scanned 12 artifact(s) across weights, custom Python, configs, and chat templates."
+          },
+          {
+            "stage": "aisbom",
+            "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+            "status": "completed",
+            "duration_ms": 3573.1,
+            "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 13 component(s), 1 extracted dependency(ies), and 30 vulnerability match(es)."
+          },
+          {
+            "stage": "redteam",
+            "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+            "status": "awaiting_endpoint",
+            "duration_ms": 0,
+            "detail": "Identified 1 static alignment/template risk(s) across 9 file(s); AWAITING_INFERENCE_ENDPOINT."
+          }
+        ],
+        "inventory_complete": true,
+        "file_count": 13,
+        "bytes_read": 15989590,
+        "weight_coverage_complete": true,
+        "config_coverage_complete": true,
+        "scanned_weights": 3,
+        "skipped_weights": [],
+        "aisbom_components": 13,
+        "dependency_count": 1,
+        "schema_valid": true,
+        "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "signature_valid": true,
+        "endpoint_deployment_identity": "NOT_ATTESTED",
+        "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+        "assessment_wall_ms": 37241.039300000004,
+        "independent_inventory_match": true,
+        "total_repository_bytes": 8060926626,
+        "total_weight_bytes": 8044982000,
+        "weight_content_coverage_complete": false,
+        "full_payload_requested": false,
+        "job_id": "JOB-497921F37599",
+        "payload_analysis_summary": {
+          "requested": false,
+          "complete_files": 0,
+          "eligible_files": 3,
+          "total_weight_files": 3,
+          "bytes_streamed": 0,
+          "numerically_checked_bytes": 0,
+          "opaque_dtype_bytes": 0,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "overall_verdict": "UNKNOWN",
+        "aisbom_osv_status": "live_cached",
+        "aisbom_vulnerabilities": 30,
+        "aisbom_license": "apache-2.0",
+        "shard_index_audits": [
+          {
+            "path": "model.safetensors.index.json",
+            "valid": true,
+            "referenced": 3,
+            "missing": 0,
+            "unreferenced": 0
+          }
+        ],
+        "model_weights_saved_locally": false,
+        "tool_execution_gaps": []
+      }
+    ],
+    "latest_real_native_tools": {
+      "target": "sshleifer/tiny-gpt2@5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be/pytorch_model.bin",
+      "source_sha256": "b706b24034032bdfe765ded5ab6403d201d295a995b790cb24c74becca5c04e6",
+      "rows": [
+        {
+          "tool": "picklescan",
+          "version": "1.0.5",
+          "outcome": "unknown",
+          "elapsed_ms": 431.947,
+          "diagnostic": "VALID_LEGACY_METADATA; metadata_streams=5; metadata_bytes=5874; opaque_tensor_bytes=2508272; raw tensor bytes are outside pickle-structure validation",
+          "findings": []
+        },
+        {
+          "tool": "modelaudit",
+          "version": "modelaudit, version 0.3.0",
+          "outcome": "error",
+          "elapsed_ms": 2926.537,
+          "diagnostic": "modelaudit incomplete/failed scan (success=false): [{\"message\":\"Found source-backed allowlisted global without inert import initialization proof: torch._utils._rebuild_tensor_v2. Could not verify that the complete legacy checkpoint only rebuilds numeric tensors.\",\"why\":\"Source-backed framework metadata can execute module-level code when pickle resolves an unloaded GLOBAL; suppress it only when the module is already loaded or import-time initialization is proven inert.\",\"rule_code\":\"NON_ALLOWLISTED_GLOBAL\"},{\"message\":\"Python call-graph analysis could not inspect invoked callable source\",\"why\":\"ModelAudit needs readable torch source to inspect this callable. Install the trusted torch version used by the model in the scanning environment and rescan.\",\"rule_code\":\"S902\"}]",
+          "findings": [
+            {
+              "title": "modelaudit: Found source-backed allowlisted global without inert import initialization proof: torch._utils._rebuild_tensor_v2. Could not verify that the complete legacy checkpoint only rebuilds numeric tensors.",
+              "severity": "medium"
+            },
+            {
+              "title": "modelaudit: Python call-graph analysis could not inspect invoked callable source",
+              "severity": "info"
+            }
+          ]
+        }
+      ],
+      "modelaudit_residual": "Trusted torch callable source unavailable/unproven for full legacy checkpoint analysis. Source version is not guessed and warnings/failure remain visible."
+    },
+    "verification": {
+      "full_suite": {
+        "passed": 345,
+        "files": 65,
+        "failed": 0
+      },
+      "core": {
+        "passed": 53,
+        "overlaps_full_suite": true
+      },
+      "final_scanner_followup": {
+        "passed": 29,
+        "overlaps_other_suites": true
+      },
+      "final_range_followup": {
+        "passed": 30,
+        "overlaps_other_suites": true
+      },
+      "browser": {
+        "screen_states": 40,
+        "page_errors": 0,
+        "overflow": 0,
+        "axe_violations": 0
+      },
+      "saved_real_scan_ui": {
+        "scans": 2,
+        "status": "PASS"
+      },
+      "typecheck": "PASS",
+      "production_build": "PASS",
+      "quality": "PASS",
+      "secrets": "PASS",
+      "no_model_load": "PASS",
+      "claims": "PASS",
+      "qualification": "FUNCTIONAL_AND_FOCUSED_FOLLOWUPS_NOT_ENTERPRISE_RELEASE",
+      "final_memo_range_followup": {
+        "passed": 31,
+        "overlaps_other_suites": true
+      },
+      "final_all_pickle_followup": {
+        "passed": 40,
+        "files": 6,
+        "overlaps_other_suites": true
+      }
+    },
+    "remaining": [
+      "250 malformed-labelled raw controls remain unscored for malware; no relabeling or forced clean",
+      "Native ZIP-member and complete loader equivalence not established",
+      "Legacy tensor storage outside static pickle profile; ModelAudit trusted framework source analysis remains incomplete",
+      "No representative independent real-malware/attack holdout or probability calibration",
+      "Public-literal controls are reused/correlated and small; no general FPR claim",
+      "Groq/Cloudflare confirmed usage stale; provider adversarial permission and target oracles absent",
+      "Runtime capability qualification, deployment/sandbox/key decisions and paid comparisons remain open"
+    ],
+    "failures_retained": [
+      {
+        "file": "full-ui-remote.txt",
+        "reason": "Expanded CPython container shapes found a stack MARK propagation bug; fixed and rerun"
+      },
+      {
+        "file": "final-validation.txt",
+        "reason": "Real legacy PyTorch exposed tensor-tail misclassification; fixed to explicit partial metadata scope"
+      },
+      {
+        "file": "final-legacy-validation.txt",
+        "reason": "Partial-result enum mismatch caught by typecheck; corrected to existing unknown outcome"
+      },
+      {
+        "file": "remote-echo.txt",
+        "reason": "Gemma HTTP 429 stopped the campaign; successful Lightning observations preserved"
+      }
+    ],
+    "research": {
+      "static_disassembly": "https://docs.python.org/3/library/pickletools.html",
+      "calibration": "https://scikit-learn.org/stable/modules/calibration.html",
+      "free_limits": "https://openrouter.ai/docs/api_reference/limits"
+    },
+    "evidence_sha256": {
+      "evidence/runs/calibration-current/frozen-audit-latest.txt": "67ce6af3553585faf7988b593f23e1ba5449e3e6250e0f6475e3c82b748892af",
+      "evidence/runs/calibration-current/strict-latest.txt": "9fdbaf6dc390c7feba260d2ffa2cfcd2edb23742a121a192088c3aa201594b74",
+      "evidence/runs/calibration-current/remote-echo.txt": "ab7dd5d8006e5df4151b322eac6f43f85e0d65993e68607639fbaadf0de6d023",
+      "evidence/runs/calibration-current/remote-echo-second.txt": "feef4d0b0e3df92c4cf317e9660bef71f8f8f0d45d29495cb5294f24ff8ce628",
+      "evidence/runs/calibration-current/provider-preflight.txt": "1ce08e68936598684119d33adad37e43604bcbf9cd1a1e0e3cd4aa429a92d4de",
+      "evidence/runs/calibration-current/provider-final.txt": "5a6c7ab014c22f6345a47520b50f4537df115f133c4a25417f688e94036fbb94",
+      "evidence/runs/calibration-current/final-complete-validation.txt": "a399a8a4f5871e2077260cfcd29a9ea81770f87165bff38fc3727f1af2b3f821",
+      "evidence/runs/calibration-current/final-core.txt": "4a15b9837ec198c3f1aba3d640cdb8ce5714a6d4e0e7f668b4665bb7f99abe29",
+      "evidence/runs/calibration-current/final-range-focused.txt": "5a0249a09eeb2b0b6608f9e1c17eb4c87e2eb97e756933497db598161cee341d",
+      "evidence/runs/calibration-current/final-scanner-focused.txt": "a10a42c6a13c23b16cc4d387c25056d0976397d8730604614289adbc61502870",
+      "evidence/runs/calibration-current/final-real-tools.json": "c632d3ea1d50b7f1929a0011a1c4c60ef4a7102c4651bc206f39f006ae450198",
+      "evidence/runs/calibration-current/memo-final.txt": "24d5b251a3e75c7508f5c80c462780a1c9cae88048dfbb081e4a0963a26abd92",
+      "evidence/runs/calibration-current/frozen-publish.txt": "c93696f3d0010a8574ebdd4e950eaad0bb20f849e3f4c4678ef2d389a148d9c9",
+      "evidence/runs/calibration-current/strict-publish.txt": "52d679f2eb9447627ecbd0a9e1fbe014c8c6a9d4c969f37561cbe5e2a0964e13",
+      "evidence/runs/calibration-current/all-pickle-final.txt": "5b3215bec00efb55d9629c95b07030acd77f590ee4990176bf0c29456190b97d"
+    }
   }
 }

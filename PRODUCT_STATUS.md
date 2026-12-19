@@ -1,5 +1,13 @@
 # Klyro — complete product status and evaluation
 
+## Latest: structural diagnosis and remote judge correction (2026-12-19 UTC)
+
+The original 235 raw-pickle failures are structurally explained individually without changing labels or bytes. Fifteen additional invalid stack/memo cases are now detected, so the frozen malware benchmark honestly retains **250 unscored cases**, not zero. Strict accuracy remains failed; the earlier results remain intact. CPython-based static checks now cover stack/memo structure and bounded ZIP members in the Picklescan adapter. Legacy PyTorch's five metadata pickles are distinguished from opaque tensor storage, with explicit incomplete coverage. Complete CPython/torch/joblib loader equivalence and native ZIP-member parity remain open.
+
+Request-aware judging fixes copied public markers and quoted refusals across native, Garak, Promptfoo and adaptive paths. Calibration accounting retains abstentions and labels, uses confidence bounds and reports FPR; no generated reviewer identities are used as real evidence. The UI explains echoes and unscored review counts. Real public-literal checks passed on Nemotron 3.5 Lightning and Nemotron 3 Ultra 550B; Gemma's 429 is retained. This is a narrow false-signal regression check, not general adversarial calibration. Groq and Cloudflare calls remain blocked by stale usage baselines; provider attack authorization is still absent.
+
+Latest code/test/run details: `STATUS.md` and benchmark record `frozen_cases_and_echo_calibration_2026_12_19`. The source/local preview can receive tested fixes on main; enterprise accuracy/release qualification remains **NO-GO**.
+
 ## Latest continuation: objective evaluation without relabeling (2026-12-19 UTC)
 
 The user authorized an objective substitute for unavailable human reviewers and a push of tested development fixes to main. Earlier two-reviewer stop entries below are historical. They do not prevent functional development; the independent accuracy/release qualifications remain unestablished.

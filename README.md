@@ -6,6 +6,8 @@ This is a **source/local preview**. General attack recall, independent judge cal
 
 Accuracy evaluation does not require two available reviewers to run: `bun run test:artifact-evaluation` preserves the frozen 2,200 source labels, reports unscored cases, selective metrics, conservative bounds and the original failed gate together. `bun run test:pickle-conformance` checks the static scanner against CPython-generated primitive serialization. These checks do not establish real-malware accuracy. `bun run accuracy:qualify` remains a separate, failing release gate until that evidence exists.
 
+`bun run test:pickle-structure-audit` independently explains frozen pickle/ZIP structural failures without repairing bytes or relabeling samples. Request-aware response judging distinguishes public-input echoes from new text signals; echoes and missing outcome evidence remain unscored. See the latest status for real free-model checks and their small-sample limits.
+
 ## Run the app
 
 ```powershell
