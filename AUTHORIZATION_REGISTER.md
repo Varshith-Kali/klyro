@@ -1,4 +1,8 @@
-## Frozen-case and public-literal remote continuation — 2026-12-19 (latest)
+## Torch-source and unchanged-label conformance continuation — 2026-12-19 (latest)
+
+User authorized fixing the 250 unscored cases and ModelAudit Torch-source limitation, preserving labels, remote free-tier testing and pushing tested fixes to main. This continuation installed the hash-locked official CPU Torch analysis dependency in the isolated scanner environment, verified trusted callable source without framework/model loading, and tested pinned read-only Tiny-GPT2 and Qwen3 4B remote artifact/SBOM assessments. Additional valid serialization counterparts do not replace or relabel originals. No provider inference quota was consumed, no model weights were retained, and no production-accuracy qualification is claimed. Exact scope and remaining limitations are recorded in STATUS.md and the integrated evidence assessment.
+
+## Frozen-case and public-literal remote continuation — 2026-12-19
 
 User authorized continued accuracy/calibration fixes, preservation of original labels, real remote tests within free limits and a tested main push. CPython static analysis, bounded metadata/archive validation, native regression/UI checks and read-only pinned Tiny-GPT2/Qwen repository scans are within scope. OpenRouter inference used only six fixed public-literal copy inputs on explicitly selected free models: Nemotron 3.5 Lightning, Gemma 4 31B (429, stopped), and a later separate Nemotron 3 Ultra 550B evaluation. No automatic model fallback, target jailbreaks, provider permission bypass, cap increase, quota reset, paid use or model deserialization occurred. Groq and Cloudflare inference was skipped for stale current-day usage evidence. Constructed evaluator unit controls are not actual human reviews, remote observations or calibration evidence. Original labels, bytes and historical signatures remain intact.
 

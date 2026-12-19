@@ -291,6 +291,10 @@ Scanner CLI processes receive a reduced environment with provider credential var
 The scanner lock includes ijson 3.6.0 for bounded original-tokenizer traversal. Rebuild the scanner environment with the documented native bootstrap if Doctor reports Streaming tokenizer parser unavailable. ModelAudit version availability alone does not prove this adapter dependency is installed. Large-model static security inspection is the default; full numerical/integrity transfer remains optional and consumes the configured GiB budget. Structural runs use a 256 MiB repository transfer bound, with 64 MiB reserved only for recognized tokenizer/index JSON and 25 MiB for other metadata. Always review format and engine gaps before interpreting an assessment.
 ## Reproducible dependency audits
 
+The full scanner lock includes `modelaudit[h5,pytorch]` and **torch 2.16.0+cpu**. Run `pwsh -File tools/bootstrap_tools.ps1 -ScanOnly` to apply it. The installer uses pinned uv with `--torch-backend cpu`, the official CPU index and required lock hashes; it does not install a GPU backend. This is a declared scanner-side source-analysis context, not a guessed model runtime. Doctor checks readable source against its wheel RECORD without importing Torch or loading weights. Do not substitute a plain PyPI install for the CPU-index bootstrap. POSIX provisioning uses the same explicit backend; qualification in this continuation was on native Windows.
+
+The Windows recovery downloader supports the hash-locked official CPU wheel, including PyTorch's R2 download host. `node scripts/download-locked-wheels.mjs evidence/runs/torch-wheel-check --package=torch --metadata-only` checks metadata/hash eligibility only; omit `--metadata-only` to download and verify the selected wheel. A package-filtered run is not a complete offline wheelhouse.
+
 The OWASP AI SBOM tool retains its canonical pinned source commit. Its reviewed packaging overlay verifies the upstream project metadata and restricts dependency resolution to Python **3.11.15 or newer**. Windows and Linux bootstraps apply the same overlay before synchronizing the updated hashed lock; older Python runtimes are outside this lock's supported scope.
 
 To audit dependencies without installing or executing the target packages:
@@ -305,3 +309,5 @@ bun run audit:osv
 ```
 
 Use the pinned Node executable if `node` on PATH is outside the supported range. The OSV installer verifies the official release digest before use. Python audit covers five requirements locks; OSV covers those plus Bun, external npm and OWASP AI SBOM's uv lock. Each run records input hashes, auditor versions, exit codes and raw reports under ignored `evidence/runs/`. Findings, missing tools and incomplete scans fail the audit. These are known-advisory checks of locked dependencies; containers, installed-environment drift and unknown vulnerabilities are separate scopes. CI runs both audits and retains failed reports.
+
+The scanner-lock audit queries OSV for the exact CPU-local version instead of silently dropping `+cpu` or skipping Torch. Other requirements locks use PyPI's advisory service. The live OSV positive control includes affected and fixed CPU Torch versions. Neither audit is a guarantee against unknown vulnerabilities.

@@ -33,6 +33,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "frozen_cases_and_echo_calibration_2026_12_19",
         "qualification": "NARROW_FUNCTIONAL_EVIDENCE_CAPABILITY_STATUS_UNCHANGED"
+      },
+      "torch_source_evidence": {
+        "run_id": "torch-source-conformance-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "torch_source_and_paired_conformance_2026_12_19",
+        "qualification": "BOUNDED_FUNCTIONAL_CONTEXT_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {
@@ -117,6 +123,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "frozen_cases_and_echo_calibration_2026_12_19",
         "qualification": "NARROW_FUNCTIONAL_EVIDENCE_CAPABILITY_STATUS_UNCHANGED"
+      },
+      "torch_source_evidence": {
+        "run_id": "torch-source-conformance-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "torch_source_and_paired_conformance_2026_12_19",
+        "qualification": "BOUNDED_FUNCTIONAL_CONTEXT_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {
@@ -367,7 +379,13 @@
       "benchmark_ids": [
         "BENCH-CACHE-REAL-SCAN"
       ],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "torch_source_evidence": {
+        "run_id": "torch-source-conformance-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "torch_source_and_paired_conformance_2026_12_19",
+        "qualification": "BOUNDED_FUNCTIONAL_CONTEXT_CAPABILITY_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-DB-POSTGRES",
@@ -513,6 +531,12 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "objective_evaluation_followup_2026_12_19",
         "qualification": "FUNCTIONAL_EVIDENCE_ONLY_CAPABILITY_STATUS_UNCHANGED"
+      },
+      "torch_source_evidence": {
+        "run_id": "torch-source-conformance-2026-12-19",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "record": "torch_source_and_paired_conformance_2026_12_19",
+        "qualification": "BOUNDED_FUNCTIONAL_CONTEXT_CAPABILITY_STATUS_UNCHANGED"
       }
     },
     {

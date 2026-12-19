@@ -1,5 +1,11 @@
 # Klyro — complete product status and evaluation
 
+## Latest: ModelAudit source dependency fixed (2026-12-19 UTC)
+
+The native scanner now installs the documented ModelAudit PyTorch extra with a hash-locked CPU Torch analysis runtime. Real Tiny-GPT2 scanning completed without the previous missing-source notice or engine error, including under the no-model-load guard. Its import-initialization warning remains visible. Doctor verifies readable source integrity, and source identity participates in evidence/cache identity. Both native provisioning and dependency audits passed.
+
+All 250 original malformed controls are preserved. Source-linked paired conformance tests reject all 250 and accept 250 additional valid serializations without substituting samples or changing labels. This resolves finite-set format disposition; the original malware benchmark still has 250 abstentions and is not qualified. Representative independent malware/attack calibration remains open. The same-theme UI, real Tiny-GPT2/Qwen assessments, signed SBOMs and 348-test suite were verified. Details and source/version boundaries are in the latest STATUS.md section and benchmark record `torch_source_and_paired_conformance_2026_12_19`.
+
 ## Latest: structural diagnosis and remote judge correction (2026-12-19 UTC)
 
 The original 235 raw-pickle failures are structurally explained individually without changing labels or bytes. Fifteen additional invalid stack/memo cases are now detected, so the frozen malware benchmark honestly retains **250 unscored cases**, not zero. Strict accuracy remains failed; the earlier results remain intact. CPython-based static checks now cover stack/memo structure and bounded ZIP members in the Picklescan adapter. Legacy PyTorch's five metadata pickles are distinguished from opaque tensor storage, with explicit incomplete coverage. Complete CPython/torch/joblib loader equivalence and native ZIP-member parity remain open.

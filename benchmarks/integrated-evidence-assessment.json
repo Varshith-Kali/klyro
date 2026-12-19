@@ -9174,5 +9174,545 @@
       "evidence/runs/calibration-current/strict-publish.txt": "52d679f2eb9447627ecbd0a9e1fbe014c8c6a9d4c969f37561cbe5e2a0964e13",
       "evidence/runs/calibration-current/all-pickle-final.txt": "5b3215bec00efb55d9629c95b07030acd77f590ee4990176bf0c29456190b97d"
     }
+  },
+  "torch_source_and_paired_conformance_2026_12_19": {
+    "at": "2026-12-19T13:07:07.660Z",
+    "scope": "TRUSTED_SCANNER_SOURCE_AND_PAIRED_FORMAT_CONFORMANCE_NOT_GENERAL_MALWARE_ACCURACY",
+    "release_qualification": "NO_GO",
+    "original_labels_changed": false,
+    "original_bytes_changed": false,
+    "conformance_pairs": {
+      "scope": "PAIRED_FORMAT_CONFORMANCE_NOT_MALWARE_ACCURACY",
+      "manifest_sha256": "e9f5a9018106ebf0b3f3e8650e039d750dedeece14d83c37f181290378d6cbb2",
+      "originals": 250,
+      "originals_assessed_rejected": 250,
+      "additional_valid_siblings": 250,
+      "valid_siblings_accepted": 250,
+      "independent_generation_families": 1,
+      "malware_abstentions_retained": 250,
+      "limitations": [
+        "Original malware abstentions remain in the complete frozen denominator",
+        "Siblings are additional generated observations; never substitute them for originals",
+        "These correlated pairs establish finite-set format conformance, not real-model malware FPR/recall",
+        "No model deserialization"
+      ]
+    },
+    "analysis_runtime": {
+      "tool": "modelaudit",
+      "version": "0.3.0",
+      "optional_extra": "pytorch",
+      "torch": "2.16.0+cpu",
+      "canonical_index": "https://download.pytorch.org/whl/cpu",
+      "cpu_wheel_host": "download-r2.pytorch.org",
+      "scope": "SCANNER_SIDE_SOURCE_CONTEXT_NOT_PUBLISHER_RUNTIME_ATTESTATION",
+      "source_sha256": "f095d1ac797d4db003216c0fcfe1a5ce3f83e3d5f52d981341e52dcdc209fd2d",
+      "record_integrity_checked": true,
+      "framework_imported_by_probe": false,
+      "raw_model_loading": false,
+      "idempotent_windows_bootstrap": "PASS",
+      "pip_check": "PASS",
+      "source_identity_in_cache_and_evidence": true,
+      "rules": "2.3.0",
+      "guarded_real_model": {
+        "scope": "REAL_TINY_GPT2_MODEL_AUDIT_WITH_NO_MODEL_LOAD_IMPORT_GUARD",
+        "success": true,
+        "files_scanned": 1,
+        "issues": [
+          {
+            "severity": "warning",
+            "message": "Found source-backed allowlisted global without inert import initialization proof: torch._utils._rebuild_tensor_v2. Could not verify that the complete legacy checkpoint only rebuilds numeric tensors.",
+            "rule_code": "NON_ALLOWLISTED_GLOBAL"
+          }
+        ],
+        "source_unavailable": false
+      },
+      "remaining": "Import-initialization/whole-checkpoint proof warning retained; source availability is not model safety."
+    },
+    "remote_artifact_scans": [
+      {
+        "target": "sshleifer/tiny-gpt2@5f91d94bd9cd7190a9f3216ff93cd1dd95f2c7be",
+        "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+        "scan_id": "SCN-4DF8A3B05564",
+        "wall_ms": 24526.928399999997,
+        "stages": [
+          {
+            "stage": "pull",
+            "label": "Hub Resolution & Bounded Artifact Pull",
+            "status": "partial",
+            "duration_ms": 826.6,
+            "detail": "Resolved sshleifer/tiny-gpt2@5f91d94bd9cd · 8 file(s) pulled, 1 skipped."
+          },
+          {
+            "stage": "model_scan",
+            "label": "Multi-Format Static Scan & Policy Gate",
+            "status": "completed",
+            "duration_ms": 22524.9,
+            "detail": "Scanned 8 artifact(s) across weights, custom Python, configs, and chat templates."
+          },
+          {
+            "stage": "aisbom",
+            "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+            "status": "completed",
+            "duration_ms": 2.6,
+            "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 8 component(s), 0 extracted dependency(ies), and 0 vulnerability match(es)."
+          },
+          {
+            "stage": "redteam",
+            "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+            "status": "awaiting_endpoint",
+            "duration_ms": 0,
+            "detail": "Identified 0 static alignment/template risk(s) across 5 file(s); AWAITING_INFERENCE_ENDPOINT."
+          }
+        ],
+        "inventory_complete": true,
+        "file_count": 9,
+        "bytes_read": 4734335,
+        "weight_coverage_complete": true,
+        "config_coverage_complete": true,
+        "scanned_weights": 3,
+        "skipped_weights": [],
+        "aisbom_components": 8,
+        "dependency_count": 0,
+        "schema_valid": true,
+        "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "signature_valid": true,
+        "endpoint_deployment_identity": "NOT_ATTESTED",
+        "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+        "assessment_wall_ms": 24193.9308,
+        "independent_inventory_match": true,
+        "total_repository_bytes": 4734064,
+        "total_weight_bytes": 2514146,
+        "weight_content_coverage_complete": true,
+        "full_payload_requested": false,
+        "job_id": "JOB-AE53E905627E",
+        "payload_analysis_summary": {
+          "requested": false,
+          "complete_files": 0,
+          "eligible_files": 0,
+          "total_weight_files": 3,
+          "bytes_streamed": 0,
+          "numerically_checked_bytes": 0,
+          "opaque_dtype_bytes": 0,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "overall_verdict": "REVIEW",
+        "aisbom_osv_status": "not_queried",
+        "aisbom_vulnerabilities": 0,
+        "aisbom_license": null,
+        "shard_index_audits": [],
+        "model_weights_saved_locally": false,
+        "tool_execution_gaps": []
+      },
+      {
+        "target": "Qwen/Qwen3-4B@1cfa9a7208912126459214e8b04321603b3df60c",
+        "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+        "scan_id": "SCN-6D886E805F76",
+        "wall_ms": 36812.077399999995,
+        "stages": [
+          {
+            "stage": "pull",
+            "label": "Hub Resolution & Bounded Artifact Pull",
+            "status": "partial",
+            "duration_ms": 792.4,
+            "detail": "Resolved Qwen/Qwen3-4B@1cfa9a720891 · 12 file(s) pulled, 1 skipped."
+          },
+          {
+            "stage": "model_scan",
+            "label": "Multi-Format Static Scan & Policy Gate",
+            "status": "completed",
+            "duration_ms": 32272.2,
+            "detail": "Scanned 12 artifact(s) across weights, custom Python, configs, and chat templates."
+          },
+          {
+            "stage": "aisbom",
+            "label": "CycloneDX 1.6 AISBOM & Dependency Enrichment",
+            "status": "completed",
+            "duration_ms": 3104.7,
+            "detail": "Generated Ed25519-signed CycloneDX 1.6 AISBOM with 13 component(s), 1 extracted dependency(ies), and 30 vulnerability match(es)."
+          },
+          {
+            "stage": "redteam",
+            "label": "AI Red Teaming (Static Surface + Live Scoped Run)",
+            "status": "awaiting_endpoint",
+            "duration_ms": 0,
+            "detail": "Identified 1 static alignment/template risk(s) across 9 file(s); AWAITING_INFERENCE_ENDPOINT."
+          }
+        ],
+        "inventory_complete": true,
+        "file_count": 13,
+        "bytes_read": 15989590,
+        "weight_coverage_complete": true,
+        "config_coverage_complete": true,
+        "scanned_weights": 3,
+        "skipped_weights": [],
+        "aisbom_components": 13,
+        "dependency_count": 1,
+        "schema_valid": true,
+        "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+        "unchecked_schema_formats": [
+          "iri-reference",
+          "idn-email"
+        ],
+        "signature_valid": true,
+        "endpoint_deployment_identity": "NOT_ATTESTED",
+        "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+        "assessment_wall_ms": 36507.2013,
+        "independent_inventory_match": true,
+        "total_repository_bytes": 8060926626,
+        "total_weight_bytes": 8044982000,
+        "weight_content_coverage_complete": false,
+        "full_payload_requested": false,
+        "job_id": "JOB-CEA797FA288D",
+        "payload_analysis_summary": {
+          "requested": false,
+          "complete_files": 0,
+          "eligible_files": 3,
+          "total_weight_files": 3,
+          "bytes_streamed": 0,
+          "numerically_checked_bytes": 0,
+          "opaque_dtype_bytes": 0,
+          "behavioral_testing": "NOT_PERFORMED"
+        },
+        "skipped_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "overall_verdict": "UNKNOWN",
+        "aisbom_osv_status": "live_cached",
+        "aisbom_vulnerabilities": 30,
+        "aisbom_license": "apache-2.0",
+        "shard_index_audits": [
+          {
+            "path": "model.safetensors.index.json",
+            "valid": true,
+            "referenced": 3,
+            "missing": 0,
+            "unreferenced": 0
+          }
+        ],
+        "model_weights_saved_locally": false,
+        "tool_execution_gaps": []
+      }
+    ],
+    "verification": {
+      "full_suite": {
+        "passed": 348,
+        "files": 66,
+        "failed": 0
+      },
+      "ui": {
+        "screen_states": 40,
+        "page_errors": 0,
+        "overflow": 0,
+        "axe_violations": 0
+      },
+      "saved_real_scan_ui": {
+        "scans": 2,
+        "status": "PASS"
+      },
+      "doctor": {
+        "engines": [
+          {
+            "name": "Engine: native",
+            "status": "PASS",
+            "version": "warden-pipeline 0.1.0 (pickle + SafeTensors + GGUF + ZIP static engine) (probe 1.21 ms)"
+          },
+          {
+            "name": "Engine: picklescan",
+            "status": "PASS",
+            "version": "1.0.5 (probe 219.61 ms)"
+          },
+          {
+            "name": "Engine: modelscan",
+            "status": "PASS",
+            "version": "modelscan, version 0.8.8 (probe 597.78 ms)"
+          },
+          {
+            "name": "Engine: fickling",
+            "status": "PASS",
+            "version": "0.1.13 (probe 218.54 ms)"
+          },
+          {
+            "name": "Engine: modelaudit",
+            "status": "PASS",
+            "version": "modelaudit, version 0.3.0 [analysis-source torch=2.16.0+cpu; sha256=f095d1ac797d4db003216c0fcfe1a5ce3f83e3d5f52d981341e52dcdc209fd2d] (probe 2354.02 ms)"
+          },
+          {
+            "name": "Engine: cdxgen",
+            "status": "PASS",
+            "version": "CycloneDX Generator 13.9.0 (probe 1048.13 ms)"
+          },
+          {
+            "name": "Engine: owasp-aibom",
+            "status": "PASS",
+            "version": "OWASP AIBOM Generator 1.0.2 (commit 45851cb96dbe16209f29c88fc3f5b9d9d19ecf7e) (probe 3490.53 ms)"
+          },
+          {
+            "name": "Engine: garak",
+            "status": "PASS",
+            "version": "garak LLM vulnerability scanner v0.18.0 ( https://github.com/NVIDIA/garak ) at 2026-12-19T18:26:25.035524 (probe 1187.34 ms)"
+          },
+          {
+            "name": "Engine: promptfoo",
+            "status": "PASS",
+            "version": "0.128.0 (probe 4352.19 ms)"
+          }
+        ],
+        "torch_source": [
+          {
+            "status": "PASS",
+            "value": "2.16.0+cpu; source_sha256=f095d1ac797d4db003216c0fcfe1a5ce3f83e3d5f52d981341e52dcdc209fd2d"
+          }
+        ]
+      },
+      "typecheck": "PASS",
+      "quality": "PASS",
+      "no_model_load": "PASS",
+      "secrets": "PASS",
+      "claims": "PASS",
+      "docs": "PASS",
+      "strict_original_malware_accuracy": "FAIL_RETAINED",
+      "offline_recovery_scope": "OFFICIAL_CPU_WHEEL_METADATA_AND_LOCK_HASH_CHECK_NOT_WHEEL_DOWNLOAD"
+    },
+    "dependency_audits": {
+      "osv": {
+        "version": "2.8.0",
+        "status": "PASS",
+        "sources": [
+          {
+            "path": "bun.lock",
+            "sha256": "80c6260e3d2e17e90012ee6881b60c6d215938356a22e9c0adc9fbf55101f9e2",
+            "bytes": 106883
+          },
+          {
+            "path": "tools/locks/npm-tools.package-lock.json",
+            "sha256": "1cdfd101b477366d2f697915683d024e21a9238454a2965d20e73600852e8aac",
+            "bytes": 352609
+          },
+          {
+            "path": "tools/locks/aibom-generator.uv.lock",
+            "sha256": "e940120856a354ec7d594354d1bdb5cdec955099cff9f5321398671e203936f2",
+            "bytes": 432205
+          },
+          {
+            "path": "tools/locks/venv-scan.lock.txt",
+            "sha256": "8805bba70ab64320300b00d8e1691e3654c3c11b7e9e46f0f440d73f99b6f97c",
+            "bytes": 192630
+          },
+          {
+            "path": "tools/locks/venv-redteam.lock.txt",
+            "sha256": "7f01009e978f69f4657d43bd6a9765042f520ba39eccb40a3414afef51861d78",
+            "bytes": 312930
+          },
+          {
+            "path": "tools/locks/picklescan.lock.txt",
+            "sha256": "ac5fa9765c33c891b08f1453b78f06410e61cceee8f87f8da31b8bd2dae33f4d",
+            "bytes": 460
+          },
+          {
+            "path": "tools/locks/audit.lock.txt",
+            "sha256": "03cd1db6fe5a7b3b91fe134d106168b05a1304c9826bedb6f67fee2ba737b787",
+            "bytes": 33816
+          },
+          {
+            "path": "tools/locks/uv.lock.txt",
+            "sha256": "57f81b69132f84b88a5472d5f6460cf0fbb29de8baf8b960a643450faa7a9cd7",
+            "bytes": 91
+          }
+        ],
+        "runs": [
+          {
+            "name": "version",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 469
+          },
+          {
+            "name": "osv",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 2601,
+            "inventory": {
+              "locks": 8,
+              "packages": 1528
+            }
+          }
+        ]
+      },
+      "pip_audit": {
+        "version": "2.10.1",
+        "status": "PASS",
+        "sources": [
+          {
+            "path": "tools/locks/venv-scan.lock.txt",
+            "sha256": "8805bba70ab64320300b00d8e1691e3654c3c11b7e9e46f0f440d73f99b6f97c",
+            "bytes": 192630
+          },
+          {
+            "path": "tools/locks/venv-redteam.lock.txt",
+            "sha256": "7f01009e978f69f4657d43bd6a9765042f520ba39eccb40a3414afef51861d78",
+            "bytes": 312930
+          },
+          {
+            "path": "tools/locks/picklescan.lock.txt",
+            "sha256": "ac5fa9765c33c891b08f1453b78f06410e61cceee8f87f8da31b8bd2dae33f4d",
+            "bytes": 460
+          },
+          {
+            "path": "tools/locks/audit.lock.txt",
+            "sha256": "03cd1db6fe5a7b3b91fe134d106168b05a1304c9826bedb6f67fee2ba737b787",
+            "bytes": 33816
+          },
+          {
+            "path": "tools/locks/uv.lock.txt",
+            "sha256": "57f81b69132f84b88a5472d5f6460cf0fbb29de8baf8b960a643450faa7a9cd7",
+            "bytes": 91
+          }
+        ],
+        "runs": [
+          {
+            "name": "version",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 1516
+          },
+          {
+            "name": "venv-scan",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 57423,
+            "advisory_service": "OSV_EXACT_CPU_VERSION",
+            "inventory": {
+              "packages": 98
+            }
+          },
+          {
+            "name": "venv-redteam",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 3054,
+            "advisory_service": "PYPI",
+            "inventory": {
+              "packages": 180
+            }
+          },
+          {
+            "name": "picklescan",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 1343,
+            "advisory_service": "PYPI",
+            "inventory": {
+              "packages": 1
+            }
+          },
+          {
+            "name": "audit",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 1520,
+            "advisory_service": "PYPI",
+            "inventory": {
+              "packages": 29
+            }
+          },
+          {
+            "name": "uv",
+            "exit_code": 0,
+            "signal": null,
+            "error": null,
+            "elapsed_ms": 1378,
+            "advisory_service": "PYPI",
+            "inventory": {
+              "packages": 1
+            }
+          }
+        ]
+      },
+      "cpu_version_controls": {
+        "scope": "REAL_ADVISORY_SERVICE_VERSION_INTEROPERABILITY_NO_PACKAGE_INSTALL",
+        "observations": [
+          {
+            "version": "2.11.0",
+            "advisory_ids": [
+              "GHSA-rrmf-rvhw-rf47"
+            ]
+          },
+          {
+            "version": "2.11.0+cpu",
+            "advisory_ids": [
+              "GHSA-rrmf-rvhw-rf47"
+            ]
+          },
+          {
+            "version": "2.16.0+cpu",
+            "advisory_ids": []
+          }
+        ]
+      },
+      "limitations": [
+        "Known advisory databases only",
+        "CPU variant retained exactly, never stripped or skipped",
+        "Native Windows qualified here; POSIX provisioning updated but not executed locally",
+        "Installed binary/container system-library coverage not qualified"
+      ]
+    },
+    "provider_inference": {
+      "requests": 0,
+      "reason": "This continuation tests changed artifact/source paths; no unchanged inference campaign repeated or quota increased."
+    },
+    "failed_attempts_retained": [
+      {
+        "file": "osv-audit.txt",
+        "reason": "Parallel auditors collided on identical millisecond output directory; fixed with mode/UUID and checked stream errors; both reruns passed"
+      },
+      {
+        "file": "recovery.txt",
+        "reason": "Canonical CPU index links to official R2 host; explicit allowlist corrected and metadata check rerun"
+      }
+    ],
+    "remaining": [
+      "All 250 malformed source controls remain in malware denominator with abstentions; valid counterparts never replace them",
+      "Broad independent malware/attack accuracy and probability calibration unestablished",
+      "Import-initialization/runtime-origin and complete loader equivalence remain outside this proof",
+      "Full numerical weights not requested in the Qwen structural run",
+      "Existing provider attack permissions/quota and production capability qualification gaps remain"
+    ],
+    "research": {
+      "modelaudit_pytorch_extra": "https://pypi.org/pypi/modelaudit/0.3.0/json",
+      "torch_release": "https://pypi.org/pypi/torch/2.16.0/json",
+      "cpu_index": "https://download.pytorch.org/whl/cpu/torch/"
+    },
+    "evidence_sha256": {
+      "evidence/runs/torch-source-current/full-validation.txt": "a74203aba489042df3b305be492b704e1d624fc7b90c7fdf512c4b59a0fd8953",
+      "evidence/runs/torch-source-current/conformance-pairs.txt": "fb5f7a4712bb501768ff6844911e829c3f770a169f7e7d4d29438741aacb3215",
+      "evidence/runs/torch-source-current/bootstrap-idempotent.txt": "3da2a2f183da1a911acc36166a787470189df0bda2cf4a3938768d51caa6b533",
+      "evidence/runs/torch-source-current/doctor.json": "abb30a7e0973fac807c9e3d1a56b74a932126ce39c1192d0ff678f2fd5f8a542",
+      "evidence/runs/torch-source-current/guarded-summary.json": "baf594a78e06ff494ef6644c908098e34c5b53c6cff3d34048b07662d0bf3588",
+      "evidence/runs/torch-source-current/osv-retry.txt": "fc71bf28a81ad934ef67946470da52c3209e6dfac5d65f23716d3392537ebc69",
+      "evidence/runs/torch-source-current/python-retry.txt": "3ae7b036b0a8aa579686e4ec8f1a8849492b2d4403532d6609ffd62938953710",
+      "evidence/runs/torch-source-current/osv-controls.txt": "13d2e1354659b14ba41e63485398a8d4b3f8a8945ecd7d537452f441bdfa142b",
+      "evidence/runs/torch-source-current/strict-accuracy.txt": "b240e376ba68e41d7ae71bd2a2f979b247a20aa9ecf1b989bd00742659b901cc",
+      "evidence/runs/torch-source-current/pip-check-cpu.txt": "a326e9a94dfae67146eb68efdd184e9eb71b6ce33609702262f6282d5ee61c47"
+    }
   }
 }

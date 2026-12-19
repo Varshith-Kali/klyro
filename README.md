@@ -8,6 +8,8 @@ Accuracy evaluation does not require two available reviewers to run: `bun run te
 
 `bun run test:pickle-structure-audit` independently explains frozen pickle/ZIP structural failures without repairing bytes or relabeling samples. Request-aware response judging distinguishes public-input echoes from new text signals; echoes and missing outcome evidence remain unscored. See the latest status for real free-model checks and their small-sample limits.
 
+`bun run test:pickle-conformance-pairs` rejects the 250 unchanged malformed controls and checks additional valid serialization counterparts. It measures format conformance, not general malware accuracy. Native scanner setup now includes pinned CPU Torch source for ModelAudit; Doctor checks its integrity and reports the analysis profile separately from model provenance.
+
 ## Run the app
 
 ```powershell
