@@ -1,3 +1,7 @@
+## Remote target kit — 2026-12-20
+
+See [TARGET_REGISTRY.md](TARGET_REGISTRY.md) and `targets.json` for current per-target readiness. The Klyro reference service source is owned, inert and deployable; there is no deployed URL, so no remote target ownership or attack run is asserted. A permitted read-only Cloudflare Workers hosting metadata check returned HTTP 403/error 10000 with the existing token; no writes, deployment, inference or permission elevation followed. Existing Groq/Workers AI/OpenRouter attack restrictions remain unchanged. Fixture output is owned/generated and unpublished; dataset licensing and Crucible automation remain unresolved. Generated service contract tests are not real-model accuracy evidence.
+
 ## Defensive continuation with Linux worker skipped — 2026-12-19 (latest)
 
 The latest operator attachment restricts evaluation to licensed/operator-supplied data, inert fixtures and owned or permissioned targets. The operator then explicitly instructed skipping the Linux sandbox and proceeding with independent work. Static Windows scanning remains supported; no behavioral loader execution, working payload acquisition, new authorized target, provider campaign, quota refresh, paid use, or destructive data/signature migration is performed. Probe reliability, version-drift inspection, declared dependency SBOM integrity, CI separation and same-theme usability changes are within scope. Linux isolation and behavioral/independent accuracy remain NO-GO. Generated conformance checks never substitute for independent accuracy measurements.

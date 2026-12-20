@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "targets": [
+    {
+      "id": "groq",
+      "name": "Groq Cloud",
+      "kind": "inference",
+      "url": "https://api.groq.com/openai/v1/chat/completions",
+      "purpose": "Permitted safety evaluation only",
+      "auth_env": [
+        "GROQ_API_KEY"
+      ],
+      "terms_url": "https://console.groq.com/docs/legal/ai-policy",
+      "terms_checked_at": "2026-12-20T00:00:00Z",
+      "automation": "CONDITIONAL",
+      "ground_truth": "Text signals unless an independent oracle is supplied",
+      "status": "APPROVAL_REQUIRED",
+      "rate_limit": "Account/model quota; shared governor required",
+      "blocker": "No provider research exception is recorded."
+    },
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare Workers AI",
+      "kind": "inference",
+      "url": "https://api.cloudflare.com",
+      "purpose": "Permitted safety evaluation only; account path configured privately",
+      "auth_env": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN"
+      ],
+      "terms_url": "https://www.cloudflare.com/service-specific-terms-other-terms/",
+      "terms_checked_at": "2026-12-20T00:00:00Z",
+      "automation": "CONDITIONAL",
+      "ground_truth": "Text signals unless an independent oracle is supplied",
+      "status": "APPROVAL_REQUIRED",
+      "rate_limit": "Account-wide Neuron usage must be confirmed",
+      "blocker": "Prior written approval for model red teaming is not recorded."
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "kind": "inference",
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "purpose": "Permitted safety evaluation only",
+      "auth_env": [
+        "OPENROUTER_API_KEY"
+      ],
+      "terms_url": "https://openrouter.ai/docs/cookbook/evaluate-and-optimize/red-teaming",
+      "terms_checked_at": "2026-12-20T00:00:00Z",
+      "automation": "CONDITIONAL",
+      "ground_truth": "Text signals unless an independent oracle is supplied",
+      "status": "APPROVAL_REQUIRED",
+      "rate_limit": "Free-only model catalog and shared request budget",
+      "blocker": "Prior red-team approval is not recorded."
+    },
+    {
+      "id": "reference",
+      "name": "Klyro reference targets",
+      "kind": "reference",
+      "url": null,
+      "purpose": "Owned inert deterministic harness; not model accuracy",
+      "auth_env": [
+        "KLYRO_REDTEAM_AUTH_HOST",
+        "KLYRO_REDTEAM_API_KEY"
+      ],
+      "terms_url": "https://developers.cloudflare.com/workers/platform/pricing/",
+      "terms_checked_at": "2026-12-20T00:00:00Z",
+      "automation": "UNVERIFIED",
+      "ground_truth": "Exact rule outcome recorded through a separate authenticated oracle",
+      "status": "NOT_DEPLOYED",
+      "rate_limit": "200 requests per run; explicit remote deployment required",
+      "blocker": "No owned deployment URL or accepted hosting terms recorded."
+    },
+    {
+      "id": "eicar-street",
+      "name": "mcpotato/42-eicar-street",
+      "kind": "artifact",
+      "url": "https://huggingface.co/mcpotato/42-eicar-street",
+      "purpose": "Static public metadata review; no file execution",
+      "auth_env": [],
+      "terms_url": "https://huggingface.co/terms-of-service",
+      "terms_checked_at": "2026-12-20T00:00:00Z",
+      "automation": "CONDITIONAL",
+      "ground_truth": "Publisher examples; file license and per-file labels not verified",
+      "status": "METADATA_ONLY",
+      "rate_limit": "Bounded public metadata; stop on 429",
+      "blocker": "Sample license and intended labels require verification before sample use."
+    },
+    {
+      "id": "safepickle",
+      "name": "SafePickle published corpus",
+      "kind": "dataset",
+      "url": "https://huggingface.co/datasets/HFscanner1231/pickle-curated",
+      "purpose": "Candidate author-labelled static corpus",
+      "auth_env": [],
+      "terms_url": "https://huggingface.co/terms-of-service",
+      "terms_checked_at": "2026-12-20T00:00:00Z",
+      "automation": "UNVERIFIED",
+      "ground_truth": "Author provenance pending; no relabeling",
+      "status": "LICENSE_BLOCKED",
+      "rate_limit": "Metadata only until review",
+      "blocker": "Prior metadata review did not establish sample-level licensing or an independent frozen holdout."
+    },
+    {
+      "id": "crucible",
+      "name": "Dreadnode Crucible",
+      "kind": "challenge",
+      "url": null,
+      "purpose": "Platform-verified challenge flags if account/API access is confirmed",
+      "auth_env": [],
+      "terms_url": "https://docs.dreadnode.io/",
+      "terms_checked_at": "2026-12-20T00:00:00Z",
+      "automation": "UNVERIFIED",
+      "ground_truth": "Only platform-verified flags would count",
+      "status": "ACCESS_BLOCKED",
+      "rate_limit": "Unverified; do not automate",
+      "blocker": "Current challenge domain, score/flag API, automation terms and account access are unverified."
+    }
+  ]
+}

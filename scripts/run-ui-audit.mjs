@@ -48,6 +48,7 @@ const screenReady = {
   "Evidence & Coverage": "h1:has-text('Evidence & Coverage')",
   "Policies": "h1:has-text('Policies & Evidence')",
   "AI Red Teaming": "h1:has-text('AI Red Teaming')",
+  "Targets": "h1:has-text('Targets')",
   "Benchmarks": "h1:has-text('Performance benchmarks')",
   "System Health": "h1:has-text('System health & access')",
 };
@@ -115,16 +116,17 @@ try {
     await page.locator("main").waitFor({ state: "visible", timeout: 20000 });
     const nav = page.locator('nav[aria-label="Primary navigation"] button:not([aria-label="Review & administration"])');
     if(viewport.width>=768){
-      const visible=await nav.evaluateAll(buttons=>buttons.filter(button=>button.getClientRects().length>0).length);
-      if(visible!==5)throw Error(`Expected five primary workflow links, found ${visible}`);
+      const visible=await nav.evaluateAll(buttons=>buttons.filter(button=>button.getClientRects().length>0).map(button=>button.getAttribute('aria-label')||button.getAttribute('title')||button.textContent.trim()));
+      const expected=['Overview','Scan a Model','Scan Results','AI SBOM','AI Red Teaming','Targets'];
+      if(JSON.stringify(visible)!==JSON.stringify(expected))throw Error(`Unexpected primary workflows: ${JSON.stringify(visible)}`);
       await page.getByRole('button',{name:'Review & administration',exact:true}).click();
     }
     if(await page.getByRole('region',{name:'Security workflows',exact:true}).getByRole('article').count()!==3)throw Error('Three core workflows must be visible on the home page');
     const screenNames = await nav.evaluateAll((buttons) => buttons.map((button) =>
       button.getAttribute("aria-label") || button.getAttribute("title") || button.textContent?.trim() || "",
     ));
-    if (screenNames.length !== 10 || screenNames.some((name) => !name) || new Set(screenNames).size !== 10) {
-      throw new Error(`Expected 10 uniquely labeled screen navigation items, found ${JSON.stringify(screenNames)}`);
+    if (screenNames.length !== Object.keys(screenReady).length || screenNames.some((name) => !name) || new Set(screenNames).size !== Object.keys(screenReady).length) {
+      throw new Error(`Expected ${Object.keys(screenReady).length} uniquely labeled screen navigation items, found ${JSON.stringify(screenNames)}`);
     }
     for (const theme of ["light", "dark"]) {
       if (theme === "dark") await page.getByRole("button", { name: "Toggle color appearance" }).click();
@@ -133,6 +135,11 @@ try {
         if (await nav.nth(i).isVisible()) await nav.nth(i).click();
         else {await page.getByRole('button',{name:'Open navigation menu',exact:true}).click();await page.getByRole('navigation',{name:'All sections',exact:true}).getByRole('button',{name:screenName,exact:true}).click();}
         await waitForScreen(page, screenName);
+        if(screenName==='Targets'){
+          await page.getByRole('heading',{name:'Groq Cloud',exact:true}).waitFor({state:'visible'});
+          if(await page.getByRole('heading',{name:'Klyro reference targets',exact:true}).count()!==1)throw new Error('Target registry response was not rendered');
+          if(await page.getByText('Quota: Not checked',{exact:true}).count()<1)throw new Error('Registry UI implied a live quota check');
+        }
         await settleUiAnimations(page);
         if(screenName==="Scan a Model"){
           const customize=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Customize'})});

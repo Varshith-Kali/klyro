@@ -58,6 +58,7 @@ const SbomPage = React.lazy(() => import("./pages/SbomPage").then((m) => ({ defa
 const ScanDetailPage = React.lazy(() => import("./pages/ScanDetailPage").then((m) => ({ default: m.ScanDetailPage })));
 const ScanPage = React.lazy(() => import("./pages/ScanPage").then((m) => ({ default: m.ScanPage })));
 const TriagePage = React.lazy(() => import("./pages/TriagePage").then((m) => ({ default: m.TriagePage })));
+const TargetsPage = React.lazy(() => import('./pages/TargetsPage').then(m=>({default:m.TargetsPage})));
 
 type ScreenId =
   | "overview"
@@ -69,6 +70,7 @@ type ScreenId =
   | "redteam"
   | "bench"
   | "policies"
+  | "targets"
   | "diagnostics";
 
 const NAV_ITEMS: Array<{ id: ScreenId; label: string; shortLabel: string; icon: React.ReactNode }> = [
@@ -77,6 +79,7 @@ const NAV_ITEMS: Array<{ id: ScreenId; label: string; shortLabel: string; icon: 
   { id: "detail", label: "Scan Results", shortLabel: "Results", icon: <FileSearch className="w-4 h-4 shrink-0" /> },
   { id: "sbom", label: "AI SBOM", shortLabel: "AISBOM", icon: <Package className="w-4 h-4 shrink-0" /> },
   { id: "redteam", label: "AI Red Teaming", shortLabel: "Red Team", icon: <Crosshair className="w-4 h-4 shrink-0" /> },
+  { id: "targets", label: "Targets", shortLabel: "Targets", icon: <Crosshair className="w-4 h-4 shrink-0" /> },
   { id: "triage", label: "Findings & Triage", shortLabel: "Findings", icon: <ClipboardCheck className="w-4 h-4 shrink-0" /> },
   { id: "evidence", label: "Evidence & Coverage", shortLabel: "Evidence", icon: <FileSearch className="w-4 h-4 shrink-0" /> },
   { id: "policies", label: "Policies", shortLabel: "Policy", icon: <FileCheck2 className="w-4 h-4 shrink-0" /> },
@@ -656,6 +659,7 @@ function KlyroConsoleShell() {
                 <TriagePage scans={scans} onRequireAuth={() => setAuthModalOpen(true)} />
               )}
               {screen === "sbom" && <SbomPage scans={scans} initialScanId={selectedBomId} onCreated={()=>void refreshAll()} />}
+              {screen === 'targets' && <TargetsPage onEvaluate={()=>setScreen('redteam')}/>}
               {screen === "redteam" && (
                 <RedTeamPage
                   initialScanId={selectedEvidenceScanId}

@@ -4,6 +4,8 @@ A native Windows UI and API for static model inspection, AI SBOM generation, sco
 
 This is a **source/local preview**. General attack recall, independent judge calibration, universal-model coverage and paid-platform parity are not established. See [current status](STATUS.md) and [real remote results](LIVE_TEST_REPORT.md) before using findings for security decisions.
 
+Open **Targets** in the UI to review endpoint setup, permission and terms blockers without sending requests. See the [target register](TARGET_REGISTRY.md) and [owned reference service deployment guide](reference-target/README.md). The reference service is an inert harness control; it has not been deployed or qualified as model accuracy evidence.
+
 <details>
 <summary>Accuracy and research status</summary>
 

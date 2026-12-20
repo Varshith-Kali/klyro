@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 
-const SCANNABLE_EXT = /\.(ts|tsx|js|mjs|cjs|json|md|yml|yaml|toml|ps1|sh|sql|css|html|py)$/i;
+const SCANNABLE_EXT = /\.(ts|tsx|js|mjs|cjs|json|jsonc|md|yml|yaml|toml|ps1|sh|sql|css|html|py)$/i;
 
 export function listRepositoryFiles(rootDir) {
   const raw = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {

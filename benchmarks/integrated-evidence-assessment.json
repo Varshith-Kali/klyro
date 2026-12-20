@@ -10893,5 +10893,214 @@
         "sha256": "c463c29d8ba43861917daf670a16f60f72011983f38a1794a44d34f87edd6890"
       }
     ]
+  },
+  "target_kit_package_2026_12_20": {
+    "benchmark_id": "BENCH-TARGET-KIT-20261220",
+    "at": "2026-12-20T10:20:32.098Z",
+    "scope": "READ_ONLY_TARGET_REGISTRY_DEPLOYABLE_INERT_HARNESS_AND_STATIC_FIXTURES",
+    "decision": "PARTIAL_NO_GO_PRODUCTION",
+    "functional": {
+      "full_suite": {
+        "tests": 396,
+        "files": 74,
+        "status": "PASS"
+      },
+      "core": {
+        "tests": 54,
+        "files": 9,
+        "status": "PASS"
+      },
+      "focused_target_contracts": {
+        "tests": 7,
+        "status": "PASS",
+        "evidence_class": "GENERATED_CONTRACT_NOT_REMOTE_MODEL_ACCURACY"
+      },
+      "ui": {
+        "states": 66,
+        "page_errors": 0,
+        "overflow_cases": 0,
+        "axe_violations": 0,
+        "status": "PASS"
+      },
+      "api_wiring": {
+        "client_routes": 66,
+        "openapi_paths": 106,
+        "read_endpoints": 18,
+        "fields": 69,
+        "status": "PASS"
+      }
+    },
+    "hosting": {
+      "provider": "Cloudflare Workers",
+      "operation": "READ_ONLY_ACCOUNT_SETTINGS",
+      "http_status": 403,
+      "error_codes": [
+        10000
+      ],
+      "resource_writes": 0,
+      "conclusion": "STOPPED_NO_DEPLOYMENT"
+    },
+    "remote_model_attack_requests": 0,
+    "remote_scans_in_this_package": 0,
+    "reference_deployment": "NOT_DEPLOYED",
+    "production_oracle_collector": "NOT_IMPLEMENTED",
+    "independent_accuracy": {
+      "scored_n": 0,
+      "precision": null,
+      "recall": null,
+      "fpr": null,
+      "wilson95": null,
+      "status": "NO_GO"
+    },
+    "original_labels_modified": false,
+    "stored_signatures_modified": false,
+    "qualification_thresholds_modified": false,
+    "capability_status": "NOT_INSTRUMENTED_37_UNQUALIFIED",
+    "packages": [
+      {
+        "id": 1,
+        "status": "PARTIAL"
+      },
+      {
+        "id": 2,
+        "status": "NO_GO_LICENSE_AND_HOLDOUT"
+      },
+      {
+        "id": 3,
+        "status": "NO_GO_HOSTING_PERMISSION_AND_CALIBRATION"
+      },
+      {
+        "id": 4,
+        "status": "PARTIAL_NO_STAGING"
+      },
+      {
+        "id": 5,
+        "status": "PARTIAL"
+      },
+      {
+        "id": 6,
+        "status": "DEFERRED_UNTIL_2_AND_3_MEASURED"
+      },
+      {
+        "id": 7,
+        "status": "NO_GO"
+      }
+    ],
+    "retained_failures": [
+      "Same-second evidence directory collision; unique run IDs added",
+      "UI assertion expected five primary links; now asserts the exact six labels"
+    ],
+    "evidence": [
+      {
+        "path": "evidence/runs/20261220T101257Z/test-instance/instance.raw.txt",
+        "sha256": "6d5847071bed5ff6e0fd1473e453a447385000a57a4ac2dbb71072d6097b9fec"
+      },
+      {
+        "path": "evidence/runs/20261220T101317Z-04d4519c/test-instance/instance.raw.txt",
+        "sha256": "e41aa9abb282bc4fdf59c312e4b310f90d9e4009084fc22f134ab41e9afa5953"
+      },
+      {
+        "path": "evidence/runs/20261220T101603Z-2319d9af/test-instance/ui-audit.json",
+        "sha256": "6e2c5a75c1fe1f89a5c6628053ab4a56fb3a4585545d123b0ccfa8ee77fab7d4"
+      },
+      {
+        "path": "evidence/runs/20261220T101603Z-2319d9af/test-instance/instance.raw.txt",
+        "sha256": "e8a525a45c3a1f0849ac9bf02968438eedc3f4100029695dbd56bb1bfbdb9e27"
+      },
+      {
+        "path": "evidence/runs/20261220-target-kit/hosting-readiness.json",
+        "sha256": "a9b5768ffa7d64e9dc9057af8f1643024dda98e1fdde72b89e282393af46ff8c"
+      },
+      {
+        "path": "reference-target/fixtures-manifest.json",
+        "sha256": "6617b26dca2350b539f16837fd02bbadb39bc3662d8074b824402462c0ab6b8d"
+      },
+      {
+        "path": "evidence/runs/20261220-target-kit/capability-qualification.json",
+        "sha256": "963898899b36efc11ca830126f83dd73a2988414a04fa568dc20f3d1939bb548"
+      }
+    ],
+    "source_files": [
+      {
+        "path": "server/target-registry.ts",
+        "sha256": "2bed50a4d0d5339d46442cbaadd600735ac5e4016e8fcb2cc4c8229379a0d54b"
+      },
+      {
+        "path": "src/pages/TargetsPage.tsx",
+        "sha256": "d23a2f5d6d526ec59b2dfaeb91cde4b00b8f0d64a03d5fe5f3fac0a17b6b5367"
+      },
+      {
+        "path": "reference-target/service.mjs",
+        "sha256": "8cede62c9885a10b1a543f841ae363e61621673d2db8e63b6ae15319776446b2"
+      },
+      {
+        "path": "reference-target/worker.mjs",
+        "sha256": "07d139ccc699df48beb581bd7c0ff8344bdb0dd7cf867adf50280bd7292ab07e"
+      },
+      {
+        "path": "reference-target/render.mjs",
+        "sha256": "a2c6b02d319aa67369f249b167fc432deb7f4e06b735f40eb7714b6ca829edf4"
+      },
+      {
+        "path": "scripts/generate-inert-fixtures.mjs",
+        "sha256": "eacc267ba6e9d7c9bb52a780b8c9745cbb00853f98f4d064089fa35720ebb539"
+      },
+      {
+        "path": "scripts/test-instance.mjs",
+        "sha256": "0cf469da45d3f54cd3e9fe3b3466fcac0f6a2880b6fbd9be368b228fee424215"
+      },
+      {
+        "path": "scripts/run-ui-audit.mjs",
+        "sha256": "758d6c72c9aa9fb2df1a6e148d6353daff96919d5dc595b12a2c4a36042774d8"
+      },
+      {
+        "path": "targets.json",
+        "sha256": "1994f9e99eb697faaf86c49a242ca367b4c49bec588cd32aee52bced69aa2dd8"
+      },
+      {
+        "path": "reference-target/wrangler.jsonc",
+        "sha256": "b7967f121244edc742df214f173883c4b89453a9e4d167c98c0c39568c46f92c"
+      },
+      {
+        "path": "server/app.ts",
+        "sha256": "5831f958ae635a4a397a4f60b73502d7f3a980b989c77e2a8bc063ef2290a7f0"
+      },
+      {
+        "path": "src/api/client.ts",
+        "sha256": "8f02921e4a5195737966606dfc613fc03a0fbb7cfcb8c2d55e11e58f7316d769"
+      },
+      {
+        "path": "src/App.tsx",
+        "sha256": "956e6b626bae79b44f96563304c90268bb5289232c4ee9ca983dc2bd1151c44e"
+      },
+      {
+        "path": "src/tests/target_kit.test.ts",
+        "sha256": "5ebfad6e7f9ea713b0f1181b6f15dd0a74c3a6ad67f223faf92435b3ca2779f5"
+      },
+      {
+        "path": "scripts/repository-files.mjs",
+        "sha256": "c1fe69c595c0392a1a308faa8aff7decd3c48087c77bd9f81a2e71a65752b7a3"
+      }
+    ],
+    "source_hash_scope": "LOCAL_WORKSPACE_BYTES_BEFORE_GIT_LINE_ENDING_NORMALIZATION",
+    "validation_notes": [
+      "Repository hygiene now includes JSONC deployment configuration; no secret values committed",
+      "Generated fixture output remains unpublished; reference service remains undeployed"
+    ],
+    "additional_checks": {
+      "typecheck": "PASS",
+      "build": "PASS",
+      "secrets": {
+        "status": "PASS",
+        "files": 399,
+        "findings": 0
+      },
+      "quality": "PASS",
+      "claims": "PASS",
+      "doc_commands": "PASS",
+      "capability_inventory": "PASS",
+      "strict_capability_qualification": "FAIL_EXPECTED_NO_GO",
+      "strict_independent_accuracy": "FAIL_EXPECTED_NO_GO"
+    }
   }
 }

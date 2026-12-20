@@ -657,6 +657,7 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  targets:()=>request<{checked_at:string;requests_dispatched:false;targets:Array<{id:string;name:string;kind:string;url:string|null;purpose:string;terms_url:string;terms_checked_at:string|null;terms:string;credentials:string;adversarial_permission:string;quota:string;last_run:null;readiness:string;ground_truth:string;rate_limit:string;blocker:string|null;status:string}>;limitations:string[]}>('/api/targets'),
   health: () => request<{ status: string; version: string }>("/api/health"),
   doctor: (skipNetwork = true) =>
     request<DoctorReport>(`/api/doctor${skipNetwork ? "?skip_network=1" : ""}`),

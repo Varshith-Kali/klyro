@@ -594,6 +594,32 @@
       ],
       "benchmark_ids": [],
       "status": "UNVERIFIED"
+    },
+    {
+      "capability_id": "CAP-TARGET-REGISTRY",
+      "name": "Read-only target readiness inventory",
+      "owner": "Platform",
+      "tests": [
+        "src/tests/target_kit.test.ts"
+      ],
+      "benchmark_ids": [
+        "BENCH-TARGET-KIT-20261220"
+      ],
+      "status": "UNVERIFIED",
+      "qualification": "Functional metadata/UI checks only; no live quota or permission grant"
+    },
+    {
+      "capability_id": "CAP-REFERENCE-TARGET",
+      "name": "Deployable inert reference target and oracle",
+      "owner": "Evaluation",
+      "tests": [
+        "src/tests/target_kit.test.ts"
+      ],
+      "benchmark_ids": [
+        "BENCH-TARGET-KIT-20261220"
+      ],
+      "status": "UNVERIFIED",
+      "qualification": "Generated contract controls only; not deployed or connected to production oracle scoring"
     }
   ],
   "corpus_v2_source_readiness": {

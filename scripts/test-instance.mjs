@@ -52,7 +52,8 @@ if (!new Set(["test", "core", "test:host", "none"]).has(suiteArg)) {
   throw new Error("Supported suites: core, test, test:host, none.");
 }
 
-const runId = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+// Concurrent packages must never share transcripts or frontend build directories.
+const runId = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z") + '-' + crypto.randomUUID().slice(0,8);
 const evidenceDir = path.join(root, "evidence", "runs", runId, "test-instance");
 fs.mkdirSync(evidenceDir, { recursive: true });
 const rawPath = path.join(evidenceDir, "instance.raw.txt");

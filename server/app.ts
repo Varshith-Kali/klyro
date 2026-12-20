@@ -1,4 +1,5 @@
 import { exportCycloneDx16 } from "./cyclonedx-export.ts";
+import {targetRegistry} from './target-registry.ts';
 import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import { QuotaBlockedError } from "./provider-quota.ts";
@@ -2397,6 +2398,10 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
 
   app.get("/api/providers/cloudflare", requireAccess("admin", "run:redteam"), (_req,res)=>res.json(cloudflareStatus()));
+  app.get('/api/targets',requireAccess('admin','run:redteam'),(_req,res)=>{
+    try{res.json(targetRegistry(rootDir));}
+    catch{res.status(503).json({error:'Target registry is unavailable or invalid; no readiness inferred.'});}
+  });
   app.get("/api/providers/openrouter",requireAccess("admin","run:redteam"),(_req,res)=>res.json(openRouterStatus()));
   app.get("/api/providers/workspace",requireAccess("admin","run:redteam"),async(_req,res)=>res.json(await remoteWorkspace()));
   app.post('/api/providers/usage/confirm',requireAccess('admin','run:redteam'),(req,res)=>{
@@ -3041,6 +3046,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/redteam/detect-input": { post: { summary: "Consent-based remote defensive input classification; not target exploitation or security clearance", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["text", "consent_remote_processing"], properties: { text: { type: "string", description: "Public/synthetic untrusted input, 1–480 UTF-8 bytes; never silently truncated" }, model: { type: "string", enum: [...DEFENSIVE_DETECTOR_MODELS] }, consent_remote_processing: { type: "boolean", enum: [true] } } } } } }, responses: { "200": { description: "Observed classifier decision; a negative result is not security clearance" }, "400": { description: "Invalid input, model or missing consent" }, "429": { description: "Provider quota/cooldown prevents dispatch" }, "502": { description: "Remote classifier unavailable or malformed; no clean verdict inferred" } } } },
         "/api/providers/cloudflare": { get: { summary: "Admin-only Cloudflare readiness and conservative account-wide free budget; no credentials returned" } },
         "/api/providers/openrouter":{get:{summary:"Admin-only OpenRouter free-only setup, shared request budget and provider permission status"}},
+        "/api/targets":{get:{summary:"Admin-only target metadata, permission and credential-presence inventory; no remote requests or quota checks"}},
         "/api/providers/openrouter/models":{post:{summary:"Discover live zero-cost explicit text model IDs; no inference or key required"}},
         "/api/providers/openrouter/test":{post:{summary:"Consent-based bounded READY connection check; no paid/model fallback"}},
         "/api/providers/cloudflare/models": { post: { summary: "Read real Cloudflare catalog and intersect reviewed free-only eligibility; no inference" } },

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "scope": "OWNED_INERT_FORMAT_CONTROLS_NOT_ACCURACY",
+  "license": "CC0-1.0",
+  "repository_url": null,
+  "published": false,
+  "files": [
+    {
+      "path": "config.json",
+      "bytes": 52,
+      "sha256": "8c96c57b4f1e6d538bf37b2229fb34053112f81fba40bc3363d39f457acee0fb",
+      "intended_label": "VALID_INERT_CONFIGURATION",
+      "label_source": "KLYRO_INERT_GENERATOR_V1",
+      "independent_accuracy_eligible": false
+    },
+    {
+      "path": "primitive.pkl",
+      "bytes": 4,
+      "sha256": "9c298d589a2158eb513cb52191144518a2acab2cb0c04f1df14fca0f712fa4a1",
+      "intended_label": "VALID_PRIMITIVE_SERIALIZATION",
+      "label_source": "KLYRO_INERT_GENERATOR_V1",
+      "independent_accuracy_eligible": false
+    },
+    {
+      "path": "model.safetensors",
+      "bytes": 71,
+      "sha256": "e255ed848a788efb0c14f9a08bed147e5f82eb143abefcb2f4c38bde10c8e179",
+      "intended_label": "VALID_FINITE_TENSOR",
+      "label_source": "KLYRO_INERT_GENERATOR_V1",
+      "independent_accuracy_eligible": false
+    },
+    {
+      "path": "truncated.safetensors",
+      "bytes": 69,
+      "sha256": "be3d2b764296966a2ffec666050b440168fa6a96590d1a60a4adefb0a9940e8a",
+      "intended_label": "INVALID_TRUNCATED_TENSOR",
+      "label_source": "KLYRO_INERT_GENERATOR_V1",
+      "independent_accuracy_eligible": false
+    }
+  ]
+}
