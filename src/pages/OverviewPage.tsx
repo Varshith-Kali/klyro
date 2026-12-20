@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import {WorkspaceStart} from '../components/WorkspaceStart';
+import type {ScanSummary} from '../api/client';
 import {
   ArrowRight,
   RefreshCw,
@@ -35,6 +37,7 @@ export function OverviewPage({
   refreshingTools,
   onNavigate,
   onOpenScan,
+  assessmentScans=[],
 }: {
   data: OverviewData | null;
   onboarding?: {
@@ -50,6 +53,7 @@ export function OverviewPage({
   refreshingTools: boolean;
   onNavigate: (screen: string) => void;
   onOpenScan: (scanId: string) => void;
+  assessmentScans?:ScanSummary[];
 }) {
   const { pushToast } = useToast();
   const [copiedTool, setCopiedTool] = useState<string | null>(null);
@@ -120,7 +124,7 @@ export function OverviewPage({
             Workspace overview
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Current scan results, finding severity, and scanner availability for this workspace.
+            Choose a workflow or continue reviewing a saved assessment.
           </p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -129,7 +133,7 @@ export function OverviewPage({
             onClick={() => onNavigate("diagnostics")}
             className="btn-neutral px-3.5 py-2 text-xs whitespace-nowrap cursor-pointer"
           >
-            Host Doctor
+            System health
           </button>
           <button
             type="button"
@@ -142,6 +146,8 @@ export function OverviewPage({
         </div>
       </div>
 
+      <WorkspaceStart scans={assessmentScans} onNavigate={onNavigate} onOpenScan={onOpenScan}/>
+      <details className="workspace-disclosure surface-card"><summary>Workspace activity and administration<span>Scanner health, recorded metrics and setup details</span></summary><div className="p-5 space-y-6">
       {/* Single Hero Posture Card — low-saturation maroon-to-near-black gradient reserved strictly here */}
       <section className="hero-posture-card p-6 sm:p-7" aria-label="Security posture score">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -702,6 +708,7 @@ export function OverviewPage({
           )}
         </div>
       </div>
+      </div></details>
     </div>
   );
 }

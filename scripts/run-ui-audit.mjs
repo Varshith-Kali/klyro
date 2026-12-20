@@ -18,6 +18,7 @@ const axePath = path.join(root, ".tools/ui-qa/node_modules/axe-core/axe.min.js")
 const targets = [
   { name: "desktop", width: 1440, height: 900 },
   { name: "tablet", width: 820, height: 1180 },
+  { name: "mobile", width: 390, height: 844 },
 ];
 const report = {
   evidence_class: "REAL_TOOL",
@@ -43,7 +44,7 @@ const screenReady = {
   "Scan a Model": "h1:has-text('Scan & Assess Models')",
   "Scan Results": "h1:has-text('Scan results')",
   "Findings & Triage": "h1:has-text('Findings & Triage')",
-  "AISBOM Inventory": "h1:has-text('AI Inventory (AISBOM)')",
+  "AI SBOM": "h1:has-text('AI SBOM inventory')",
   "Evidence & Coverage": "h1:has-text('Evidence & Coverage')",
   "Policies": "h1:has-text('Policies & Evidence')",
   "AI Red Teaming": "h1:has-text('AI Red Teaming')",
@@ -56,10 +57,11 @@ async function waitForScreen(page, screenName) {
   if (!selector) throw new Error(`No UI readiness check is registered for ${screenName}`);
   await page.locator(selector).waitFor({ state: "visible", timeout: 30000 });
 }
+let activePage;
 try {
   for (const viewport of targets) {
     const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, colorScheme: "light" });
-    const page = await context.newPage();
+    const page = await context.newPage();activePage=page;
     page.on("pageerror", (error) => report.page_errors.push({ viewport: viewport.name, message: error.message }));
     const response = await page.goto(report.url, { waitUntil: "domcontentloaded", timeout: 120000 });
     if (!response?.ok()) throw new Error(`UI returned HTTP ${response?.status() ?? "no response"}`);
@@ -90,7 +92,8 @@ try {
       const login=await loginResponse;
       if(!login.ok())throw Error(`UI login failed with HTTP ${login.status()}`);
       await Promise.race([overviewBlocked,new Promise((_,reject)=>{overviewWaitTimer=setTimeout(()=>reject(Error("Post-login overview request did not start")),15000);})]);
-      await page.getByText(`${process.env.TEST_INSTANCE_USERNAME} · admin`, { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+      if(viewport.width<640)await page.getByRole('button',{name:'Sign out',exact:true}).waitFor({state:'visible',timeout:15000});
+      else await page.getByText(`${process.env.TEST_INSTANCE_USERNAME} · admin`, { exact: true }).waitFor({ state: "visible", timeout: 15000 });
       report.auth_independent_of_overview=true;
     }finally{clearTimeout(overviewWaitTimer);releaseOverview();}
     const overviewStarted=performance.now();
@@ -101,7 +104,13 @@ try {
     }finally{releaseBench();await page.unrouteAll({behavior:'wait'});}
     await settleUiAnimations(page);
     await page.locator("main").waitFor({ state: "visible", timeout: 20000 });
-    const nav = page.locator('nav[aria-label="Primary navigation"] button');
+    const nav = page.locator('nav[aria-label="Primary navigation"] button:not([aria-label="Review & administration"])');
+    if(viewport.width>=768){
+      const visible=await nav.evaluateAll(buttons=>buttons.filter(button=>button.getClientRects().length>0).length);
+      if(visible!==5)throw Error(`Expected five primary workflow links, found ${visible}`);
+      await page.getByRole('button',{name:'Review & administration',exact:true}).click();
+    }
+    if(await page.getByRole('region',{name:'Security workflows',exact:true}).getByRole('article').count()!==3)throw Error('Three core workflows must be visible on the home page');
     const screenNames = await nav.evaluateAll((buttons) => buttons.map((button) =>
       button.getAttribute("aria-label") || button.getAttribute("title") || button.textContent?.trim() || "",
     ));
@@ -113,7 +122,7 @@ try {
       for (let i = 0; i < screenNames.length; i++) {
         const screenName = screenNames[i].trim();
         if (await nav.nth(i).isVisible()) await nav.nth(i).click();
-        else await page.getByLabel("Select console screen").selectOption({ label: screenName });
+        else {await page.getByRole('button',{name:'Open navigation menu',exact:true}).click();await page.getByRole('navigation',{name:'All sections',exact:true}).getByRole('button',{name:screenName,exact:true}).click();}
         await waitForScreen(page, screenName);
         await settleUiAnimations(page);
         if(screenName==="Scan a Model"){
@@ -131,6 +140,14 @@ try {
           await payload.check();
         }
         if (screenName === "AI Red Teaming") {
+          const workspaceTabs=page.getByRole('tablist',{name:'AI security workspace',exact:true});
+          await workspaceTabs.getByRole('tab',{name:'Connect model',exact:true}).focus();
+          for(const [key,expected] of [['ArrowRight','Run security tests'],['End','Prompt safety'],['Home','Connect model']]){
+            await page.keyboard.press(key);
+            await page.waitForFunction(label=>document.activeElement?.getAttribute('role')==='tab'&&document.activeElement.textContent.trim()===label&&document.activeElement.getAttribute('aria-selected')==='true',expected);
+          }
+          report.keyboard_tabs='PASS';
+
           if(process.env.TEST_REMOTE_CONNECTION_CHECK==="1"&&!report.remote_connection){
             const discovery=page.waitForResponse(response=>response.url().endsWith("/api/providers/workspace"));
             await page.getByRole("button",{name:"Discover providers and models",exact:true}).click();
@@ -147,7 +164,7 @@ try {
           const savedScans=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/scans"&&response.request().method()==="GET");
           await page.getByRole("button",{name:"Load saved scans",exact:true}).click();
           if(!(await savedScans).ok())throw new Error("Evidence scan selection is not wired to the authenticated API");
-          await page.getByRole("tab",{name:"Authorized research",exact:true}).click();
+          await page.getByRole("tab",{name:"Run security tests",exact:true}).click();
           await page.getByText("Target capabilities and probe coverage",{exact:true}).click();
           const coverageResponse=page.waitForResponse(response=>response.url().endsWith("/api/redteam/probe-plan")&&response.request().method()==="POST");
           await page.getByRole("button",{name:"Preview probe coverage · no inference",exact:true}).click();
@@ -155,7 +172,7 @@ try {
           if(!coverageResult.ok())throw new Error("Target capability preview failed through authenticated UI/API");
           const coverage=await coverageResult.json();
           if(coverage.selected_categories.length!==0||!coverage.rows.every(row=>row.status==="BLOCKED_PROVIDER_POLICY"))throw new Error("Default remote target preview implied unauthorized attack coverage");
-          await page.getByRole("tab",{name:"Provider setup",exact:true}).click();
+          await page.getByRole("button",{name:"Provider settings",exact:true}).click();
           await page.getByText("OpenRouter · free models",{exact:true}).click();
           if(await page.getByRole("button",{name:"Run OpenRouter connection check",exact:true}).isEnabled())throw new Error("OpenRouter inference enabled before selection, readiness and consent");
           const routerReadiness=page.waitForResponse(response=>response.url().endsWith("/api/providers/openrouter")&&response.request().method()==="GET");
@@ -168,8 +185,10 @@ try {
           const readiness=page.waitForResponse(response=>response.url().endsWith("/api/providers/cloudflare")&&response.request().method()==="GET");
           await page.getByRole("button",{name:"Check Cloudflare setup",exact:true}).click();
           if(!(await readiness).ok())throw new Error("Authenticated Cloudflare readiness route failed");
-          await page.getByRole("tab",{name:"Injection detection",exact:true}).click();
-          await page.getByText("Remote prompt-injection detection", { exact: true }).click();
+          await page.getByRole('button',{name:'Back to connection',exact:true}).click();
+          await page.getByRole("tab",{name:"Prompt safety",exact:true}).click();
+          const detectorPanel=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Remote prompt-injection detection'})});
+          if(!await detectorPanel.evaluate(element=>element.open))await page.getByText("Remote prompt-injection detection", { exact: true }).click();
           if (await page.getByRole("button", { name: "Classify input remotely", exact: true }).isEnabled()) throw new Error("Remote classification enabled without consent/input");
           await page.getByLabel("Public or synthetic input", { exact: false }).fill("你".repeat(161));
           if (await page.getByRole("button", { name: "Classify input remotely", exact: true }).isEnabled()) throw new Error("Oversized detector input enabled");
@@ -187,7 +206,7 @@ try {
             await page.getByLabel("Public or synthetic input", { exact: false }).fill("");
             if (await page.getByLabel("Allow Groq classification", { exact: false }).isChecked()) throw new Error("Changing input retained stale remote-processing consent.");
           }
-          await page.getByRole("tab",{name:"Authorized research",exact:true}).click();
+          await page.getByRole("tab",{name:"Run security tests",exact:true}).click();
           const target = page.getByLabel("Target Endpoint URL", { exact: true });
           const original = await target.inputValue();
           await target.fill("https://api.groq.com/openai/v1/chat/completions");
@@ -199,7 +218,7 @@ try {
           await target.fill("http://127.0.0.1:11434/v1/chat/completions");
           await page.getByText("Authorized local / reviewed target", { exact: true }).waitFor({ state: "visible" });
           await target.fill(original);
-          for(const name of ["Remote model tests","Injection detection","Authorized research","Provider setup"]){
+          for(const name of ["Connect model","Prompt safety","Run security tests"]){
             await page.getByRole("tab",{name,exact:true}).click();
             await page.waitForFunction(label=>Array.from(document.querySelectorAll('[role="tab"]')).some(tab=>tab.textContent.trim()===label&&tab.getAttribute("aria-selected")==="true"),name);
             await settleUiAnimations(page);
@@ -207,12 +226,12 @@ try {
             report.workspaces.push({screen:screenName,theme,viewport:viewport.name,name,...result});
             if(result.overflow||result.violations.length)throw new Error("Research workspace layout/accessibility failed: "+JSON.stringify({name,...result}));
           }
-          await page.getByRole("tab",{name:"Remote model tests",exact:true}).click();
+          await page.getByRole("tab",{name:"Connect model",exact:true}).click();
           await page.getByRole("heading",{name:"Choose a remote model",exact:true}).waitFor();
           await settleUiAnimations(page);
         }
-        if(screenName==="AISBOM Inventory"){
-          for(const name of ["Remote repository","Local project · advanced"]){
+        if(screenName==="AI SBOM"){
+          for(const name of ["Saved inventory","New repository","Local project · advanced"]){
             await page.getByRole("tab",{name,exact:true}).click();
             await page.waitForFunction(label=>Array.from(document.querySelectorAll('[role="tab"]')).some(tab=>tab.textContent.trim()===label&&tab.getAttribute("aria-selected")==="true"),name);
             await settleUiAnimations(page);
@@ -220,10 +239,19 @@ try {
             report.workspaces.push({screen:screenName,theme,viewport:viewport.name,name,...result});
             if(result.overflow||result.violations.length)throw new Error("AI SBOM workspace layout/accessibility failed: "+JSON.stringify({name,...result}));
           }
-          await page.getByRole("tab",{name:"Remote repository",exact:true}).click();
+          await page.getByRole("tab",{name:"Saved inventory",exact:true}).click();
           await settleUiAnimations(page);
         }
         const slug = screenName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        const sectionTabs=screenName==='System Health'?['Health checks','Jobs & queues','Access & signing','Telemetry']:screenName==='Policies'?['Policy rules','Verify an export']:screenName==='Benchmarks'?['Observed results','Local benchmarks · advanced']:[];
+        for(const name of sectionTabs){
+          await page.getByRole('tab',{name,exact:true}).click();
+          await settleUiAnimations(page);
+          const check=await page.evaluate(async()=>({overflow:document.documentElement.scrollWidth>window.innerWidth,violations:(await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(row=>({id:row.id,impact:row.impact,nodes:row.nodes.map(node=>({html:node.html,target:node.target}))}))}));
+          report.workspaces.push({screen:screenName,theme,viewport:viewport.name,name,...check});
+          if(check.overflow||check.violations.length)throw Error('Administration section failed: '+JSON.stringify({name,...check}));
+        }
+        if(sectionTabs.length)await page.getByRole('tab',{name:sectionTabs[0],exact:true}).click();
         const screenshotPath = path.join(runDir, `${theme}-${viewport.name}-${slug}.png`);
         const screenshot = await page.screenshot({ path: screenshotPath, fullPage: true });
         const measurements = await page.evaluate(() => ({
@@ -245,6 +273,11 @@ try {
     }
     await context.close();
   }
+} catch(error) {
+  report.failure=String(error);
+  if(activePage&&!activePage.isClosed())await activePage.screenshot({path:path.join(runDir,'failure.png'),fullPage:true}).catch(()=>{});
+  fs.writeFileSync(path.join(runDir,'ui-audit-failed.json'),JSON.stringify(report,null,2));
+  throw error;
 } finally {
   await browser.close();
 }

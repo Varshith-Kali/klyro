@@ -1,5 +1,5 @@
 import {ScanExportLink} from "../components/ScanExportLink";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import {displayOwaspLabel} from "../../shared/owasp.ts";
 import {findingValidationTier} from "../../shared/finding-validation.ts";
 import {
@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { EvidenceDrawer } from "../components/EvidenceDrawer";
 import { Select } from "../components/Dropdowns";
+import {AnimatedTabs} from "../components/ui";
+import {resultLabel} from "../components/WorkspaceStart";
 import {
   formatBytes,
   formatShortTime,
@@ -89,13 +91,21 @@ export function ScanDetailPage({
   loading,
   onSelectScan,
   onBack,
+  onStartScan,
+  onNavigate,
 }: {
   scan: ScanDetail | null;
   allScans: ScanSummary[];
   loading: boolean;
   onSelectScan: (scanId: string) => void;
   onBack: () => void;
+  onStartScan?:()=>void;
+  onNavigate?:(screen:'sbom'|'redteam',scanId:string)=>void;
 }) {
+  const [resultScope,setResultScope]=useState<'repositories'|'artifacts'|null>(null);
+  const effectiveResultScope=resultScope||(allScans.some(item=>item.format==='repository')?'repositories':'artifacts');
+  const [detailView,setDetailView]=useState('summary');
+  useEffect(()=>{setDetailView('summary');setSelectedFinding(null);},[scan?.scan_id]);
   const [query, setQuery] = useState("");
   const [severityFilter, setSeverityFilter] = useState<"all" | Severity>("all");
   const [sortBy, setSortBy] = useState<"severity" | "tool">("severity");
@@ -117,10 +127,10 @@ export function ScanDetailPage({
 
   const visibleScans = useMemo(() => {
     const q = scanSearch.trim().toLowerCase();
-    return [...allScans]
+    return allScans.filter(item=>effectiveResultScope==='repositories'?item.format==='repository':item.format!=='repository')
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
       .filter((s) => !q || `${s.file_name} ${s.id} ${s.verdict} ${s.policy_verdict}`.toLowerCase().includes(q));
-  }, [allScans, scanSearch]);
+  }, [allScans, scanSearch,effectiveResultScope]);
 
   const allViews = useMemo(() => [...BUILTIN_VIEWS, ...customViews], [customViews]);
 
@@ -203,15 +213,16 @@ export function ScanDetailPage({
           <div className="surface-card p-10 text-center space-y-3">
             <p className="text-sm font-medium text-[var(--text-primary)]">No scans have been saved yet.</p>
             <p className="text-xs text-[var(--text-secondary)]">Run a model scan first. Its results will appear here.</p>
-            <button type="button" onClick={onBack} className="btn-maroon px-4 py-2 text-xs">Go to overview</button>
+            <button type="button" onClick={onStartScan||onBack} className="btn-maroon px-4 py-2 text-xs">Start a model scan</button>
           </div>
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Saved scan runs</div><div className="mt-1 text-xl font-semibold tabular-nums">{allScans.length}</div></div>
-              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Findings across listed runs</div><div className="mt-1 text-xl font-semibold tabular-nums">{allScans.reduce((sum, item) => sum + item.findings_count, 0)}</div></div>
-              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Runs needing review</div><div className="mt-1 text-xl font-semibold tabular-nums">{allScans.filter((item) => ["malicious", "suspicious", "review", "unknown", "error", "tool_unavailable"].includes(item.verdict)).length}</div></div>
+              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Results in this view</div><div className="mt-1 text-xl font-semibold tabular-nums">{visibleScans.length}</div></div>
+              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Recorded findings in this view</div><div className="mt-1 text-xl font-semibold tabular-nums">{visibleScans.reduce((sum, item) => sum + item.findings_count, 0)}</div></div>
+              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Runs needing review</div><div className="mt-1 text-xl font-semibold tabular-nums">{visibleScans.filter((item) => ["malicious", "suspicious", "review", "unknown", "error", "tool_unavailable"].includes(item.verdict)).length}</div></div>
             </div>
+            <AnimatedTabs ariaLabel="Saved result types" value={effectiveResultScope} onChange={setResultScope} tabs={[{id:'repositories',label:'Model repositories',badge:allScans.filter(item=>item.format==='repository').length},{id:'artifacts',label:'Individual artifacts',badge:allScans.filter(item=>item.format!=='repository').length}]}/>
             <section className="surface-card overflow-hidden" aria-label="Saved scan runs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border-hairline)]">
                 <div><h2 className="text-sm font-semibold text-[var(--text-primary)]">All scan runs</h2><p className="mt-1 text-xs text-[var(--text-muted)]">Newest first · select a row to view the complete record</p></div>
@@ -229,8 +240,8 @@ export function ScanDetailPage({
                     <tbody className="divide-y divide-[var(--border-hairline)]">
                       {visibleScans.map((item) => (
                         <tr key={item.id} className="hover:bg-[var(--bg-subtle)]/70">
-                          <td className="px-5 py-3"><button type="button" onClick={() => onSelectScan(item.id)} className="text-left font-semibold text-[var(--accent)] hover:underline dark:text-[#F0C97C]">{item.file_name}</button><div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">{item.format} · {formatBytes(item.size_bytes)}</div></td>
-                          <td className="px-3 py-3 font-semibold uppercase text-[var(--text-primary)]">{item.verdict.replace(/_/g, " ")}</td>
+                          <td className="px-5 py-3"><button type="button" onClick={() => onSelectScan(item.id)} className="text-left font-semibold text-[var(--action-link)] hover:underline dark:text-[#F0C97C]">{item.file_name}</button><div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">{item.format} · {formatBytes(item.size_bytes)}</div></td>
+                          <td className="px-3 py-3 font-semibold uppercase text-[var(--text-primary)]">{resultLabel(item.verdict)}</td>
                           <td className="px-3 py-3 font-mono">{item.policy_verdict}</td>
                           <td className="px-3 py-3 text-right font-mono tabular-nums">{item.findings_count}</td>
                           <td className="px-3 py-3 text-[var(--text-secondary)]">{formatShortTime(item.created_at)}</td>
@@ -248,6 +259,8 @@ export function ScanDetailPage({
     );
   }
 
+  const selectorScans:Pick<ScanSummary,'id'|'file_name'|'verdict'|'created_at'>[]=allScans.filter(item=>scan.hf_repository_scan?item.format==='repository':item.format!=='repository');
+  if(!selectorScans.some(item=>item.id===scan.scan_id))selectorScans.unshift({id:scan.scan_id,file_name:scan.hf_repository_scan?.repo_id||scan.artifact.file_name,verdict:scan.consensus.merged_verdict,created_at:scan.timestamp});
   const verdictAccent =
     scan.consensus.merged_verdict === "malicious"
       ? "border-red-500/40 bg-red-500/5"
@@ -266,7 +279,7 @@ export function ScanDetailPage({
             type="button"
             onClick={onBack}
             className="p-2 rounded-xl border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-            aria-label="Back to Overview"
+            aria-label="Back to scan results"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -280,15 +293,15 @@ export function ScanDetailPage({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {allScans.length > 1 && (
+          {selectorScans.length > 1 && (
             <Select
               value={scan.scan_id}
               onChange={onSelectScan}
               ariaLabel="Switch scan run"
               className="min-w-[280px]"
-              options={allScans.map((s) => ({
+              options={selectorScans.map((s) => ({
                 value: s.id,
-                label: `${s.file_name} · ${s.verdict} · ${formatShortTime(s.created_at)} · ${s.id.slice(-6)}`,
+                label: `${s.file_name} · ${resultLabel(s.verdict)} · ${formatShortTime(s.created_at)} · ${s.id.slice(-6)}`,
               }))}
             />
           )}
@@ -314,8 +327,8 @@ export function ScanDetailPage({
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-[var(--text-muted)]">{scan.hf_repository_scan ? `Repository assessment · ${scan.hf_repository_scan.scanned_weight_files.length} weight files inspected` : `Model scan outcome · ${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
-            <div className="text-2xl font-semibold uppercase tracking-tight text-[var(--text-primary)]">
-              {repositoryResult ? repositoryResult.status.replace(/_/g," ") : scan.consensus.merged_verdict.replace(/_/g, " ")} <span className="text-base font-medium">· {repositoryResult ? "Per-file policy below" : `Policy ${scan.policy_result.verdict}`}</span>
+            <div className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+              {repositoryResult ? ({COVERAGE_INCOMPLETE:'Coverage needs review',FINDINGS_REQUIRE_REVIEW:'Findings recorded',VERDICT_UNRESOLVED:'Review required',NO_FINDINGS_IN_COMPLETED_SCOPE:'No findings in completed scope'}[repositoryResult.status]||'Review required') : resultLabel(scan.consensus.merged_verdict)} <span className="text-base font-medium">{!repositoryResult&&`· Policy ${scan.policy_result.verdict}`}</span>
             </div>
             <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">{repositoryResult ? `${repositoryResult.file_count} file results combined. ${repositoryResult.unresolved_files.length} files have unresolved verdicts; ${repositoryResult.missing_files.length} stored file results missing. ${repositoryResult.scope}` : explainVerdict(scan.consensus.merged_verdict)}</p>
             <p className="text-xs text-[var(--text-secondary)]">{repositoryResult ? "UNKNOWN means the file did not receive a reliable clean or malicious verdict. Headers/layout checks and no findings do not establish full model safety. Review each file below." : explainPolicy(scan.policy_result.verdict)}</p>
@@ -326,11 +339,12 @@ export function ScanDetailPage({
               </div>
             )}
           </div>
-          <div className="text-xs font-mono text-[var(--text-muted)] sm:text-right">
+          {detailView==='evidence'&&<div className="text-xs font-mono text-[var(--text-muted)] sm:text-right">
             <div>{scan.hf_repository_scan&&<span>Representative artifact ({scan.artifact.file_name}) · </span>}{scan.artifact.sha256_kind === "repository_identity" ? "Repository identity digest" : "File-content SHA-256"}: {scan.artifact.sha256.slice(0, 24)}…</div>
             <div className="mt-1">Cache: {scan.artifact.cache_hit ? "HIT (tool-version keyed)" : "COLD"}</div>
-          </div>
+          </div>}
         </div>
+        {detailView==='evidence'&&<div>
         {repositoryResult&&<p className="text-xs">Original representative file: {scan.artifact.file_name} · {scan.consensus.merged_verdict.toUpperCase()} · Policy {scan.policy_result.verdict}. The following policy reasons apply to this file.</p>}
         <ul className="space-y-1 text-xs text-[var(--text-secondary)] border-t border-[var(--border-hairline)] pt-3">
           {scan.policy_result.reasons.map((r, i) => (
@@ -338,9 +352,11 @@ export function ScanDetailPage({
               • {r}
             </li>
           ))}
-        </ul>
+        </ul></div>}
       </div>
 
+      <AnimatedTabs ariaLabel="Assessment sections" value={detailView} onChange={setDetailView} tabs={[{id:'summary',label:'Summary'},{id:'findings',label:'Findings',badge:displayFindings.length},{id:'files',label:'Files & coverage',badge:repositoryResult?.file_count},{id:'evidence',label:'Technical evidence'}]}/>
+      {detailView==='summary'&&<>
       {/* Operator summary: identify the model and its result before exposing scanner diagnostics. */}
       <section className="space-y-3" aria-label="Scan summary">
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -394,8 +410,15 @@ export function ScanDetailPage({
         </div>
       </section>
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="surface-card p-5 space-y-3"><h2 className="text-sm font-semibold">What was inspected?</h2><p className="text-sm text-[var(--text-secondary)]">{scan.hf_repository_scan?`${repositoryResult?.file_count||scan.hf_repository_scan.scanned_weight_files.length+(scan.hf_repository_scan.scanned_non_weight_files?.length||0)} files from the pinned model repository. Inspect file-level results to see full, structural, partial and excluded coverage.`:'One submitted artifact. Other files from its model repository are outside this scan.'}</p><p className="text-xs text-[var(--text-muted)]">Static inspection does not establish model behavior or backdoor safety.</p><button type="button" className="btn-neutral px-3 py-2 text-xs" onClick={()=>setDetailView('files')}>Review file coverage</button></section>
+        <section className="surface-card p-5 space-y-3"><div className="flex justify-between gap-3"><h2 className="text-sm font-semibold">Recorded findings</h2><button type="button" className="text-xs text-[var(--action-link)]" onClick={()=>setDetailView('findings')}>View all findings</button></div>{displayFindings.length?[...displayFindings].sort((a,b)=>SEV_ORDER[b.severity]-SEV_ORDER[a.severity]).slice(0,3).map(finding=><button type="button" key={finding.id} onClick={()=>setSelectedFinding(finding)} className="block w-full text-left border-t border-[var(--border-hairline)] pt-2"><span className="text-[10px] uppercase text-[var(--text-muted)]">{finding.severity} · {finding.file_name||scan.artifact.file_name}</span><span className="block text-xs mt-1">{finding.title}</span></button>):<p className="text-sm text-[var(--text-secondary)]">No findings recorded. Review any unresolved verdicts and coverage limits before making a decision.</p>}</section>
+      </div>
+      {onNavigate&&<div className="surface-subtle rounded-xl p-4 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-[var(--text-secondary)]">Continue with this assessment</p><div className="flex flex-wrap gap-2"><button type="button" className="btn-neutral px-3 py-2 text-xs" onClick={()=>onNavigate('sbom',scan.scan_id)}>Open this model's AI SBOM</button><button type="button" className="btn-neutral px-3 py-2 text-xs" onClick={()=>onNavigate('redteam',scan.scan_id)}>Use evidence in endpoint testing</button></div></div>}
+      </>}
+      {detailView==='files'&&!scan.hf_repository_scan&&<section className="surface-card p-5 space-y-3"><h2 className="font-semibold">Single-artifact coverage</h2><p className="text-sm">{scan.artifact.file_name} · {scan.artifact.format} · {formatBytes(scan.artifact.size_bytes)}</p><p className="text-sm text-[var(--text-secondary)]">This scan covers the submitted artifact. A repository-wide file inventory is not available for this input.</p><button type="button" className="btn-neutral px-3 py-2 text-xs" onClick={()=>setDetailView('evidence')}>Review scanner evidence</button></section>}
       {/* Per-File Inspection Coverage & Integrity (Hugging Face / Remote Range) */}
-      {scan.hf_repository_scan && (
+      {detailView==='files'&&scan.hf_repository_scan && (
         <section className="surface-card p-6 space-y-4 text-xs" aria-label="Repository file coverage">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -428,7 +451,7 @@ export function ScanDetailPage({
                 <div key={wf.path} className="grid grid-cols-1 lg:grid-cols-[minmax(180px,1fr)_minmax(0,2fr)_minmax(120px,0.65fr)] items-start sm:items-center gap-2 px-4 py-2.5 bg-[var(--bg-surface)]">
                   <span data-payload-file={wf.path} className="min-w-0 break-all text-[var(--text-primary)]">{wf.path}</span>
                   <div className="min-w-0 flex flex-wrap items-start gap-2 text-[11px]">
-                    <span className={isPartial ? "text-amber-600 dark:text-amber-400 font-semibold" : "text-emerald-600 dark:text-emerald-400 font-semibold"}>
+                    <span className={isPartial ? "text-amber-700 dark:text-amber-300 font-semibold" : "text-emerald-700 dark:text-emerald-300 font-semibold"}>
                       {cov}
                     </span>
                     {!wf.integrity_status&&<span className="text-[var(--text-muted)]">{wf.checksum_status ? `Integrity ${wf.checksum_status}` : "Publisher digest comparison not reported"}</span>}
@@ -443,7 +466,7 @@ export function ScanDetailPage({
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[11px] sm:justify-end">
                     <span className="text-[var(--text-secondary)]">{wf.verdict ? `${wf.verdict.replace(/_/g, " ")} · ${wf.findings_count ?? 0} finding(s)` : "Inspected"}</span>
-                    {wf.scan_id && wf.scan_id !== scan.scan_id && <button type="button" onClick={() => onSelectScan(wf.scan_id!)} className="font-semibold text-[var(--accent)] hover:underline">Open file result</button>}
+                    {wf.scan_id && wf.scan_id !== scan.scan_id && <button type="button" onClick={() => onSelectScan(wf.scan_id!)} className="font-semibold text-[var(--action-link)] hover:underline">Open file result</button>}
                   </div>
                 </div>
               );
@@ -508,6 +531,7 @@ export function ScanDetailPage({
       )}
 
       {/* Per-Tool Verdicts — Full Diagnostics */}
+      {detailView==='evidence'&&<>
       <details className="surface-card group">
         <summary className="cursor-pointer list-none p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -562,6 +586,8 @@ export function ScanDetailPage({
         </div>
       </details>
 
+      </>}
+      {detailView==='findings'&&<>
       {/* Unified Findings Table with Saved Filter Views */}
       <div className="surface-card overflow-hidden">
         <div className="px-6 py-4 border-b border-[var(--border-hairline)] space-y-3.5">
@@ -625,7 +651,7 @@ export function ScanDetailPage({
                   onClick={() => applyView(v)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border ${
                     activeViewId === v.id
-                      ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]"
+                      ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--action-link)]"
                       : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                   }`}
                 >
@@ -726,7 +752,7 @@ export function ScanDetailPage({
                       <div title={`Original recorded label: ${f.owasp_llm_top10 || "Not mapped"}`}>{displayOwaspLabel(f.owasp_llm_top10) || "—"}</div>
                       <div>{f.cwe || f.mitre_atlas || ""}</div>
                     </td>
-                    <td className="px-6 py-3.5 text-right font-medium text-[var(--accent)]">Inspect</td>
+                    <td className="px-6 py-3.5 text-right font-medium text-[var(--action-link)]">Inspect</td>
                   </tr>
                 ))}
               </tbody>
@@ -735,6 +761,7 @@ export function ScanDetailPage({
         )}
       </div>
 
+      </>}
       <EvidenceDrawer finding={selectedFinding} onClose={() => setSelectedFinding(null)} />
     </div>
   );

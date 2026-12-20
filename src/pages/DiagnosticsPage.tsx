@@ -25,10 +25,11 @@ import {
   type DoctorReport,
   type JobSummaryRecord,
 } from "../api/client";
-import { AnimatedNumber, SegmentedControl, ToggleSwitch, useToast } from "../components/ui";
+import { AnimatedTabs, AnimatedNumber, SegmentedControl, ToggleSwitch, useToast } from "../components/ui";
 
 export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }) {
   const { pushToast } = useToast();
+  const [diagnosticView,setDiagnosticView]=useState('health');
   const [diag, setDiag] = useState<DiagnosticsSnapshot | null>(null);
   const [doctor, setDoctor] = useState<DoctorReport | null>(null);
   const [doctorFilter, setDoctorFilter] = useState<"ALL" | "FAIL" | "WARN" | "PASS">("ALL");
@@ -213,7 +214,8 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
     <div className="space-y-8 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+          <p className="workspace-kicker">Administration</p>
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
             System health &amp; access
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
@@ -268,6 +270,8 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
         </div>
       )}
 
+      <AnimatedTabs ariaLabel="System administration sections" value={diagnosticView} onChange={setDiagnosticView} tabs={[{id:'health',label:'Health checks'},{id:'jobs',label:'Jobs & queues'},{id:'access',label:'Access & signing'},{id:'metrics',label:'Telemetry'}]}/>
+      {diagnosticView==='health'&&<>
       {/* Live Host & Environment Preflight Doctor (GET /api/doctor) */}
       <section className="surface-card p-6 space-y-5" aria-label="Host preflight doctor">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -415,6 +419,8 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
         )}
       </section>
 
+      </>}
+      {diagnosticView==='metrics'&&<>
       {/* Observability KPI Row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-4">
         <div className="surface-card p-5 space-y-1">
@@ -465,6 +471,8 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
         </div>
       </div>
 
+      </>}
+      {diagnosticView==='jobs'&&<>
       {/* Live Queue Lanes, Measured Throughput/ETA, Shared Cache & Confirmed FP Registry */}
       {diag?.queue_autoscaling && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
@@ -594,6 +602,8 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
         )}
       </div>
 
+      </>}
+      {diagnosticView==='access'&&<>
       {/* Ed25519 Signing Keyring & Scoped API Keys */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="surface-card p-6 space-y-4">
@@ -728,6 +738,8 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
         </div>
       </div>
 
+      </>}
+      {diagnosticView==='metrics'&&<>
       {/* Recent OpenTelemetry Spans */}
       {obs && obs.recent_spans.length > 0 && (
         <div className="surface-card p-6 space-y-3">
@@ -743,6 +755,7 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
           </div>
         </div>
       )}
+      </>}
     </div>
   );
 }

@@ -1,36 +1,44 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import { AlertTriangle, CheckCircle2, FileSearch, RefreshCw, ShieldCheck } from "lucide-react";
-import { api, type EvidenceOverview, type EvidenceArtifact, type EvidenceFinding, type EvidenceGap } from "../api/client";
+import { api, type ScanSummary, type EvidenceOverview, type EvidenceArtifact, type EvidenceFinding, type EvidenceGap } from "../api/client";
+
+import {Select} from "../components/Dropdowns";
 
 type Tab = "coverage" | "findings" | "integrity";
 
-export function EvidencePage({ onNavigate }: { onNavigate: (screen: string) => void }) {
+export function EvidencePage({ onNavigate,onOpenScan,scans=[] }: { onNavigate: (screen: string) => void;onOpenScan?:(id:string)=>void;scans?:ScanSummary[] }) {
   const [tab, setTab] = useState<Tab>("coverage");
   const [overview, setOverview] = useState<EvidenceOverview | null>(null);
   const [artifacts, setArtifacts] = useState<EvidenceArtifact[]>([]);
   const [gaps, setGaps] = useState<EvidenceGap[]>([]);
   const [findings, setFindings] = useState<EvidenceFinding[]>([]);
   const [scanId, setScanId] = useState("");
+  const loadGeneration=useRef(0);
+  const currentScanId=useRef(scanId);currentScanId.current=scanId;
+  useEffect(()=>{setIntegrity(null);},[scanId]);
   const [integrity, setIntegrity] = useState<{chain:{valid:boolean;records:number;reason?:string};record_present:boolean}|null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    const generation=++loadGeneration.current;
     setLoading(true); setError("");
     try {
       const [ov, coverage, findingRows] = await Promise.all([
         api.evidenceOverview(), api.evidenceCoverage(scanId || undefined), api.evidenceFindings(scanId || undefined),
       ]);
+      if(generation!==loadGeneration.current)return;
       setOverview(ov); setArtifacts(coverage.artifacts); setGaps(coverage.gaps); setFindings(findingRows.findings);
-    } catch (e) { setError(e instanceof Error ? e.message : "Unable to load evidence records"); }
-    finally { setLoading(false); }
+    } catch (e) { if(generation===loadGeneration.current)setError(e instanceof Error ? e.message : "Unable to load evidence records"); }
+    finally { if(generation===loadGeneration.current)setLoading(false); }
   }, [scanId]);
   useEffect(() => { void load(); }, [load]);
 
   const verify = async () => {
     if (!scanId.trim()) { setError("Enter a scan ID to verify its evidence record."); return; }
-    try { const result=await api.evidenceVerify(scanId.trim()); setIntegrity({chain:result.chain,record_present:result.record_present}); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Verification failed"); }
+    const requestedId=scanId.trim();
+    try { const result=await api.evidenceVerify(requestedId); if(requestedId!==currentScanId.current)return; setIntegrity({chain:result.chain,record_present:result.record_present}); setError(""); }
+    catch (e) { if(requestedId===currentScanId.current)setError(e instanceof Error ? e.message : "Verification failed"); }
   };
 
   return <section className="mx-auto max-w-7xl space-y-5 p-5 md:p-8" aria-label="Evidence and coverage">
@@ -39,7 +47,8 @@ export function EvidencePage({ onNavigate }: { onNavigate: (screen: string) => v
       <div className="flex gap-2"><button onClick={() => onNavigate("scan")} className="rounded-lg border px-3 py-2 text-sm">Scan a model</button><button onClick={() => void load()} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"><RefreshCw size={15}/> Refresh</button></div>
     </div>
     {overview && <div className="grid grid-cols-2 gap-3 md:grid-cols-5">{[["Scans",overview.scans],["Artifacts",overview.artifacts],["Coverage gaps",overview.coverage_gaps],["Findings",overview.findings],["Evidence records",overview.evidence_records]].map(([label,value])=><div key={label} className="surface-card p-4"><div className="text-xs text-[var(--text-muted)]">{label}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div></div>)}</div>}
-    <div className="flex flex-wrap items-end gap-3"><label className="min-w-64 flex-1 text-sm">Filter by scan ID <input value={scanId} onChange={e=>setScanId(e.target.value)} placeholder="All scans" className="mt-1 w-full rounded-lg border bg-[var(--surface)] px-3 py-2 font-mono text-sm" /></label><div className="flex gap-2">{(["coverage","findings","integrity"] as Tab[]).map(t=><button key={t} onClick={()=>setTab(t)} className={`rounded-lg px-3 py-2 text-sm capitalize ${tab===t?"bg-[var(--brand-maroon-700,#6D0E16)] text-white":"border"}`}>{t}</button>)}</div></div>
+    <div className="flex flex-wrap items-end gap-3"><div className="min-w-0 w-full sm:max-w-lg space-y-2"><span className="block text-xs font-medium">Scan evidence record</span><Select ariaLabel="Evidence assessment" value={scanId} onChange={setScanId} className="w-full" options={[{value:'',label:'All assessments'},...scans.map(scan=>({value:scan.id,label:scan.file_name+(scan.format==='repository'?' · primary artifact':'')+' · '+scan.id.slice(-6)})),...(scanId&&!scans.some(scan=>scan.id===scanId)?[{value:scanId,label:'Assessment '+scanId}]:[])]}/><details className="text-xs"><summary className="cursor-pointer text-[var(--text-muted)]">Find an older assessment by ID</summary><input aria-label="Evidence scan ID" value={scanId} onChange={e=>setScanId(e.target.value)} placeholder="Scan ID" className="mt-2 w-full border rounded-lg px-3 py-2 bg-[var(--bg-surface)]"/></details></div><div className="flex gap-2">{(["coverage","findings","integrity"] as Tab[]).map(t=><button key={t} onClick={()=>setTab(t)} className={`rounded-lg px-3 py-2 text-sm capitalize ${tab===t?"bg-[var(--brand-maroon-700,#6D0E16)] text-white":"border"}`}>{t}</button>)}</div></div>
+    {scanId&&<div className="surface-subtle rounded-xl p-4 text-xs flex flex-wrap items-center justify-between gap-3"><p>Per-artifact evidence is shown for the selected record. Repository-wide file coverage is available in its model assessment.</p>{onOpenScan&&<button type="button" className="btn-neutral px-3 py-2" onClick={()=>onOpenScan(scanId)}>Open assessment</button>}</div>}
     {error && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
     {loading ? <div className="surface-card p-8 text-center text-sm">Loading persisted evidence…</div> : tab === "coverage" ? <div className="space-y-4">
       <div className="surface-card overflow-x-auto" tabIndex={0} role="region" aria-label="Evidence table"><h2 className="p-4 font-medium">Scanned artifacts ({artifacts.length})</h2><table className="w-full text-left text-sm"><thead><tr className="border-y text-xs text-[var(--text-muted)]"><th className="p-3">Path</th><th className="p-3">Disposition</th><th className="p-3">Coverage class</th><th className="p-3">Bytes inspected</th><th className="p-3">SHA-256</th></tr></thead><tbody>{artifacts.map((a:EvidenceArtifact)=><tr className="border-b last:border-0" key={a.artifact_id}><td className="p-3 font-mono">{a.path}</td><td className="p-3">{a.disposition}{a.skip_reason?` · ${a.skip_reason}`:""}</td><td className="p-3">{a.coverage_class}</td><td className="p-3 tabular-nums">{Number(a.bytes_inspected).toLocaleString()}</td><td className="p-3 font-mono">{a.sha256?.slice(0,16)}…</td></tr>)}</tbody></table>{artifacts.length===0&&<p className="p-5 text-sm text-[var(--text-muted)]">No persisted artifacts match this filter.</p>}</div>

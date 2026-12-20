@@ -92,7 +92,7 @@ try {
   }
   if(!process.env.UI_ARTIFACT_ONLY){
   await nav("AI Red Teaming");
-  await page.getByRole("tab",{name:"Authorized research",exact:true}).click();
+  await page.getByRole("tab",{name:"Run security tests",exact:true}).click();
   await page.getByLabel("Model identifier", { exact: true }).fill("qwen2.5:1.5b");
   const scopeResponse = page.waitForResponse(r => r.url().endsWith("/scope/sign"));
   await page.getByRole("button", { name: "Sign Ed25519 Scope File", exact: true }).click();

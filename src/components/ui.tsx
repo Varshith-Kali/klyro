@@ -142,20 +142,20 @@ export function AnimatedTabs<T extends string>({
   value,
   onChange,
   ariaLabel,
+  disabled=false,
 }: {
   tabs: Array<{ id: T; label: string; badge?: string | number }>;
   value: T;
   onChange: (id: T) => void;
   ariaLabel: string;
+  disabled?:boolean;
 }) {
+  const tabRefs=useRef<Array<HTMLButtonElement|null>>([]);
   const handleKeyDown = (e: React.KeyboardEvent, i: number) => {
-    if (e.key === "ArrowRight") {
-      e.preventDefault();
-      onChange(tabs[(i + 1) % tabs.length].id);
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      onChange(tabs[(i - 1 + tabs.length) % tabs.length].id);
-    }
+    if(disabled||!tabs.length)return;
+    const next=e.key==='ArrowRight'?(i+1)%tabs.length:e.key==='ArrowLeft'?(i-1+tabs.length)%tabs.length:e.key==='Home'?0:e.key==='End'?tabs.length-1:null;
+    if(next===null)return;
+    e.preventDefault();onChange(tabs[next].id);tabRefs.current[next]?.focus();
   };
 
   return (
@@ -169,7 +169,9 @@ export function AnimatedTabs<T extends string>({
         return (
           <button
             key={tab.id}
+            ref={node=>{tabRefs.current[i]=node;}}
             type="button"
+            disabled={disabled}
             role="tab"
             aria-selected={active}
             tabIndex={active ? 0 : -1}

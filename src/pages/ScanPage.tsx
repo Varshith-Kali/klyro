@@ -55,7 +55,7 @@ export function ScanPage({
   const [inspectPayload,setInspectPayload]=useState(false);
   const [payloadBudget,setPayloadBudget]=useState(8);
   const [verifyPayload, setVerifyPayload] = useState(false);
-  const [hubUrl, setHubUrl] = useState("https://huggingface.co/sshleifer/tiny-gpt2");
+  const [hubUrl, setHubUrl] = useState("");
   const [redteamEndpointUrl, setRedteamEndpointUrl] = useState("");
   const [redteamAdapter, setRedteamAdapter] = useState<EndpointAdapterKind>("openai_compatible");
   const [redteamModel, setRedteamModel] = useState("");
@@ -278,34 +278,35 @@ export function ScanPage({
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Scan &amp; Assess Models</h1>
         <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-          Start with a public remote model repository, or choose another source. Results show the model identity, files inspected, files skipped, findings, and AISBOM coverage. Untrusted model weights are never loaded.
+          Inspect model artifacts and generate an AI SBOM. Start with your repository URL, then review the scope before assessing it.
         </p>
       </div>
 
-      <PipelineStepper steps={pipelineSteps} />
+      {running||completedScan||hubResult?<PipelineStepper steps={pipelineSteps} />:<ol className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs" aria-label="Model scanning workflow">{['Choose a model repository','Review the inspection scope','Assess and review results'].map((step,index)=><li key={step} className="flex items-center gap-3 rounded-xl border border-[var(--border-hairline)] p-3"><span className="text-[var(--action-link)] font-semibold">0{index+1}</span><span>{step}</span></li>)}</ol>}
 
       <div className="surface-card p-6 space-y-6">
         <AnimatedTabs
           ariaLabel="Model scan source mode"
           value={mode}
           onChange={(next) => {
-            setMode(next);
+            if(running)return;
+            setMode(next as ScanSourceMode);
             setError(null);
           }}
           tabs={[
             { id: "hub_url", label: "Model repository" },
             { id: "upload", label: "Upload one file" },
-            { id: "inert_fixture", label: "Test fixtures", badge: fixtures.length || undefined },
-            { id: "local_path", label: "Local file path" },
+            ...(mode==="inert_fixture"?[{id:"inert_fixture",label:"Developer fixtures"}]:mode==="local_path"?[{id:"local_path",label:"Server file · advanced"}]:[]),
           ]}
         />
 
+        <details className="text-xs text-[var(--text-muted)]"><summary className="cursor-pointer">Other input methods · advanced</summary><div className="flex flex-wrap gap-2 mt-3"><button type="button" disabled={running} className="btn-neutral px-3 py-2" onClick={()=>{setMode('local_path');setError(null);}}>Server file path</button><button type="button" disabled={running} className="btn-neutral px-3 py-2" onClick={()=>{setMode('inert_fixture');setError(null);}}>Developer test fixtures</button></div><p className="mt-2">Server paths refer to the machine running Klyro. Fixtures are generated test controls, not real-model assessments.</p></details>
         <form onSubmit={handleRunScan} className="space-y-5">
           {mode === "hub_url" && (
             <div className="space-y-4">
               <div className="space-y-2">
                 <label className="block text-xs font-medium text-[var(--text-secondary)]">
-                  Hugging Face or Open-Source Model Hub URL
+                  Model repository URL
                 </label>
                 <div className="relative">
                   <Globe className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -325,7 +326,7 @@ export function ScanPage({
 
               <div className="space-y-3">
                 <div className="flex items-center gap-3"><button type="button" disabled={previewBusy||running||!isHfReference} onClick={()=>{void requestPreview(true);}} className="btn-neutral px-3 py-2 text-xs disabled:opacity-50">{previewBusy?'Resolving scope…':'Preview scope'}</button><span className="text-xs text-[var(--text-muted)]">Inventory and bounded configuration only. No weights fetched.</span></div>
-                {!isHfReference&&<p className="text-xs text-[var(--text-secondary)]">Preview currently supports Hugging Face references. Other supported sources retain their existing scan workflow.</p>}
+                {!!hubUrl.trim()&&!isHfReference&&<p className="text-xs text-[var(--text-secondary)]">Preview currently supports Hugging Face references. Other supported sources retain their existing scan workflow.</p>}
                 {previewError&&<p role="alert" className="text-xs text-[var(--text-secondary)]">Scope preview unavailable: {previewError}</p>}
                 {scopePlan&&loadedPreviewKey===previewKey&&<ScopePlanCard plan={scopePlan}/>}
               </div>
@@ -541,7 +542,7 @@ export function ScanPage({
           <div className="flex items-center justify-end pt-2">
             <button
               type="submit"
-              disabled={running}
+              disabled={running||(mode==='hub_url'?!hubUrl.trim():mode==='upload'?!selectedFile:mode==='local_path'?!localPath.trim():fixtures.length===0)}
               aria-busy={running}
               className={`btn-maroon px-4 py-2.5 text-xs inline-flex items-center gap-2.5 cursor-pointer ${running?'scan-button--loading':''}`}
             >

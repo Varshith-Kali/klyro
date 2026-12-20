@@ -4,11 +4,16 @@ A native Windows UI and API for static model inspection, AI SBOM generation, sco
 
 This is a **source/local preview**. General attack recall, independent judge calibration, universal-model coverage and paid-platform parity are not established. See [current status](STATUS.md) and [real remote results](LIVE_TEST_REPORT.md) before using findings for security decisions.
 
+<details>
+<summary>Accuracy and research status</summary>
+
 Accuracy evaluation does not require two available reviewers to run: `bun run test:artifact-evaluation` preserves the frozen 2,200 source labels, reports unscored cases, selective metrics, conservative bounds and the original failed gate together. `bun run test:pickle-conformance` checks the static scanner against CPython-generated primitive serialization. These checks do not establish real-malware accuracy. `bun run accuracy:qualify` remains a separate, failing release gate until that evidence exists.
 
 `bun run test:pickle-structure-audit` independently explains frozen pickle/ZIP structural failures without repairing bytes or relabeling samples. Request-aware response judging distinguishes public-input echoes from new text signals; echoes and missing outcome evidence remain unscored. See the latest status for real free-model checks and their small-sample limits.
 
 `bun run test:pickle-conformance-pairs` rejects the 250 unchanged malformed controls and checks additional valid serialization counterparts. It measures format conformance, not general malware accuracy. Native scanner setup now includes pinned CPU Torch source for ModelAudit; Doctor checks its integrity and reports the analysis profile separately from model provenance.
+
+</details>
 
 ## Run the app
 
@@ -18,16 +23,20 @@ pwsh -File run-native.ps1
 
 Open `http://127.0.0.1:3000`. The launcher checks the native environment, builds the UI and starts the backend. Follow [installation and setup](INSTALLATION.md) for pinned runtimes, scanner environments, first-run credentials and ignored `.env` configuration. No WSL is required. A POSIX native launcher is available as `bash run-native.sh`.
 
-OpenRouter setup is documented in [the free-only configuration guide](INSTALLATION.md#openrouter-free-only-setup). Add `OPENROUTER_API_KEY` privately to `.env`, confirm today's prior usage, and discover eligible models from **AI Red Teaming → Remote model tests → Discover providers and models**.
+OpenRouter setup is documented in [the free-only configuration guide](INSTALLATION.md#openrouter-free-only-setup). Add `OPENROUTER_API_KEY` privately to `.env`, confirm today's prior usage, and discover eligible models from **AI Red Teaming → Connect model → Discover providers and models**.
 
 ## Start from the UI
 
-1. **Model Scanning:** open **Scan a Model → Model repository** and paste `https://huggingface.co/sshleifer/tiny-gpt2`. Pasting starts a scope preview; **Preview scope** also works on the initial example. Review the pinned revision, planned/excluded files, declared sizes and transfer cap, then choose **Assess model repository**. Actual coverage and signed AI SBOM follow automatically. **Customize → Deep scan** enables bounded full-payload transfer/analysis for supported formats. Declared repository size is not the amount read; duration and behavioral safety are not inferred from the preview.
-2. **AI SBOM:** keep Remote repository selected and enter the same repository, or select its saved scan. Review components, provenance and advisories, then export CycloneDX and the signature proof.
-3. **AI Red Teaming / Remote model tests:** discover providers, select an available model, confirm remote-processing consent and run the connection check. Expand the scan-evidence conversation, select the saved assessment and run the read-only tool workflow. Discovery performs no inference; checks consume provider quota.
-For Groq/Cloudflare daily usage, click **Confirm today's usage** on the provider card, enter verified usage (zero only if unused), confirm unchanged free plan/limits, and save. No daily .env edit/restart is needed; existing receipts, cooldowns and caps are preserved.
+The home page has three workflows and recent assessments. **Review & administration** expands the supporting tools; it is collapsed by default.
 
-4. **Injection detection** classifies user input or retrieved content. **Authorized research** contains scoped planning and bounded adaptive replay. **Provider setup** contains configuration diagnostics.
+1. **Model Scanning:** open **Scan a Model**, paste your model repository URL, review the scope, then choose **Assess model repository**. For a small real example, use `https://huggingface.co/sshleifer/tiny-gpt2`. AI SBOM generation follows automatically. Upload is another primary input; server paths and developer fixtures are under **Other input methods**. **Customize → Deep scan** enables bounded payload transfer for supported formats.
+2. **Scan Results:** choose **Model repositories** or **Individual artifacts**, then open a run. **Summary** explains the outcome, **Findings** contains recorded signals, **Files & coverage** shows inspected/excluded files, and **Technical evidence** retains original per-file diagnostics and policy reasons. Use the Summary actions to open that same model's AI SBOM or endpoint evidence workflow.
+3. **AI SBOM:** **Saved inventory** reuses a scan without reading its repository again. **New repository** creates another inventory. Component search and signed exports apply to the selected model; comparison and individual artifact inventories are optional advanced controls.
+4. **AI Red Teaming → Connect model:** discover providers, select a provider/model and resolve the selected provider's readiness step. For Groq/Cloudflare, **Confirm today's usage** saves verified usage without editing .env; zero is entered only through an explicit operator action. Confirm remote-processing consent and check the connection. A READY result is connectivity evidence, not a security assessment.
+5. **Run security tests** contains target authorization, diagnostics and supported Garak/Promptfoo campaigns. Provider permission and signed scope remain required. **Prompt safety** classifies input; detector/segmentation settings are advanced. **Provider settings** is a secondary action rather than another testing mode.
+6. **Review & administration:** review findings, inspect per-artifact evidence, manage policy rules/verify exports, compare benchmark observations, or open System Health. System administration separates **Health checks**, **Jobs & queues**, **Access & signing** and **Telemetry**.
+
+Declared model size is not the amount read. Structural coverage, payload transfer, model behavior and vulnerability detection are separate; review the coverage fields before making a security decision.
 
 For a larger remote test, enter `Qwen/Qwen3.5-35B-A3B`, `mistralai/Ministral-3-14B-Instruct-2512` or `LiquidAI/LFM2-24B-A2B`. The tested 122B example is `Qwen/Qwen3.5-122B-A10B`. Format-aware static security inspection is the Model Scanning default. Complete numeric/integrity streaming is an explicit extension. It transfers complete SafeTensors/ONNX files and validated ONNX external tensor blobs into bounded RAM windows without saving weight files; choose structural-only inspection explicitly to avoid that transfer. Set a sufficient transfer budget (1-512 GiB, default 8 GiB). Full transfers use queued assessment jobs with progress and cancellation; the job limit is 60 minutes and the per-file limit is 30 minutes. Review header-only coverage and scanner execution gaps in the saved details; see [large-model measurements](benchmarks/large-remote-model-assessment.json).
 

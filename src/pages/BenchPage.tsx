@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Play, Loader2 } from "lucide-react";
 import { HorizontalBarChart } from "../components/Charts";
+import {AnimatedTabs} from "../components/ui";
 import { Select } from "../components/Dropdowns";
 import { api, ApiError, formatBytes, formatShortTime, type BenchRun, type RemoteBenchmarkSummary } from "../api/client";
 
@@ -15,6 +16,7 @@ export function BenchPage({
   onReload: () => void;
   onRequireAuth: () => void;
 }) {
+  const [benchmarkView,setBenchmarkView]=useState('observed');
   const [iterations, setIterations] = useState(5);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,14 +55,15 @@ export function BenchPage({
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+          <p className="workspace-kicker">Research observations</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
             Performance benchmarks
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
             Review observed remote API results and run local scanner benchmarks. Each result retains its dataset, scope and limitations.
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        {benchmarkView==='local'&&<div className="flex items-center gap-2.5">
           <Select
             value={String(iterations)}
             onChange={(v) => setIterations(Number(v))}
@@ -82,16 +85,18 @@ export function BenchPage({
             {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
             Run Benchmark Now
           </button>
-        </div>
+        </div>}
       </div>
 
+      <AnimatedTabs ariaLabel="Benchmark sections" value={benchmarkView} onChange={setBenchmarkView} tabs={[{id:'observed',label:'Observed results'},{id:'local',label:'Local benchmarks · advanced'}]}/>
+      {benchmarkView==='observed'&&!remote&&<div className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">No remote observations are recorded for this workspace. Local scanner measurements are available in the advanced tab.</div>}
       {error && (
         <div className="p-4 rounded-xl border border-red-500/30 bg-red-500/5 text-xs text-red-600 dark:text-red-400">
           {error}
         </div>
       )}
 
-      {remote && <section className="surface-card p-6 space-y-4" aria-label="Observed remote API research results">
+      {benchmarkView==='observed'&&remote && <section className="surface-card p-6 space-y-4" aria-label="Observed remote API research results">
         <div><h2 className="text-sm font-semibold">Real remote API observations</h2><p className="text-xs text-[var(--text-secondary)] mt-1">Recorded {formatShortTime(remote.updated_at)}. Research samples; no production certification or paid-platform parity established.</p></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{remote.latency.map(row=><div key={row.model} className="rounded-xl border border-[var(--border-hairline)] p-4 space-y-1"><p className="text-xs font-medium break-words">{row.model}</p><p className="text-xl font-semibold tabular-nums">{Math.round(row.p50_ms)} ms <span className="text-xs font-normal">median request</span></p><p className="text-xs text-[var(--text-secondary)]">{row.n} requests · p95 {Math.round(row.p95_ms)} ms · {row.http_errors} HTTP errors</p></div>)}</div>
         <p className="text-xs text-[var(--text-secondary)]">Latency excludes quota waiting and repeats five benign prompts. This does not measure adversarial detection accuracy.</p>
@@ -99,6 +104,7 @@ export function BenchPage({
         <p className="text-xs text-[var(--text-secondary)]">Only 20 attacks and 20 benign inputs per cohort; intervals are wide. Prompt Guard models share one cohort; semantic review uses a different holdout, so their rates are not a paired comparison. A negative result is not security clearance. Full scope and confidence intervals are in LIVE_TEST_REPORT.md.</p>
       </section>}
 
+      {benchmarkView==='local'&&<>
       {!activeRun ? (
         <div className="surface-card p-12 text-center space-y-3">
           <p className="text-sm text-[var(--text-secondary)]">No local scanner benchmark runs recorded yet.</p>
@@ -268,6 +274,7 @@ export function BenchPage({
           </div>
         </>
       )}
+      </>}
     </div>
   );
 }

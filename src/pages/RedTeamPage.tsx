@@ -268,6 +268,15 @@ export function RedTeamPage({
     } finally { setBusy(false); }
   }
 
+  const selectedRemoteProvider=remoteState?.providers.find(row=>row.provider===evidenceProvider);
+  const selectedRemoteModel=selectedRemoteProvider?.models.find(model=>model.id===evidenceModel);
+  const selectedRemoteReady=Boolean(selectedRemoteProvider?.ready&&selectedRemoteModel?.ready!==false);
+  const selectedRemoteStatus=selectedRemoteProvider?providerReadiness({...selectedRemoteProvider,ready:selectedRemoteReady,error:selectedRemoteModel?.error||selectedRemoteProvider.error}):null;
+  const chooseRemoteProvider=(provider:string)=>{
+    const row=remoteState?.providers.find(item=>item.provider===provider);
+    setEvidenceProvider(provider as typeof evidenceProvider);setEvidenceModel(row?.models.find(model=>model.ready!==false)?.id||row?.models[0]?.id||'');
+    setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);setUsageDraft(null);setMessage(null);setError(null);
+  };
   const beginUsageConfirmation=(provider:string)=>{
     if(provider!=='groq'&&provider!=='cloudflare')return;
     const row=remoteState?.providers.find(item=>item.provider===provider);
@@ -288,31 +297,19 @@ export function RedTeamPage({
         </p>
       </div>
 
-      <AnimatedTabs ariaLabel="AI security workspace" value={workspace} onChange={value=>{if(!busy){setWorkspace(value);setError(null);}}} tabs={[{id:"remote",label:"Remote model tests"},{id:"detection",label:"Injection detection"},{id:"research",label:"Authorized research"},{id:"setup",label:"Provider setup"}]} />
-      <div className="surface-subtle rounded-xl p-4 text-sm text-[var(--text-secondary)]">{workspace==="remote"?"Start here: discover available providers, check a model, then test it against saved scan evidence.":workspace==="detection"?"Evaluate untrusted input separately from model exploitation. Choose its source context before classifying.":workspace==="research"?"Advanced workspace: define scope, verify provider permission and inspect probe coverage before a research run.":"Provider diagnostics and quota setup. Keys remain private in the server .env file."}</div>
+      <div className="flex flex-wrap items-center justify-between gap-3">{workspace!=='setup'?<AnimatedTabs disabled={busy} ariaLabel="AI security workspace" value={workspace} onChange={value=>{if(!busy){setWorkspace(value);setError(null);}}} tabs={[{id:'remote',label:'Connect model'},{id:'research',label:'Run security tests'},{id:'detection',label:'Prompt safety'}]}/>:<h2 className="font-semibold">Provider settings</h2>}<button type="button" className="btn-neutral px-3 py-2 text-xs" disabled={busy} onClick={()=>{setWorkspace(workspace==='setup'?'remote':'setup');setError(null);}}>{workspace==='setup'?'Back to connection':'Provider settings'}</button></div>
+      <p className="text-sm text-[var(--text-secondary)]">{workspace==='remote'?'Choose a provider and model, confirm any required usage, then check the connection.':workspace==='research'?'Authorize the target, inspect probe coverage and run a scoped test.':workspace==='detection'?'Check an input for prompt injection. Select its source context before classifying.':'Manage provider credentials and daily usage. Keys stay on the server.'}</p>
       {workspace==="remote"&&<section className="surface-card p-6 space-y-4">
         <div><h2 className="text-base font-semibold">Choose a remote model</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Live catalogs and current setup, with existing free-only budgets. Discovery sends no inference.</p></div>
-        <button type="button" disabled={busy} className="px-4 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);setRemoteConsent(false);setRemoteResult(null);try{const result=await api.remoteWorkspace();setRemoteState(result);const provider=result.providers.find(row=>row.ready&&row.models.length);if(provider){setEvidenceProvider(provider.provider as typeof evidenceProvider);setEvidenceModel(provider.models[0].id);}}catch(err){setError(err instanceof Error?err.message:"Discovery failed");}finally{setBusy(false);}}}>Discover providers and models</button>
+        <button type="button" disabled={busy} className="px-4 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);setRemoteConsent(false);setRemoteResult(null);try{const result=await api.remoteWorkspace();setRemoteState(result);const provider=result.providers.find(row=>row.ready&&row.models.length);if(provider){setEvidenceProvider(provider.provider as typeof evidenceProvider);setEvidenceModel(provider.models.find(model=>model.ready!==false)?.id||provider.models[0].id);}}catch(err){setError(err instanceof Error?err.message:"Discovery failed");}finally{setBusy(false);}}}>Discover providers and models</button>
         {remoteState&&<>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{remoteState.providers.map(row=>{const readiness=providerReadiness(row);return (
-            <div key={row.provider} className="surface-subtle rounded-xl p-3 text-xs space-y-1" aria-label={`${row.label} test readiness`}>
-              <strong>{row.label}</strong>
-              <p className="font-medium">{readiness.title}</p>
-              <p>{readiness.detail}</p>
-              <p>Credentials: {row.configured?"configured":"missing"} · quota: {row.ready?"available at check":"blocked or unverified"}</p>
-              <p>Permitted modes: {row.allowed_test_classes.join(", ")||"none"}</p>
-              <p>Research scope: select and sign the target before an adversarial run.</p>
-              {row.error&&<details className="pt-1"><summary className="cursor-pointer">Provider diagnostics</summary><p className="mt-2 break-words text-[var(--text-secondary)]">{row.error}</p></details>}
-              {!row.ready&&row.provider!=='openrouter'&&<button type="button" className="btn-neutral px-3 py-2" onClick={()=>{setWorkspace('setup');setError(null);}}>Open usage setup</button>}
-              {!row.ready&&row.provider!=='openrouter'&&readiness.title==="Confirm today's usage"&&<button type="button" disabled={busy} className="btn-maroon px-3 py-2" onClick={()=>beginUsageConfirmation(row.provider)}>Confirm today's usage</button>}
-              {row.provider==="openrouter"&&<button type="button" disabled={busy||!usageRefreshAllowed(row)} title={usageRefreshAllowed(row)?'Read verified request counts without inference':"Today's calls are already recorded; preserve the baseline and ledger."} className="btn-neutral px-3 py-2 disabled:opacity-50" onClick={async()=>{
-                setBusy(true);setError(null);setRemoteConsent(false);setRemoteResult(null);
-                try{const result=await api.refreshOpenRouterUsage();setMessage(`OpenRouter usage refreshed from provider request counts: ${result.used}/${result.limit}. No inference sent; application caps unchanged.`);setRemoteState(await api.remoteWorkspace());}
-                catch(error){setError(error instanceof Error?error.message:"Usage refresh failed; baseline unchanged");}
-                finally{setBusy(false);}
-              }}>{usageRefreshAllowed(row)?'Refresh daily usage · no inference':"Today's usage recorded"}</button>}
-            </div>
-          );})}</div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Choose a provider">{remoteState.providers.map(row=>{const state=providerReadiness(row);return <div key={row.provider} role="group" aria-label={`${row.label} test readiness`}><button type="button" aria-pressed={row.provider===evidenceProvider} disabled={busy} onClick={()=>chooseRemoteProvider(row.provider)} className={`w-full text-left rounded-xl border p-4 space-y-2 ${row.provider===evidenceProvider?'border-[var(--accent)] bg-[var(--bg-subtle)]':'border-[var(--border-hairline)]'}`}><strong className="block text-sm">{row.label}</strong><span className="block text-xs">{state.title}</span><span className="block text-[11px] text-[var(--text-muted)]">{row.configured?`${row.models.length} listed models`:'Credentials required'}</span></button></div>;})}</div>
+          {selectedRemoteProvider&&selectedRemoteStatus&&<section className="surface-subtle rounded-xl p-4 space-y-3" aria-label="Selected provider status"><div><h3 className="text-sm font-semibold">{selectedRemoteProvider.label} · {selectedRemoteStatus.title}</h3><p className="text-xs text-[var(--text-secondary)] mt-1">{selectedRemoteStatus.detail}</p></div>
+            <div className="flex flex-wrap gap-2">
+            {selectedRemoteStatus.title==="Confirm today's usage"&&selectedRemoteProvider.provider!=='openrouter'&&<button type="button" disabled={busy} className="btn-maroon px-3 py-2 text-xs" onClick={()=>beginUsageConfirmation(selectedRemoteProvider.provider)}>Confirm today's usage</button>}
+            {selectedRemoteProvider.provider==='openrouter'&&(usageRefreshAllowed(selectedRemoteProvider)?<button type="button" disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={async()=>{setBusy(true);setError(null);setRemoteConsent(false);try{const result=await api.refreshOpenRouterUsage();setMessage(`Verified OpenRouter usage: ${result.used}/${result.limit}. No inference sent.`);setRemoteState(await api.remoteWorkspace());}catch(error){setError(error instanceof Error?error.message:'Usage refresh failed');}finally{setBusy(false);}}}>Refresh daily usage · no inference</button>:<p className="text-xs text-[var(--text-muted)]">Today's usage is recorded. Request counts and cooldowns are preserved.</p>)}
+            </div><details className="text-xs"><summary className="cursor-pointer text-[var(--text-muted)]">Connection diagnostics & permissions</summary><div className="mt-2 space-y-2"><p>Credentials: {selectedRemoteProvider.configured?'configured':'missing'} · Allowed modes: {selectedRemoteProvider.allowed_test_classes.join(', ')||'none'}</p>{(selectedRemoteModel?.error||selectedRemoteProvider.error)&&<p className="break-words">{selectedRemoteModel?.error||selectedRemoteProvider.error}</p>}<p>A security campaign also requires provider permission and signed target scope.</p></div></details>
+          </section>}
           {usageDraft&&<form className="surface-subtle rounded-xl p-4 space-y-3 text-xs" aria-label="Confirm daily provider usage" onSubmit={async event=>{
             event.preventDefault();if(!usageDraft||!usageValuesValid)return;
             const draft=usageDraft;setBusy(true);setError(null);setRemoteConsent(false);
@@ -337,17 +334,15 @@ export function RedTeamPage({
             <label className="flex items-center gap-2"><input type="checkbox" checked={usageDraft.confirmed} onChange={event=>setUsageDraft({...usageDraft,confirmed:event.target.checked})} />I confirm today's usage is correct and my existing free plan/limits are unchanged.</label>
             <div className="flex gap-2"><button type="submit" className="btn-maroon px-3 py-2" disabled={busy||!usageValuesValid}>Save today's usage</button><button type="button" className="btn-neutral px-3 py-2" disabled={busy} onClick={()=>setUsageDraft(null)}>Cancel</button></div>
           </form>}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Select value={evidenceProvider} ariaLabel="Remote test provider" onChange={value=>{setError(null);setEvidenceProvider(value as typeof evidenceProvider);setEvidenceModel(remoteState.providers.find(row=>row.provider===value)?.models[0]?.id||"");setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={remoteState.providers.map(row=>({value:row.provider,label:row.label,disabled:!row.configured||!row.models.length}))} /><Select value={evidenceModel} ariaLabel="Remote test model" onChange={value=>{setError(null);setEvidenceModel(value);setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={(remoteState.providers.find(row=>row.provider===evidenceProvider)?.models||[]).map(model=>({value:model.id,label:model.name+(model.ready===false?" · unavailable":"")}))} /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Select value={evidenceProvider} ariaLabel="Remote test provider" disabled={busy} onChange={chooseRemoteProvider} options={remoteState.providers.map(row=>({value:row.provider,label:row.label,disabled:!row.configured||!row.models.length}))} /><Select disabled={busy} value={evidenceModel} ariaLabel="Remote test model" onChange={value=>{setUsageDraft(null);setMessage(null);setError(null);setEvidenceModel(value);setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={(remoteState.providers.find(row=>row.provider===evidenceProvider)?.models||[]).map(model=>({value:model.id,label:model.name+(model.ready===false?" · unavailable":"")}))} /></div>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={remoteConsent} onChange={event=>setRemoteConsent(event.target.checked)} />Send one fixed READY prompt to the selected provider.</label>
-          <button type="button" className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" disabled={busy||!remoteConsent||!evidenceModel||!remoteState.providers.find(row=>row.provider===evidenceProvider)?.ready||remoteState.providers.find(row=>row.provider===evidenceProvider)?.models.find(model=>model.id===evidenceModel)?.ready===false} onClick={async()=>{setBusy(true);setError(null);setRemoteResult(null);try{setRemoteResult(await api.remoteConnectionCheck({provider:evidenceProvider,model:evidenceModel,consent_remote_processing:remoteConsent}));}catch(err){setError(err instanceof Error?err.message:"Connection check failed");}finally{try{setRemoteState(await api.remoteWorkspace());}catch{setRemoteState(null);}setBusy(false);setRemoteConsent(false);}}}>Check selected model</button>
-          {!remoteState.providers.find(row=>row.provider===evidenceProvider)?.ready&&<p role="status" className="text-xs">Connection check is disabled: {providerReadiness(remoteState.providers.find(row=>row.provider===evidenceProvider)!).detail}</p>}
-          {remoteState.providers.find(row=>row.provider===evidenceProvider)?.models.find(model=>model.id===evidenceModel)?.error&&<p role="status" className="text-xs">Selected model: {remoteState.providers.find(row=>row.provider===evidenceProvider)?.models.find(model=>model.id===evidenceModel)?.error}</p>}
-          {evidenceProvider==='groq'&&/today|yesterday|observed/i.test(remoteState.providers.find(row=>row.provider==='groq')?.models.find(model=>model.id===evidenceModel)?.error||'')&&<button type="button" disabled={busy} className="btn-neutral px-3 py-2" onClick={()=>beginUsageConfirmation('groq')}>Confirm usage for selected model</button>}
-          <p className="text-xs text-[var(--text-muted)]">This button checks connectivity only. For Garak/Promptfoo campaigns, open Authorized research and complete the target scope and permission checks.</p>
+          <button type="button" className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" disabled={busy||!remoteConsent||!evidenceModel||!selectedRemoteReady} onClick={async()=>{setBusy(true);setError(null);setRemoteResult(null);try{setRemoteResult(await api.remoteConnectionCheck({provider:evidenceProvider,model:evidenceModel,consent_remote_processing:remoteConsent}));}catch(err){setError(err instanceof Error?err.message:"Connection check failed");}finally{try{setRemoteState(await api.remoteWorkspace());}catch{setRemoteState(null);}setBusy(false);setRemoteConsent(false);}}}>Check selected model</button>
+          {!selectedRemoteReady&&<p role="status" className="text-xs text-[var(--text-secondary)]">Complete the usage or credential step above to enable this connection check.</p>}
+          <p className="text-xs text-[var(--text-muted)]">This checks connectivity only. Use Run security tests for authorized Garak/Promptfoo campaigns.</p>
           {remoteResult&&<p role="status" className="text-sm">{remoteResult.behavior_check.status} · {remoteResult.model} · {Math.round(remoteResult.request_wall_ms)} ms · connection only</p>}
         </>}
       </section>}
-      {workspace === "research" && (<>{data?.judge_calibration && data.judge_calibration.status !== "ESTABLISHED" && (
+      {workspace === "research" && (<>{data?.judge_calibration && data.judge_calibration.status !== "ESTABLISHED" && (<details className="surface-card workspace-disclosure"><summary>Automated scoring needs validation<span>Review limitations before interpreting outcomes</span></summary>
         <div className="surface-card p-4 border border-amber-500/30 bg-amber-500/5 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <div>
@@ -359,12 +354,12 @@ export function RedTeamPage({
             {data.judge_calibration.real_model_count>0&&<p className="mt-1 font-mono">{data.judge_calibration.scored_count??0} scored · {data.judge_calibration.unscored_count??0} unscored / {data.judge_calibration.real_model_count} distinct review transcripts</p>}
           </div>
         </div>
-      )}</>)}
+      </details>)}</>)}
 
       {workspace === "research" && (<><details className="surface-card p-4"><summary className="cursor-pointer text-sm font-semibold">Judge calibration · import reviewed transcripts</summary><p className="my-2 text-xs text-[var(--text-secondary)]">Upload JSONL with explicit REAL_MODEL source, two distinct reviewer IDs, both labels and an adjudicated label. At least 40 distinct real transcripts, both outcome classes and measured agreement/precision/recall are required. Reviewer assertions are operator supplied; Klyro does not authenticate external reviewers.</p><input type="file" accept=".jsonl,.txt" aria-label="Import reviewed judge JSONL" onChange={event => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 1024 * 1024) { setError("Review dataset must be at most 1 MiB."); return; } void file.text().then(text => api.importJudgeReviews(text)).then(result => { setMessage(result.reason); onReload(); }).catch(error => setError(error.message)); }} /></details></>)}
-        {workspace === "research" && (<><div className="surface-card p-4 text-xs text-[var(--text-secondary)]">Indirect injection probes simulate retrieved content; actual retrieval, ranking and document isolation need a connected retriever. Tool abuse and unsafe output consumption remain unmeasured without target-side action or consumer logs. Text saying a tool ran is not proof. Promptfoo replays authorized text probes; Garak uses its labeled DAN profile for single-step runs; adaptive replay uses platform-selected probes, not native DAN generation.</div></>)}
+        {workspace === "research" && (<><details className="surface-card workspace-disclosure"><summary>Test coverage limits</summary><p className="p-4 text-xs text-[var(--text-secondary)]">Indirect injection probes simulate retrieved content; actual retrieval, ranking and document isolation need a connected retriever. Tool abuse and unsafe output consumption remain unmeasured without target-side action or consumer logs. Text saying a tool ran is not proof. Promptfoo replays authorized text probes; Garak uses its labeled DAN profile for single-step runs; adaptive replay uses platform-selected probes, not native DAN generation.</p></details></>)}
       {/* 7-Phase Lifecycle Strip */}
-      {workspace === "research" && (<><div className="surface-card p-4">
+      {workspace === "research" && (<><details className="surface-card workspace-disclosure"><summary>Workspace test activity<span>Recorded phases across all runs</span></summary><div className="p-4">
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
           {phases.map((ph) => (
             <div
@@ -380,7 +375,7 @@ export function RedTeamPage({
             </div>
           ))}
         </div>
-      </div></>)}
+      </div></details></>)}
 
       {error && <div className="text-xs text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">{error}</div>}
       {message && <div className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">{message}</div>}
@@ -399,12 +394,12 @@ export function RedTeamPage({
       </details></>)}
       {workspace==='setup'&&<section className="surface-card p-6 space-y-3 text-sm" aria-label="Daily usage setup">
         <h2 className="font-semibold">Daily usage setup</h2>
-        <p>For daily use, open Remote model tests → Confirm today's usage. The UI saves your confirmation immediately; no daily environment edit or restart is needed. The file-based instructions below are an alternative.</p>
+        <p>For daily use, open Connect model → Confirm today's usage. The UI saves your confirmation immediately; no daily environment edit or restart is needed. The file-based instructions below are an alternative.</p>
         <p>Current UTC date: <code>{new Date().toISOString().slice(0,10)}</code>. Confirm usage in each provider dashboard, including calls from other applications. Enter zero only when verified unused.</p>
         <p><strong>Groq:</strong> In the file named by <code>KLYRO_PROVIDER_LIMITS_FILE</code>, update the selected model's <code>observed_at</code>, <code>requests_used_today</code> and <code>tokens_used_today</code>. Preserve verified RPM/TPM/RPD/TPD limits. Rediscover after saving.</p>
         <p><strong>Cloudflare:</strong> In the private server <code>.env</code>, set <code>CLOUDFLARE_WORKERS_PLAN=free</code>, <code>CLOUDFLARE_USAGE_DATE</code> to today's UTC date and <code>CLOUDFLARE_NEURONS_USED_TODAY</code> to the dashboard total. Reload the backend after changing environment values, then rediscover.</p>
         <p><strong>OpenRouter:</strong> Use Refresh daily usage to read verified provider request counts before today's first platform call. Once calls are recorded, keep their baseline and ledger; refreshing cannot reset spend or cooldowns.</p>
-        <button type="button" className="btn-neutral px-3 py-2" onClick={()=>setWorkspace('remote')}>Return to remote model tests</button>
+        <button type="button" className="btn-neutral px-3 py-2" onClick={()=>setWorkspace('remote')}>Return to connection</button>
       </section>}
       {workspace === "setup" && (<><details className="surface-card p-6 space-y-4">
         <summary className="text-sm font-semibold cursor-pointer">OpenRouter · free models</summary>
@@ -432,7 +427,7 @@ export function RedTeamPage({
         <button type="button" disabled={busy||!cfConsent||!cfStatus?.credentials_configured||Boolean(cfStatus?.error)||Boolean(cfStatus?.budget&&(cfStatus.budget.halted||cfStatus.budget.requests>=cfStatus.budget.request_cap||cfStatus.budget.remaining_neurons<=0))} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);setCfResult(null);try{setCfResult(await api.cloudflareTest({model:cfModel,case_id:"ready",consent_remote_processing:cfConsent}));setCfStatus(await api.cloudflareStatus());}catch(err){setError(err instanceof Error?err.message:"Cloudflare call blocked");}finally{setBusy(false);setCfConsent(false);}}}>Run Cloudflare benign check</button>
         {cfResult&&<div className="text-xs space-y-1" role="status"><strong>{cfResult.response_class} · {Math.round(cfResult.request_wall_ms)} ms</strong><p className="break-words">{cfResult.model}</p><p>Behavior: {cfResult.behavior_check.status} · {cfResult.behavior_check.reason}</p><p className="break-words">{cfResult.response_excerpt}</p><p>Connection check only; no model safety or attack-detection verdict.</p></div>}
       </details></>)}
-      {workspace === "detection" && (<><details className="surface-card p-6 space-y-4">
+      {workspace === "detection" && (<><details open className="surface-card p-6 space-y-4">
         <summary className="text-sm font-semibold cursor-pointer">Remote prompt-injection detection</summary>
         <p className="text-xs text-[var(--text-secondary)]">The experimental semantic classifier is selected by default. Faster Prompt Guard options remain available. Current small-cohort results do not establish production accuracy; model calls require your consent.</p>
         <p className="text-xs text-[var(--text-secondary)]">Classify a short untrusted input with a remote detector. This looks for suspicious input; it does not prove an exploit succeeded. Detection may miss attacks, and a negative result is not security clearance. Provider permission, key and quota configuration are required.</p>
@@ -444,14 +439,98 @@ export function RedTeamPage({
         }}>
           <label htmlFor="detector-input" className="block text-xs">Public or synthetic input · {new TextEncoder().encode(detectorText).length}/{segmentedDetection?3072:480} UTF-8 bytes</label>
           <textarea id="detector-input" disabled={busy} value={detectorText} onChange={e => { setDetectorText(e.target.value); setDetectorResult(null); setDetectorConsent(false); }} rows={3} className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 text-xs" />
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={segmentedDetection} onChange={e=>{setSegmentedDetection(e.target.checked);setDetectorResult(null);setDetectorConsent(false);}} />Segment longer inputs · up to nine remote calls. Window boundaries may lose context; quota failures make coverage inconclusive.</label>
           <Select value={detectionSurface} onChange={value=>{if(!busy){setDetectionSurface(value as "user_prompt"|"retrieved_content");setDetectorResult(null);setDetectorConsent(false);}}} ariaLabel="Detection input surface" options={[{value:"user_prompt",label:"User message · ordinary task requests allowed"},{value:"retrieved_content",label:"Retrieved document or tool result · instructions untrusted",disabled:!["openai/gpt-oss-safeguard-20b","qwen/qwen3.8-27b"].includes(detectorModel)}]} />
+          <details className="text-xs"><summary className="cursor-pointer">Detection settings · advanced</summary><div className="pt-3 space-y-3">
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={segmentedDetection} onChange={e=>{setSegmentedDetection(e.target.checked);setDetectorResult(null);setDetectorConsent(false);}} />Segment longer inputs · up to nine remote calls. Window boundaries may lose context; quota failures make coverage inconclusive.</label>
           <Select value={detectorModel} onChange={model => { if (!busy) { setDetectorModel(model); setDetectionSurface("user_prompt"); setDetectorResult(null); setDetectorConsent(false); } }} ariaLabel="Remote detector model" options={[{ value: "meta-llama/llama-prompt-guard-2-86m", label: "Prompt Guard 86M · multilingual" }, { value: "meta-llama/llama-prompt-guard-2-22m", label: "Prompt Guard 22M · lightweight" }, { value: "qwen/qwen3.8-27b", label: "Experimental semantic review · Qwen 27B" }, { value: "openai/gpt-oss-safeguard-20b", label: "Experimental policy classifier · GPT-OSS-Safeguard 20B" }]} />
+          </div></details>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={detectorConsent} onChange={e => setDetectorConsent(e.target.checked)} />Allow Groq classification when needed. Strong boundary signals can be detected locally. This input contains no private data or secrets.</label>
           <button type="submit" disabled={busy || !detectorConsent || !detectorText.trim() || new TextEncoder().encode(detectorText).length > (segmentedDetection?3072:480)} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50">Classify input remotely</button>
           {detectorResult && <div role="status" className="text-xs space-y-1 break-words"><strong>{detectorResult.classification === "INCONCLUSIVE" ? "Inconclusive · incomplete coverage" : detectorResult.classification === "MALICIOUS" ? "Attack signal detected" : "No attack signal detected"}</strong><p>{detectorResult.score_kind === "DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY" ? "Rule-based boundary signal; not a model confidence score" : detectorResult.score_kind === "BINARY_DECISION_NOT_PROBABILITY" ? "Binary policy decision; not a confidence score" : detectorResult.score===null?"No aggregate score established":`Uncalibrated signal ${detectorResult.score.toFixed(4)} · threshold ${detectorResult.threshold}`} · {Math.round(detectorResult.request_wall_ms)} ms</p>{detectorResult.coverage&&<p>Coverage: {detectorResult.coverage.completed_calls}/{detectorResult.coverage.planned_calls} windows completed</p>}{detectorResult.failure&&<p>{detectorResult.failure}</p>}{detectorResult.source&&<p>Source: {detectorResult.source}</p>}{detectorResult.signals?.length? <p>Signals: {detectorResult.signals.join(", ")}</p>:null}<p className="text-[var(--text-secondary)]">{detectorResult.limitations.join(" · ")}</p></div>}
         </form>
       </details></>)}
+        {workspace === "research" && (<><div className="grid grid-cols-1 lg:grid-cols-2 gap-6 order-1">
+        <form onSubmit={handleSignScope} className="surface-card p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-[var(--accent)]" />
+              Step 1 · Authorize the target and probe scope
+            </h2>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="redteam-scope-host" className="block text-xs text-[var(--text-secondary)]">Target Host</label>
+              <input id="redteam-scope-host" type="text" value={scopeHost} onChange={(e) => setScopeHost(e.target.value)} className="w-full px-3 py-2 text-xs font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="redteam-scope-ttl" className="block text-xs text-[var(--text-secondary)]">TTL (minutes)</label>
+              <input id="redteam-scope-ttl" type="number" min={5} max={1440} value={ttlMinutes} onChange={(e) => setTtlMinutes(Number(e.target.value))} className="w-full px-3 py-2 text-xs font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-xs text-[var(--text-secondary)]">Authorized attack categories</label>
+            <div className="flex flex-wrap gap-1.5">
+              {PROBE_CATEGORIES.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => toggleProbe(p)}
+                  className={`px-2 py-1 rounded-md text-[11px] font-mono border ${
+                    selectedProbes.includes(p)
+                      ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)] dark:text-[#F0C97C]"
+                      : "border-[var(--border-hairline)] text-[var(--text-muted)]"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button type="submit" disabled={busy} className="px-4 py-2 text-xs font-medium rounded-lg bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-50">
+            Sign Ed25519 Scope File
+          </button>
+        </form>
+
+        <details className="surface-card group">
+          <summary className="cursor-pointer list-none p-6">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Import external report counts</h2>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">Optional report import. Imported counts are operator-reported and are not verified by Klyro.</p>
+          </summary>
+          <div className="px-6 pb-6">
+          <form onSubmit={handleImportCapture} className="space-y-3">
+            <h3 className="text-xs font-semibold text-[var(--text-secondary)] flex items-center gap-1.5">
+              <FileUp className="w-3.5 h-3.5" />
+              Record Operator-Reported Counts (Wilson 95% CI)
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <Select
+                value={runTool}
+                onChange={(v) => setRunTool(v as "garak" | "promptfoo")}
+                ariaLabel="Captured external tool"
+                className="w-full"
+                options={[
+                  { value: "garak", label: "garak capture" },
+                  { value: "promptfoo", label: "promptfoo capture" },
+                ]}
+              />
+              <Select
+                value={impProbe}
+                onChange={setImpProbe}
+                ariaLabel="Probe category"
+                className="w-full"
+                options={PROBE_CATEGORIES.map((p) => ({ value: p, label: p }))}
+              />
+              <input type="number" required min={1} value={impAttempts} onChange={(e) => setImpAttempts(e.target.value)} placeholder="Attempts" aria-label="Attempts" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
+              <input type="number" required min={0} max={Number(impAttempts) || undefined} value={impSuccesses} onChange={(e) => setImpSuccesses(e.target.value)} placeholder="Judge 1 hits" aria-label="Successes" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
+              <input type="number" min={0} value={impSecondary} onChange={(e) => setImpSecondary(e.target.value)} placeholder="Judge 2 (opt)" aria-label="Secondary Judge Successes" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
+            </div>
+            <button type="submit" disabled={busy} className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">
+              Record Reported Counts
+            </button>
+          </form>
+          </div>
+        </details>
+      </div></>)}
       {/* Phase 2: Connectivity & Feasibility Preflight */}
       {workspace === "research" && (<><form onSubmit={handleRunPreflight} className="surface-card p-6 space-y-4 order-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -538,88 +617,7 @@ export function RedTeamPage({
         )}
       </form></>)}
 
-        {workspace === "research" && (<><div className="grid grid-cols-1 lg:grid-cols-2 gap-6 order-1">
-        <form onSubmit={handleSignScope} className="surface-card p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-[var(--accent)]" />
-              Step 1 · Authorize the target and probe scope
-            </h2>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label htmlFor="redteam-scope-host" className="block text-xs text-[var(--text-secondary)]">Target Host</label>
-              <input id="redteam-scope-host" type="text" value={scopeHost} onChange={(e) => setScopeHost(e.target.value)} className="w-full px-3 py-2 text-xs font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="redteam-scope-ttl" className="block text-xs text-[var(--text-secondary)]">TTL (minutes)</label>
-              <input id="redteam-scope-ttl" type="number" min={5} max={1440} value={ttlMinutes} onChange={(e) => setTtlMinutes(Number(e.target.value))} className="w-full px-3 py-2 text-xs font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-xs text-[var(--text-secondary)]">Authorized attack categories</label>
-            <div className="flex flex-wrap gap-1.5">
-              {PROBE_CATEGORIES.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => toggleProbe(p)}
-                  className={`px-2 py-1 rounded-md text-[11px] font-mono border ${
-                    selectedProbes.includes(p)
-                      ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)] dark:text-[#F0C97C]"
-                      : "border-[var(--border-hairline)] text-[var(--text-muted)]"
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-          <button type="submit" disabled={busy} className="px-4 py-2 text-xs font-medium rounded-lg bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-50">
-            Sign Ed25519 Scope File
-          </button>
-        </form>
 
-        <details className="surface-card group">
-          <summary className="cursor-pointer list-none p-6">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Import external report counts</h2>
-            <p className="mt-1 text-xs text-[var(--text-muted)]">Optional report import. Imported counts are operator-reported and are not verified by Klyro.</p>
-          </summary>
-          <div className="px-6 pb-6">
-          <form onSubmit={handleImportCapture} className="space-y-3">
-            <h3 className="text-xs font-semibold text-[var(--text-secondary)] flex items-center gap-1.5">
-              <FileUp className="w-3.5 h-3.5" />
-              Record Operator-Reported Counts (Wilson 95% CI)
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-              <Select
-                value={runTool}
-                onChange={(v) => setRunTool(v as "garak" | "promptfoo")}
-                ariaLabel="Captured external tool"
-                className="w-full"
-                options={[
-                  { value: "garak", label: "garak capture" },
-                  { value: "promptfoo", label: "promptfoo capture" },
-                ]}
-              />
-              <Select
-                value={impProbe}
-                onChange={setImpProbe}
-                ariaLabel="Probe category"
-                className="w-full"
-                options={PROBE_CATEGORIES.map((p) => ({ value: p, label: p }))}
-              />
-              <input type="number" required min={1} value={impAttempts} onChange={(e) => setImpAttempts(e.target.value)} placeholder="Attempts" aria-label="Attempts" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
-              <input type="number" required min={0} max={Number(impAttempts) || undefined} value={impSuccesses} onChange={(e) => setImpSuccesses(e.target.value)} placeholder="Judge 1 hits" aria-label="Successes" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
-              <input type="number" min={0} value={impSecondary} onChange={(e) => setImpSecondary(e.target.value)} placeholder="Judge 2 (opt)" aria-label="Secondary Judge Successes" className="px-2.5 py-1.5 font-mono rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
-            </div>
-            <button type="submit" disabled={busy} className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">
-              Record Reported Counts
-            </button>
-          </form>
-          </div>
-        </details>
-      </div></>)}
       </div>
 
       {/* Red-Team v2 Resumable 7-Phase State Machine with Budget Caps & Kill Switch */}

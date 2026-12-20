@@ -154,6 +154,7 @@ export function TriagePage({
   return (
     <div className="space-y-8">
       <div>
+        <p className="workspace-kicker">Review &amp; administration</p>
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
           Findings &amp; Triage
         </h1>

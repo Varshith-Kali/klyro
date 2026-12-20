@@ -249,5 +249,58 @@
       "Existing verified Groq limits are required; no quota guessed",
       "Provider-side availability, actual reset headers, paid-model eligibility and scope permissions still apply"
     ]
+  },
+  "task_first_ui_2026_12_20": {
+    "scope": "UI_INFORMATION_ARCHITECTURE_AND_FUNCTIONAL_INTEROPERABILITY_NOT_SECURITY_ACCURACY",
+    "navigation": {
+      "primary_links": 5,
+      "workflow_launchers": 3,
+      "supporting_tools": "Review & administration, initially collapsed"
+    },
+    "validation": {
+      "screen_theme_viewport_states": 60,
+      "subview_checks": 84,
+      "viewports_px": [
+        1440,
+        820,
+        390
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "page_errors": 0,
+      "overflow_cases": 0,
+      "automated_accessibility_violations": 0,
+      "keyboard_tab_navigation": "PASS",
+      "populated_mobile_theme_states": 8,
+      "client_routes_audited": 65,
+      "read_endpoints_verified": 18,
+      "fields_verified": 69,
+      "orphan_routes": 0
+    },
+    "saved_qwen": {
+      "scan_id": "SCN-AFD1E8BBC96D",
+      "inspected_files": 26,
+      "excluded_files": 1,
+      "informational_findings": 2,
+      "signed_ai_sbom_components": 27,
+      "export_signature_verified": true,
+      "selection_response_race": "PASS"
+    },
+    "backend_contracts_changed": false,
+    "new_weight_transfers": 0,
+    "new_remote_inference_campaigns": 0,
+    "evidence": [
+      "evidence/runs/20261220T081228Z/test-instance/ui-audit.json",
+      "evidence/runs/ui-redesign/live-ui.json",
+      "evidence/runs/ui-redesign/populated-mobile.json",
+      "evidence/runs/ui-redesign/ui-wiring.json"
+    ],
+    "not_established": [
+      "Independent end-user usability qualification",
+      "Full manual accessibility certification",
+      "General security efficacy or production release qualification"
+    ]
   }
 }

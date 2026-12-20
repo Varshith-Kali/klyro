@@ -11,6 +11,7 @@ import {
 } from "../api/client";
 import { Select } from "../components/Dropdowns";
 import {
+  AnimatedTabs,
   EmptyStateIllustration,
   GoldRangeSlider,
   ToggleSwitch,
@@ -174,9 +175,11 @@ export function PoliciesPage({
     }
   };
 
+  const [policyView,setPolicyView]=useState('rules');
   return (
     <div className="space-y-8 animate-fade-in">
       <div>
+        <p className="workspace-kicker">Administration</p>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
           Policies &amp; Evidence
         </h1>
@@ -185,6 +188,8 @@ export function PoliciesPage({
         </p>
       </div>
 
+      <AnimatedTabs ariaLabel="Policy sections" value={policyView} onChange={setPolicyView} tabs={[{id:'rules',label:'Policy rules'},{id:'evidence',label:'Verify an export'}]}/>
+      {policyView==='rules'&&<>
       {/* Visual Policy Threshold Controls (GoldRangeSlider + ToggleSwitch synced with YAML) */}
       <div className="surface-card p-6 space-y-5">
         <div className="flex items-center gap-2">
@@ -256,7 +261,7 @@ export function PoliciesPage({
       <div className="surface-card p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">YAML Policy Gate Editor</h2>
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Review & save policy</h2>
             {policies[0] && (
               <p className="text-xs text-[var(--text-muted)] mt-0.5">
                 Last saved {formatShortTime(policies[0].updated_at)} by {policies[0].updated_by}
@@ -282,6 +287,7 @@ export function PoliciesPage({
           </div>
         </div>
 
+        <details className="text-xs"><summary className="cursor-pointer text-[var(--text-secondary)]">Edit raw policy · advanced</summary><div className="pt-3">
         <textarea
           value={yamlText}
           onChange={(e) => setYamlText(e.target.value)}
@@ -290,6 +296,7 @@ export function PoliciesPage({
           aria-label="YAML security policy editor"
           className="w-full p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--text-primary)] leading-relaxed"
         />
+        </div></details>
 
         {validationMsg && (
           <div
@@ -381,6 +388,8 @@ export function PoliciesPage({
         </div>
       </div>
 
+      </>}
+      {policyView==='evidence'&&<>
       {/* Signed Evidence Bundle Verification */}
       <div className="surface-card p-6 space-y-5">
         <div>
@@ -457,6 +466,7 @@ export function PoliciesPage({
           </div>
         )}
       </div>
+      </>}
     </div>
   );
 }

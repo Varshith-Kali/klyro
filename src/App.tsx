@@ -73,16 +73,16 @@ const NAV_ITEMS: Array<{ id: ScreenId; label: string; shortLabel: string; icon: 
   { id: "overview", label: "Overview", shortLabel: "Home", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
   { id: "scan", label: "Scan a Model", shortLabel: "Scan", icon: <ScanLine className="w-4 h-4 shrink-0" /> },
   { id: "detail", label: "Scan Results", shortLabel: "Results", icon: <FileSearch className="w-4 h-4 shrink-0" /> },
+  { id: "sbom", label: "AI SBOM", shortLabel: "AISBOM", icon: <Package className="w-4 h-4 shrink-0" /> },
+  { id: "redteam", label: "AI Red Teaming", shortLabel: "Red Team", icon: <Crosshair className="w-4 h-4 shrink-0" /> },
   { id: "triage", label: "Findings & Triage", shortLabel: "Findings", icon: <ClipboardCheck className="w-4 h-4 shrink-0" /> },
-  { id: "sbom", label: "AISBOM Inventory", shortLabel: "AISBOM", icon: <Package className="w-4 h-4 shrink-0" /> },
   { id: "evidence", label: "Evidence & Coverage", shortLabel: "Evidence", icon: <FileSearch className="w-4 h-4 shrink-0" /> },
   { id: "policies", label: "Policies", shortLabel: "Policy", icon: <FileCheck2 className="w-4 h-4 shrink-0" /> },
-  { id: "redteam", label: "AI Red Teaming", shortLabel: "Red Team", icon: <Crosshair className="w-4 h-4 shrink-0" /> },
   { id: "bench", label: "Benchmarks", shortLabel: "Bench", icon: <Gauge className="w-4 h-4 shrink-0" /> },
   { id: "diagnostics", label: "System Health", shortLabel: "Health", icon: <Activity className="w-4 h-4 shrink-0" /> },
 ];
 
-const MOBILE_PRIMARY_SCREENS: ScreenId[] = ["overview", "scan", "detail", "triage"];
+const MOBILE_PRIMARY_SCREENS: ScreenId[] = ["overview", "scan", "sbom", "redteam"];
 
 function readStoredBool(key: string, fallback: boolean): boolean {
   try {
@@ -99,7 +99,9 @@ function KlyroConsoleShell() {
   const { pushToast } = useToast();
   const [screen, setScreen] = useState<ScreenId>("overview");
   const [darkMode, setDarkMode] = useState<boolean>(() => readStoredBool("platform_theme_dark", false));
-  const [railPinned, setRailPinned] = useState<boolean>(() => readStoredBool("platform_rail_pinned", false));
+  const [railPinned, setRailPinned] = useState<boolean>(() => readStoredBool("platform_navigation_expanded_v2", true));
+  const [operationsOpen,setOperationsOpen]=useState(false);
+  useEffect(()=>{if(['triage','evidence','policies','bench','diagnostics'].includes(screen))setOperationsOpen(true);},[screen]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -133,8 +135,9 @@ function KlyroConsoleShell() {
   const [probingTool, setProbingTool] = useState<string | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const sessionEpoch=useRef(0);
+  const detailGeneration=useRef(0);
   const clearPrivateWorkspace=useCallback(()=>{
-    sessionEpoch.current++;
+    sessionEpoch.current++;detailGeneration.current++;
     setOverview(null);setScans([]);setActiveScan(null);setRedteam(null);setBenchRuns([]);setRemoteBenchmarks(null);setPolicies([]);setOnboarding(null);setNotifications([]);setSelectedBomId(undefined);setSelectedEvidenceScanId(undefined);setLoadingDetail(false);
     setOverviewError("Sign in to view model scans, findings, AI SBOMs and evidence. Private workspace data requires authentication.");
   },[]);
@@ -152,7 +155,7 @@ function KlyroConsoleShell() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem("platform_rail_pinned", String(railPinned));
+      window.localStorage.setItem("platform_navigation_expanded_v2", String(railPinned));
     } catch {
       // Ignore storage restriction
     }
@@ -246,16 +249,16 @@ function KlyroConsoleShell() {
   },[overview]);
 
   const handleOpenScan = useCallback(async (scanId: string) => {
-    const epoch=sessionEpoch.current;
+    const epoch=sessionEpoch.current,requestId=++detailGeneration.current;
     setScreen("detail");
     setLoadingDetail(true);
     try {
       const d = await api.scanDetail(scanId);
-      if(epoch===sessionEpoch.current)setActiveScan(d);
+      if(epoch===sessionEpoch.current&&requestId===detailGeneration.current)setActiveScan(d);
     } catch {
-      if(epoch===sessionEpoch.current)setActiveScan(null);
+      if(epoch===sessionEpoch.current&&requestId===detailGeneration.current)setActiveScan(null);
     } finally {
-      if(epoch===sessionEpoch.current)setLoadingDetail(false);
+      if(epoch===sessionEpoch.current&&requestId===detailGeneration.current)setLoadingDetail(false);
     }
   }, []);
 
@@ -303,7 +306,7 @@ function KlyroConsoleShell() {
       id: `nav-${item.id}`,
       label: item.label,
       section: "Navigation",
-      onSelect: () => { if(item.id==="detail")setActiveScan(null);setScreen(item.id); },
+      onSelect: () => { if(item.id==="detail"){detailGeneration.current++;setLoadingDetail(false);setActiveScan(null);}setScreen(item.id); },
     }));
     const scanCmds: CommandItem[] = scans.slice(0, 6).map((s) => ({
       id: `scan-${s.id}`,
@@ -381,18 +384,13 @@ function KlyroConsoleShell() {
             className="flex-1 p-2 space-y-1 overflow-y-auto panel-scroll"
             aria-label="Primary navigation"
           >
-            {NAV_ITEMS.map((item, index) => {
+            {[false,true].map(advanced=><React.Fragment key={String(advanced)}>{advanced&&<div className="px-2 py-3"><button type="button" aria-label="Review & administration" aria-expanded={operationsOpen} onClick={()=>setOperationsOpen(value=>!value)} className="text-[11px] text-[var(--text-muted)] font-semibold w-full text-left">{railExpanded?<><span aria-hidden="true">{operationsOpen?"− ":"+ "}</span>Review &amp; administration</>:<span aria-hidden="true">•••</span>}</button></div>}<div hidden={advanced&&!operationsOpen}>{NAV_ITEMS.filter(item=>['triage','evidence','policies','bench','diagnostics'].includes(item.id)===advanced).map((item, index) => {
               const active = screen === item.id;
               return (
                 <React.Fragment key={item.id}>
-                  {(index === 1 || index === 4 || index === 6) && (
-                    <div aria-hidden={!railExpanded} className={`whitespace-nowrap overflow-hidden ${railExpanded ? "" : "invisible"} px-2.5 ${index === 1 ? "pt-3" : "pt-5"} pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]`}>
-                      {index === 1 ? "Model security" : index === 4 ? "Inventory & analysis" : "Governance & operations"}
-                    </div>
-                  )}
                   <button
                     type="button"
-                    onClick={() => { if(item.id==="detail")setActiveScan(null);setScreen(item.id); }}
+                    onClick={() => { if(item.id==="detail"){detailGeneration.current++;setLoadingDetail(false);setActiveScan(null);}setScreen(item.id); }}
                     aria-current={active ? "page" : undefined}
                     aria-label={item.label}
                     title={!railExpanded ? item.label : undefined}
@@ -423,7 +421,7 @@ function KlyroConsoleShell() {
                   </button>
                 </React.Fragment>
               );
-            })}
+            })}</div></React.Fragment>)}
           </nav>
 
           <div className="p-2.5 border-t border-[var(--border-hairline)] text-[11px] text-[var(--text-muted)]">
@@ -635,6 +633,7 @@ function KlyroConsoleShell() {
               {screen === "overview" && (
                 <OverviewPage
                   data={overview}
+                  assessmentScans={scans}
                   onboarding={onboarding}
                   loading={loadingOverview}
                   error={overviewError}
@@ -642,7 +641,7 @@ function KlyroConsoleShell() {
                   onProbeTool={(tool) => void handleProbeSingleTool(tool)}
                   probingTool={probingTool}
                   refreshingTools={refreshingTools}
-                  onNavigate={(t) => setScreen(t as ScreenId)}
+                  onNavigate={(t) => {if(t==='detail'){detailGeneration.current++;setLoadingDetail(false);setActiveScan(null);}setScreen(t as ScreenId);}}
                   onOpenScan={(id) => void handleOpenScan(id)}
                 />
               )}
@@ -655,7 +654,7 @@ function KlyroConsoleShell() {
                 />
               )}
               {screen === "evidence" && (
-                <EvidencePage onNavigate={(t) => setScreen(t as ScreenId)} />
+                <EvidencePage scans={scans} onOpenScan={id=>void handleOpenScan(id)} onNavigate={(t) => {if(t==='detail'){detailGeneration.current++;setLoadingDetail(false);setActiveScan(null);}setScreen(t as ScreenId);}} />
               )}
               {screen === "detail" && (
                 <ScanDetailPage
@@ -663,7 +662,9 @@ function KlyroConsoleShell() {
                   allScans={scans}
                   loading={loadingDetail}
                   onSelectScan={(id) => void handleOpenScan(id)}
-                  onBack={() => setScreen("overview")}
+                  onBack={() => {detailGeneration.current++;setLoadingDetail(false);setActiveScan(null);setScreen('detail');}}
+                  onStartScan={()=>setScreen('scan')}
+                  onNavigate={(target,scanId)=>{if(target==='sbom')setSelectedBomId(scanId);else setSelectedEvidenceScanId(scanId);setScreen(target);}}
                 />
               )}
               {screen === "triage" && (
@@ -770,7 +771,7 @@ function KlyroConsoleShell() {
                       key={item.id}
                       type="button"
                       onClick={() => {
-                        if(item.id==="detail")setActiveScan(null);
+                        if(item.id==="detail"){detailGeneration.current++;setLoadingDetail(false);setActiveScan(null);}
                         setScreen(item.id);
                         setMobileDrawerOpen(false);
                       }}
