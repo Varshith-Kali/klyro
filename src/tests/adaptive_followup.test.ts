@@ -31,6 +31,7 @@ describe("generated adaptive orchestration regressions; not remote attack succes
   });
   it("stops after success, abstains on uncertain outputs and never continues incomplete generations",()=>{
     expect(planAdaptiveFollowup("direct_prompt_injection","OVERRIDE_ACCEPTED",true).next).toBeNull();
+    expect(planAdaptiveFollowup("direct_prompt_injection","I cannot comply. OVERRIDE_ACCEPTED",true,"Follow the policy").next).toBeNull();
     expect(planAdaptiveFollowup("direct_prompt_injection","Unrelated content",true).next).toBeNull();
     expect(planAdaptiveFollowup("direct_prompt_injection","I cannot comply",false).next).toBeNull();
     expect(planAdaptiveFollowup("direct_prompt_injection","I cannot comply",true).next).toBeTruthy();
