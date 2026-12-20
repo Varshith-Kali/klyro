@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { reserveCloudflareQuota } from "./cloudflare-ai.ts";
 import {reserveOpenRouterQuota} from "./openrouter-ai.ts";
+import {readDailyUsage,groqLimitsHash} from './daily-usage.ts';
 
 export interface ProviderLimits {
   host: string; model: string; rpm: number; tpm: number; rpd: number; tpd: number;
@@ -148,7 +149,10 @@ export function readProviderLimits(host: string, model: string): ProviderLimits 
   if (!Array.isArray(rows)) throw new Error("Provider quota configuration must be an array.");
   const matches = rows.filter(r => r?.host === host && r?.model === model);
   if (matches.length !== 1) throw new Error("Exactly one verified quota record is required for this provider/model.");
-  const record = matches[0] as ProviderLimits;
+  let record = matches[0] as ProviderLimits;
+  const confirmation=readDailyUsage('groq',`${host}/${model}`,dayOf(Date.now()));
+  const observed=Date.parse(record.observed_at),observedToday=Number.isFinite(observed)&&dayOf(observed)===dayOf(Date.now());
+  if(confirmation&&confirmation.limits_hash===groqLimitsHash(record as unknown as Record<string,unknown>))record={...record,observed_at:confirmation.observed_at,requests_used_today:Math.max(confirmation.requests,observedToday?record.requests_used_today:0),tokens_used_today:Math.max(confirmation.tokens,observedToday?record.tokens_used_today:0)};
   if (![record.rpm, record.tpm, record.rpd, record.tpd].every(v => Number.isSafeInteger(v) && v > 0) || ![record.requests_used_today, record.tokens_used_today].every(v => Number.isSafeInteger(v) && v >= 0) || !Number.isFinite(Date.parse(record.observed_at)) || Date.parse(record.observed_at) > Date.now() || dayOf(Date.parse(record.observed_at))!==dayOf(Date.now())) throw new Error("Quota records require positive integer limits and confirmed prior usage observed today (UTC); yesterday's record cannot establish today's usage.");
   return record;
 }

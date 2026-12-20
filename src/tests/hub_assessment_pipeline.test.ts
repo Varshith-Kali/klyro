@@ -1,7 +1,10 @@
 import crypto from "node:crypto";
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it,vi } from "vitest";
 import { createWardenApp } from "../../server/app.ts";
 import {
   analyzeStaticRedTeamSurface,
@@ -293,6 +296,25 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
       await new Promise(resolve=>setTimeout(resolve,100));
     }
     expect(state).toBe("failed");
+  });
+  it('authorizes daily usage confirmation and preserves generated limits without inference',async()=>{
+    const url=apiBaseUrl+'/api/providers/usage/confirm',day=new Date().toISOString().slice(0,10);
+    const body={provider:'groq',model:'generated-quota-control',day,requests:0,tokens:0,confirmed:true};
+    expect((await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).status).toBe(401);
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'klyro-api-usage-'));
+    try{
+      const config=path.join(dir,'limits.json'),source=JSON.stringify([{host:'api.groq.com',model:body.model,rpm:10,tpm:10000,rpd:100,tpd:100000,observed_at:new Date(Date.now()-86400000).toISOString(),requests_used_today:0,tokens_used_today:0}]);
+      fs.writeFileSync(config,source);vi.stubEnv('KLYRO_PROVIDER_LIMITS_FILE',config);vi.stubEnv('KLYRO_PROVIDER_QUOTA_DB',path.join(dir,'quota.sqlite'));
+      const headers={Authorization:`Bearer ${authToken}`,'Content-Type':'application/json'};
+      expect((await fetch(url,{method:'POST',headers,body:JSON.stringify({...body,confirmed:false})})).status).toBe(409);
+      const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body)});
+      expect(response.status).toBe(200);expect(await response.json()).toMatchObject({status:'OPERATOR_CONFIRMED',inference_dispatched:false,limits_changed:false});
+      expect(fs.readFileSync(config,'utf8')).toBe(source);
+    }finally{
+      vi.unstubAllEnvs();
+      if(path.dirname(path.resolve(dir))!==path.resolve(os.tmpdir())||!path.basename(dir).startsWith('klyro-api-usage-'))throw Error('Unexpected temporary path');
+      fs.rmSync(dir,{recursive:true,force:true});
+    }
   });
 
   it("parses Hugging Face, ModelScope, GitHub, and Ollama references while blocking SSRF/metadata/unallowlisted URLs", () => {

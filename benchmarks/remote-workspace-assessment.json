@@ -222,5 +222,32 @@
       "evidence/runs/ui-bootstrap-fix/live-ui.private.json",
       "evidence/runs/ui-bootstrap-fix/restart.stdout.txt"
     ]
+  },
+  "daily_usage_confirmation_2026_12_20": {
+    "scope": "FUNCTIONAL_QUOTA_CONFIGURATION_AND_UI_REGRESSION_NOT_REMOTE_ACCURACY",
+    "features": [
+      "Explicit blank-default daily usage form",
+      "Selected Groq model and credential/source-limits binding",
+      "Cloudflare account binding and fractional usage",
+      "No daily environment edit/restart",
+      "No inference or permission grant from confirmation",
+      "No counter/cooldown/cap reset; monotonic baseline before first call"
+    ],
+    "validation": {
+      "core_tests_passed": 54,
+      "focused_generated_controls_passed": 26,
+      "ui_states_passed": 40,
+      "live_form_validation": "PASS_NO_REAL_USAGE_ASSERTION_SAVED"
+    },
+    "evidence": [
+      "evidence/runs/20261220T072231Z/test-instance/instance.raw.txt",
+      "evidence/runs/20261220T072231Z/test-instance/ui-audit.json",
+      "evidence/runs/daily-usage-ui/ui-check.json"
+    ],
+    "remaining_limits": [
+      "Usage/unchanged-plan assertion is operator supplied, not independently metered",
+      "Existing verified Groq limits are required; no quota guessed",
+      "Provider-side availability, actual reset headers, paid-model eligibility and scope permissions still apply"
+    ]
   }
 }

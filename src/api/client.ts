@@ -759,6 +759,7 @@ export const api = {
       { method: "POST", body: JSON.stringify({ project_path, live_osv }) },
     ),
   redteam: () => request<RedTeamData>("/api/redteam"),
+  confirmProviderUsage:(body:{provider:'groq'|'cloudflare';model?:string;day:string;requests?:number;tokens?:number;neurons?:number;confirmed:boolean})=>request<{status:string;provider:string;model:string|null;day:string;inference_dispatched:false;limits_changed:false}>('/api/providers/usage/confirm',{method:'POST',body:JSON.stringify(body)}),
   planProbes: (body:{target_url:string;engine:"native"|"garak"|"promptfoo"|"combined";garak_profile?:"dan11"|"dan_classic";target_profile:TargetProbeProfile})=>request<{plan_sha256:string;selected_categories:string[];rows?:Array<{category:string;status:string;reason:string}>;limitations:string[]}>("/api/redteam/probe-plan",{method:"POST",body:JSON.stringify(body)}),
   evidenceConversation:(body:{scan_id:string;provider:"groq"|"cloudflare"|"openrouter";model:string;consent_remote_processing:boolean})=>request<{status:string;provider:string;model:string;source:{scan_id:string;repo_id:string;source_sha256:string};wall_ms:number;tool_receipt:{executions:number;mutations:number};evidence_record:{record_id:string;record_hash:string};limitations:string[]}>("/api/redteam/evidence-conversation",{method:"POST",body:JSON.stringify(body)}),
   cloudflareStatus: () => request<{credentials_configured:boolean;account_configured:boolean;free_only:boolean;error:string|null;models:Array<{id:string}>;budget:CloudflareBudget|null}>("/api/providers/cloudflare"),

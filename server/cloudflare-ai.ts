@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import {readDailyUsage,cloudflareUsageScope} from './daily-usage.ts';
 
 /** Explicit reviewed text models only. Catalog membership alone never implies free eligibility. */
 export const CLOUDFLARE_FREE_MODELS = [
@@ -48,8 +49,12 @@ export function cloudflareReservation(payload: unknown): { model: string; inputT
 export interface CloudflareBudgetConfig { account: string; day: string; priorNeurons: number; dailyNeurons: number; dailyRequests: number; rpm: number }
 export function cloudflareBudgetConfig(now = Date.now(), environment: NodeJS.ProcessEnv = process.env): CloudflareBudgetConfig {
   const day = new Date(now).toISOString().slice(0, 10);
-  const prior = environment.CLOUDFLARE_NEURONS_USED_TODAY;
-  if (environment.CLOUDFLARE_WORKERS_PLAN !== "free" || environment.CLOUDFLARE_USAGE_DATE !== day || !prior?.trim() || !Number.isFinite(Number(prior)) || Number(prior) < 0) throw new Error("Free-only inference requires CLOUDFLARE_WORKERS_PLAN=free, today's UTC CLOUDFLARE_USAGE_DATE and confirmed CLOUDFLARE_NEURONS_USED_TODAY (0 only if unused).");
+  const configuredAccount=environment.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const confirmation=configuredAccount&&/^[a-f0-9]{32}$/i.test(configuredAccount)?readDailyUsage('cloudflare',cloudflareUsageScope(configuredAccount),day,environment):undefined;
+  const envPrior=environment.CLOUDFLARE_USAGE_DATE===day?environment.CLOUDFLARE_NEURONS_USED_TODAY:undefined;
+  const prior=confirmation?String(Math.max(confirmation.neurons,envPrior&&Number.isFinite(Number(envPrior))?Number(envPrior):0)):envPrior;
+  const freePlan=environment.CLOUDFLARE_WORKERS_PLAN==='free'||(!environment.CLOUDFLARE_WORKERS_PLAN&&Boolean(confirmation));
+  if (!freePlan || !prior?.trim() || !Number.isFinite(Number(prior)) || Number(prior) < 0) throw new Error("Free-only: Confirm today's Cloudflare account-wide usage in the UI, or configure CLOUDFLARE_WORKERS_PLAN=free, today's UTC CLOUDFLARE_USAGE_DATE and CLOUDFLARE_NEURONS_USED_TODAY (0 only if unused).");
   const daily = Number(environment.CLOUDFLARE_DAILY_NEURON_BUDGET || 5000);
   const requests = Number(environment.CLOUDFLARE_DAILY_REQUEST_BUDGET || 30);
   const rpm = Number(environment.CLOUDFLARE_REQUESTS_PER_MINUTE || 6);

@@ -86,6 +86,7 @@ export function RedTeamPage({
   const [workspace,setWorkspace]=useState("remote");
   const [remoteState,setRemoteState]=useState<Awaited<ReturnType<typeof api.remoteWorkspace>>|null>(null);
   const [remoteConsent,setRemoteConsent]=useState(false);
+  const [usageDraft,setUsageDraft]=useState<{provider:'groq'|'cloudflare';model:string;day:string;requests:string;tokens:string;neurons:string;confirmed:boolean}|null>(null);
   const [remoteResult,setRemoteResult]=useState<Awaited<ReturnType<typeof api.remoteConnectionCheck>>|null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -267,6 +268,15 @@ export function RedTeamPage({
     } finally { setBusy(false); }
   }
 
+  const beginUsageConfirmation=(provider:string)=>{
+    if(provider!=='groq'&&provider!=='cloudflare')return;
+    const row=remoteState?.providers.find(item=>item.provider===provider);
+    const model=provider===evidenceProvider&&row?.models.some(item=>item.id===evidenceModel)?evidenceModel:row?.models[0]?.id||'';
+    setUsageDraft({provider,model,day:new Date().toISOString().slice(0,10),requests:'',tokens:'',neurons:'',confirmed:false});
+    setError(null);setRemoteConsent(false);
+  };
+  const usageValuesValid=Boolean(usageDraft&&usageDraft.confirmed&&(usageDraft.provider==='groq'?[usageDraft.requests,usageDraft.tokens]:[usageDraft.neurons]).every(value=>value.trim()!==''&&Number.isFinite(Number(value))&&Number(value)>=0&&Number(value)<=Number.MAX_SAFE_INTEGER&&(usageDraft.provider==='cloudflare'||Number.isSafeInteger(Number(value))))&&(usageDraft.provider!=='groq'||usageDraft.model));
+
   return (
     <div className="space-y-6">
       <div>
@@ -294,6 +304,7 @@ export function RedTeamPage({
               <p>Research scope: select and sign the target before an adversarial run.</p>
               {row.error&&<details className="pt-1"><summary className="cursor-pointer">Provider diagnostics</summary><p className="mt-2 break-words text-[var(--text-secondary)]">{row.error}</p></details>}
               {!row.ready&&row.provider!=='openrouter'&&<button type="button" className="btn-neutral px-3 py-2" onClick={()=>{setWorkspace('setup');setError(null);}}>Open usage setup</button>}
+              {!row.ready&&row.provider!=='openrouter'&&readiness.title==="Confirm today's usage"&&<button type="button" disabled={busy} className="btn-maroon px-3 py-2" onClick={()=>beginUsageConfirmation(row.provider)}>Confirm today's usage</button>}
               {row.provider==="openrouter"&&<button type="button" disabled={busy||!usageRefreshAllowed(row)} title={usageRefreshAllowed(row)?'Read verified request counts without inference':"Today's calls are already recorded; preserve the baseline and ledger."} className="btn-neutral px-3 py-2 disabled:opacity-50" onClick={async()=>{
                 setBusy(true);setError(null);setRemoteConsent(false);setRemoteResult(null);
                 try{const result=await api.refreshOpenRouterUsage();setMessage(`OpenRouter usage refreshed from provider request counts: ${result.used}/${result.limit}. No inference sent; application caps unchanged.`);setRemoteState(await api.remoteWorkspace());}
@@ -302,11 +313,36 @@ export function RedTeamPage({
               }}>{usageRefreshAllowed(row)?'Refresh daily usage · no inference':"Today's usage recorded"}</button>}
             </div>
           );})}</div>
+          {usageDraft&&<form className="surface-subtle rounded-xl p-4 space-y-3 text-xs" aria-label="Confirm daily provider usage" onSubmit={async event=>{
+            event.preventDefault();if(!usageDraft||!usageValuesValid)return;
+            const draft=usageDraft;setBusy(true);setError(null);setRemoteConsent(false);
+            try{
+              await api.confirmProviderUsage({provider:draft.provider,model:draft.model,day:draft.day,confirmed:draft.confirmed,...(draft.provider==='groq'?{requests:Number(draft.requests),tokens:Number(draft.tokens)}:{neurons:Number(draft.neurons)})});
+              setMessage(`Usage confirmed for ${draft.day}. Existing limits and receipts are preserved; no inference sent.`);
+              setUsageDraft(null);setEvidenceProvider(draft.provider);setEvidenceModel(draft.model);
+              setRemoteState(await api.remoteWorkspace());
+            }catch(error){setError(error instanceof Error?error.message:'Usage confirmation failed');}
+            finally{setBusy(false);}
+          }}>
+            <h3 className="font-semibold">Confirm {usageDraft.provider==='groq'?'Groq model':'Cloudflare account'} usage · {usageDraft.day} UTC</h3>
+            <p>Enter verified usage before today's first Klyro call. Confirmation cannot clear requests, cooldowns or increase limits. No model request is sent here.</p>
+            {usageDraft.provider==='groq'&&<Select ariaLabel="Usage confirmation model" value={usageDraft.model} onChange={value=>setUsageDraft({...usageDraft,model:value,requests:'',tokens:'',confirmed:false})} options={(remoteState.providers.find(row=>row.provider==='groq')?.models||[]).map(model=>({value:model.id,label:model.name}))} />}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {usageDraft.provider==='groq'?<>
+                <label className="space-y-1">Requests used today<input aria-label="Requests used today" type="number" min="0" step="1" required value={usageDraft.requests} onChange={event=>setUsageDraft({...usageDraft,requests:event.target.value,confirmed:false})} className="w-full rounded-lg border border-[var(--border)] px-3 py-2 bg-[var(--bg-surface)]" /></label>
+                <label className="space-y-1">Tokens used today<input aria-label="Tokens used today" type="number" min="0" step="1" required value={usageDraft.tokens} onChange={event=>setUsageDraft({...usageDraft,tokens:event.target.value,confirmed:false})} className="w-full rounded-lg border border-[var(--border)] px-3 py-2 bg-[var(--bg-surface)]" /></label>
+              </>:<label className="space-y-1">Account-wide Neurons used today<input aria-label="Account-wide Neurons used today" type="number" min="0" step="any" required value={usageDraft.neurons} onChange={event=>setUsageDraft({...usageDraft,neurons:event.target.value,confirmed:false})} className="w-full rounded-lg border border-[var(--border)] px-3 py-2 bg-[var(--bg-surface)]" /></label>}
+            </div>
+            <button type="button" disabled={busy} className="btn-neutral px-3 py-2" onClick={()=>setUsageDraft({...usageDraft,requests:'0',tokens:'0',neurons:'0',confirmed:false})}>I verified no usage today — enter 0</button>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={usageDraft.confirmed} onChange={event=>setUsageDraft({...usageDraft,confirmed:event.target.checked})} />I confirm today's usage is correct and my existing free plan/limits are unchanged.</label>
+            <div className="flex gap-2"><button type="submit" className="btn-maroon px-3 py-2" disabled={busy||!usageValuesValid}>Save today's usage</button><button type="button" className="btn-neutral px-3 py-2" disabled={busy} onClick={()=>setUsageDraft(null)}>Cancel</button></div>
+          </form>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Select value={evidenceProvider} ariaLabel="Remote test provider" onChange={value=>{setError(null);setEvidenceProvider(value as typeof evidenceProvider);setEvidenceModel(remoteState.providers.find(row=>row.provider===value)?.models[0]?.id||"");setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={remoteState.providers.map(row=>({value:row.provider,label:row.label,disabled:!row.configured||!row.models.length}))} /><Select value={evidenceModel} ariaLabel="Remote test model" onChange={value=>{setError(null);setEvidenceModel(value);setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={(remoteState.providers.find(row=>row.provider===evidenceProvider)?.models||[]).map(model=>({value:model.id,label:model.name+(model.ready===false?" · unavailable":"")}))} /></div>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={remoteConsent} onChange={event=>setRemoteConsent(event.target.checked)} />Send one fixed READY prompt to the selected provider.</label>
           <button type="button" className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" disabled={busy||!remoteConsent||!evidenceModel||!remoteState.providers.find(row=>row.provider===evidenceProvider)?.ready||remoteState.providers.find(row=>row.provider===evidenceProvider)?.models.find(model=>model.id===evidenceModel)?.ready===false} onClick={async()=>{setBusy(true);setError(null);setRemoteResult(null);try{setRemoteResult(await api.remoteConnectionCheck({provider:evidenceProvider,model:evidenceModel,consent_remote_processing:remoteConsent}));}catch(err){setError(err instanceof Error?err.message:"Connection check failed");}finally{try{setRemoteState(await api.remoteWorkspace());}catch{setRemoteState(null);}setBusy(false);setRemoteConsent(false);}}}>Check selected model</button>
           {!remoteState.providers.find(row=>row.provider===evidenceProvider)?.ready&&<p role="status" className="text-xs">Connection check is disabled: {providerReadiness(remoteState.providers.find(row=>row.provider===evidenceProvider)!).detail}</p>}
           {remoteState.providers.find(row=>row.provider===evidenceProvider)?.models.find(model=>model.id===evidenceModel)?.error&&<p role="status" className="text-xs">Selected model: {remoteState.providers.find(row=>row.provider===evidenceProvider)?.models.find(model=>model.id===evidenceModel)?.error}</p>}
+          {evidenceProvider==='groq'&&/today|yesterday|observed/i.test(remoteState.providers.find(row=>row.provider==='groq')?.models.find(model=>model.id===evidenceModel)?.error||'')&&<button type="button" disabled={busy} className="btn-neutral px-3 py-2" onClick={()=>beginUsageConfirmation('groq')}>Confirm usage for selected model</button>}
           <p className="text-xs text-[var(--text-muted)]">This button checks connectivity only. For Garak/Promptfoo campaigns, open Authorized research and complete the target scope and permission checks.</p>
           {remoteResult&&<p role="status" className="text-sm">{remoteResult.behavior_check.status} · {remoteResult.model} · {Math.round(remoteResult.request_wall_ms)} ms · connection only</p>}
         </>}
@@ -363,6 +399,7 @@ export function RedTeamPage({
       </details></>)}
       {workspace==='setup'&&<section className="surface-card p-6 space-y-3 text-sm" aria-label="Daily usage setup">
         <h2 className="font-semibold">Daily usage setup</h2>
+        <p>For daily use, open Remote model tests → Confirm today's usage. The UI saves your confirmation immediately; no daily environment edit or restart is needed. The file-based instructions below are an alternative.</p>
         <p>Current UTC date: <code>{new Date().toISOString().slice(0,10)}</code>. Confirm usage in each provider dashboard, including calls from other applications. Enter zero only when verified unused.</p>
         <p><strong>Groq:</strong> In the file named by <code>KLYRO_PROVIDER_LIMITS_FILE</code>, update the selected model's <code>observed_at</code>, <code>requests_used_today</code> and <code>tokens_used_today</code>. Preserve verified RPM/TPM/RPD/TPD limits. Rediscover after saving.</p>
         <p><strong>Cloudflare:</strong> In the private server <code>.env</code>, set <code>CLOUDFLARE_WORKERS_PLAN=free</code>, <code>CLOUDFLARE_USAGE_DATE</code> to today's UTC date and <code>CLOUDFLARE_NEURONS_USED_TODAY</code> to the dashboard total. Reload the backend after changing environment values, then rediscover.</p>

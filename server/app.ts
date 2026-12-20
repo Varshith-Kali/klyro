@@ -4,6 +4,7 @@ import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTO
 import { QuotaBlockedError } from "./provider-quota.ts";
 import {repositoryResult} from './repository-result.ts';
 import {remoteCheckFailure} from './remote-check-error.ts';
+import {confirmDailyUsage} from './daily-usage.ts';
 import { cloudflareStatus, cloudflareLiveModels, runCloudflareBenign } from "./cloudflare-provider.ts";
 import {openRouterStatus,openRouterCatalog,runOpenRouterBenign} from "./openrouter-provider.ts";
 import {assessmentEvidence,runEvidenceConversation} from "./evidence-conversation.ts";
@@ -2398,6 +2399,14 @@ export function createWardenApp(opts: WardenAppOptions) {
   app.get("/api/providers/cloudflare", requireAccess("admin", "run:redteam"), (_req,res)=>res.json(cloudflareStatus()));
   app.get("/api/providers/openrouter",requireAccess("admin","run:redteam"),(_req,res)=>res.json(openRouterStatus()));
   app.get("/api/providers/workspace",requireAccess("admin","run:redteam"),async(_req,res)=>res.json(await remoteWorkspace()));
+  app.post('/api/providers/usage/confirm',requireAccess('admin','run:redteam'),(req,res)=>{
+    try{
+      const principal=(req as ReqWithPrincipal).principal;
+      const result=confirmDailyUsage(req.body||{},principal.username);
+      appendAudit(principal.tenant_id,principal.username,principal.role,'PROVIDER_USAGE_CONFIRM',`${result.provider}/${result.model||'account'}`,200);
+      res.json(result);
+    }catch(error){res.status(409).json({error:scrubSecrets(error instanceof Error?error.message:'Usage confirmation failed')});}
+  });
   app.post("/api/providers/openrouter/usage/refresh",requireAccess("admin","run:redteam"),async(req,res)=>{
     try{
       const result=await refreshOpenRouterUsage(rootDir);
