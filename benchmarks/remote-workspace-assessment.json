@@ -179,5 +179,48 @@
       "latest_code_minimum_cooldown_ms": 60000,
       "latest_code_activation": "PROCESS_RESTART_REQUIRED"
     }
+  },
+  "ui_bootstrap_and_readiness_2026_12_20": {
+    "scope": "REAL_APP_UI_AND_ONE_BENIGN_REMOTE_CHECK_NOT_ADVERSARIAL_ACCURACY",
+    "running_backend_source_sha256": "6f95c3738e05e365bf501ee4aa10dfd29720a42ae0cd827621856dcc5d4f3108",
+    "source_matches": true,
+    "controlled_bootstrap_checks": {
+      "benchmark_request_held_before_dispatch": true,
+      "overview_after_release_desktop_ms": 130.9373,
+      "overview_after_release_tablet_ms": 94.0685
+    },
+    "single_live_ui_observation": {
+      "navigation_to_overview_ms": 449.4953,
+      "saved_qwen_scan": "PASS_26_FILES_2_INFORMATIONAL_FINDINGS",
+      "connection_model": "liquid/lfm-3-1.7b:free",
+      "http_status": 200,
+      "reported_model_matches": true,
+      "finish_reason": "stop",
+      "response": "READY",
+      "request_wall_ms": 915.2599,
+      "reported_tokens": 62,
+      "reported_cost_usd": 0
+    },
+    "validation": {
+      "core_tests_passed": 53,
+      "focused_generated_controls_passed": 17,
+      "ui_states_passed": 40,
+      "ui_page_errors": 0,
+      "ui_overflow_cases": 0,
+      "automated_accessibility_violations": 0,
+      "native_engine_probes_passed": 9
+    },
+    "remaining_limits": [
+      "Groq and Cloudflare require current-day account usage confirmation",
+      "No adversarial accuracy or provider authorization inferred from READY",
+      "One local timing observation is not a throughput or tail-latency benchmark",
+      "Independent corpus and runtime qualification remain NO_GO"
+    ],
+    "evidence": [
+      "evidence/runs/20261220T070121Z/test-instance/instance.raw.txt",
+      "evidence/runs/20261220T070328Z/test-instance/ui-audit.json",
+      "evidence/runs/ui-bootstrap-fix/live-ui.private.json",
+      "evidence/runs/ui-bootstrap-fix/restart.stdout.txt"
+    ]
   }
 }

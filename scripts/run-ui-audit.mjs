@@ -80,6 +80,10 @@ try {
     const overviewBlocked=new Promise(resolve=>{recordOverviewBlocked=resolve;});
     const holdOverview=async route=>{recordOverviewBlocked();await overviewBarrier;await route.continue();};
     await page.route("**/api/overview",holdOverview);
+    let releaseBench;
+    const benchBarrier=new Promise(resolve=>{releaseBench=resolve;});
+    const holdBench=async route=>{await benchBarrier;await route.continue();};
+    await page.route('**/api/bench',holdBench);
     try{
       const loginResponse=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/auth/login");
       await page.getByRole("button", { name: "Sign In", exact: true }).last().click();
@@ -88,8 +92,13 @@ try {
       await Promise.race([overviewBlocked,new Promise((_,reject)=>{overviewWaitTimer=setTimeout(()=>reject(Error("Post-login overview request did not start")),15000);})]);
       await page.getByText(`${process.env.TEST_INSTANCE_USERNAME} · admin`, { exact: true }).waitFor({ state: "visible", timeout: 15000 });
       report.auth_independent_of_overview=true;
-    }finally{clearTimeout(overviewWaitTimer);releaseOverview();await page.unrouteAll({behavior:"wait"});}
-    await waitForScreen(page,"Overview");
+    }finally{clearTimeout(overviewWaitTimer);releaseOverview();}
+    const overviewStarted=performance.now();
+    try{
+      await waitForScreen(page,"Overview");
+      report.overview_independent_of_benchmarks=true;
+      (report.bootstrap_checks||=[]).push({viewport:viewport.name,overview_after_release_ms:performance.now()-overviewStarted,benchmark_request_held_before_dispatch:true});
+    }finally{releaseBench();await page.unrouteAll({behavior:'wait'});}
     await settleUiAnimations(page);
     await page.locator("main").waitFor({ state: "visible", timeout: 20000 });
     const nav = page.locator('nav[aria-label="Primary navigation"] button');

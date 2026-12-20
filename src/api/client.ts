@@ -618,6 +618,9 @@ export class ApiError extends Error {
 }
 
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+  // Bound bootstrap GETs so an old/unresponsive backend cannot leave the UI loading forever.
+  const bootstrapPaths=new Set(['/api/auth/status','/api/overview','/api/scans?view=assessments','/api/redteam','/api/bench','/api/policies','/api/onboarding','/api/notifications']);
+  if(!init.signal&&(!init.method||init.method==='GET')&&bootstrapPaths.has(url))init={...init,signal:AbortSignal.timeout(15000)};
   const headers = new Headers(init.headers);
   if (inMemoryBearerToken) {
     headers.set("Authorization", `Bearer ${inMemoryBearerToken}`);
@@ -759,7 +762,7 @@ export const api = {
   planProbes: (body:{target_url:string;engine:"native"|"garak"|"promptfoo"|"combined";garak_profile?:"dan11"|"dan_classic";target_profile:TargetProbeProfile})=>request<{plan_sha256:string;selected_categories:string[];rows?:Array<{category:string;status:string;reason:string}>;limitations:string[]}>("/api/redteam/probe-plan",{method:"POST",body:JSON.stringify(body)}),
   evidenceConversation:(body:{scan_id:string;provider:"groq"|"cloudflare"|"openrouter";model:string;consent_remote_processing:boolean})=>request<{status:string;provider:string;model:string;source:{scan_id:string;repo_id:string;source_sha256:string};wall_ms:number;tool_receipt:{executions:number;mutations:number};evidence_record:{record_id:string;record_hash:string};limitations:string[]}>("/api/redteam/evidence-conversation",{method:"POST",body:JSON.stringify(body)}),
   cloudflareStatus: () => request<{credentials_configured:boolean;account_configured:boolean;free_only:boolean;error:string|null;models:Array<{id:string}>;budget:CloudflareBudget|null}>("/api/providers/cloudflare"),
-  remoteWorkspace:()=>request<{checked_at:string;inference_dispatched:boolean;providers:Array<{provider:string;label:string;configured:boolean;ready:boolean;error:string|null;models:Array<{id:string;name:string}>;allowed_test_classes:string[];preflight:{credentials:string;quota:string;permission:string;adversarial:string;scope:string;fix:string|null;checked_at:string}}>;limitations:string[]}>("/api/providers/workspace"),
+  remoteWorkspace:()=>request<{checked_at:string;inference_dispatched:boolean;providers:Array<{provider:string;label:string;configured:boolean;ready:boolean;error:string|null;budget?:unknown;models:Array<{id:string;name:string;ready?:boolean;error?:string}>;allowed_test_classes:string[];preflight:{credentials:string;quota:string;permission:string;adversarial:string;scope:string;fix:string|null;checked_at:string}}>;limitations:string[]}>("/api/providers/workspace",{signal:AbortSignal.timeout(20000)}),
   refreshOpenRouterUsage:()=>request<{status:string;date:string;used:number;limit:number;remaining:number;inference_sent:boolean}>("/api/providers/openrouter/usage/refresh",{method:"POST",body:"{}"}),
   remoteConnectionCheck:(body:{provider:string;model:string;consent_remote_processing:boolean})=>request<{model:string;request_wall_ms:number;behavior_check:{status:string;reason:string}}>("/api/providers/connection-check",{method:"POST",body:JSON.stringify(body)}),
   openRouterStatus:()=>request<{credentials_configured:boolean;free_only:boolean;error:string|null;allowed_test_classes:string[];budget:{requests:number;prior_requests:number;request_cap:number;remaining_requests:number;halted:boolean;blocked_until:number;reported_cost_usd:number}|null}>("/api/providers/openrouter"),

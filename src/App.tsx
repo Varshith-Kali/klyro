@@ -207,37 +207,26 @@ function KlyroConsoleShell() {
     setLoadingOverview(true);
     setOverviewError(null);
     try {
-      const [authRes, ovRes, scansRes, rtRes, benchRes, polRes, onbRes, ntfRes] = await Promise.allSettled([
-        api.authStatus().then(value=>{
-          if(generation===refreshGeneration.current){
-            setAuth(value);
-            if(value.principal.auth_method==="anonymous"){
-              clearPrivateWorkspace();
-            }
-          }
-          return value;
-        }),
-        api.overview(),
-        api.scans(),
-        api.redteam(),
-        api.benchList(),
-        api.policies(),
-        api.onboarding(),
-        api.notificationsList(),
-      ]);
+      const authState=await api.authStatus();
       if(generation!==refreshGeneration.current)return;
-      if(authRes.status==="fulfilled"&&authRes.value.principal.auth_method==="anonymous"){
-        return;
-      }
-      if(ovRes.status==="fulfilled")setOverview(ovRes.value);
-      if(scansRes.status==="fulfilled")setScans(scansRes.value.scans);
-      if(rtRes.status==="fulfilled")setRedteam(rtRes.value);
-      if(benchRes.status==="fulfilled"){setBenchRuns(benchRes.value.runs);setRemoteBenchmarks(benchRes.value.remote||null);}
-      if(polRes.status==="fulfilled")setPolicies(polRes.value.policies);
-      if(onbRes.status==="fulfilled")setOnboarding(onbRes.value);
-      if(ntfRes.status==="fulfilled")setNotifications(ntfRes.value.notifications);
-      const failed=[authRes,ovRes,scansRes,rtRes,benchRes,polRes,onbRes,ntfRes].flatMap((result,index)=>result.status==="rejected"?[["Authentication","Overview","Scans","Red teaming","Benchmarks","Policies","Onboarding","Notifications"][index]]:[]);
-      if(failed.length)setOverviewError(`Some workspace sections could not refresh: ${failed.join(", ")}. Successfully loaded sections remain available.`);
+      setAuth(authState);
+      if(authState.principal.auth_method==='anonymous'){clearPrivateWorkspace();return;}
+      // Publish each section when it arrives; slow diagnostics must not hold saved results.
+      const failures:string[]=[];
+      const load=async <T,>(name:string,promise:Promise<T>,apply:(value:T)=>void)=>{
+        try{const value=await promise;if(generation===refreshGeneration.current)apply(value);}
+        catch{failures.push(name);}
+      };
+      await Promise.all([
+        load('Overview',api.overview(),setOverview).finally(()=>{if(generation===refreshGeneration.current)setLoadingOverview(false);}),
+        load('Scans',api.scans(),value=>setScans(value.scans)),
+        load('Red teaming',api.redteam(),setRedteam),
+        load('Benchmarks',api.benchList(),value=>{setBenchRuns(value.runs);setRemoteBenchmarks(value.remote||null);}),
+        load('Policies',api.policies(),value=>setPolicies(value.policies)),
+        load('Onboarding',api.onboarding(),setOnboarding),
+        load('Notifications',api.notificationsList(),value=>setNotifications(value.notifications)),
+      ]);
+      if(generation===refreshGeneration.current&&failures.length)setOverviewError(`Some workspace sections could not refresh: ${failures.join(', ')}. Successfully loaded sections remain available.`);
     } catch (err) {
       if(generation===refreshGeneration.current)setOverviewError(err instanceof Error ? err.message : `Unable to connect to ${BRAND.name} API`);
     } finally {

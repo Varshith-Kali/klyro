@@ -9,7 +9,7 @@ import {providerFailure} from './remote-check-error.ts';
 const GROQ_CHAT_MODELS=["openai/gpt-oss-20b","openai/gpt-oss-120b","qwen/qwen3.8-27b"];
 export async function remoteWorkspace(){
   const rows=await Promise.all(["groq","cloudflare","openrouter"].map(async provider=>{
-    const base={provider,label:provider==="groq"?"Groq":provider==="cloudflare"?"Cloudflare Workers AI":"OpenRouter",models:[] as Array<{id:string;name:string}>,configured:false,ready:false,error:null as string|null,budget:null as unknown,adversarial_allowed:false};
+    const base={provider,label:provider==="groq"?"Groq":provider==="cloudflare"?"Cloudflare Workers AI":"OpenRouter",models:[] as Array<{id:string;name:string;ready?:boolean;error?:string}>,configured:false,ready:false,error:null as string|null,budget:null as unknown,adversarial_allowed:false};
     try{
       if(provider==="openrouter"){
         const status=openRouterStatus();base.configured=status.credentials_configured;base.error=status.error;base.budget=status.budget;
@@ -28,7 +28,20 @@ export async function remoteWorkspace(){
         const body=await response.json() as {data?:Array<{id:string;active?:boolean}>};
         base.models=(body.data||[]).filter(model=>model.active!==false&&GROQ_CHAT_MODELS.includes(model.id)).map(model=>({id:model.id,name:model.id}));
         const failures:string[]=[];
-        base.ready=base.models.some(model=>{let governor:ProviderQuotaGovernor|undefined;try{const limits=readProviderLimits("api.groq.com",model.id);governor=new ProviderQuotaGovernor(process.env.KLYRO_PROVIDER_QUOTA_DB||path.resolve("data/provider-quota.sqlite"));const plan=governor.plan(limits,1024);const ready=plan.max_requests_today>0&&plan.consecutive_429<3&&plan.blocked_until<=Date.now();if(!ready)failures.push(`${model.id}: quota exhausted, halted or cooling down`);return ready;}catch(error){failures.push(`${model.id}: ${error instanceof Error?error.message:'Quota configuration incomplete'}`);return false;}finally{governor?.close();}});
+        base.models=base.models.map(model=>{
+          let governor:ProviderQuotaGovernor|undefined;
+          try{
+            const limits=readProviderLimits('api.groq.com',model.id);
+            governor=new ProviderQuotaGovernor(process.env.KLYRO_PROVIDER_QUOTA_DB||path.resolve('data/provider-quota.sqlite'));
+            const plan=governor.plan(limits,1024);
+            const ready=plan.max_requests_today>0&&plan.consecutive_429<3&&plan.blocked_until<=Date.now();
+            const error=ready?undefined:'Quota exhausted, halted or cooling down';
+            if(error)failures.push(`${model.id}: ${error}`);
+            return {...model,ready,error};
+          }catch(error){const reason=error instanceof Error?error.message:'Quota configuration incomplete';failures.push(`${model.id}: ${reason}`);return {...model,ready:false,error:reason};}
+          finally{governor?.close();}
+        });
+        base.ready=base.models.some(model=>model.ready===true);
         if(!base.ready)base.error=failures.join('; ')||'No reviewed chat models are available in the Groq catalog.';
       }
       if(base.configured&&!base.ready&&!base.error)base.error="Provider budget exhausted, halted or cooling down. Check usage before running a model.";
