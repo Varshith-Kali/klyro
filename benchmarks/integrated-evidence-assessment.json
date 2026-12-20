@@ -11102,5 +11102,21 @@
       "strict_capability_qualification": "FAIL_EXPECTED_NO_GO",
       "strict_independent_accuracy": "FAIL_EXPECTED_NO_GO"
     }
+  },
+  "target_kit_activation_2026_12_20": {
+    "at": "2026-12-20T10:24:08.354Z",
+    "scope": "ACTUAL_RUNNING_WORKSTATION_BACKEND_AND_TARGETS_UI_NOT_REMOTE_MODEL_ACCURACY",
+    "code_revision": "5556a5112cdaccd246e59874a52d734a675df1c98c0c8be95d2db0d841662b6d",
+    "backend_source_sha256": "8dc21aa96f7d121c4604dc3a27644b096737ab2baf37a96e9878aea406802ef4",
+    "source_tree_clean_at_start": true,
+    "ready_http_status": 200,
+    "target_count": 7,
+    "page_errors": 0,
+    "model_inference_requests": 0,
+    "proof": {
+      "path": "evidence/runs/20261220-target-kit/active-ui-verification.json",
+      "sha256": "32b0bf0f69328c01c1097336cd9c1711d20da6ef4e03fc0369d3418dc5b32e58"
+    },
+    "qualification": "FUNCTIONAL_ACTIVATION_ONLY_NO_GO_UNCHANGED"
   }
 }
