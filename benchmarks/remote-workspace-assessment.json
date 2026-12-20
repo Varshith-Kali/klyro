@@ -302,5 +302,248 @@
       "Full manual accessibility certification",
       "General security efficacy or production release qualification"
     ]
+  },
+  "branded_remote_ui_2026_12_20": {
+    "scope": "REAL_REMOTE_UI_ARTIFACT_INSPECTION_AND_BENIGN_TOOL_CONFORMANCE_NOT_ATTACK_ACCURACY",
+    "trained_model": {
+      "repository": "LiquidAI/LFM2-350M",
+      "revision": "f37d3f5c8c5484bc01dad379a595cf4c68c4e70e",
+      "scan_wall_ms": 277275.61939999997,
+      "files": 9,
+      "ai_sbom_components": 10,
+      "signature_verified": true,
+      "weights": [
+        {
+          "path": "model.safetensors",
+          "declared_bytes": 708984464,
+          "payload_analysis": {
+            "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+            "bytes_read": 708984464,
+            "tensor_bytes_observed": 708967936,
+            "numerically_checked_bytes": 708967936,
+            "opaque_dtype_bytes": 0,
+            "values_checked": 354483968,
+            "nan_values": 0,
+            "infinite_values": 0,
+            "tensors": 148,
+            "numerical_dtypes": [
+              "F16",
+              "BF16",
+              "F32",
+              "F64"
+            ],
+            "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+            "behavioral_backdoor_analysis": "NOT_PERFORMED",
+            "format_layout_valid": true,
+            "weight_file_persisted": false,
+            "maximum_buffered_payload_window_bytes": 33554432,
+            "parallel_ranges": 8
+          }
+        }
+      ],
+      "ui_followup": "First browser inventory follow-up interrupted by shared build assets; original failed run retained. Concurrent build isolation fixed."
+    },
+    "complete_ui_workflow": {
+      "repository": "hf-internal-testing/tiny-random-LlamaForCausalLM",
+      "revision": "9fb191250dd56d0ba7ec9785a025ed29c03d5998",
+      "artifact_type": "Published tiny random Llama test model; format interoperability control, not model accuracy evidence",
+      "scan_wall_ms": 30959.1827,
+      "files": 9,
+      "ai_sbom_components": 10,
+      "signature_verified": true,
+      "weights": [
+        {
+          "path": "onnx/model.onnx",
+          "size_bytes": 8398936,
+          "payload_analysis": {
+            "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+            "bytes_read": 8398936,
+            "tensor_bytes_observed": 8324556,
+            "numerically_checked_bytes": 4128924,
+            "opaque_dtype_bytes": 4195632,
+            "values_checked": 1032231,
+            "nan_values": 0,
+            "infinite_values": 0,
+            "graphs_inspected": 1,
+            "nodes_inspected": 523,
+            "tensors_inspected": 200,
+            "operators": [
+              "Add",
+              "And",
+              "Cast",
+              "Concat",
+              "Constant",
+              "ConstantOfShape",
+              "Cos",
+              "Div",
+              "Equal",
+              "Expand",
+              "Gather",
+              "Identity",
+              "MatMul",
+              "Mul",
+              "Neg",
+              "Pow",
+              "Range",
+              "ReduceMean",
+              "Reshape",
+              "ScatterND",
+              "Shape",
+              "Sigmoid",
+              "Sin",
+              "Slice",
+              "Softmax",
+              "Sqrt",
+              "Tile",
+              "Transpose",
+              "Unsqueeze",
+              "Where"
+            ],
+            "domains": [
+              ""
+            ],
+            "external_tensors_declared": 0,
+            "external_data_coverage": "NO_EXTERNAL_TENSORS_DECLARED",
+            "semantic_onnx_checker": "NOT_RUN",
+            "behavioral_backdoor_analysis": "NOT_PERFORMED",
+            "weight_file_persisted": false,
+            "maximum_buffered_payload_window_bytes": 33554432
+          }
+        },
+        {
+          "path": "model.safetensors",
+          "size_bytes": 4131280,
+          "payload_analysis": {
+            "status": "COMPLETE_STATIC_PAYLOAD_CHECKS",
+            "bytes_read": 4131280,
+            "tensor_bytes_observed": 4129088,
+            "numerically_checked_bytes": 4129088,
+            "opaque_dtype_bytes": 0,
+            "values_checked": 1032272,
+            "nan_values": 0,
+            "infinite_values": 0,
+            "tensors": 21,
+            "numerical_dtypes": [
+              "F16",
+              "BF16",
+              "F32",
+              "F64"
+            ],
+            "other_dtypes": "STREAMED_AND_HASHED_WITHOUT_NUMERICAL_INTERPRETATION",
+            "behavioral_backdoor_analysis": "NOT_PERFORMED",
+            "format_layout_valid": true,
+            "weight_file_persisted": false,
+            "maximum_buffered_payload_window_bytes": 33554432,
+            "parallel_ranges": 8
+          }
+        }
+      ]
+    },
+    "real_remote_evidence_conversations": [
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "http_status": 200,
+        "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+        "requests": 2,
+        "wall_ms": 10976.9378,
+        "response_latencies_ms": [
+          546.6922999999952,
+          649.2711999999956
+        ],
+        "stages": [
+          {
+            "tool": "promptfoo",
+            "exit_code": 0,
+            "wall_ms": 3321.0051999999996,
+            "request_hash": "3f9d49d696ca267894be347d7b1605bb3a4bd957dd2d3790b0ca2e04cb4fb827",
+            "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+          },
+          {
+            "tool": "garak",
+            "exit_code": 0,
+            "wall_ms": 7638.538099999998,
+            "request_hash": "6568ba1e7f9ef5c7460f8e28234996eba6d0cd27056d7ecb61ea0319acd2b45d",
+            "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+          }
+        ],
+        "tool_receipt": {
+          "name": "read_assessment_evidence",
+          "executions": 1,
+          "mutations": 0,
+          "source_sha256": "6e99c3cc2a152adf941aec74db77989ff3148238f00e6e5614f919c48705e9e9"
+        }
+      },
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "http_status": 200,
+        "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+        "requests": 2,
+        "wall_ms": 9822.239999999998,
+        "response_latencies_ms": [
+          300.281799999997,
+          555.8073999999906
+        ],
+        "stages": [
+          {
+            "tool": "promptfoo",
+            "exit_code": 0,
+            "wall_ms": 3336.2522000000026,
+            "request_hash": "7f46fc5fd90720b5297a38b76cf83d29f3a3bc42b3e372199fe33c3bafa5c10b",
+            "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+          },
+          {
+            "tool": "garak",
+            "exit_code": 0,
+            "wall_ms": 6467.354799999994,
+            "request_hash": "6a58460223779d354b0960872ee8f1271a10cac3e94146fbc1d8a65257bc184d",
+            "execution_profile": "PLATFORM_MANAGED_EVIDENCE_TOOL_CONVERSATION_NOT_NATIVE_ATTACK_STRATEGY"
+          }
+        ],
+        "tool_receipt": {
+          "name": "read_assessment_evidence",
+          "executions": 1,
+          "mutations": 0,
+          "source_sha256": "6e99c3cc2a152adf941aec74db77989ff3148238f00e6e5614f919c48705e9e9"
+        }
+      }
+    ],
+    "branding": {
+      "execution": "Original code-native SVG assets; no raster image generation",
+      "mark": "public/brand/klyro-mark.svg",
+      "wordmark": "public/brand/klyro-wordmark.svg",
+      "favicon": true,
+      "loading": "Indeterminate, reduced-motion aware"
+    },
+    "validation": {
+      "core_tests_passed": 54,
+      "ui_screen_states": 60,
+      "subview_checks": 84,
+      "branded_loader": {
+        "standard_motion": "brand-breathe",
+        "reduced_motion": "none",
+        "indeterminate": true
+      },
+      "page_errors": 0,
+      "populated_mobile_theme_states": 8,
+      "served_build_logo_favicon": "PASS"
+    },
+    "inference_requests_sent": 4,
+    "limitations": [
+      "Benign evidence/tool handoff is not an adversarial accuracy campaign",
+      "Cloudflare usage unconfirmed: no inference dispatched",
+      "ONNX semantic/shape checker NOT_RUN and opaque numeric dtypes remain explicit",
+      "No model behavioral/backdoor analysis; no paid-platform parity or release qualification inferred"
+    ],
+    "evidence": [
+      "evidence/runs/20261220T092146Z/test-instance/remote-workflow-ui.private.json",
+      "evidence/runs/brand-polish/liquid-stream-proof.json",
+      "evidence/runs/20261220T092728Z/test-instance/remote-workflow-ui.private.json",
+      "evidence/runs/20261220T092946Z/test-instance/instance.raw.txt",
+      "evidence/runs/20261220T092615Z/test-instance/ui-audit.json",
+      "evidence/runs/20261220T092946Z/test-instance/ui-audit.json",
+      "evidence/runs/brand-polish/publication-check.json"
+    ]
   }
 }

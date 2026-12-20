@@ -1,3 +1,4 @@
+import {WorkspaceLoading} from "../components/WorkspaceLoading";
 import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useMemo, useState, useEffect } from "react";
 import {displayOwaspLabel} from "../../shared/owasp.ts";
@@ -199,7 +200,7 @@ export function ScanDetailPage({
   }, [scan, displayFindings, query, severityFilter, sortBy]);
 
   if (loading) {
-    return <div className="surface-card p-10 text-center text-sm text-[var(--text-muted)]">Loading scan record…</div>;
+    return <WorkspaceLoading title="Loading assessment…" detail="Retrieving file coverage, findings and signed evidence."/>;
   }
 
   if (!scan) {

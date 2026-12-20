@@ -95,6 +95,15 @@ try {
       if(viewport.width<640)await page.getByRole('button',{name:'Sign out',exact:true}).waitFor({state:'visible',timeout:15000});
       else await page.getByText(`${process.env.TEST_INSTANCE_USERNAME} · admin`, { exact: true }).waitFor({ state: "visible", timeout: 15000 });
       report.auth_independent_of_overview=true;
+      await page.getByText('Opening your workspace…',{exact:true}).waitFor();
+      const loader=page.locator('.workspace-loading');
+      if(await loader.getAttribute('aria-busy')!=='true'||await loader.locator('.brand-mark').count()!==1)throw Error('Branded loading status missing');
+      const standardMotion=await loader.locator('.brand-loading').evaluate(node=>getComputedStyle(node).animationName);
+      await page.emulateMedia({reducedMotion:'reduce'});
+      const reducedMotion=await loader.locator('.brand-loading').evaluate(node=>getComputedStyle(node).animationName);
+      if(standardMotion!=='brand-breathe'||reducedMotion!=='none')throw Error('Loading animation does not respect reduced motion');
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      report.branded_loader={standard_motion:standardMotion,reduced_motion:reducedMotion,indeterminate:true};
     }finally{clearTimeout(overviewWaitTimer);releaseOverview();}
     const overviewStarted=performance.now();
     try{

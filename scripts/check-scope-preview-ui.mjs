@@ -54,7 +54,7 @@ try {
   assert(crypto.verify(null,Buffer.from(digest),crypto.createPublicKey({key:Buffer.from(proof.verifying_key_hex,'hex'),format:'der',type:'spki'}),Buffer.from(proof.signature_hex,'hex')));
   task.status='PASS';task.signature_verified=true;task.wall_ms=performance.now()-started;
   await page.screenshot({path:path.join(dir,'scope-result-real.png'),fullPage:true});
-  await page.getByRole('button',{name:'Next: review findings and coverage',exact:true}).click();await page.getByLabel('Static security inspection scope',{exact:true}).waitFor({timeout:30000});
+  await page.getByRole('button',{name:'Next: review findings and coverage',exact:true}).click();await page.getByRole('tab',{name:/^Files & coverage/}).click();await page.getByLabel('Static security inspection scope',{exact:true}).waitFor({timeout:30000});
   report.tasks.push({task:'open_saved_coverage_and_findings_next_action',status:'PASS'});
   // Hold an actual authenticated response; do not invent scan data. Signing out
   // must clear local views and prevent that old response restoring private data.

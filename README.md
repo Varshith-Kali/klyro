@@ -25,6 +25,12 @@ Open `http://127.0.0.1:3000`. The launcher checks the native environment, builds
 
 OpenRouter setup is documented in [the free-only configuration guide](INSTALLATION.md#openrouter-free-only-setup). Add `OPENROUTER_API_KEY` privately to `.env`, confirm today's prior usage, and discover eligible models from **AI Red Teaming → Connect model → Discover providers and models**.
 
+## Branding and remote UI verification
+
+The SVG mark and wordmark are in `public/brand/`; the default logo/subtitle are configured in `config/brand.json`. `VITE_BRAND_LOGO_URL` still overrides the logo. Shared loading is indeterminate and respects reduced motion.
+
+For the opt-in real remote workflow, run `bun run test:instance -- --suite=none --ui-remote-workflow --credential-slot=remote-check`. It streams the pinned LiquidAI/LFM2-350M artifact, verifies the AI SBOM export and uses two calls per reviewed Groq model for a Promptfoo/Garak evidence conversation. Current-day verified quotas/credentials must already be configured. It sends real remote traffic and does not grant adversarial permission. `TEST_UI_HUB_TARGET`, `TEST_UI_EVIDENCE_PROVIDER` and `TEST_UI_EVIDENCE_MODELS` select explicit targets; no silent provider/model fallback is performed. The harness uses isolated app data and built assets while retaining the shared quota ledger.
+
 ## Start from the UI
 
 The home page has three workflows and recent assessments. **Review & administration** expands the supporting tools; it is collapsed by default.

@@ -44,6 +44,8 @@ import { CommandPalette, type CommandItem } from "./components/CommandPalette";
 import { NotificationsDrawer } from "./components/NotificationsDrawer";
 import { ShortcutsModal } from "./components/ShortcutsModal";
 import { ToastProvider, useToast } from "./components/ui";
+import {BrandMark} from "./components/BrandMark";
+import {WorkspaceLoading} from "./components/WorkspaceLoading";
 import { BRAND } from "./config/brand";
 
 const BenchPage = React.lazy(() => import("./pages/BenchPage").then((m) => ({ default: m.BenchPage })));
@@ -339,30 +341,13 @@ function KlyroConsoleShell() {
           {/* Brand Header & Pin Toggle */}
           <div className="h-14 px-3 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] overflow-hidden">
             <div className={`${railExpanded ? "flex" : "hidden"} items-center gap-2.5 min-w-0`}>
-              {BRAND.logoUrl ? (
-                <img
-                  src={BRAND.logoUrl}
-                  alt={`${BRAND.name} mark`}
-                  className="w-8 h-8 rounded-xl object-contain border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1 shrink-0"
-                />
-              ) : (
-                <div
-                  className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm tracking-tight text-[#FAF8F5] shrink-0"
-                  style={{
-                    background: "linear-gradient(135deg, #6D0E16 0%, #3F0B0E 100%)",
-                    boxShadow: "inset 0 0 0 1px rgba(240, 201, 124, 0.35)",
-                  }}
-                  aria-hidden="true"
-                >
-                  {BRAND.monogram}
-                </div>
-              )}
+              <BrandMark className="h-9 w-9"/>
               {railExpanded && (
                 <div className="leading-tight min-w-0">
                   <div className="text-[13px] font-bold tracking-tight text-[var(--text-primary)] truncate">
                     {BRAND.name}
                   </div>
-                  <div className="text-[11px] text-[var(--text-muted)] truncate">{BRAND.subtitle}</div>
+                  <div className="text-[11px] text-[var(--text-muted)] truncate" title={BRAND.subtitle}>{BRAND.subtitle}</div>
                 </div>
               )}
             </div>
@@ -437,7 +422,7 @@ function KlyroConsoleShell() {
                   <ExternalLink className="w-3 h-3" />
                 </a>
                 <div className="font-mono text-[10px] text-[var(--text-muted)] truncate">
-                  Zero execution · Signed evidence
+                  Static inspection · Signed evidence
                 </div>
               </div>
             ) : (
@@ -458,7 +443,7 @@ function KlyroConsoleShell() {
         {/* Main Column */}
         <div className="flex-1 flex flex-col min-w-0">
           {/* Sticky Top Bar */}
-          <header className="sticky top-[2px] z-20 h-14 px-4 sm:px-8 border-b border-[var(--border-hairline)] nav-glass flex items-center justify-between gap-4 shrink-0">
+          <header className="workspace-topbar sticky top-[2px] z-20 h-14 px-4 sm:px-8 border-b border-[var(--border-hairline)] nav-glass flex items-center justify-between gap-4 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
@@ -468,19 +453,19 @@ function KlyroConsoleShell() {
               >
                 <Menu className="w-4 h-4" />
               </button>
-              <span className="md:hidden text-xs font-semibold text-[var(--text-primary)] truncate">
+              <span className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] truncate"><span className="md:hidden"><BrandMark className="h-7 w-7"/></span>
                 {currentNav.label}
               </span>
 
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
-                className="hidden sm:inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
+                className="hidden xl:inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5" />
                 <span>Search or jump…</span>
                 <kbd className="ml-4 font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
-                  ⌘K
+                  Ctrl K
                 </kbd>
               </button>
 
@@ -491,7 +476,7 @@ function KlyroConsoleShell() {
                   ) : (
                     <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "var(--sem-success-text)" }} />
                   )}
-                  {isOffline ? "Offline" : overviewError ? "API unreachable" : "Live API"}
+                  {isOffline ? "Offline" : overviewError ? "Some data unavailable" : "Live API"}
                 </span>
                 {toolsTotal > 0 && (
                   <button
@@ -629,7 +614,7 @@ function KlyroConsoleShell() {
                 </div>
               )}
 
-              <React.Suspense key={JSON.stringify(auth?.principal||null)} fallback={<div className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">Loading workspace section…</div>}>
+              <React.Suspense key={JSON.stringify(auth?.principal||null)} fallback={<WorkspaceLoading/>}>
               {screen === "overview" && (
                 <OverviewPage
                   data={overview}
@@ -753,7 +738,7 @@ function KlyroConsoleShell() {
               className="relative w-72 max-w-[85vw] h-full bg-[var(--bg-surface)] border-r border-[var(--border-hairline)] flex flex-col shadow-[var(--shadow-elevated)] animate-fade-in"
             >
               <div className="h-14 px-4 flex items-center justify-between border-b border-[var(--border-hairline)]">
-                <span className="text-sm font-bold text-[var(--text-primary)]">{BRAND.name}</span>
+                <div className="flex items-center gap-2.5"><BrandMark className="h-8 w-8"/><span className="text-sm font-bold text-[var(--text-primary)]">{BRAND.name}</span></div>
                 <button
                   type="button"
                   onClick={() => setMobileDrawerOpen(false)}

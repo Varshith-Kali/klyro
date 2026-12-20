@@ -435,3 +435,21 @@
 .dark { --action-link: #F0C97C; }
 .workflow-icon, .workflow-action:hover { color: var(--action-link); }
 .workflow-card:hover { border-top-color: var(--action-link); }
+
+/* Klyro identity and restrained workspace motion. */
+.brand-mark { filter: drop-shadow(0 2px 3px rgba(63,11,14,.12)); }
+.workspace-topbar { box-shadow: 0 1px 0 rgba(63,11,14,.025); }
+.workspace-loading { overflow: hidden; }
+.brand-loading { animation: brand-breathe 2.4s ease-in-out infinite; }
+.loading-track { height: 3px; background: var(--bg-subtle); border-radius: 999px; overflow: hidden; }
+.loading-track > span { display:block; width:32%; height:100%; background:linear-gradient(90deg,var(--maroon-700),var(--gold-500)); border-radius:inherit; animation: brand-travel 1.8s ease-in-out infinite; }
+.loading-placeholder { border:1px solid var(--border-hairline); border-radius:14px; padding:18px; }
+.loading-placeholder > span { display:block; height:8px; border-radius:6px; background:var(--bg-subtle); width:45%; }
+.loading-placeholder > span + span { margin-top:16px; height:20px; width:72%; }
+.workflow-card:hover .workflow-icon { transform: translateY(-2px); }
+.workflow-icon { transition:transform 180ms ease; }
+.workflow-action > svg { transition:transform 180ms ease; }
+.workflow-action:hover > svg { transform:translateX(3px); }
+@keyframes brand-breathe { 0%,100% {transform:scale(1);opacity:.9} 50% {transform:scale(.95);opacity:1} }
+@keyframes brand-travel { 0% {transform:translateX(-105%)} 100% {transform:translateX(420%)} }
+@media (prefers-reduced-motion:reduce) { .brand-loading,.loading-track > span {animation:none} .loading-track > span {transform:none;width:100%;opacity:.6} .workflow-icon,.workflow-action > svg {transition:none;transform:none!important} }

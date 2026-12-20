@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 252 64" fill="none">
+  <title>Klyro — AI security</title>
+  <defs><linearGradient id="tile" x1="8" y1="4" x2="58" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#861A26"/><stop offset="1" stop-color="#3F0B0E"/></linearGradient></defs>
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#tile)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="17.5" stroke="#F0C97C" stroke-opacity=".38"/>
+  <path d="M18 16H26V28L39 16H49L32 32L49 48H38L26 36V48H18V16Z" fill="#FAF8F5"/>
+  <path d="M39 16H49L41 23H31.5L39 16Z" fill="#F0C97C"/><circle cx="48" cy="47" r="3" fill="#D3A761"/>
+  <g fill="#3F0B0E"><path d="M82 16H88V30L101 16H109L94 32L110 48H102L88 34V48H82Z"/><path d="M116 16H122V48H116Z"/><path d="M128 26H135L142 41L148 26H155L143 54H136L139 47Z"/><path d="M161 26H167V30C170 26 173 25 178 26V32C173 31 168 32 167 37V48H161Z"/><path fill-rule="evenodd" d="M198 25C214 25 214 49 198 49C182 49 182 25 198 25ZM198 31C190 31 190 43 198 43C206 43 206 31 198 31Z"/></g>
+</svg>

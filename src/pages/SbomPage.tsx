@@ -1,3 +1,4 @@
+import {WorkspaceLoading} from "../components/WorkspaceLoading";
 import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useEffect, useRef, useState } from "react";
 import { Download, GitCompare, Package, ShieldAlert, Database } from "lucide-react";
@@ -260,9 +261,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
       </details>)}
       {inventoryMode==='saved'&&<>
       {loading && (
-        <div role="status" className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">
-          Loading the selected scan's AISBOM…
-        </div>
+        <WorkspaceLoading title="Loading model inventory…" detail="Retrieving the selected assessment’s components and provenance."/>
       )}
       {!loading && !detail && !error && selectedId && (
         <div className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">

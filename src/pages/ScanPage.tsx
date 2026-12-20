@@ -161,8 +161,10 @@ export function ScanPage({
           redteam_model: showLiveRedTeam && redteamModel.trim() ? redteamModel.trim() : undefined,
           redteam_max_requests: showLiveRedTeam ? Number(redteamMaxRequests) || 14 : undefined,
         },setAssessmentJob);
-        setHubResult(assessed);
-        setCompletedScan(assessed.scan);
+        // Repository findings are a read-only projection of every persisted file result.
+        const repositoryDetail=await api.scanDetail(assessed.scan.scan_id).catch(()=>assessed.scan);
+        setHubResult({...assessed,scan:repositoryDetail});
+        setCompletedScan(repositoryDetail);
         setLiveStages(assessed.scan.stages);
         setRunning(false);
         onScanComplete();
@@ -286,6 +288,7 @@ export function ScanPage({
 
       <div className="surface-card p-6 space-y-6">
         <AnimatedTabs
+          disabled={running}
           ariaLabel="Model scan source mode"
           value={mode}
           onChange={(next) => {
@@ -314,6 +317,7 @@ export function ScanPage({
                     type="text"
                     value={hubUrl}
                     onChange={(e) => {setHubUrl(e.target.value);setAutoPreview(true);}}
+                    disabled={running}
                     aria-label="Model repository reference"
                   placeholder="https://huggingface.co/sshleifer/tiny-gpt2"
                     className="w-full pl-10 pr-3.5 py-2.5 text-sm font-mono rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
@@ -335,7 +339,7 @@ export function ScanPage({
               <p className="text-xs text-[var(--text-secondary)]">Default: format-aware static security inspection of weights, code, tokenizer/configuration, templates, manifests and shard references. Coverage gaps are listed explicitly. Tensor behavior and learned backdoors require separate evaluation.</p>
               <details className="rounded-xl border border-[var(--border-hairline)] p-4 space-y-4"><summary className="cursor-pointer text-sm font-medium">Customize · {inspectPayload?'Deep scan':verifyPayload?'Integrity extension':'Standard static scan'}</summary>
               {(inspectPayload||verifyPayload)&&<p className="text-xs text-[var(--text-secondary)]">Full transfers run as persisted background jobs with status polling. Run inference tests separately from AI Red Teaming after artifact assessment completes.</p>}
-              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input aria-label="Deep scan" type="checkbox" checked={inspectPayload} onChange={event=>{setInspectPayload(event.target.checked);if(event.target.checked)setVerifyPayload(false);}} />Deep scan — stream supported SafeTensors/ONNX payloads, compute complete digests and inspect supported floating values.</label>
+              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input disabled={running} aria-label="Deep scan" type="checkbox" checked={inspectPayload} onChange={event=>{setInspectPayload(event.target.checked);if(event.target.checked)setVerifyPayload(false);}} />Deep scan — stream supported SafeTensors/ONNX payloads, compute complete digests and inspect supported floating values.</label>
               <p className="text-xs text-[var(--text-muted)]">Weight files are not saved. Other dtypes remain opaque; ONNX runtime/shape validation and behavioral backdoor testing are not performed. Transfer/parser limits apply, with 60 minutes per assessment and 30 minutes per file. Incomplete runs retain their gaps.</p>
               {(inspectPayload||verifyPayload)&&<label className="block text-xs space-y-1">Maximum model data transfer (GiB)<input aria-label="Payload transfer budget in GiB" type="number" min={1} max={512} step={1} value={payloadBudget} onChange={event=>setPayloadBudget(Number(event.target.value))} className="ml-2 w-24 rounded-lg p-2 border border-[var(--border-hairline)]" /><span className="block text-[var(--text-muted)]">Every model byte must cross the network. Set enough for the repository plus metadata; insufficient budgets produce incomplete results. Weight files are not saved locally.</span></label>}
               <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input disabled={inspectPayload} type="checkbox" checked={verifyPayload} onChange={event => setVerifyPayload(event.target.checked)} />Integrity-only extension: verify every SafeTensors payload byte within the transfer budget. Structural coverage stays HEADER_ONLY; this adds a digest, not behavioral detection. Included when Deep scan is enabled.</label>
@@ -566,12 +570,12 @@ export function ScanPage({
             <h2 className="text-base font-semibold break-all">{hubResult.display_name} · {hubResult.model_scan_summary.overall_verdict.toUpperCase()}</h2>
             <p className="text-xs font-mono break-all">Pinned revision {hubResult.resolved_revision}</p>
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div><dt>Confirmed findings</dt><dd className="font-semibold">{hubResult.scan.findings.filter(finding=>findingValidationTier(finding)==='Confirmed').length}</dd></div>
-              <div><dt>Needs review</dt><dd className="font-semibold">{hubResult.scan.findings.filter(finding=>findingValidationTier(finding)==='Needs-review').length}</dd></div>
+              <div><dt>Confirmed findings</dt><dd className="font-semibold">{(hubResult.scan.repository_result?.findings||hubResult.scan.findings).filter(finding=>findingValidationTier(finding)==='Confirmed').length}</dd></div>
+              <div><dt>Needs review</dt><dd className="font-semibold">{(hubResult.scan.repository_result?.findings||hubResult.scan.findings).filter(finding=>findingValidationTier(finding)==='Needs-review').length}</dd></div>
               <div><dt>Coverage status</dt><dd className="font-semibold break-words">{hubResult.scan.hf_repository_scan?.security_scope?.status||'See per-file coverage'}</dd></div>
               <div><dt>SBOM signature</dt><dd className="font-semibold">{hubResult.aisbom.signature_ed25519_hex?'Present · verify export':'Unavailable'}</dd></div>
             </dl>
-            <p className="text-xs text-[var(--text-muted)]">Finding counts describe the saved primary assessment. Static completion is not sandbox verification. Repository advisories describe declared dependencies; deployed packages are not attested.</p>
+            <p className="text-xs text-[var(--text-muted)]">Finding counts combine available persisted file results when the repository projection is available. Review detailed coverage for missing or unresolved results. Static completion is not sandbox verification. Repository advisories describe declared dependencies; deployed packages are not attested.</p>
             <button type="button" onClick={()=>onOpenScan(hubResult.model_scan_summary.primary_scan_id)} className="btn-neutral px-3 py-2 text-xs">Next: review findings and coverage</button>
           </section>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

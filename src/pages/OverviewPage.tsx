@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import {WorkspaceLoading} from "../components/WorkspaceLoading";
 import {WorkspaceStart} from '../components/WorkspaceStart';
 import type {ScanSummary} from '../api/client';
 import {
@@ -72,21 +73,7 @@ export function OverviewPage({
   };
 
   if (loading && !data) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-44 w-full rounded-[20px]" />
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="surface-card p-6 space-y-3">
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className="h-8 w-20" />
-              <Skeleton className="h-3 w-40" />
-            </div>
-          ))}
-        </div>
-      </div>
-    );
+    return <WorkspaceLoading title="Opening your workspace…" detail="Loading your latest assessments. Navigation stays available."/>;
   }
 
   if (error && !data) {

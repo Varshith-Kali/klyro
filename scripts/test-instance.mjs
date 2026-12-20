@@ -25,6 +25,7 @@ const runAssessment = args.includes("--assessment");
 const runOllamaAssessment = args.includes("--ollama-assessment");
 const runEndpointTools = args.includes("--endpoint-tools");
 const runUiWorkflows = args.includes("--ui-workflows");
+const runRemoteWorkflowUi=args.includes('--ui-remote-workflow');
 const runUiAudit = args.includes("--ui-audit");
 const runUiScopePreview=args.includes('--ui-scope-preview');
 const remoteAssessment = args.find(arg => arg.startsWith("--remote-assessment="))?.slice("--remote-assessment=".length);
@@ -37,7 +38,7 @@ const unifiedTargets=args.filter(arg=>arg.startsWith("--hub-unified=")).map(arg=
 const evidenceProvider=args.find(arg=>arg.startsWith("--evidence-provider="))?.slice("--evidence-provider=".length);
 const evidenceModel=args.find(arg=>arg.startsWith("--evidence-model="))?.slice("--evidence-model=".length);
 const remoteUiChecks=args.includes("--remote-ui-checks");
-if(evidenceProvider||remoteUiChecks){
+if(evidenceProvider||remoteUiChecks||runRemoteWorkflowUi){
   if(evidenceProvider&&(!["groq","cloudflare","openrouter"].includes(evidenceProvider)||!evidenceModel||!unifiedTargets.length))throw new Error("Evidence inference opt-in requires an explicit provider, model and pinned unified target.");
   const privateConfig=dotenv.parse(fs.readFileSync(path.join(root,".env")));
   for(const [name,value]of Object.entries(privateConfig))if(name==="GROQ_API_KEY"||name.startsWith("OPENROUTER_")||name.startsWith("CLOUDFLARE_")||["KLYRO_PROVIDER_LIMITS_FILE","KLYRO_PROVIDER_QUOTA_DB"].includes(name)){if(process.env[name]===undefined)process.env[name]=value;}
@@ -218,7 +219,10 @@ try {
 
   const typecheck = await runNode(["node_modules/typescript/bin/tsc", "--noEmit"], process.env, "API_TYPECHECK");
   if (typecheck.code !== 0) throw new Error("API TypeScript check failed; see raw transcript.");
-  const build = await runNode(["node_modules/vite/bin/vite.js", "build"], process.env, "UI_BUILD");
+  // Each run owns its built assets. Concurrent checks must not delete lazy chunks
+  // from another browser session or replace the user's running frontend.
+  const uiBuildDir=path.join(evidenceDir,'ui-build');
+  const build = await runNode(["node_modules/vite/bin/vite.js", "build",'--outDir',uiBuildDir], process.env, "UI_BUILD");
   if (build.code !== 0) throw new Error("Fresh UI build failed; see raw transcript.");
 
   await startPortablePostgres();
@@ -229,8 +233,8 @@ try {
   delete process.env.KLYRO_API_KEY;
   delete process.env.WARDEN_API_KEY;
   warden = createWardenApp({ rootDir: root, dbPath, scanBaseDir: scanDir, redteamAllowlist: ["127.0.0.1", "localhost"] });
-  warden.app.use(express.static(path.join(root, "dist"), { fallthrough: true }));
-  warden.app.get("/{*path}", (_req, res) => res.sendFile(path.join(root, "dist", "index.html")));
+  warden.app.use(express.static(uiBuildDir, { fallthrough: true }));
+  warden.app.get("/{*path}", (_req, res) => res.sendFile(path.join(uiBuildDir, "index.html")));
   server = http.createServer(warden.app);
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -311,6 +315,10 @@ try {
     const workflow = await runNode(["scripts/run-ui-workflows.mjs"], childEnv, "UI_WORKFLOWS");
     if (workflow.code !== 0) throw new Error("UI workflows failed; see raw transcript.");
   }
+  if(runRemoteWorkflowUi){
+    const workflow=await runNode(['scripts/check-remote-workflow-ui.mjs'],childEnv,'REMOTE_WORKFLOW_UI');
+    if(workflow.code!==0)throw Error('Real remote UI workflow failed; retain partial model/provider evidence.');
+  }
 
   if (runUiAudit) {
     const audit = await runNode(["scripts/run-ui-audit.mjs"], childEnv, "UI_AUDIT");
@@ -373,7 +381,7 @@ try {
     if (benchmark.code !== 0) throw new Error("External evidence API benchmark failed; see raw transcript.");
   }
 
-  const result = { status: "PASS", suite: suiteArg, remote_assessment: remoteAssessment || null, ui_audit: runUiAudit, integrated_assessment: runAssessment, endpoint_tools: runEndpointTools, hub_smoke: runHubSmoke, hub_target: hubTarget || null,hub_targets:hubTargets,hub_unified:unifiedTargets, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
+  const result = { status: "PASS", suite: suiteArg, remote_assessment: remoteAssessment || null, ui_audit: runUiAudit, remote_workflow_ui:runRemoteWorkflowUi, integrated_assessment: runAssessment, endpoint_tools: runEndpointTools, hub_smoke: runHubSmoke, hub_target: hubTarget || null,hub_targets:hubTargets,hub_unified:unifiedTargets, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
   fs.writeFileSync(path.join(evidenceDir, "instance-summary.json"), `${JSON.stringify(result, null, 2)}\n`);
   log(`SUMMARY=${JSON.stringify(result)}`);
 } catch (error) {

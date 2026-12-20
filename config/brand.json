@@ -1,9 +1,9 @@
 {
   "name": "Klyro",
   "slug": "klyro",
-  "tagline": "Enterprise AI Security & Evidence Assurance Platform",
+  "tagline": "AI Security",
   "version": "2.1.0",
-  "logoUrl": null,
+  "logoUrl": "/brand/klyro-mark.svg",
   "modules": {
     "assay": {
       "name": "Assay",
