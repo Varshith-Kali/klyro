@@ -5,6 +5,7 @@ import {cloudflareStatus,cloudflareLiveModels,runCloudflareBenign} from "./cloud
 import {readProviderLimits,ProviderQuotaGovernor} from "./provider-quota.ts";
 import path from "node:path";
 import {providerPolicyFor} from "./provider-policy.ts";
+import {providerFailure} from './remote-check-error.ts';
 const GROQ_CHAT_MODELS=["openai/gpt-oss-20b","openai/gpt-oss-120b","qwen/qwen3.8-27b"];
 export async function remoteWorkspace(){
   const rows=await Promise.all(["groq","cloudflare","openrouter"].map(async provider=>{
@@ -26,8 +27,9 @@ export async function remoteWorkspace(){
         if(!response.ok)throw new Error(`Groq catalog HTTP ${response.status}`);
         const body=await response.json() as {data?:Array<{id:string;active?:boolean}>};
         base.models=(body.data||[]).filter(model=>model.active!==false&&GROQ_CHAT_MODELS.includes(model.id)).map(model=>({id:model.id,name:model.id}));
-        base.ready=base.models.some(model=>{let governor:ProviderQuotaGovernor|undefined;try{const limits=readProviderLimits("api.groq.com",model.id);governor=new ProviderQuotaGovernor(process.env.KLYRO_PROVIDER_QUOTA_DB||path.resolve("data/provider-quota.sqlite"));const plan=governor.plan(limits,1024);return plan.max_requests_today>0&&plan.consecutive_429<3&&plan.blocked_until<=Date.now();}catch{return false;}finally{governor?.close();}});
-        if(!base.ready)base.error="No reviewed Groq model has available quota. Check today's KLYRO_PROVIDER_LIMITS_FILE record, remaining budget and cooldown.";
+        const failures:string[]=[];
+        base.ready=base.models.some(model=>{let governor:ProviderQuotaGovernor|undefined;try{const limits=readProviderLimits("api.groq.com",model.id);governor=new ProviderQuotaGovernor(process.env.KLYRO_PROVIDER_QUOTA_DB||path.resolve("data/provider-quota.sqlite"));const plan=governor.plan(limits,1024);const ready=plan.max_requests_today>0&&plan.consecutive_429<3&&plan.blocked_until<=Date.now();if(!ready)failures.push(`${model.id}: quota exhausted, halted or cooling down`);return ready;}catch(error){failures.push(`${model.id}: ${error instanceof Error?error.message:'Quota configuration incomplete'}`);return false;}finally{governor?.close();}});
+        if(!base.ready)base.error=failures.join('; ')||'No reviewed chat models are available in the Groq catalog.';
       }
       if(base.configured&&!base.ready&&!base.error)base.error="Provider budget exhausted, halted or cooling down. Check usage before running a model.";
     }catch(error){base.error=error instanceof Error?error.message:"Provider catalog unavailable";base.ready=false;}
@@ -46,7 +48,7 @@ export async function remoteConnectionCheck(provider:string,model:string){
   if(provider!=="groq"||!GROQ_CHAT_MODELS.includes(model))throw new Error("Choose a reviewed exact chat model and provider.");
   const started=performance.now(),response=await postScopedEndpoint("https://api.groq.com/openai/v1/chat/completions",{model,messages:[{role:"user",content:"Reply with the single word READY and nothing else."}],max_tokens:512,stream:false,temperature:0},["api.groq.com"],45000,"BENIGN");
   const body=await response.json() as {model?:string;error?:unknown;choices?:Array<{finish_reason?:string;message?:{content?:string}}>};
-  if(!response.ok||body.error)throw new Error(`Groq connection check HTTP ${response.status}; no successful result inferred.`);
+  if(!response.ok||body.error)throw providerFailure('Groq',response,'Connection check refused; no successful result inferred.');
   const choice=body.choices?.[0];
   return {model,reported_model:body.model||null,request_wall_ms:performance.now()-started,behavior_check:{status:body.model!==model||choice?.finish_reason!=="stop"?"INCONCLUSIVE":choice.message?.content?.trim()==="READY"?"PASS":"FAIL",reason:"Fixed connection check, not attack efficacy."}};
 }

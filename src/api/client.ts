@@ -187,6 +187,7 @@ export interface ScanDetail {
     signature_ed25519_hex: string;
     key_id: string;
   };
+  repository_result?: {status:string;findings:FindingRecord[];repository_findings_count:number;missing_files:string[];unresolved_files:string[];completed_engine_runs:number;applicable_engine_runs:number;file_count:number;scope:string};
   hf_repository_scan?: {
     repo_id: string;
     resolved_revision: string;
@@ -373,6 +374,7 @@ export interface OverviewPostureBreakdown {
 }
 
 export interface OverviewData {
+  tool_health_state?: 'PENDING'|'CURRENT'|'STALE';
   data_source?: "live_api";
   posture_score: ToolMeasured<number>;
   posture_breakdown?: OverviewPostureBreakdown;
@@ -609,7 +611,7 @@ export async function fetchScanExport(scanId:string,format:string):Promise<Blob>
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, public retryAfterMs=0) {
     super(message);
     this.status = status;
   }
@@ -644,7 +646,9 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
       typeof json === "object" && json !== null && "error" in json
         ? String((json as { error: unknown }).error)
         : `Request failed with HTTP ${resp.status}`;
-    throw new ApiError(resp.status, errMsg);
+    const retry=Number(resp.headers.get('retry-after'));
+    const retryMs=Number.isFinite(retry)&&retry>0?retry*1000:0;
+    throw new ApiError(resp.status, errMsg+(retryMs?` Retry in ${Math.ceil(retryMs/1000)} seconds.`:''),retryMs);
   }
   return json as T;
 }

@@ -164,10 +164,12 @@ export function ScanDetailPage({
     }
   };
 
+  const displayFindings=scan?.repository_result?.findings||scan?.findings||[];
+  const repositoryResult=scan?.repository_result;
   const filteredFindings = useMemo(() => {
     if (!scan) return [];
     const q = query.trim().toLowerCase();
-    return [...scan.findings]
+    return [...displayFindings]
       .filter((f) => {
         if (severityFilter !== "all" && f.severity !== severityFilter) return false;
         if (!q) return true;
@@ -184,7 +186,7 @@ export function ScanDetailPage({
           ? SEV_ORDER[b.severity] - SEV_ORDER[a.severity]
           : a.tool.localeCompare(b.tool),
       );
-  }, [scan, query, severityFilter, sortBy]);
+  }, [scan, displayFindings, query, severityFilter, sortBy]);
 
   if (loading) {
     return <div className="surface-card p-10 text-center text-sm text-[var(--text-muted)]">Loading scan record…</div>;
@@ -313,11 +315,11 @@ export function ScanDetailPage({
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-[var(--text-muted)]">{scan.hf_repository_scan ? `Repository assessment · ${scan.hf_repository_scan.scanned_weight_files.length} weight files inspected` : `Model scan outcome · ${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
             <div className="text-2xl font-semibold uppercase tracking-tight text-[var(--text-primary)]">
-              {scan.consensus.merged_verdict.replace(/_/g, " ")} <span className="text-base font-medium">· Policy {scan.policy_result.verdict}</span>
+              {repositoryResult ? repositoryResult.status.replace(/_/g," ") : scan.consensus.merged_verdict.replace(/_/g, " ")} <span className="text-base font-medium">· {repositoryResult ? "Per-file policy below" : `Policy ${scan.policy_result.verdict}`}</span>
             </div>
-            <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">{explainVerdict(scan.consensus.merged_verdict)}</p>
-            <p className="text-xs text-[var(--text-secondary)]">{explainPolicy(scan.policy_result.verdict)}</p>
-            <p className="text-xs text-[var(--text-secondary)]">Validation: {scan.findings.filter(f=>findingValidationTier(f)==="Confirmed").length} Confirmed · {scan.findings.filter(f=>["Likely","Needs-review"].includes(findingValidationTier(f))).length} need review · {scan.findings.filter(f=>findingValidationTier(f)==="Informational").length} informational. A scanner verdict is separate from independent finding confirmation.</p>
+            <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">{repositoryResult ? `${repositoryResult.file_count} file results combined. ${repositoryResult.unresolved_files.length} files have unresolved verdicts; ${repositoryResult.missing_files.length} stored file results missing. ${repositoryResult.scope}` : explainVerdict(scan.consensus.merged_verdict)}</p>
+            <p className="text-xs text-[var(--text-secondary)]">{repositoryResult ? "UNKNOWN means the file did not receive a reliable clean or malicious verdict. Headers/layout checks and no findings do not establish full model safety. Review each file below." : explainPolicy(scan.policy_result.verdict)}</p>
+            <p className="text-xs text-[var(--text-secondary)]">Validation: {displayFindings.filter(f=>findingValidationTier(f)==="Confirmed").length} Confirmed · {displayFindings.filter(f=>["Likely","Needs-review"].includes(findingValidationTier(f))).length} need review · {displayFindings.filter(f=>findingValidationTier(f)==="Informational").length} informational. A scanner verdict is separate from independent finding confirmation.</p>
             {scan.consensus.merged_verdict === "review" && (
               <div className="text-xs text-sky-700 dark:text-sky-300">
                 REVIEW: non-allowlisted or unusual constructs detected; requires analyst review. Check each finding's validation tier and evidence.
@@ -329,6 +331,7 @@ export function ScanDetailPage({
             <div className="mt-1">Cache: {scan.artifact.cache_hit ? "HIT (tool-version keyed)" : "COLD"}</div>
           </div>
         </div>
+        {repositoryResult&&<p className="text-xs">Original representative file: {scan.artifact.file_name} · {scan.consensus.merged_verdict.toUpperCase()} · Policy {scan.policy_result.verdict}. The following policy reasons apply to this file.</p>}
         <ul className="space-y-1 text-xs text-[var(--text-secondary)] border-t border-[var(--border-hairline)] pt-3">
           {scan.policy_result.reasons.map((r, i) => (
             <li key={i} className="leading-relaxed break-words">
@@ -351,7 +354,7 @@ export function ScanDetailPage({
           <div className="surface-card p-4 min-w-0">
             <div className="text-[11px] font-medium text-[var(--text-muted)]">Model / artifact</div>
             <div className="mt-1 truncate text-sm font-semibold text-[var(--text-primary)]" title={scan.hf_repository_scan?.repo_id||scan.artifact.file_name}>{scan.hf_repository_scan?.repo_id||scan.artifact.file_name}</div>
-            <div className="mt-1 text-[11px] text-[var(--text-secondary)]">{scan.hf_repository_scan ? `Inspected weights: ${formatBytes(scan.hf_repository_scan.scanned_weight_files.reduce((sum,file)=>sum+(file.size_bytes||0),0))}` : `${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
+            <div className="mt-1 text-[11px] text-[var(--text-secondary)]">{scan.hf_repository_scan ? `Declared weight file sizes: ${formatBytes(scan.hf_repository_scan.scanned_weight_files.reduce((sum,file)=>sum+(file.size_bytes||0),0))}` : `${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
             <div className="mt-1 truncate font-mono text-[10px] text-[var(--text-muted)]" title={scan.artifact.source_ref || scan.artifact.sha256}>
               {scan.artifact.source_ref || `${scan.artifact.sha256_kind === "repository_identity" ? "Identity" : "SHA-256"} ${scan.artifact.sha256.slice(0, 16)}…`}
             </div>
@@ -371,20 +374,21 @@ export function ScanDetailPage({
           </div>
           <div className="surface-card p-4 min-w-0">
             <div className="text-[11px] font-medium text-[var(--text-muted)]">Findings</div>
-            <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{scan.findings.length} total</div>
+            <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{displayFindings.length+(repositoryResult?.repository_findings_count||0)} total</div>
+            {!!repositoryResult?.repository_findings_count&&<p className="text-[11px]">{repositoryResult.repository_findings_count} repository consistency findings in the shard index section below; file finding severity counts follow.</p>}
             <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
               {(["critical", "high", "medium", "low", "info"] as Severity[])
-                .map((severity) => `${scan.findings.filter((finding) => finding.severity === severity).length} ${severity}`)
+                .map((severity) => `${displayFindings.filter((finding) => finding.severity === severity).length} ${severity}`)
                 .join(" · ")}
             </div>
           </div>
           <div className="surface-card p-4 min-w-0">
-            <div className="text-[11px] font-medium text-[var(--text-muted)]">Scanner execution</div>
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">{repositoryResult ? "Repository engine runs" : "Scanner execution"}</div>
             <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
-              {scan.consensus.per_tool.filter((tool) => !["tool_unavailable", "not_applicable", "error"].includes(tool.outcome)).length}/{scan.consensus.per_tool.filter(tool=>tool.outcome!=="not_applicable").length} applicable engines completed
+              {repositoryResult ? `${repositoryResult.completed_engine_runs}/${repositoryResult.applicable_engine_runs} engine runs returned a verdict` : `${scan.consensus.per_tool.filter((tool) => !["tool_unavailable", "not_applicable", "error", "unknown"].includes(tool.outcome)).length}/${scan.consensus.per_tool.filter(tool=>tool.outcome!=="not_applicable").length} applicable engines completed`}
             </div>
             <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
-              {scan.consensus.per_tool.filter(tool=>tool.outcome==="not_applicable").length} engines not applicable to this format. {scan.consensus.tools_agreed === null ? "Agreement not measured" : scan.consensus.tools_agreed ? "Executed scanners agree" : "Review scanner disagreement below"}
+              {repositoryResult ? "Unknown and failed runs are excluded from the completed count. Diagnostics below describe the representative file." : `${scan.consensus.per_tool.filter(tool=>tool.outcome==="not_applicable").length} engines not applicable to this format.`} {scan.consensus.tools_agreed === null ? "Agreement not measured" : scan.consensus.tools_agreed ? "Executed scanners agree" : "Review scanner disagreement below"}
             </div>
           </div>
         </div>
@@ -507,7 +511,7 @@ export function ScanDetailPage({
       <details className="surface-card group">
         <summary className="cursor-pointer list-none p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Scanner details</h2>
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Scanner details{repositoryResult?` · ${scan.artifact.file_name}`:''}</h2>
             <p className="mt-1 text-[11px] text-[var(--text-muted)]">Per-tool verdicts, diagnostic messages, and scanner agreement</p>
           </div>
           <span className="text-xs font-mono text-[var(--text-secondary)]">
@@ -563,7 +567,7 @@ export function ScanDetailPage({
         <div className="px-6 py-4 border-b border-[var(--border-hairline)] space-y-3.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Findings ({filteredFindings.length} / {scan.findings.length})
+              Findings ({filteredFindings.length} / {displayFindings.length})
             </h2>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
@@ -713,6 +717,7 @@ export function ScanDetailPage({
                     </td>
                     <td className="px-4 py-3.5 text-[var(--text-primary)] font-medium">
                       <div>{f.title}</div>
+                      {repositoryResult&&f.file_name&&<div className="mt-1 text-[10px] font-mono text-[var(--text-muted)]">{f.file_name}</div>}
                       <div className="text-[11px] text-[var(--text-secondary)]">{findingValidationTier(f)} · {f.blocking_qualified?"Blocking qualification recorded":"Review required; blocking not qualified"}</div>
                       <div className="text-[11px] text-[var(--text-muted)] font-normal mt-0.5">{f.category}</div>
                     </td>

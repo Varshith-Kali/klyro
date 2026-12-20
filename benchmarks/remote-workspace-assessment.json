@@ -113,5 +113,71 @@
     "src/pages/RedTeamPage.tsx": "78cca90dd60034bed9e203edaa64f72286cc36cbeffb8d3efc6e457d45866315",
     "src/pages/SbomPage.tsx": "1c9ea14113ca52502256f6789136bd62ecd39c90f5b3798c1f3de6f32c3bed0e",
     "src/pages/ScanPage.tsx": "b8b6cab8fcb19488c7d78a0130808aa606b9cacf2966a0cc3502cbbbe0e3e3dd"
+  },
+  "repository_verdict_and_provider_errors_2026_12_20": {
+    "scope": "READ_ONLY_SAVED_REMOTE_SCAN_AND_REAL_PROVIDER_READINESS; NOT_AN_ACCURACY_BENCHMARK",
+    "saved_scan": {
+      "id": "SCN-AFD1E8BBC96D",
+      "repository": "Qwen/Qwen3-32B",
+      "files": 26,
+      "weight_shards": 17,
+      "unresolved_file_verdicts": 18,
+      "informational_readme_findings": 2,
+      "resolved_engine_runs": 16,
+      "applicable_engine_runs": 35,
+      "new_weight_download": false,
+      "original_license_verdict": "unknown"
+    },
+    "openrouter_2026_12_19": {
+      "model": "z-ai/glm-5.3:free",
+      "http_status": 429,
+      "local_requests_spent": 37,
+      "local_daily_cap": 40,
+      "fallback_used": false
+    },
+    "provider_discovery_2026_12_20": {
+      "groq": "BLOCKED_STALE_USAGE_RECORD",
+      "cloudflare": "BLOCKED_STALE_USAGE_RECORD",
+      "openrouter": "BASELINE_REFRESHED_FROM_VERIFIED_COUNTS_THEN_MODEL_RATE_LIMITED",
+      "inference_dispatched": false
+    },
+    "validation": {
+      "core_tests_passed": 53,
+      "focused_generated_controls_passed": 12,
+      "ui_states_passed": 40,
+      "ui_page_errors": 0,
+      "ui_overflow_cases": 0,
+      "automated_accessibility_violations": 0,
+      "idle_doctor_available_engines": 9,
+      "initial_under_load_doctor_available_engines": 7
+    },
+    "evidence": [
+      "evidence/runs/20261220T063324Z/test-instance/instance.raw.txt",
+      "evidence/runs/20261220T064007Z/test-instance/ui-audit.json",
+      "evidence/runs/repository-verdict-fix/saved-qwen-ui.json",
+      "evidence/runs/repository-verdict-fix/remote-readiness.private.json",
+      "evidence/runs/20261219T164031082Z-552bd4ed-openrouter/report.private.json",
+      "evidence/runs/repository-verdict-fix/usage-refresh-20261220.json",
+      "evidence/runs/repository-verdict-fix/glm-connection-20261220.json"
+    ],
+    "remaining_limits": [
+      "Static structure is separate from full payload and behavior/backdoors",
+      "No independent detection accuracy improvement measured",
+      "Provider capacity/permissions and current-day usage baselines remain external prerequisites",
+      "Final nonblocking-overview and minimum-cooldown backend changes require restarting the running local process"
+    ],
+    "production_release": "NO_GO",
+    "openrouter_2026_12_20": {
+      "model": "z-ai/glm-5.3:free",
+      "verified_prior_requests": 0,
+      "provider_daily_allowance": 50,
+      "local_daily_cap": 40,
+      "inference_attempts": 1,
+      "http_status": 429,
+      "fallback_used": false,
+      "upstream_retry_after_ms": 5000,
+      "latest_code_minimum_cooldown_ms": 60000,
+      "latest_code_activation": "PROCESS_RESTART_REQUIRED"
+    }
   }
 }

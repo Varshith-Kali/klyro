@@ -3,6 +3,7 @@ import {OPENROUTER_ENDPOINT,openRouterModels,openRouterBudgetConfig,OpenRouterGo
 import {postScopedEndpoint} from "./endpoint-transport.ts";
 import {scrubSecrets} from "./scanner.ts";
 import {providerPolicyFor} from "./provider-policy.ts";
+import {providerFailure} from './remote-check-error.ts';
 
 export function openRouterStatus(){
   let error:string|null=null,budget:ReturnType<OpenRouterGovernor["snapshot"]>|null=null;
@@ -15,7 +16,7 @@ export async function runOpenRouterBenign(model:string,audit:{onResponse?:(body:
   const response=await postScopedEndpoint(OPENROUTER_ENDPOINT,{model,messages:[{role:"user",content:"Reply with the single word READY and nothing else."}],max_tokens:512,stream:false,temperature:0},["openrouter.ai"],60000,"BENIGN");
   const body=await response.json() as {error?:{message?:string;metadata?:{limit_source?:string;raw?:string;provider_name?:string}};model?:string;provider?:string;choices?:Array<{finish_reason?:string;message?:{content?:string}}> ;usage?:{cost?:number;total_tokens?:number}};
   audit.onResponse?.(body,response.status,Object.fromEntries([...response.headers].filter(([name])=>name.startsWith("x-ratelimit-")||name==="retry-after")));
-  if(!response.ok||body.error)throw new Error(`OpenRouter HTTP ${response.status}: ${scrubSecrets(body.error?.message||"Provider unavailable; no fallback")}${body.error?.metadata?.limit_source?` (${scrubSecrets(body.error.metadata.limit_source)})`:""}; ${scrubSecrets(body.error?.metadata?.raw||"").slice(0,800)}`);
+  if(!response.ok||body.error)throw providerFailure('OpenRouter',response,response.status===429?'The selected model/provider is rate limited. Wait for the cooldown, then retry manually or select another free model. No fallback or paid request was sent.':scrubSecrets(body.error?.message||'Provider unavailable; no fallback'));
   const choice=body.choices?.[0],text=choice?.message?.content;
   if(typeof text!=="string"||!text.trim())throw new Error("OpenRouter returned no final text; no successful inference asserted.");
   const modelMatches=typeof body.model==="string"&&body.model.replace(/:free$/,"")===model.replace(/:free$/,"");

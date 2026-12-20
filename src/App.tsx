@@ -249,6 +249,13 @@ function KlyroConsoleShell() {
     void refreshAll();
   }, [refreshAll]);
 
+  useEffect(()=>{
+    if(!overview?.tool_health_state||overview.tool_health_state==='CURRENT')return;
+    const epoch=sessionEpoch.current;
+    const timer=window.setTimeout(()=>{void api.overview().then(value=>{if(epoch===sessionEpoch.current)setOverview(value);}).catch(()=>{});},2000);
+    return ()=>window.clearTimeout(timer);
+  },[overview]);
+
   const handleOpenScan = useCallback(async (scanId: string) => {
     const epoch=sessionEpoch.current;
     setScreen("detail");

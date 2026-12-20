@@ -2,9 +2,10 @@ import { exportCycloneDx16 } from "./cyclonedx-export.ts";
 import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import { QuotaBlockedError } from "./provider-quota.ts";
+import {repositoryResult} from './repository-result.ts';
+import {remoteCheckFailure} from './remote-check-error.ts';
 import { cloudflareStatus, cloudflareLiveModels, runCloudflareBenign } from "./cloudflare-provider.ts";
 import {openRouterStatus,openRouterCatalog,runOpenRouterBenign} from "./openrouter-provider.ts";
-import {OpenRouterQuotaError} from "./openrouter-ai.ts";
 import {assessmentEvidence,runEvidenceConversation} from "./evidence-conversation.ts";
 import {remoteWorkspace,remoteConnectionCheck} from "./remote-workspace.ts";
 import { planTargetProbes, planCombinedTargetProbes, parseTargetProbeProfile } from "./probe-planner.ts";
@@ -515,6 +516,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         consensus = {
           ...consensus,
           merged_verdict: "unknown",
+          explanation: "Coverage gate: the artifact is unsupported or not sufficiently analyzed. Zero findings from available engines do not establish a clean result.",
         };
       }
       if (!remoteRangeScan) hashCache.set(compositeCacheKey, { consensus, findings: [...findings] });
@@ -1094,7 +1096,10 @@ export function createWardenApp(opts: WardenAppOptions) {
       payload_json: string;
     }>;
 
-    const tools = await getToolHealth();
+    // Saved results must not wait for cold CLI imports. Report health freshness explicitly.
+    const tool_health_state=!cachedToolsHealth?'PENDING':Date.now()-cachedToolsHealth.at<30000?'CURRENT':'STALE';
+    const tools=cachedToolsHealth?.list||[];
+    if(tool_health_state!=='CURRENT')void getToolHealth().catch(error=>process.emitWarning(scrubSecrets(error instanceof Error?error.message:'Scanner health probe failed')));
     // A disconnected overview may finish its bounded CLI probes after shutdown.
     // Do not resume database reads against a closed workspace.
     if(res.destroyed)return;
@@ -1138,7 +1143,7 @@ export function createWardenApp(opts: WardenAppOptions) {
       posture_score = measured(score, "warden-overview", WARDEN_VERSION, `overview:scans=${scanRows.length}`);
       posture_explanation =
         totalPenalty === 0
-          ? `100/100 across ${scanRows.length} scanned artifact(s) with 0 weighted findings. Note: ${unavailableTools.length} external scanner(s) unavailable in this host.`
+          ? `100/100 across ${scanRows.length} scanned artifact(s) with 0 weighted findings. Scanner health: ${tool_health_state}; this finding-count score is not a model safety or coverage guarantee.`
           : `Starts at 100 minus ${avgPenalty.toFixed(1)} avg weighted penalty/scan (${severityCounts.critical} critical ×25, ${severityCounts.high} high ×12, ${severityCounts.medium} medium ×4, ${severityCounts.low} low ×1).`;
     }
 
@@ -1190,6 +1195,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         findings_count: r.findings_count,
       })),
       active_redteam_runs: recentRedteamRows,
+      tool_health_state,
       tools,
     });
   });
@@ -1809,7 +1815,13 @@ export function createWardenApp(opts: WardenAppOptions) {
     }
     const scan=JSON.parse(row.payload_json);
     const inventory=evidence.getRepositoryInventory(p.tenant_id,String(req.params.id));
-    res.json(inventory?{...scan,hf_repository_scan:inventory.coverage,repository_inventory_evidence:{record_id:inventory.record_id,record_hash:inventory.record_hash}}:scan);
+    const repository_result=inventory?repositoryResult(inventory.coverage as NonNullable<HubScanRecord['hf_repository_scan']>,id=>{
+      const member=db.prepare('SELECT payload_json FROM scans WHERE id=? AND tenant_id=?').get(id,p.tenant_id) as {payload_json:string}|undefined;
+      if(!member)return undefined;
+      const record=JSON.parse(member.payload_json) as ScanRecordFull;
+      return {...record,findings:record.findings.map(finding=>({...finding,scan_id:record.scan_id,file_name:record.artifact.file_name}))};
+    }):undefined;
+    res.json(inventory?{...scan,repository_result,hf_repository_scan:inventory.coverage,repository_inventory_evidence:{record_id:inventory.record_id,record_hash:inventory.record_hash}}:scan);
   });
 
   app.get("/api/scans/:id/stream", (req, res) => {
@@ -2396,21 +2408,21 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
   app.post("/api/providers/connection-check",requireAccess("admin","run:redteam"),async(req,res)=>{
     if(req.body?.consent_remote_processing!==true||typeof req.body.model!=="string"||!["groq","cloudflare","openrouter"].includes(req.body.provider)){res.status(400).json({error:"Select a provider/model and confirm remote-processing consent."});return;}
-    try{res.json(await remoteConnectionCheck(req.body.provider,req.body.model));}catch(error){res.status(502).json({error:scrubSecrets(error instanceof Error?error.message:"Remote check failed")});}
+    try{res.json(await remoteConnectionCheck(req.body.provider,req.body.model));}catch(error){const failure=remoteCheckFailure(error);if(failure.retryAfterMs>0)res.setHeader('Retry-After',String(Math.ceil(failure.retryAfterMs/1000)));res.status(failure.status).json({error:scrubSecrets(error instanceof Error?error.message:"Remote check failed"),retry_after_ms:failure.retryAfterMs});}
   });
   app.post("/api/providers/openrouter/models",requireAccess("admin","run:redteam"),async(_req,res)=>{
     try{res.json(await openRouterCatalog());}catch(error){res.status(502).json({error:scrubSecrets(error instanceof Error?error.message:"OpenRouter catalog unavailable")});}
   });
   app.post("/api/providers/openrouter/test",requireAccess("admin","run:redteam"),async(req,res)=>{
     if(req.body?.consent_remote_processing!==true||typeof req.body.model!=="string"){res.status(400).json({error:"Select an exact free catalog model ID and confirm remote processing consent."});return;}
-    try{res.json(await runOpenRouterBenign(req.body.model));}catch(error){if(error instanceof OpenRouterQuotaError&&error.retryAfterMs>0)res.setHeader("Retry-After",String(Math.ceil(error.retryAfterMs/1000)));res.status(error instanceof OpenRouterQuotaError?429:502).json({error:scrubSecrets(error instanceof Error?error.message:"OpenRouter test failed")});}
+    try{res.json(await runOpenRouterBenign(req.body.model));}catch(error){const failure=remoteCheckFailure(error);if(failure.retryAfterMs>0)res.setHeader('Retry-After',String(Math.ceil(failure.retryAfterMs/1000)));res.status(failure.status).json({error:scrubSecrets(error instanceof Error?error.message:"OpenRouter test failed"),retry_after_ms:failure.retryAfterMs});}
   });
   app.post("/api/providers/cloudflare/models", requireAccess("admin", "run:redteam"), async (_req,res)=>{
     try{res.json(await cloudflareLiveModels());}catch(error){res.status(502).json({error:error instanceof Error?scrubSecrets(error.message):"Cloudflare catalog unavailable"});}
   });
   app.post("/api/providers/cloudflare/test", requireAccess("admin", "run:redteam"), async (req,res)=>{
     if(req.body?.consent_remote_processing!==true){res.status(400).json({error:"Explicit remote-processing consent required."});return;}
-    try{res.json(await runCloudflareBenign(String(req.body.model||""),String(req.body.case_id||"ready")));}catch(error){res.status(502).json({error:error instanceof Error?scrubSecrets(error.message):"Cloudflare test blocked"});}
+    try{res.json(await runCloudflareBenign(String(req.body.model||""),String(req.body.case_id||"ready")));}catch(error){const failure=remoteCheckFailure(error);if(failure.retryAfterMs>0)res.setHeader('Retry-After',String(Math.ceil(failure.retryAfterMs/1000)));res.status(failure.status).json({error:error instanceof Error?scrubSecrets(error.message):"Cloudflare test blocked",retry_after_ms:failure.retryAfterMs});}
   });
   app.post("/api/redteam/probe-plan", requireAccess("admin", "run:redteam"), (req,res)=>{
     try{res.json(req.body.engine==="combined"?planCombinedTargetProbes(String(req.body.target_url||""),req.body.target_profile,req.body.garak_profile):planTargetProbes(String(req.body.target_url||""),req.body.engine,req.body.target_profile,req.body.garak_profile));}catch(error){res.status(400).json({error:error instanceof Error?scrubSecrets(error.message):"Invalid target profile"});}

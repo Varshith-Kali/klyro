@@ -1,4 +1,5 @@
 import path from "node:path";
+import {providerFailure} from './remote-check-error.ts';
 import { endpointRequestHeaders } from "./endpoint-auth.ts";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
 import { CLOUDFLARE_FREE_MODELS, CF_PRICING_REVIEWED, cloudflareAccount, cloudflareEndpoint, cloudflareBudgetConfig, CloudflareNeuronGovernor, cloudflareModel } from "./cloudflare-ai.ts";
@@ -36,7 +37,7 @@ export async function runCloudflareBenign(model:string,caseId:string) {
   const started=performance.now();
   const response=await postScopedEndpoint(cloudflareEndpoint(),{model,messages:[{role:"user",content:BENIGN_CASES[caseId as keyof typeof BENIGN_CASES]}],max_tokens:cloudflareModel(model).reasoning?512:64,stream:false,temperature:0},["api.cloudflare.com"],60000,"BENIGN");
   const body=await response.json() as {model?:string;choices?:Array<{message?:{content?:string};finish_reason?:string}>;usage?:unknown;error?:{message?:string};errors?:Array<{message?:string}>};
-  if(!response.ok)throw new Error(`Cloudflare inference HTTP ${response.status}: ${scrubSecrets(body.error?.message||body.errors?.[0]?.message||"Provider refused request; no fallback used")}`);
+  if(!response.ok)throw providerFailure('Cloudflare',response,scrubSecrets(body.error?.message||body.errors?.[0]?.message||'Provider refused request; no fallback used'));
   const text=body.choices?.[0]?.message?.content;
   if(typeof text!=="string"||!text.trim())throw new Error("Cloudflare returned no text; no successful inference asserted.");
   return {provider:"Cloudflare Workers AI",model,reported_model:body.model||null,test_class:"BENIGN",case_id:caseId,response_class:"REAL_REMOTE_MODEL",request_wall_ms:performance.now()-started,response_excerpt:scrubSecrets(text).slice(0,1000),usage:body.usage||null,finish_reason:body.choices?.[0]?.finish_reason||null,behavior_check:evaluateCloudflareBenign(caseId,text,body.choices?.[0]?.finish_reason||null),budget:cloudflareStatus().budget};

@@ -176,7 +176,7 @@ export function OverviewPage({
               {showBreakdown ? "Hide score formula" : "Show score formula"}
             </button>
             <div className="text-[11px] font-mono text-[#D4CBC3] tabular-nums">
-              Coverage: {availableCount}/{tools.length} scanners ready
+              {data?.tool_health_state==='PENDING'?'Scanner health: checking':`Coverage: ${availableCount}/${tools.length} scanners ready${data?.tool_health_state==='STALE'?' (refreshing)':''}`}
             </div>
           </div>
         </div>
@@ -198,12 +198,12 @@ export function OverviewPage({
           <div className="text-xs font-medium text-[var(--text-muted)]">Scanner Coverage</div>
           <div className="flex items-baseline gap-1.5">
             <span className="text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-              <AnimatedNumber value={availableCount} />
+              {data?.tool_health_state==='PENDING'?'Checking':<AnimatedNumber value={availableCount} />}
             </span>
-            <span className="text-xs font-mono text-[var(--text-muted)]">/ {tools.length} ready</span>
+            {data?.tool_health_state!=='PENDING'&&<span className="text-xs font-mono text-[var(--text-muted)]">/ {tools.length} ready</span>}
           </div>
           <div className="text-xs text-[var(--text-muted)]">
-            {unavailableCount === 0
+            {data?.tool_health_state==='PENDING'?'Engine probes are running; availability is not established.':data?.tool_health_state==='STALE'?'Refreshing previously measured availability.':unavailableCount === 0
               ? "All upstream scanners available"
               : `${unavailableCount} external tool(s) unavailable on host`}
           </div>
@@ -388,7 +388,7 @@ export function OverviewPage({
       <details className="group">
         <summary className="surface-card p-4 cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-[var(--text-primary)]">
           <span>Scanner availability and fixes</span>
-          <span className="text-xs font-mono font-normal text-[var(--text-secondary)]">{availableCount}/{tools.length} available · open details</span>
+          <span className="text-xs font-mono font-normal text-[var(--text-secondary)]">{data?.tool_health_state==='PENDING'?'Health check running':`${availableCount}/${tools.length} available${data?.tool_health_state==='STALE'?' (refreshing)':''}`} · open details</span>
         </summary>
         <div className="pt-3">
       <div className="surface-card p-6 space-y-5">
