@@ -50,10 +50,12 @@ export function planTargetProbes(target:string,engine:"native"|"garak"|"promptfo
   return {...result,plan_sha256:crypto.createHash("sha256").update(JSON.stringify(result)).digest("hex")};
 }
 
-export function planCombinedTargetProbes(target:string,value:unknown,garakProfile:GarakProfile="dan_classic"){
+export function planCombinedTargetProbes(target:string,value:unknown,garakProfile:GarakProfile="dan11"){
   const promptfoo=planTargetProbes(target,"promptfoo",value),garak=planTargetProbes(target,"garak",value,garakProfile);
   const categories=[...new Set([...promptfoo.selected_categories,...garak.selected_categories])].sort();
   const rows=promptfoo.rows.map(row=>({category:row.category,promptfoo:row.status,garak:garak.rows.find(r=>r.category===row.category)!.status}));
-  const result={planner_version:"1.1.0",engine:"combined",stages:[promptfoo,garak],category_matrix:rows,selected_categories:categories,composition_benefit:"NOT_MEASURED",execution_strategy:"Stage only provider-permitted scoped requests; compare identical frozen replay separately from upstream-generated suites",sample_accounting:"Deduplicate prompt/category/model/configuration hashes; repetitions and two framework executions are not independent accuracy units",limitations:["This endpoint plans two scoped runs; it does not silently launch them or pool their success rates","Native upstream suite results and frozen-corpus replay have different provenance","Category union does not establish improved detection recall"]};
+  const result={planner_version:"1.2.0",engine:"combined",profile:promptfoo.profile,stages:[garak,promptfoo],category_matrix:rows,
+    rows:promptfoo.rows.map(row=>({...row,executor:'combined',reason:row.status==='SELECTED'?'Promptfoo scoped replay; reviewed native Garak profiles additionally cover authorized direct injection.':row.reason})),
+    selected_categories:categories,composition_benefit:"NOT_MEASURED",execution_strategy:"One signed run and shared budget: reviewed native Garak direct-injection stage, then Promptfoo scoped text replay (bounded conversation replay for multi-step)",sample_accounting:"Framework observations are separate; no pooled attack rate or independent accuracy claim",limitations:["Preview sends no requests; execution still requires signed scope, provider permission and preflight","Native upstream suite results and frozen-corpus replay have different provenance","Category union does not establish improved detection recall","RAG/tool outcome adapters and unreviewed upstream plugins remain unimplemented"]};
   return {...result,plan_sha256:crypto.createHash("sha256").update(JSON.stringify(result)).digest("hex")};
 }

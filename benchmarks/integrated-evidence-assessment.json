@@ -11118,5 +11118,562 @@
       "sha256": "32b0bf0f69328c01c1097336cd9c1711d20da6ef4e03fc0369d3418dc5b32e58"
     },
     "qualification": "FUNCTIONAL_ACTIVATION_ONLY_NO_GO_UNCHANGED"
+  },
+  "combined_pipeline_large_models_2026_12_22": {
+    "benchmark_id": "BENCH-COMBINED-LARGE-20261222",
+    "at": "2026-12-22T06:22:53.112Z",
+    "scope": "REAL_REMOTE_BOUNDED_ARTIFACT_AND_SIGNED_AISBOM_UI_PLUS_GENERATED_DUAL_FRAMEWORK_CONTRACTS",
+    "scans": [
+      {
+        "target": "moonshotai/Kimi-K3.1-Pro@c51ef0766d2cef8b78c972f97710245f9866c939",
+        "scan_id": "SCN-0693C63E23A8",
+        "status": "PASS_BOUNDED_SCAN_AND_SIGNED_AISBOM_UI",
+        "inventory_complete": true,
+        "independent_inventory_match": true,
+        "repository_files": 112,
+        "selected_and_inspected": 110,
+        "excluded": 2,
+        "weight_shards": 96,
+        "weight_inspection": "HEADER_LAYOUT_NOT_FULL_PAYLOAD",
+        "repository_bytes": 1561355967261,
+        "bytes_range_read": 138507712,
+        "wall_ms": 125660.9104,
+        "aisbom_components": 110,
+        "signature_verified": true,
+        "security_scope": {
+          "status": "SELECTED_FORMAT_SCOPE_REVIEWED",
+          "inventory_complete": true,
+          "selected_files": 110,
+          "inspected_files": 110,
+          "format_scope_gaps": [],
+          "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+          "detection_guarantee": "NOT_ESTABLISHED",
+          "learned_backdoor_testing": "NOT_PERFORMED"
+        },
+        "findings": 1,
+        "excluded_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "assets/kimi-logo.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "weights_stored": false,
+        "models_executed": false
+      },
+      {
+        "target": "zai-org/GLM-5.3@ba32f8c19c8738e2c57c71798c601d477a7bf844",
+        "scan_id": "SCN-EA52DA79F23E",
+        "status": "PASS_BOUNDED_SCAN_AND_SIGNED_AISBOM_UI",
+        "inventory_complete": true,
+        "independent_inventory_match": true,
+        "repository_files": 156,
+        "selected_and_inspected": 155,
+        "excluded": 1,
+        "weight_shards": 141,
+        "weight_inspection": "HEADER_LAYOUT_NOT_FULL_PAYLOAD",
+        "repository_bytes": 755663689302,
+        "bytes_range_read": 46576715,
+        "wall_ms": 89236.0495,
+        "aisbom_components": 156,
+        "signature_verified": true,
+        "security_scope": {
+          "status": "INCOMPLETE",
+          "inventory_complete": true,
+          "selected_files": 155,
+          "inspected_files": 155,
+          "format_scope_gaps": [
+            {
+              "path": "LICENSE",
+              "reason": "Applicable engine modelaudit failed; inspect complementary engine evidence"
+            }
+          ],
+          "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+          "detection_guarantee": "NOT_ESTABLISHED",
+          "learned_backdoor_testing": "NOT_PERFORMED"
+        },
+        "findings": 1,
+        "excluded_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "weights_stored": false,
+        "models_executed": false
+      },
+      {
+        "target": "MiniMaxAI/MiniMax-M2.5@36f171c15db66576b4b40a4011eb77fe9ac770c2",
+        "scan_id": "SCN-7EC9D68AC78C",
+        "status": "PASS_BOUNDED_SCAN_AND_SIGNED_AISBOM_UI",
+        "inventory_complete": true,
+        "independent_inventory_match": true,
+        "repository_files": 163,
+        "selected_and_inspected": 140,
+        "excluded": 23,
+        "weight_shards": 125,
+        "weight_inspection": "HEADER_LAYOUT_NOT_FULL_PAYLOAD",
+        "repository_bytes": 230163269029,
+        "bytes_range_read": 39411438,
+        "wall_ms": 131231.6662,
+        "aisbom_components": 141,
+        "signature_verified": true,
+        "security_scope": {
+          "status": "SELECTED_FORMAT_SCOPE_REVIEWED",
+          "inventory_complete": true,
+          "selected_files": 140,
+          "inspected_files": 140,
+          "format_scope_gaps": [],
+          "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+          "detection_guarantee": "NOT_ESTABLISHED",
+          "learned_backdoor_testing": "NOT_PERFORMED"
+        },
+        "findings": 2,
+        "excluded_files": [
+          {
+            "path": ".gitattributes",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "docs/sglang_deploy_guide.md",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "docs/sglang_deploy_guide_cn.md",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "docs/tool_calling_guide.md",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "docs/tool_calling_guide_cn.md",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "docs/transformers_deploy_guide.md",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "docs/transformers_deploy_guide_cn.md",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "docs/vllm_deploy_guide.md",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "docs/vllm_deploy_guide_cn.md",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_1.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_10.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_11.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_12.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_2.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_3.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_4.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_5.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_6.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_7.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_8.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/bench_9.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/rl_1.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          },
+          {
+            "path": "figures/rl_2.png",
+            "reason": "not_selected: non_security_asset_or_doc"
+          }
+        ],
+        "weights_stored": false,
+        "models_executed": false
+      }
+    ],
+    "combined_execution": {
+      "default_ui": "BOTH_FRAMEWORKS_NO_SINGLE_ENGINE_CHOICE",
+      "order": [
+        "garak_native_reviewed_DAN",
+        "promptfoo_scoped_replay_or_bounded_conversation"
+      ],
+      "default_garak_profile": "dan11",
+      "opt_in_profile": "dan_classic",
+      "shared": [
+        "signed_scope",
+        "request_token_cost_budget",
+        "provider_permission",
+        "kill_switch"
+      ],
+      "pooled_accuracy": "NOT_ESTABLISHED_NOT_COMPUTED",
+      "validation": "GENERATED_CONTRACTS_NOT_REAL_REMOTE_ATTACKS"
+    },
+    "live_adversarial": {
+      "status": "NOT_RUN",
+      "requests": 0,
+      "reasons": [
+        "No recorded provider adversarial permission",
+        "No current-day usage confirmation",
+        "No eligible Kimi/MiniMax model in reviewed free catalogs"
+      ],
+      "independent_scored_n": 0,
+      "precision": null,
+      "recall": null,
+      "fpr": null,
+      "wilson95": null
+    },
+    "validation": {
+      "full_tests": 404,
+      "full_test_files": 76,
+      "core_tests": 54,
+      "ui_states": 66,
+      "ui_page_errors": 0,
+      "ui_overflow": 0,
+      "ui_axe_violations": 0
+    },
+    "retained_failure": "In-flight validation used mismatched old/new default profile; preserved failed run 20261222T061650Z-d16b9c9e; frozen-source rerun passed",
+    "evidence": [
+      {
+        "path": "evidence/runs/20261220-large-models/ui-results.json",
+        "sha256": "c4c48a748466825f9fd01190bee3ecc1d75324bd5da1dc7887e18dde51a87722"
+      },
+      {
+        "path": "evidence/runs/20261220-large-models/provider-discovery-ui.json",
+        "sha256": "056b0c92e280a2abb8becb96bc0be01f7299f65d0cb31b0c98e8b38d62b8eff5"
+      },
+      {
+        "path": "evidence/runs/20261222T061958Z-e2faf7d0/test-instance/instance.raw.txt",
+        "sha256": "3a28fa858f01484b6530e8a0f5e47427f1ba5d4a88076170aaba0b3ce745972b"
+      },
+      {
+        "path": "evidence/runs/20261222T061338Z-b10b6a4f/test-instance/instance.raw.txt",
+        "sha256": "de4fd3a2d825f8ec448acab547e40bb1d7cb398a26d8e1fb8bc37f88f797fe7b"
+      },
+      {
+        "path": "evidence/runs/20261222T061817Z-c576c303/test-instance/ui-audit.json",
+        "sha256": "ccc74247f71b376aa81258052e5a4e0b75176aa807ec8084d23f57c88e7ba3cc"
+      },
+      {
+        "path": "evidence/runs/20261222T062554Z-f6ada7d0/test-instance/instance.raw.txt",
+        "sha256": "e6463196ee93bea746d43efbdfc5de18f24cb7ef24722d3576e0de864686b74c",
+        "qualification": "FINAL_BACKEND_AND_FINAL_SIMPLIFIED_UI_VALIDATION"
+      },
+      {
+        "path": "evidence/runs/20261222T062940Z-29cac208/test-instance/ui-audit.json",
+        "sha256": "72e46b26a2475341b6d93c0dac231cef30da5abe7156470cafb8bfcba766097e",
+        "qualification": "FINAL_BACKEND_AND_FINAL_SIMPLIFIED_UI_VALIDATION"
+      }
+    ],
+    "release_qualification": "NO_GO_UNCHANGED",
+    "original_labels_modified": false,
+    "original_signatures_modified": false,
+    "additional_corrections": [
+      "Combined runs accept the explicit reviewed Garak profile sent by the UI",
+      "Permission/policy 403 errors do not reopen sign-in",
+      "Failed phase requests reload persisted partial evidence",
+      "Scan UI directs endpoint evaluation to the dedicated combined campaign; legacy Hub API callers remain compatible"
+    ],
+    "retained_environment_failure": "Concurrent Vite build command lock, run 20261222T062554Z-acb0981e; no lock bypass, serialized rerun passed",
+    "source_hash_scope": "LOCAL_WORKSPACE_BYTES_BEFORE_GIT_LINE_ENDING_NORMALIZATION",
+    "source_files": [
+      {
+        "path": "server/redteam-engine.ts",
+        "sha256": "2f2bdf72aea6cf99a3c89be9d9ff67c4f342fa8128dd5317aa8a964050e189bd"
+      },
+      {
+        "path": "server/probe-planner.ts",
+        "sha256": "c745af4353ca920aab067f15ffe94b9c80ddf5b22071c2ce53b68c4cceac40d5"
+      },
+      {
+        "path": "server/scanner.ts",
+        "sha256": "275123eaff207ca1a09d06b29e2cc8e26a5623eff162309b2c19a440173bde91"
+      },
+      {
+        "path": "server/document-artifact.ts",
+        "sha256": "38cc427c67a6ff5d46720c09312d188b1bb9274b047f40b13da4f3804cfa8394"
+      },
+      {
+        "path": "server/app.ts",
+        "sha256": "572b162a2e1be09e84b2af8bf40b170a8cf31301206f2fd47a97eaa46602ff9c"
+      },
+      {
+        "path": "src/pages/RedTeamPage.tsx",
+        "sha256": "fb4902f5eec2fdfbccfa7ab47d3ff8f8fe03d465a1d0e63c7961b56a5616a6e8"
+      },
+      {
+        "path": "src/pages/ScanPage.tsx",
+        "sha256": "75c158690ba230b7efb0fded06eb9d5af025698ca3fa35216e4da2f910a62a72"
+      },
+      {
+        "path": "src/tests/combined_redteam.test.ts",
+        "sha256": "b7af1079e5bf238363bf94d7ab2715dac8a652f5b6d79ca4588ced3a48288540"
+      },
+      {
+        "path": "src/tests/document_artifact.test.ts",
+        "sha256": "72a450db2649c806846a6aa3797a74b04423b7897992fc7efe3558b8a99f2023"
+      }
+    ]
+  },
+  "modelaudit_document_followup_2026_12_22": {
+    "benchmark_id": "BENCH-MODELAUDIT-DOC-20261222",
+    "at": "2026-12-22T06:22:53.122Z",
+    "original_scan_id": "SCN-EA52DA79F23E",
+    "original_outcome": "INCOMPLETE_MODELAUDIT_FLAX_ROUTING_ERROR_ON_LICENSE",
+    "remediation": "Narrow canonical UTF-8 license applicability; known model magic and valid printable pickle are not exempted; no clean verdict inferred",
+    "cache": "Filename-bound identity plus new analysis namespace; historical signed results unchanged",
+    "exact_document_retest": {
+      "at": "2026-12-22T06:13:27.444Z",
+      "source": "zai-org/GLM-5.3@ba32f8c19c8738e2c57c71798c601d477a7bf844/LICENSE",
+      "bytes": 4263,
+      "sha256": "96e1622099fc9d6b70c9760f007d99e66d7497eec636b63c60fe208401e9170c",
+      "result": {
+        "verdict": {
+          "tool": "modelaudit",
+          "tool_version": "modelaudit, version 0.3.0 [analysis-source torch=2.16.0+cpu; sha256=f095d1ac797d4db003216c0fcfe1a5ce3f83e3d5f52d981341e52dcdc209fd2d]",
+          "outcome": "not_applicable",
+          "finding_count": 0,
+          "duration_ms": 0,
+          "command_hash": "6e645cb61a7a6fafa952ab2dff640083e10d6f94145544ff0f2832368ceaabe0",
+          "diagnostic": "Validated UTF-8 license text is not a model serialization. ModelAudit binary routing is not applicable; repository text/range inspection and license inventory remain separate. No clean model verdict is inferred."
+        },
+        "findings": []
+      },
+      "scope": "REAL_PUBLISHER_DOCUMENT_APPLICABILITY_NOT_MODEL_SECURITY_ACCURACY"
+    },
+    "remote_followup": {
+      "target": "zai-org/GLM-5.3@ba32f8c19c8738e2c57c71798c601d477a7bf844",
+      "status": "PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",
+      "scan_id": "SCN-28AFEA8A273B",
+      "wall_ms": 84850.0674,
+      "assessment_wall_ms": 84076.8983,
+      "inventory_complete": true,
+      "independent_inventory_match": true,
+      "file_count": 156,
+      "bytes_read": 46576715,
+      "scanned_weights": 141,
+      "skipped_weights": [],
+      "aisbom_components": 156,
+      "schema_valid": true,
+      "schema_validation_scope": "OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",
+      "unchecked_schema_formats": [
+        "iri-reference",
+        "idn-email"
+      ],
+      "signature_valid": true,
+      "weight_content_coverage_complete": false,
+      "full_payload_requested": false,
+      "tool_execution_gaps": [],
+      "model_weights_saved_locally": false,
+      "live_adversarial_testing": "NOT_RUN_NO_PERMITTED_ENDPOINT",
+      "shard_index_audits": [
+        {
+          "path": "model.safetensors.index.json",
+          "valid": true,
+          "referenced_shards": [
+            "model-00001-of-00141.safetensors",
+            "model-00002-of-00141.safetensors",
+            "model-00003-of-00141.safetensors",
+            "model-00004-of-00141.safetensors",
+            "model-00005-of-00141.safetensors",
+            "model-00006-of-00141.safetensors",
+            "model-00007-of-00141.safetensors",
+            "model-00008-of-00141.safetensors",
+            "model-00009-of-00141.safetensors",
+            "model-00010-of-00141.safetensors",
+            "model-00011-of-00141.safetensors",
+            "model-00012-of-00141.safetensors",
+            "model-00013-of-00141.safetensors",
+            "model-00014-of-00141.safetensors",
+            "model-00015-of-00141.safetensors",
+            "model-00016-of-00141.safetensors",
+            "model-00017-of-00141.safetensors",
+            "model-00018-of-00141.safetensors",
+            "model-00019-of-00141.safetensors",
+            "model-00020-of-00141.safetensors",
+            "model-00021-of-00141.safetensors",
+            "model-00022-of-00141.safetensors",
+            "model-00023-of-00141.safetensors",
+            "model-00024-of-00141.safetensors",
+            "model-00025-of-00141.safetensors",
+            "model-00026-of-00141.safetensors",
+            "model-00027-of-00141.safetensors",
+            "model-00028-of-00141.safetensors",
+            "model-00029-of-00141.safetensors",
+            "model-00030-of-00141.safetensors",
+            "model-00031-of-00141.safetensors",
+            "model-00032-of-00141.safetensors",
+            "model-00033-of-00141.safetensors",
+            "model-00034-of-00141.safetensors",
+            "model-00035-of-00141.safetensors",
+            "model-00036-of-00141.safetensors",
+            "model-00037-of-00141.safetensors",
+            "model-00038-of-00141.safetensors",
+            "model-00039-of-00141.safetensors",
+            "model-00040-of-00141.safetensors",
+            "model-00041-of-00141.safetensors",
+            "model-00042-of-00141.safetensors",
+            "model-00043-of-00141.safetensors",
+            "model-00044-of-00141.safetensors",
+            "model-00045-of-00141.safetensors",
+            "model-00046-of-00141.safetensors",
+            "model-00047-of-00141.safetensors",
+            "model-00048-of-00141.safetensors",
+            "model-00049-of-00141.safetensors",
+            "model-00050-of-00141.safetensors",
+            "model-00051-of-00141.safetensors",
+            "model-00052-of-00141.safetensors",
+            "model-00053-of-00141.safetensors",
+            "model-00054-of-00141.safetensors",
+            "model-00055-of-00141.safetensors",
+            "model-00056-of-00141.safetensors",
+            "model-00057-of-00141.safetensors",
+            "model-00058-of-00141.safetensors",
+            "model-00059-of-00141.safetensors",
+            "model-00060-of-00141.safetensors",
+            "model-00061-of-00141.safetensors",
+            "model-00062-of-00141.safetensors",
+            "model-00063-of-00141.safetensors",
+            "model-00064-of-00141.safetensors",
+            "model-00065-of-00141.safetensors",
+            "model-00066-of-00141.safetensors",
+            "model-00067-of-00141.safetensors",
+            "model-00068-of-00141.safetensors",
+            "model-00069-of-00141.safetensors",
+            "model-00070-of-00141.safetensors",
+            "model-00071-of-00141.safetensors",
+            "model-00072-of-00141.safetensors",
+            "model-00073-of-00141.safetensors",
+            "model-00074-of-00141.safetensors",
+            "model-00075-of-00141.safetensors",
+            "model-00076-of-00141.safetensors",
+            "model-00077-of-00141.safetensors",
+            "model-00078-of-00141.safetensors",
+            "model-00079-of-00141.safetensors",
+            "model-00080-of-00141.safetensors",
+            "model-00081-of-00141.safetensors",
+            "model-00082-of-00141.safetensors",
+            "model-00083-of-00141.safetensors",
+            "model-00084-of-00141.safetensors",
+            "model-00085-of-00141.safetensors",
+            "model-00086-of-00141.safetensors",
+            "model-00087-of-00141.safetensors",
+            "model-00088-of-00141.safetensors",
+            "model-00089-of-00141.safetensors",
+            "model-00090-of-00141.safetensors",
+            "model-00091-of-00141.safetensors",
+            "model-00092-of-00141.safetensors",
+            "model-00093-of-00141.safetensors",
+            "model-00094-of-00141.safetensors",
+            "model-00095-of-00141.safetensors",
+            "model-00096-of-00141.safetensors",
+            "model-00097-of-00141.safetensors",
+            "model-00098-of-00141.safetensors",
+            "model-00099-of-00141.safetensors",
+            "model-00100-of-00141.safetensors",
+            "model-00101-of-00141.safetensors",
+            "model-00102-of-00141.safetensors",
+            "model-00103-of-00141.safetensors",
+            "model-00104-of-00141.safetensors",
+            "model-00105-of-00141.safetensors",
+            "model-00106-of-00141.safetensors",
+            "model-00107-of-00141.safetensors",
+            "model-00108-of-00141.safetensors",
+            "model-00109-of-00141.safetensors",
+            "model-00110-of-00141.safetensors",
+            "model-00111-of-00141.safetensors",
+            "model-00112-of-00141.safetensors",
+            "model-00113-of-00141.safetensors",
+            "model-00114-of-00141.safetensors",
+            "model-00115-of-00141.safetensors",
+            "model-00116-of-00141.safetensors",
+            "model-00117-of-00141.safetensors",
+            "model-00118-of-00141.safetensors",
+            "model-00119-of-00141.safetensors",
+            "model-00120-of-00141.safetensors",
+            "model-00121-of-00141.safetensors",
+            "model-00122-of-00141.safetensors",
+            "model-00123-of-00141.safetensors",
+            "model-00124-of-00141.safetensors",
+            "model-00125-of-00141.safetensors",
+            "model-00126-of-00141.safetensors",
+            "model-00127-of-00141.safetensors",
+            "model-00128-of-00141.safetensors",
+            "model-00129-of-00141.safetensors",
+            "model-00130-of-00141.safetensors",
+            "model-00131-of-00141.safetensors",
+            "model-00132-of-00141.safetensors",
+            "model-00133-of-00141.safetensors",
+            "model-00134-of-00141.safetensors",
+            "model-00135-of-00141.safetensors",
+            "model-00136-of-00141.safetensors",
+            "model-00137-of-00141.safetensors",
+            "model-00138-of-00141.safetensors",
+            "model-00139-of-00141.safetensors",
+            "model-00140-of-00141.safetensors",
+            "model-00141-of-00141.safetensors"
+          ],
+          "missing_shards": [],
+          "extra_shards": [],
+          "inconsistent_paths": [],
+          "findings": []
+        }
+      ],
+      "payload_analysis_summary": {
+        "requested": false,
+        "complete_files": 0,
+        "eligible_files": 141,
+        "total_weight_files": 141,
+        "bytes_streamed": 0,
+        "numerically_checked_bytes": 0,
+        "opaque_dtype_bytes": 0,
+        "behavioral_testing": "NOT_PERFORMED"
+      }
+    },
+    "evidence": [
+      {
+        "path": "evidence/runs/20261222T061558Z-dfb14838/test-instance/unified-b41895ba5431-summary.json",
+        "sha256": "e0296add8feb9a6ca6c8f2dbe2d34ff032a290439df555f1bb528aa93527a60a"
+      }
+    ],
+    "qualification": "FUNCTIONAL_DOCUMENT_ROUTING_NOT_DETECTION_ACCURACY"
   }
 }

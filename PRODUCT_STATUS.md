@@ -1,3 +1,11 @@
+## Latest: combined pipeline and real large-model scans (2026-12-22 UTC)
+
+Safety-test creation now selects Garak and Promptfoo together: native reviewed Garak direct-injection stage, then scoped Promptfoo replay/conversation stages under one budget and signed scope. Framework execution evidence and separate observations are shown; results are not pooled into unqualified accuracy. Failed-stage observations survive, error reports stay errors, and partial attacks require an explicit retest/new run. This does not implement every upstream plugin or missing tool/RAG oracle.
+
+Actual UI scanning and signed AI SBOM verification passed for Kimi K3.1 Pro (110 inspected / 112 inventoried, 96 weight headers, 110 components, 125.7 s), GLM 5.3 (155/156, 141 headers, 156 components, 89.2 s) and the explicitly older MiniMax M2.5 (140/163, 125 headers, 141 components, 131.2 s). Inventories matched publisher metadata. These are bounded structural/configuration inspections, not full tensor or behavioral coverage. A real GLM LICENSE/ModelAudit routing failure was corrected and independently retested in a fresh remote assessment (84.9 s); prior signed failures remain intact. Filename-aware cache keys prevent extension-sensitive analysis reuse.
+
+Hosted adversarial campaigns remain NOT_RUN: no provider approval record and no current-day quota confirmation. GLM 5.3 free was discovered; the reviewed free catalogs did not provide Kimi/MiniMax targets. No benign inference was substituted for attacks. Details, exclusions, license/access constraints and residual gaps: [STATUS.md](STATUS.md); evidence records: `combined_pipeline_large_models_2026_12_22` and `modelaudit_document_followup_2026_12_22` in `benchmarks/integrated-evidence-assessment.json`.
+
 ## Latest: remote target kit and package qualification (2026-12-20 UTC)
 
 The tested UI/backend are active on local port 3000. Actual browser verification passed for all seven registry entries with no page errors; readiness returned 200. Active source revision `5556a51`; activation evidence is recorded separately from remote-model measurements.

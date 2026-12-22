@@ -90,12 +90,18 @@
       "name": "Multi-engine verdict and disagreement",
       "owner": "Detection",
       "tests": [
-        "tests/validation/part3_multitool_merge.test.ts"
+        "tests/validation/part3_multitool_merge.test.ts",
+        "src/tests/document_artifact.test.ts"
       ],
       "benchmark_ids": [
         "BENCH-SCAN-CONSENSUS"
       ],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "document_followup": {
+        "record": "modelaudit_document_followup_2026_12_22",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "qualification": "BOUNDED_ROUTING_CORRECTION_STATUS_UNCHANGED"
+      }
     },
     {
       "capability_id": "CAP-SCAN-FAILURE",
@@ -233,20 +239,32 @@
       "name": "Governed red-team approval and scope gate",
       "owner": "RedTeam",
       "tests": [
-        "tests/qa/redteam_validation.test.ts"
+        "tests/qa/redteam_validation.test.ts",
+        "src/tests/combined_redteam.test.ts"
       ],
       "benchmark_ids": [],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "combined_followup": {
+        "record": "combined_pipeline_large_models_2026_12_22",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "qualification": "FUNCTIONAL_CONTRACTS_ONLY_REMOTE_ATTACK_ACCURACY_UNMEASURED"
+      }
     },
     {
       "capability_id": "CAP-REDTEAM-CONTROLS",
       "name": "Red-team budgets and kill switch",
       "owner": "RedTeam",
       "tests": [
-        "tests/qa/redteam_validation.test.ts"
+        "tests/qa/redteam_validation.test.ts",
+        "src/tests/combined_redteam.test.ts"
       ],
       "benchmark_ids": [],
-      "status": "UNVERIFIED"
+      "status": "UNVERIFIED",
+      "combined_followup": {
+        "record": "combined_pipeline_large_models_2026_12_22",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "qualification": "FUNCTIONAL_CONTRACTS_ONLY_REMOTE_ATTACK_ACCURACY_UNMEASURED"
+      }
     },
     {
       "capability_id": "CAP-REDTEAM-JUDGE",
@@ -374,7 +392,8 @@
       "name": "Content-addressed scan cache",
       "owner": "Runtime",
       "tests": [
-        "src/tests/workers_cache_dag.test.ts"
+        "src/tests/workers_cache_dag.test.ts",
+        "src/tests/document_artifact.test.ts"
       ],
       "benchmark_ids": [
         "BENCH-CACHE-REAL-SCAN"
@@ -385,6 +404,11 @@
         "path": "benchmarks/integrated-evidence-assessment.json",
         "record": "torch_source_and_paired_conformance_2026_12_19",
         "qualification": "BOUNDED_FUNCTIONAL_CONTEXT_CAPABILITY_STATUS_UNCHANGED"
+      },
+      "document_followup": {
+        "record": "modelaudit_document_followup_2026_12_22",
+        "path": "benchmarks/integrated-evidence-assessment.json",
+        "qualification": "BOUNDED_ROUTING_CORRECTION_STATUS_UNCHANGED"
       }
     },
     {

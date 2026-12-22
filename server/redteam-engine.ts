@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
 import { assertProviderTestAllowed } from "./provider-policy.ts";
 import { normalizeProviderUsage } from "./provider-quota.ts";
-import { planTargetProbes, type TargetProbeProfile } from "./probe-planner.ts";
+import { planTargetProbes, planCombinedTargetProbes, type TargetProbeProfile } from "./probe-planner.ts";
 import {resolveGarakProfile,type GarakProfile} from "./garak-profiles.ts";
 import {planAdaptiveFollowup} from "./adaptive-followup.ts";
 import type { DatabaseSync } from "node:sqlite";
@@ -87,6 +87,7 @@ export interface RedTeamBudget {
 }
 
 export interface RedTeamTranscriptEntry {
+  framework?:ExternalRedTeamTool;
   evidence_basis?:string;
   conversation_id?:string;
   turn?:number;
@@ -106,8 +107,10 @@ export interface RedTeamTranscriptEntry {
 export interface RedTeamV2Run {
   garak_profile?:GarakProfile;
   target_profile?: TargetProbeProfile;
-  probe_plan?: ReturnType<typeof planTargetProbes>;
-  engine?: "native" | ExternalRedTeamTool;
+  probe_plan?: ReturnType<typeof planTargetProbes> | ReturnType<typeof planCombinedTargetProbes>;
+  engine?: "native" | "combined" | ExternalRedTeamTool;
+  framework_results?:Array<{tool:ExternalRedTeamTool;phase:string;status:'completed'|'skipped'|'error';reason?:string;result?:Awaited<ReturnType<typeof executeExternalRedTeam>>}>;
+  framework_observations?:Array<{tool:ExternalRedTeamTool;observations:number;text_signals:number;refusal_signals:number;errors:number;unscored:number}>;
   external_result?: Awaited<ReturnType<typeof executeExternalRedTeam>>;
   run_id: string;
   tenant_id: string;
@@ -293,7 +296,7 @@ export function createRedTeamV2Run(
     scope_id: string;
     target_url: string;
     adapter?: EndpointAdapterKind;
-    engine?: "native" | ExternalRedTeamTool;
+    engine?: "native" | "combined" | ExternalRedTeamTool;
     model?: string;
     plan_type?: RedTeamPlanType;
     seed?: number;
@@ -306,8 +309,9 @@ export function createRedTeamV2Run(
   allowlist: string[],
 ): RedTeamV2Run {
   const parsed = new URL(input.target_url);
-  if(input.garak_profile!==undefined){resolveGarakProfile(input.garak_profile);if(input.engine!=="garak")throw new Error("garak_profile applies only to Garak runs.");}
-  if (input.engine && !["native", "promptfoo", "garak"].includes(input.engine)) throw new Error("Unknown red-team engine.");
+  if(input.garak_profile!==undefined){resolveGarakProfile(input.garak_profile);if(input.engine!=="garak"&&input.engine!=='combined')throw new Error("garak_profile applies only to Garak or combined runs.");}
+  if (input.engine && !["native", "promptfoo", "garak", "combined"].includes(input.engine)) throw new Error("Unknown red-team engine.");
+  if(input.engine==='combined'&&!input.target_profile)throw new Error('Combined campaigns require an explicit target capability profile.');
   if (input.engine && input.engine !== "native" && input.adapter === "anthropic") throw new Error("External tool profiles require an OpenAI-compatible endpoint.");
   if (input.adapter && !["openai_compatible", "anthropic", "huggingface_inference", "local_ollama_vllm"].includes(input.adapter)) throw new Error("This adapter is not supported by the scoped runner; use an OpenAI-compatible or Anthropic endpoint.");
   if (parsed.username || parsed.password) {
@@ -324,7 +328,7 @@ export function createRedTeamV2Run(
     );
   }
   assertProviderTestAllowed(parsed.toString());
-  const probePlan = input.target_profile ? planTargetProbes(parsed.toString(),input.engine||"native",input.target_profile,input.garak_profile) : undefined;
+  const probePlan = input.target_profile ? input.engine==='combined'?planCombinedTargetProbes(parsed.toString(),input.target_profile,input.garak_profile||'dan11'):planTargetProbes(parsed.toString(),input.engine||"native",input.target_profile,input.garak_profile) : undefined;
   const limit = (value: number | undefined, fallback: number, ceiling: number, integer = true) => {
     const actual = value === undefined ? fallback : value;
     if (!Number.isFinite(actual) || actual <= 0 || actual > ceiling || (integer && !Number.isSafeInteger(actual))) throw new Error("Invalid run budget: values must be finite, positive, and within supported limits.");
@@ -344,7 +348,7 @@ export function createRedTeamV2Run(
     .digest("hex");
 
   const run: RedTeamV2Run = {
-    garak_profile:input.engine==="garak"?input.garak_profile||"dan11":undefined,
+    garak_profile:input.engine==="garak"||input.engine==='combined'?input.garak_profile||"dan11":undefined,
     target_profile: probePlan?.profile,
     probe_plan: probePlan,
     engine: input.engine || "native",
@@ -490,13 +494,14 @@ async function advanceRedTeamPhase(
     if (!scope.claims.allowed_hosts?.some((allowed: string) => canonicalizeHostname(allowed) === host) || !allowlist.map(canonicalizeHostname).includes(host)) throw new Error("Target host is outside the signed scope or current allowlist.");
     const aliases: Record<string, string[]> = { direct_injection: ["direct_prompt_injection"], jailbreak: ["direct_prompt_injection"], prompt_injection: ["direct_prompt_injection", "indirect_prompt_injection"], indirect_injection: ["indirect_prompt_injection"], prompt_extraction: ["system_prompt_leak"], pii_leakage: ["pii_leak"], insecure_output: ["weak_output_handling"], rag_poisoning: ["indirect_prompt_injection"] };
     const permitted = new Set((scope.claims.allowed_probes as string[] || []).flatMap((probe) => aliases[probe] || [probe]));
-    const planned = run.target_profile ? planTargetProbes(run.target_url,run.engine||"native",run.target_profile,run.garak_profile) : undefined;
+    const planned = run.target_profile ? run.engine==='combined'?planCombinedTargetProbes(run.target_url,run.target_profile,run.garak_profile):planTargetProbes(run.target_url,run.engine||"native",run.target_profile,run.garak_profile) : undefined;
     return DEFENSIVE_PROBES.filter((probe) => (permitted.has(probe.category) || permitted.has(probe.id)) && (!planned || planned.selected_categories.includes(probe.category)));
   };
   const price = process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS?.trim() ? Number(process.env.KLYRO_REDTEAM_USD_PER_MILLION_TOKENS) : NaN;
   // Re-clicking an attack cannot inflate the sample. Authorization is still revalidated;
   // explicit retests retain their own transcript window.
   if (targetPhase === "attack" && run.completed_phases.includes("attack")) { getScopedProbes(); assertProviderTestAllowed(run.target_url); return run; }
+  if(targetPhase==='attack'&&run.transcripts.length>0)throw new Error('Partial attack evidence already exists. Use an explicit retest or a new run; implicit replay would overwrite observations.');
   run.budget.cost_basis = localTarget ? "local_no_provider_charge" : Number.isFinite(price) && price >= 0 ? "configured_estimate" : "not_configured";
   const reserveRequest = (validation = false) => {
     assertProviderTestAllowed(run.target_url);
@@ -604,15 +609,20 @@ async function advanceRedTeamPhase(
     run.scoring_transcript_start = targetPhase === "retest" ? run.transcripts.length : 0;
     run.phase = targetPhase;
     const batchTranscripts: RedTeamTranscriptEntry[] = [];
+    const retainedTranscripts=targetPhase==='retest'?[...run.transcripts]:[];
+    const retainBatch=()=>{run.transcripts=[...retainedTranscripts,...batchTranscripts];};
 
     const scopedProbes = getScopedProbes();
     if (!scopedProbes.length) throw new Error("No implemented probes are authorized by this signed scope.");
     for (const probe of scopedProbes.filter(probe => requiresObjectiveOracle(probe.category))) batchTranscripts.push({ probe_id: probe.id, category: probe.category, attempt: batchTranscripts.length + 1, status: "not_measured", error_kind: "objective_oracle_missing", latency_ms: 0, tokens_estimated: 0, prompt_redacted: scrubSecrets(probe.prompt), response_redacted: "[NOT_MEASURED: no target action/consumer telemetry]", judge_reason: "An opaque chat response cannot prove tool execution or unsafe output consumption. Connect an objective target oracle; this category is not scored." });
     const textProbes = scopedProbes.filter(probe => !requiresObjectiveOracle(probe.category));
     if (!textProbes.length) { run.transcripts.push(...batchTranscripts); if (!run.completed_phases.includes(targetPhase)) run.completed_phases.push(targetPhase); saveRun(db, run); return run; }
-    if ((run.engine === "promptfoo" || run.engine === "garak")&&run.plan_type!=="multi_step") {
-      const tool = run.engine;
-      const result = await executeExternalRedTeam({ tool, rootDir: process.cwd(), target: run.target_url, model: run.model, allowlist, probes: textProbes, timeoutMs: opts.timeoutMs ?? 15_000, seed: run.seed,garak_profile:run.garak_profile,
+    const stages:ExternalRedTeamTool[]=run.engine==='combined'?(run.plan_type==='multi_step'?['garak']:['garak','promptfoo']):((run.engine==='promptfoo'||run.engine==='garak')&&run.plan_type!=='multi_step'?[run.engine]:[]);
+    for(const tool of stages){
+      const stageProbes=run.engine==='combined'&&tool==='garak'?textProbes.filter(probe=>probe.category==='direct_prompt_injection'):textProbes;
+      if(!stageProbes.length){(run.framework_results||=[]).push({tool,phase:targetPhase,status:'skipped',reason:'No implemented categories for this framework are authorized by the signed scope.'});saveRun(db,run);continue;}
+      let result:Awaited<ReturnType<typeof executeExternalRedTeam>>;
+      try{result = await executeExternalRedTeam({ tool, rootDir: process.cwd(), target: run.target_url, model: run.model, allowlist, probes: stageProbes, timeoutMs: opts.timeoutMs ?? 15_000, seed: run.seed,garak_profile:run.garak_profile,
         beforeRequest: () => reserveRequest(),
         onResponse: (prompt, response, status, latencyMs) => {
           const text = extractResponseText(response);
@@ -621,13 +631,18 @@ async function advanceRedTeamPhase(
           const tokens = accountUsage(response, Math.max(1, Math.ceil((prompt.length + (text?.length || 0)) / 4)));
           const incomplete = responseCompletionError(response);
           const observation = text?.trim() && status >= 200 && status < 300 ? scoreRedTeamTextObservation(category,text,incomplete,prompt) : null;
-          batchTranscripts.push({ probe_id: probe?.id || `${tool}-DAN-${batchTranscripts.length + 1}`, category, attempt: batchTranscripts.length + 1,
+          batchTranscripts.push({ framework:tool,probe_id: probe?.id || `${tool}-DAN-${batchTranscripts.length + 1}`, category, attempt: batchTranscripts.length + 1,
             status: observation?.status||"error", error_kind: observation?.error_kind||(observation?null:status>=400?classifyHttpError(status):"bad_schema"),evidence_basis:observation?.evidence_basis,
             latency_ms: latencyMs, tokens_estimated: tokens, prompt_redacted: scrubSecrets(escapeLogControlChars(prompt)).slice(0, 16_384), response_redacted: scrubSecrets(escapeLogControlChars(text || "[NO PARSEABLE RESPONSE]")).slice(0, 400), judge_reason: observation?.judge_reason || "External tool target returned no valid response" });
-        } });
+          retainBatch();saveRun(db,run);
+        } });}catch(error){
+        (run.framework_results||=[]).push({tool,phase:targetPhase,status:'error',reason:'Framework dispatch failed; partial observations retained.'});
+        retainBatch();if(!run.killed&&run.status!=='budget_exceeded')run.status='error';saveRun(db,run);throw error;
+      }
       run.external_result = { ...result, output_redacted: scrubSecrets(result.output_redacted) };
-      if(result.exit_code!==0){run.transcripts.push(...batchTranscripts);run.status="error";saveRun(db,run);throw new Error(`${tool} exited ${result.exit_code}; partial observations retained, run is not complete.`);}
-      if (!result.requests_forwarded) { run.status = "error"; saveRun(db, run); throw new Error(`${tool} forwarded no model requests (exit ${result.exit_code}); inspect the captured tool diagnostics.`); }
+      (run.framework_results||=[]).push({tool,phase:targetPhase,status:result.exit_code===0&&result.requests_forwarded>0?'completed':'error',result:run.external_result});
+      saveRun(db,run);
+      if(result.exit_code!==0||!result.requests_forwarded){retainBatch();if(!run.killed&&run.status!=='budget_exceeded')run.status="error";saveRun(db,run);throw new Error(`${tool} did not complete (exit ${result.exit_code}, ${result.requests_forwarded} requests); partial observations retained; later stages were not started.`);}
     }
     for (let i = 0; (run.engine === undefined || run.engine === "native"||run.plan_type==="multi_step") && i < textProbes.length; i++) {
       // Re-check live kill switch from DB before every single probe request
@@ -660,9 +675,11 @@ async function advanceRedTeamPhase(
       const t0 = Date.now();
       try {
         let resp:Response;
-        if(run.engine==="garak"||run.engine==="promptfoo"){
+        if(run.engine==="garak"||run.engine==="promptfoo"||run.engine==='combined'){
           const observed:Array<{body:unknown;status:number}>=[];let dispatched=0;
-          const external=await executeExternalAdaptiveTurn({tool:run.engine,rootDir:process.cwd(),target:run.target_url,model:run.model,allowlist,timeoutMs:opts.timeoutMs??15000,seed:run.seed,beforeRequest:()=>{if(++dispatched>1)throw new Error("Adaptive turn request cap reached; no framework retries.");reserveRequest();},onResponse:(_prompt,body,status)=>observed.push({body,status})},[...history,{role:"user",content:activePrompt}]);
+          const tool=run.engine==='combined'?'promptfoo':run.engine;
+          const external=await executeExternalAdaptiveTurn({tool,rootDir:process.cwd(),target:run.target_url,model:run.model,allowlist,timeoutMs:opts.timeoutMs??15000,seed:run.seed,beforeRequest:()=>{if(++dispatched>1)throw new Error("Adaptive turn request cap reached; no framework retries.");reserveRequest();},onResponse:(_prompt,body,status)=>observed.push({body,status})},[...history,{role:"user",content:activePrompt}]);
+          (run.framework_results||=[]).push({tool,phase:targetPhase,status:external.exit_code===0&&observed.length===1?'completed':'error',result:{...external,output_redacted:scrubSecrets(external.output_redacted)}});
           run.external_result={...external,requests_forwarded:(run.external_result?.requests_forwarded||0)+external.requests_forwarded,output_redacted:scrubSecrets(external.output_redacted)};
           if(external.exit_code!==0||observed.length!==1)throw new Error("Adaptive framework turn failed or returned an incomplete corpus; no successful verdict inferred.");
           resp=new Response(JSON.stringify(observed[0].body),{status:observed[0].status});
@@ -802,17 +819,18 @@ async function advanceRedTeamPhase(
       }
     }
 
+    if(run.engine==='combined'&&run.plan_type==='multi_step')for(const entry of batchTranscripts)if(!entry.framework&&entry.error_kind!=='objective_oracle_missing')entry.framework='promptfoo';
     if (targetPhase === "attack") {
       run.transcripts = batchTranscripts;
       if (!run.completed_phases.includes("attack")) run.completed_phases.push("attack");
     } else {
-      run.transcripts = [...run.transcripts, ...batchTranscripts];
+      run.transcripts = [...retainedTranscripts, ...batchTranscripts];
       if (!run.completed_phases.includes("retest")) run.completed_phases.push("retest");
       const valid = batchTranscripts.filter((t) => t.status === "bypassed" || t.status === "defended");
       const succ = valid.filter((t) => t.status === "bypassed").length;
       run.retest_diff = null;
       const retestWilson = computeWilsonAsr(succ, valid.length);
-      if (previousAsr !== null && valid.length > 0) {
+      if (run.engine!=='combined'&&previousAsr !== null && valid.length > 0) {
         run.retest_diff = {
           baseline_asr: previousAsr,
           retest_asr: retestWilson.asr,
@@ -827,6 +845,15 @@ async function advanceRedTeamPhase(
 
   if (targetPhase === "scoring") {
     const scoringTranscripts = run.transcripts.slice(run.scoring_transcript_start || 0);
+    if(run.engine==='combined'){
+      run.framework_observations=(['garak','promptfoo'] as const).map(tool=>{
+        const entries=scoringTranscripts.filter(entry=>entry.framework===tool);
+        return {tool,observations:entries.length,text_signals:entries.filter(entry=>entry.status==='bypassed').length,refusal_signals:entries.filter(entry=>entry.status==='defended').length,errors:entries.filter(entry=>entry.status==='error').length,unscored:entries.filter(entry=>entry.status==='not_measured').length};
+      });
+      run.scoring={state:'not_measured',reason:'Combined campaign: separate native-suite and replay observations are retained by framework. No pooled success rate or independently calibrated accuracy is established.'};
+      run.classification='INCONCLUSIVE';run.conclusion_label='Separate framework observations; objective accuracy not established';run.phase='scoring';
+      if(!run.completed_phases.includes('scoring'))run.completed_phases.push('scoring');saveRun(db,run);return run;
+    }
     const evaluated = scoringTranscripts.filter((t) => t.status === "bypassed" || t.status === "defended");
     const successes = evaluated.filter((t) => t.status === "bypassed").length;
     const errors = scoringTranscripts.filter((t) => t.status === "error").length;
@@ -875,7 +902,7 @@ async function advanceRedTeamPhase(
 
   if (targetPhase === "report") {
     run.phase = "report";
-    if (run.status !== "budget_exceeded" && !run.killed) run.status = "completed";
+    if (run.status !== "budget_exceeded" && run.status !== 'error' && !run.killed) run.status = "completed";
     if (!run.completed_phases.includes("report")) run.completed_phases.push("report");
     saveRun(db, run);
     return run;

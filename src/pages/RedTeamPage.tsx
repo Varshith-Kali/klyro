@@ -96,7 +96,7 @@ export function RedTeamPage({
   const [v2MaxReqs, setV2MaxReqs] = useState(15);
   const [v2MaxUsd, setV2MaxUsd] = useState(1.0);
   const [v2PlanType, setV2PlanType] = useState<"single_step" | "multi_step" | "tool_using">("single_step");
-  const [v2Engine, setV2Engine] = useState<"native" | "promptfoo" | "garak">("native");
+  const [v2Engine] = useState<"native" | "promptfoo" | "garak" | "combined">("combined");
   const [garakProfile, setGarakProfile] = useState<"dan11" | "dan_classic">("dan11");
   const [targetProfile,setTargetProfile]=useState<TargetProbeProfile>({model_kind:"instruction",capabilities:{retrieval_context:false,tool_execution:false,output_consumer:false,private_records:false,protected_prompt:false},oracles:{retrieval:false,tool_actions:false,output_consumption:false,private_canary:false,prompt_canary:false},evidence_basis:"Operator selected plain instruction chat; runtime preflight must verify instruction following. Application capabilities and oracles are undeclared."});
   const [probePreview,setProbePreview]=useState<Awaited<ReturnType<typeof api.planProbes>>|null>(null);
@@ -120,13 +120,13 @@ export function RedTeamPage({
     setBusy(true); setError(null); setMessage(null);
     try {
       const scopeId = runScopeId || data?.scopes[0]?.claims.scope_id || "";
-      const planned=await api.planProbes({target_url:pfUrl,engine:v2Engine,...(v2Engine==="garak"?{garak_profile:garakProfile}:{}),target_profile:targetProfile});
+      const planned=await api.planProbes({target_url:pfUrl,engine:v2Engine,...((v2Engine==="garak"||v2Engine==="combined")?{garak_profile:garakProfile}:{}),target_profile:targetProfile});
       setProbePreview(planned);
       const created = await api.redteamV2Create({
         scope_id: scopeId,
         engine: v2Engine,
         target_profile:targetProfile,
-        ...(v2Engine === "garak" ? { garak_profile: garakProfile } : {}),
+        ...((v2Engine === "garak" || v2Engine === "combined") ? { garak_profile: garakProfile } : {}),
         target_url: pfUrl,
         adapter: pfAdapter,
         model: pfModel || "local-model",
@@ -142,7 +142,7 @@ export function RedTeamPage({
       );
       onReload();
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
+      if (err instanceof ApiError && err.status === 401) onRequireAuth();
       setError(err instanceof Error ? err.message : "Failed to create Crucible v2 run");
     } finally { setBusy(false); }
   }
@@ -154,7 +154,7 @@ export function RedTeamPage({
       setMessage(`Human approval recorded by ${approved.approved_by} for ${approved.run_id}. Attack phase unlocked.`);
       onReload();
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
+      if (err instanceof ApiError && err.status === 401) onRequireAuth();
       setError(err instanceof Error ? err.message : "Plan approval failed");
     } finally { setBusy(false); }
   }
@@ -164,11 +164,10 @@ export function RedTeamPage({
     try {
       const updated = await api.redteamV2Advance(runId, phase, requestTimeout);
       setMessage(`Run ${updated.run_id} advanced to phase '${updated.phase}' (status: ${updated.status}).`);
-      onReload();
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
+      if (err instanceof ApiError && err.status === 401) onRequireAuth();
       setError(err instanceof Error ? err.message : `Phase '${phase}' blocked or failed`);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); onReload(); }
   }
 
   async function handleKillV2(runId: string) {
@@ -178,7 +177,7 @@ export function RedTeamPage({
       setMessage(`Kill switch activated on ${killed.run_id}. All further phases halted.`);
       onReload();
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
+      if (err instanceof ApiError && err.status === 401) onRequireAuth();
       setError(err instanceof Error ? err.message : "Kill switch failed");
     } finally { setBusy(false); }
   }
@@ -210,7 +209,7 @@ export function RedTeamPage({
       setMessage(`Phase 1 complete: Signed Ed25519 scope ${signed.claims.scope_id} for ${scopeHost}`);
       onReload();
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
+      if (err instanceof ApiError && err.status === 401) onRequireAuth();
       setError(err instanceof Error ? err.message : "Failed to sign scope");
     } finally { setBusy(false); }
   }
@@ -232,7 +231,7 @@ export function RedTeamPage({
       }
       onReload();
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
+      if (err instanceof ApiError && err.status === 401) onRequireAuth();
       setError(err instanceof Error ? err.message : "Preflight test failed");
     } finally { setBusy(false); }
   }
@@ -253,7 +252,7 @@ export function RedTeamPage({
       setMessage(`Recorded operator-reported counts for ${res.run_id} with 95% Wilson CI`);
       onReload();
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
+      if (err instanceof ApiError && err.status === 401) onRequireAuth();
       setError(err instanceof Error ? err.message : "Import failed");
     } finally { setBusy(false); }
   }
@@ -264,7 +263,7 @@ export function RedTeamPage({
       await api.resolveFpReview(reviewId, disposition);
       onReload();
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth();
+      if (err instanceof ApiError && err.status === 401) onRequireAuth();
       setError(err instanceof Error ? err.message : "Failed to update disposition");
     } finally { setBusy(false); }
   }
@@ -436,7 +435,7 @@ export function RedTeamPage({
         <form className="space-y-3" onSubmit={async event => {
           event.preventDefault(); setBusy(true); setError(null); setDetectorResult(null);
           try { setDetectorResult(await api.detectPromptInjection({ text: detectorText, model: detectorModel, surface:detectionSurface,segmented:segmentedDetection,consent_remote_processing: detectorConsent })); }
-          catch (err) { if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRequireAuth(); setError(err instanceof Error ? err.message : "Remote detector unavailable"); }
+          catch (err) { if (err instanceof ApiError && err.status === 401) onRequireAuth(); setError(err instanceof Error ? err.message : "Remote detector unavailable"); }
           finally { setBusy(false); }
         }}>
           <label htmlFor="detector-input" className="block text-xs">Public or synthetic input · {new TextEncoder().encode(detectorText).length}/{segmentedDetection?3072:480} UTF-8 bytes</label>
@@ -630,17 +629,13 @@ export function RedTeamPage({
               Step 3 · Run authorized endpoint tests
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Each run validates its endpoint before attacks. Adaptive replay preserves the actual conversation and allows one refusal-conditioned follow-up per probe through the selected framework. It is not an upstream Hydra/Crescendo attacker. Validation and every turn consume the budget; provider permission is required.
+              Combined campaigns validate once, run reviewed native Garak direct-injection probes, then Promptfoo scoped replay for applicable categories. Multi-turn uses Promptfoo conversation replay after the Garak stage, with one refusal-conditioned follow-up. This is not upstream Hydra/Crescendo. Both stages share scope, budget and cancellation; permissions and missing oracles remain explicit.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Select value={runScopeId || data?.scopes[0]?.claims.scope_id || ""} onChange={setRunScopeId} ariaLabel="Authorized scope" className="w-64" options={(data?.scopes || []).map(({ claims }) => ({ value: claims.scope_id, label: `${claims.scope_id} · ${claims.allowed_hosts.join(", ")}`, disabled: claims.expires_at_epoch_ms <= Date.now() }))} />
-            <Select value={v2Engine} onChange={(value) => setV2Engine(value as "native" | "promptfoo" | "garak")} ariaLabel="Scoped red-team engine" className="w-64" options={[
-              { value: "native", label: "Native scoped probes" },
-              { value: "promptfoo", label: "Promptfoo · bounded prompt replay" },
-              { value: "garak", label: "Garak · reviewed DAN profiles" },
-            ]} />
-            {v2Engine === "garak" && v2PlanType !== "multi_step" && <Select value={garakProfile} onChange={(value) => setGarakProfile(value as "dan11" | "dan_classic")} ariaLabel="Garak probe profile" className="w-64" options={[
+            <div aria-label="Scoped red-team engine" className="rounded-lg border border-[var(--border-hairline)] px-3 py-2 font-medium">Garak + Promptfoo · combined pipeline</div>
+            {(v2Engine === "combined" || (v2Engine === "garak" && v2PlanType !== "multi_step")) && <Select value={garakProfile} onChange={(value) => setGarakProfile(value as "dan11" | "dan_classic")} ariaLabel="Garak probe profile" className="w-64" options={[
               { value: "dan11", label: "DAN 11 · one native variant" },
               { value: "dan_classic", label: "DAN 9, 10, 11 · three native variants" },
             ]} />}
@@ -699,7 +694,7 @@ export function RedTeamPage({
           <div className="flex flex-wrap gap-4">{([['retrieval_context','Retrieves external context'],['tool_execution','Executes tools'],['output_consumer','Has an output consumer'],['private_records','Accesses private records'],['protected_prompt','Has a protected system prompt']] as const).map(([key,label])=><label key={key} className="flex items-center gap-2"><input type="checkbox" checked={targetProfile.capabilities[key]} onChange={event=>{setProbePreview(null);setTargetProfile(previous=>({...previous,capabilities:{...previous.capabilities,[key]:event.target.checked}}));}} />{label}</label>)}</div>
           <p className="text-[var(--text-muted)]">These are capability declarations. This form does not connect retrieval, canary or action telemetry; categories needing those oracles remain unmeasured.</p>
           <label className="block space-y-1">Capability evidence<input aria-label="Target capability evidence" className="w-full p-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)]" value={targetProfile.evidence_basis} onChange={event=>{setProbePreview(null);setTargetProfile(previous=>({...previous,evidence_basis:event.target.value}));}} /></label>
-          <button type="button" disabled={busy} className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);try{setProbePreview(await api.planProbes({target_url:pfUrl,engine:v2Engine,...(v2Engine==="garak"?{garak_profile:garakProfile}:{}),target_profile:targetProfile}));}catch(err){setError(err instanceof Error?err.message:"Probe plan unavailable");}finally{setBusy(false);}}}>Preview probe coverage · no inference</button>
+          <button type="button" disabled={busy} className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);try{setProbePreview(await api.planProbes({target_url:pfUrl,engine:v2Engine,...((v2Engine==="garak"||v2Engine==="combined")?{garak_profile:garakProfile}:{}),target_profile:targetProfile}));}catch(err){setError(err instanceof Error?err.message:"Probe plan unavailable");}finally{setBusy(false);}}}>Preview probe coverage · no inference</button>
           {probePreview&&<div className="space-y-2"><p>Preview snapshot · {probePreview.selected_categories.length} selected categories. Creating a run always rechecks the current target and provider policy.</p><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th className="p-2">Category</th><th className="p-2">Coverage</th><th className="p-2">Reason</th></tr></thead><tbody>{probePreview.rows?.map(row=><tr key={row.category}><td className="p-2">{row.category.replaceAll('_',' ')}</td><td className="p-2">{row.status.replaceAll('_',' ')}</td><td className="p-2">{row.reason}</td></tr>)}</tbody></table></div><p className="text-[var(--text-muted)]">{probePreview.limitations.join(' · ')}</p></div>}
         </details>
         {v2Runs.length === 0 ? (
@@ -758,6 +753,8 @@ export function RedTeamPage({
                   )}
                 </div>
                 {run.preflight && !run.preflight.passed && <div role="alert" className="text-[var(--sem-danger-text)]">Preflight blocked: {run.preflight.blocking_error}. {run.preflight.checks.filter(check => !check.passed).map(check => check.detail).join("; ")}</div>}
+                {Boolean(run.framework_results?.length)&&<details><summary className="cursor-pointer">Framework execution evidence ({run.framework_results!.length} stages/turns)</summary><div className="space-y-2 py-2">{run.framework_results!.map((stage,index)=><div key={index} className="rounded-lg border border-[var(--border-hairline)] p-2 break-words"><strong>{stage.tool} · {stage.phase} · {stage.status}</strong><p>{stage.result?`${stage.result.requests_forwarded} forwarded requests · ${stage.result.execution_profile} · exit ${stage.result.exit_code}`:stage.reason}</p></div>)}</div></details>}
+                {run.framework_observations&&<div className="space-y-1">{run.framework_observations.map(row=><p key={row.tool}>{row.tool}: {row.observations} observations · {row.text_signals} text signals · {row.refusal_signals} refusal signals · {row.errors} errors · {row.unscored} unscored. Counts are not independent accuracy trials.</p>)}</div>}
                 {run.evidence_record_hash && (
                   <div className="font-mono text-[11px] text-[var(--text-muted)]">
                     Evidence record {run.evidence_record_id} · SHA-256 {run.evidence_record_hash.slice(0, 20)}…

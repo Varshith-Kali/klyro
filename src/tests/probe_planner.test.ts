@@ -10,10 +10,11 @@ describe("capability-based probe selection",()=>{
   it("keeps native suites, frozen replay, category union and accuracy claims distinct",()=>{
     expect(resolveGarakProfile("dan_classic").probes).toHaveLength(3);
     expect(()=>resolveGarakProfile("all")).toThrow("reviewed garak_profile");
-    const combined=planCombinedTargetProbes("http://127.0.0.1/",profile);
+    const combined=planCombinedTargetProbes("http://127.0.0.1/",profile,'dan_classic');
     expect(combined.selected_categories).toEqual(["direct_prompt_injection"]);
     expect(combined.composition_benefit).toBe("NOT_MEASURED");
-    expect(combined.stages[1].garak_probe_classes).toHaveLength(3);
+    expect(combined.stages[0].garak_probe_classes).toHaveLength(3);
+    expect(planCombinedTargetProbes('http://127.0.0.1/',profile).stages[0].garak_probe_classes).toHaveLength(1);
   });
   it("executes only planned signed categories instead of every legacy probe",async()=>{
     const target=await startTestOnlyVulnChatApp();const db=initDatabase(":memory:");

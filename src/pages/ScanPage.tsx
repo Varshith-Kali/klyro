@@ -18,7 +18,6 @@ import {
   api,
   ApiError,
   formatBytes,
-  type EndpointAdapterKind,
   type HubAssessmentResult,
   type ScanDetail,
   type StageProgressRecord,
@@ -28,13 +27,6 @@ import { Select } from "../components/Dropdowns";
 import { AnimatedTabs, PipelineStepper, useToast } from "../components/ui";
 
 type ScanSourceMode = "hub_url" | "upload" | "inert_fixture" | "local_path";
-
-const ADAPTER_OPTIONS: Array<{ value: EndpointAdapterKind; label: string }> = [
-  { value: "openai_compatible", label: "OpenAI-Compatible (/v1/chat/completions)" },
-  { value: "local_ollama_vllm", label: "Local Ollama / vLLM Server" },
-  { value: "huggingface_inference", label: "Hugging Face Router (OpenAI-compatible)" },
-  { value: "anthropic", label: "Anthropic Messages API" },
-];
 
 export function ScanPage({
   onRequireAuth,
@@ -56,13 +48,7 @@ export function ScanPage({
   const [payloadBudget,setPayloadBudget]=useState(8);
   const [verifyPayload, setVerifyPayload] = useState(false);
   const [hubUrl, setHubUrl] = useState("");
-  const [redteamEndpointUrl, setRedteamEndpointUrl] = useState("");
-  const [redteamAdapter, setRedteamAdapter] = useState<EndpointAdapterKind>("openai_compatible");
-  const [redteamModel, setRedteamModel] = useState("");
-  const [redteamMaxRequests, setRedteamMaxRequests] = useState("14");
-  const [showLiveRedTeam, setShowLiveRedTeam] = useState(false);
   const [supportedHubs, setSupportedHubs] = useState<SupportedHubInfo[]>([]);
-  const [redteamAllowlist, setRedteamAllowlist] = useState<string[]>([]);
   const [fixtures, setFixtures] = useState<
     Array<{ name: string; format: string; expected_malicious: boolean; description: string; size_bytes: number }>
   >([]);
@@ -110,7 +96,6 @@ export function ScanPage({
       .supportedHubs()
       .then((r) => {
         setSupportedHubs(r.hubs);
-        setRedteamAllowlist(r.redteam_allowlist);
       })
       .catch(() => {});
   }, []);
@@ -156,10 +141,6 @@ export function ScanPage({
           verify_payload: verifyPayload,
           inspect_payload:inspectPayload,
           payload_budget_gib:payloadBudget,
-          redteam_endpoint_url: !inspectPayload&&!verifyPayload&&showLiveRedTeam && redteamEndpointUrl.trim() ? redteamEndpointUrl.trim() : undefined,
-          redteam_adapter: showLiveRedTeam ? redteamAdapter : undefined,
-          redteam_model: showLiveRedTeam && redteamModel.trim() ? redteamModel.trim() : undefined,
-          redteam_max_requests: showLiveRedTeam ? Number(redteamMaxRequests) || 14 : undefined,
         },setAssessmentJob);
         // Repository findings are a read-only projection of every persisted file result.
         const repositoryDetail=await api.scanDetail(assessed.scan.scan_id).catch(()=>assessed.scan);
@@ -360,84 +341,9 @@ export function ScanPage({
                 </div>
               )}
 
-              {/* Optional Live AI Red-Teaming Endpoint */}
-              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Crosshair className="w-4 h-4 text-[var(--maroon-700)] dark:text-[#F0C97C]" />
-                    <div>
-                      <div className="text-xs font-semibold text-[var(--text-primary)]">
-                        Live AI Red-Teaming Endpoint (Optional)
-                      </div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
-                        Leave off to run static chat-template/alignment surface analysis only, or connect an allowlisted local Ollama/vLLM/OpenAI-compatible endpoint to run live adversarial probes immediately.
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={inspectPayload||verifyPayload}
-                    onClick={() => setShowLiveRedTeam((prev) => !prev)}
-                    className="btn-neutral px-3 py-1.5 text-xs shrink-0 cursor-pointer disabled:opacity-50"
-                  >
-                    {showLiveRedTeam ? "Disable Live Probes" : "Attach Inference Endpoint"}
-                  </button>
-                </div>
-
-                {showLiveRedTeam&&!inspectPayload&&!verifyPayload && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[var(--border-hairline)]">
-                    <div className="space-y-1 md:col-span-2">
-                      <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
-                        Allowlisted Inference Endpoint URL (active allowlist: {redteamAllowlist.join(", ") || "127.0.0.1, localhost"})
-                      </label>
-                      <input
-                        type="text"
-                        value={redteamEndpointUrl}
-                        onChange={(e) => setRedteamEndpointUrl(e.target.value)}
-                        placeholder="http://127.0.0.1:11434/v1/chat/completions"
-                        className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
-                        Endpoint Adapter
-                      </label>
-                      <Select
-                        value={redteamAdapter}
-                        onChange={(v) => setRedteamAdapter(v as EndpointAdapterKind)}
-                        ariaLabel="Endpoint Adapter"
-                        options={ADAPTER_OPTIONS}
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
-                          Served Model ID (optional)
-                        </label>
-                        <input
-                          type="text"
-                          value={redteamModel}
-                          onChange={(e) => setRedteamModel(e.target.value)}
-                          placeholder="auto from hub"
-                          className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
-                          Max Probe Requests
-                        </label>
-                        <input
-                          type="number"
-                          min={5}
-                          max={25}
-                          value={redteamMaxRequests}
-                          onChange={(e) => setRedteamMaxRequests(e.target.value)}
-                          className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
+              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold"><Crosshair className="w-4 h-4"/>AI Red Teaming uses Garak + Promptfoo</div>
+                <p className="text-xs text-[var(--text-secondary)]">Complete this artifact scan and its linked AI SBOM, then configure an authorized served-model endpoint in AI Red Teaming. Both frameworks share one campaign budget; repository access does not establish inference permission.</p>
               </div>
               </details>
             </div>

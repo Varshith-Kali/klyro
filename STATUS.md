@@ -1,3 +1,23 @@
+## Latest: dual-framework pipeline and large-model UI scans (2026-12-22 UTC)
+
+The UI now selects **Garak + Promptfoo together**, without a single-engine choice. One signed run validates the endpoint, runs reviewed native Garak direct-injection probes, then Promptfoo scoped replay for the applicable categories; multi-step mode retains Promptfoo conversation history after Garak. Scope, budget, provider policy and cancellation are shared. Stage provenance/requests and separate framework observation counts are visible. No pooled accuracy/rate is inferred from the two different evaluation profiles. Unsupported tool/RAG outcome adapters and unreviewed upstream families remain gaps. Failed stages retain their observations, Report cannot promote an error to completed, and implicit Attack replay cannot overwrite partial evidence.
+
+The duplicate legacy inline endpoint form was removed from Scan; UI users proceed from the saved artifact/BOM assessment to the dedicated combined campaign. Legacy Hub API integrations retain their previous explicit inline behavior. Policy/permission HTTP 403 errors no longer reopen sign-in, and failed phase requests refresh saved partial evidence. The explicit Garak profile sent by the combined UI is accepted and hash-bound to the run.
+
+Real public, revision-pinned repositories were assessed through the running UI, including signed AI SBOM downloads and coverage views. All three inventories matched independent publisher file lists with no missing/extra paths. No model weights were stored or executed.
+
+| Model / pinned revision prefix | Inventoried / inspected / excluded | Weight shards (structural/header inspection) | Signed BOM components | Observed UI wall time |
+| --- | --- | --- | --- | --- |
+| Kimi K3.1 Pro `c51ef0766d2c` | 112 / 110 / 2 | 96 | 110 | 125.7 s |
+| GLM 5.3 `ba32f8c19c87` | 156 / 155 / 1 | 141 | 156 | 89.2 s initial |
+| MiniMax M2.5 `36f171c15db6` | 163 / 140 / 23 | 125 | 141 | 131.2 s |
+
+These repositories contain approximately 1.56 TB, 755.66 GB and 230.16 GB respectively. Bounded reads were 138,507,712 / 46,576,715 / 39,411,438 bytes; selected serialization headers and actual config/code were inspected. This is **not full numeric tensor inspection or learned-backdoor evaluation**. MiniMax M4 metadata returned 401; newer M3/M3.1 Flash/M2.7 licensing remains unresolved for this product assessment, so M2.5 is an explicit older substitution. Excluded docs/images and original findings remain in saved results, not counted as inspected.
+
+GLM's first result was INCOMPLETE because ModelAudit misrouted plain-text LICENSE as Flax MessagePack. A narrow UTF-8/legal-document applicability check now marks that binary engine **not_applicable**, preserving separate original text inspection and UNKNOWN native verdicts. Recognized model headers and valid printable pickle controls are not exempted; no clean verdict is manufactured. Cache keys now include the filename and a new analysis namespace. The same 4,263-byte publisher license was retested by content hash; a fresh remote GLM assessment completed in 84.9 s with no engine execution gaps, valid shard index, official schema validation (existing iri-reference/idn-email exceptions) and verified signed BOM. The original failed assessment remains unchanged.
+
+Actual provider discovery from the UI found GLM 5.3 free on OpenRouter, but no eligible Kimi/MiniMax entries in the app's reviewed free catalogs. All three providers lack current-day usage confirmation, and no remote adversarial permission policy is configured. **No remote attack requests were sent**, and no new detection-accuracy claim is made. Generated combined-run contracts cover stage order, shared caps, cancellation, partial persistence, adaptive history and honest scoring; they are not remote model successes. Raw scan/UI evidence: `evidence/runs/20261220-large-models/` (timestamps are 2026-12-22); GLM fix retest: `evidence/runs/20261222T061558Z-dfb14838/`. Full validation and hashes are recorded in `benchmarks/integrated-evidence-assessment.json`. Production accuracy/capability qualification remains NO-GO.
+
 ## Latest: remote target kit and seven-package assessment (2026-12-20 UTC)
 
 Activation follow-up: after confirming zero queued/running/cancelling jobs, the owned local backend was restarted and the tested frontend published. Actual `http://127.0.0.1:3000` browser verification rendered all seven targets with zero page errors; readiness HTTP 200. Active code revision `5556a51`, clean source at startup, backend SHA-256 `8dc21aa96f7d121c4604dc3a27644b096737ab2baf37a96e9878aea406802ef4`. No model requests were sent. Follow-up benchmark record: `target_kit_activation_2026_12_20`.

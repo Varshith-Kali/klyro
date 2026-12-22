@@ -912,7 +912,7 @@ export const api = {
   redteamV2Create: (body: {
     garak_profile?:"dan11"|"dan_classic";
     target_profile?:TargetProbeProfile;
-    engine?: "native" | "promptfoo" | "garak";
+    engine?: "native" | "promptfoo" | "garak" | "combined";
     scope_id: string;
     target_url: string;
     adapter?: EndpointAdapterKind;
@@ -1085,12 +1085,14 @@ export interface DiagnosticsSnapshot {
 }
 
 export interface RedTeamV2RunRecord {
+  framework_results?:Array<{tool:'garak'|'promptfoo';phase:string;status:'completed'|'skipped'|'error';reason?:string;result?:{requests_forwarded:number;execution_profile:string;exit_code:number}}>;
+  framework_observations?:Array<{tool:'garak'|'promptfoo';observations:number;text_signals:number;refusal_signals:number;errors:number;unscored:number}>;
   transcripts?:Array<{probe_id:string;category:string;status:string;error_kind:string|null;judge_reason:string;evidence_basis?:string;response_redacted:string;turn?:number}>;
   garak_profile?:"dan11"|"dan_classic";
   target_profile?:TargetProbeProfile;
   probe_plan?:{plan_sha256:string;selected_categories:string[];rows:Array<{category:string;status:string;reason:string}>;limitations:string[]};
   preflight?: EndpointPreflightReport | null;
-  engine?: "native" | "promptfoo" | "garak";
+  engine?: "native" | "promptfoo" | "garak" | "combined";
   run_id: string;
   scope_id: string;
   target_url: string;

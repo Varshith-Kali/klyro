@@ -181,12 +181,14 @@ try {
           await page.getByRole("button",{name:"Load saved scans",exact:true}).click();
           if(!(await savedScans).ok())throw new Error("Evidence scan selection is not wired to the authenticated API");
           await page.getByRole("tab",{name:"Run security tests",exact:true}).click();
+          if(!await page.getByText('Garak + Promptfoo · combined pipeline',{exact:true}).isVisible())throw new Error('Default UI did not select both frameworks');
           await page.getByText("Target capabilities and probe coverage",{exact:true}).click();
           const coverageResponse=page.waitForResponse(response=>response.url().endsWith("/api/redteam/probe-plan")&&response.request().method()==="POST");
           await page.getByRole("button",{name:"Preview probe coverage · no inference",exact:true}).click();
           const coverageResult=await coverageResponse;
           if(!coverageResult.ok())throw new Error("Target capability preview failed through authenticated UI/API");
           const coverage=await coverageResult.json();
+          if(coverage.engine!=='combined'||coverage.stages?.map(stage=>stage.engine).join(',')!=='garak,promptfoo')throw new Error('UI/backend combined plan or framework order differs');
           if(coverage.selected_categories.length!==0||!coverage.rows.every(row=>row.status==="BLOCKED_PROVIDER_POLICY"))throw new Error("Default remote target preview implied unauthorized attack coverage");
           await page.getByRole("button",{name:"Provider settings",exact:true}).click();
           await page.getByText("OpenRouter · free models",{exact:true}).click();

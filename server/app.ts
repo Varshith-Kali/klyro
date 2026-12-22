@@ -388,7 +388,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           source_ref: sourceRef,
         }
       : fingerprintBuffer(fileName, bytes!, false, sourceRef);
-    const compositeCacheKey = computeCompositeCacheKey(fp.sha256, toolsHealth, `${policyName}|${rules.rules_version}`);
+    const compositeCacheKey = computeCompositeCacheKey(fp.sha256, toolsHealth, `${policyName}|${rules.rules_version}`,fileName);
     const cached = remoteRangeScan ? undefined : hashCache.get(compositeCacheKey);
     fp.cache_hit = Boolean(cached);
     obs.recordCacheAccess(fp.cache_hit);
@@ -2598,7 +2598,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           scope_id: scopeId,
           target_url: targetUrl,
           adapter: req.body?.adapter as EndpointAdapterKind | undefined,
-          engine: req.body?.engine as "native" | "promptfoo" | "garak" | undefined,
+          engine: req.body?.engine as "native" | "promptfoo" | "garak" | "combined" | undefined,
           model: req.body?.model ? String(req.body.model) : undefined,
           plan_type: req.body?.plan_type as RedTeamPlanType | undefined,
           seed: req.body?.seed !== undefined ? Number(req.body.seed) : undefined,
