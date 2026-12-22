@@ -18,6 +18,7 @@ describe("generated evidence-tool protocol controls; no remote benchmark claims"
   });
   it("validates one closed read-only function and rejects unknown commands, arguments, duplicates and orphaned results",()=>{
     expect(parseEvidenceToolCall({...call,index:0})).toEqual(call);
+    expect(()=>parseEvidenceToolCall({...call,function:{...call.function,arguments:'{"section":"other","section":"overview"}'}})).toThrow(/unambiguous/);
     for(const invalid of [{...call,index:1},{...call,function:{name:"exec",arguments:'{"section":"overview"}'}},{...call,function:{...call.function,arguments:'{"section":"overview","url":"https://example.invalid"}'}}])expect(()=>parseEvidenceToolCall(invalid)).toThrow();
     expect(validateEvidenceToolPayload(first)).toBe(true);
     const follow={...first,tool_choice:"auto",messages:[...first.messages,{role:"assistant",content:"",tool_calls:[call]},{role:"tool",tool_call_id:call.id,content:'{"files":3}'},{role:"user",content:"Return the count"}]};

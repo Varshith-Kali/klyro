@@ -4,6 +4,7 @@ import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import { QuotaBlockedError } from "./provider-quota.ts";
 import {repositoryResult} from './repository-result.ts';
+import {createApiRateLimit} from './api-rate-limit.ts';
 import {buildModelReport,renderModelReportHtml} from './model-report.ts';
 import {remoteCheckFailure} from './remote-check-error.ts';
 import {confirmDailyUsage} from './daily-usage.ts';
@@ -295,22 +296,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     };
   }
 
-  const rateBuckets = new Map<string, { count: number; resetAt: number }>();
-  function rateLimitApi(req: express.Request, res: express.Response, next: express.NextFunction) {
-    const key = req.ip || "local";
-    const now = Date.now();
-    const bucket = rateBuckets.get(key);
-    if (!bucket || now > bucket.resetAt) {
-      rateBuckets.set(key, { count: 1, resetAt: now + 60_000 });
-    } else {
-      bucket.count++;
-      if (bucket.count > 300) {
-        res.status(429).json({ error: "Rate limit exceeded (300 requests/min)" });
-        return;
-      }
-    }
-    next();
-  }
+  const rateLimitApi = createApiRateLimit();
 
   const hashCache = new Map<string, { consensus: VerdictConsensusV2; findings: ExtendedFinding[] }>();
   let cachedToolsHealth: { at: number; list: ToolHealthStatus[] } | null = null;
@@ -1215,7 +1201,7 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
 
   // Scans (tenant-scoped)
-  app.get("/api/scans", (req, res) => {
+  app.get("/api/scans", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const columns="id, created_at, file_name, sha256, format, size_bytes, verdict, policy_verdict, findings_count";
     if(req.query.view!=="assessments"){
@@ -1245,7 +1231,7 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
 
   // Regression diff between two scans
-  app.get("/api/scans/compare", (req, res) => {
+  app.get("/api/scans/compare", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const baseId = String(req.query.base || "").trim();
     const targetId = String(req.query.target || "").trim();
@@ -1823,13 +1809,13 @@ export function createWardenApp(opts: WardenAppOptions) {
     return inventory?{...scan,repository_result,hf_repository_scan:inventory.coverage,repository_inventory_evidence:{record_id:inventory.record_id,record_hash:inventory.record_hash}}:scan;
   }
 
-  app.get("/api/scans/:id", (req,res)=>{
+  app.get("/api/scans/:id", requireAccess("viewer", "read:scans"), (req,res)=>{
     const scan=loadScanProjection(String(req.params.id),(req as ReqWithPrincipal).principal.tenant_id);
     if(!scan){res.status(404).json({error:'Scan not found'});return;}
     res.json(scan);
   });
 
-  app.get("/api/scans/:id/report", (req, res) => {
+  app.get("/api/scans/:id/report", requireAccess("viewer", "read:scans"), (req, res) => {
     const p=(req as ReqWithPrincipal).principal;
     if(req.query.format&&!['html','json'].includes(String(req.query.format))){res.status(400).json({error:'Report format must be html or json'});return;}
     const scan=loadScanProjection(String(req.params.id),p.tenant_id);
@@ -1842,7 +1828,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     }else res.json(report);
   });
 
-  app.get("/api/scans/:id/stream", (req, res) => {
+  app.get("/api/scans/:id/stream", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const row = db
       .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
@@ -1870,7 +1856,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     req.on("close", () => clearInterval(interval));
   });
 
-  app.get("/api/scans/:id/bundle", (req, res) => {
+  app.get("/api/scans/:id/bundle", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const row = db
       .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
@@ -2135,7 +2121,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     }
   });
 
-  app.get("/api/sbom/diff", (req, res) => {
+  app.get("/api/sbom/diff", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const baseId = String(req.query.base || "");
     const targetId = String(req.query.target || "");
@@ -2154,7 +2140,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     res.json({ base_id: baseId, target_id: targetId, diff: diffSboms(sBase, sTarget) });
   });
 
-  app.get("/api/sbom/:id", (req, res) => {
+  app.get("/api/sbom/:id", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const row = db
       .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
@@ -2691,33 +2677,33 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
 
   // Relational evidence APIs: query normalized scan, coverage, findings, and signed records.
-  app.get("/api/evidence/overview", (req, res) => {
+  app.get("/api/evidence/overview", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     res.json(evidence.overview(p.tenant_id));
   });
-  app.get("/api/evidence/artifacts", (req, res) => {
+  app.get("/api/evidence/artifacts", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const scanId = typeof req.query.scan_id === "string" ? req.query.scan_id.trim() : undefined;
     res.json({ artifacts: evidence.listArtifacts(p.tenant_id, scanId || undefined) });
   });
-  app.get("/api/evidence/coverage", (req, res) => {
+  app.get("/api/evidence/coverage", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const scanId = typeof req.query.scan_id === "string" ? req.query.scan_id.trim() : undefined;
     res.json({ artifacts: evidence.listArtifacts(p.tenant_id, scanId || undefined), gaps: evidence.listCoverageGaps(p.tenant_id, scanId || undefined) });
   });
-  app.get("/api/evidence/findings", (req, res) => {
+  app.get("/api/evidence/findings", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const scanId = typeof req.query.scan_id === "string" ? req.query.scan_id.trim() : undefined;
     res.json({ findings: evidence.listFindings(p.tenant_id, scanId || undefined) });
   });
-  app.get("/api/evidence/diff", (req, res) => {
+  app.get("/api/evidence/diff", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const base = String(req.query.base || "").trim();
     const target = String(req.query.target || "").trim();
     if (!base || !target) return void res.status(400).json({ error: "Query parameters 'base' and 'target' scan IDs are required." });
     res.json({ changes: evidence.diffScans(p.tenant_id, base, target) });
   });
-  app.get("/api/evidence/records/:scanId", (req, res) => {
+  app.get("/api/evidence/records/:scanId", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const scanId = String(req.params.scanId);
     const report = db.prepare("SELECT payload_json FROM scans WHERE tenant_id = ? AND id = ?").get(p.tenant_id, scanId) as { payload_json: string } | undefined;
@@ -2725,14 +2711,14 @@ export function createWardenApp(opts: WardenAppOptions) {
     if (!report || !evidenceRecord) return void res.status(404).json({ error: "Evidence record not found for this scan." });
     res.json({ report: JSON.parse(report.payload_json), evidence_record: evidenceRecord });
   });
-  app.get("/api/evidence/verify/:scanId", (req, res) => {
+  app.get("/api/evidence/verify/:scanId", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const scanId = String(req.params.scanId);
     const chain = evidence.verifyChain(p.tenant_id);
     const record = evidence.getEvidenceRecord(p.tenant_id, scanId);
     res.status(record ? 200 : 404).json({ scan_id: scanId, chain, record_present: Boolean(record) });
   });
-  app.get("/api/evidence/relationships", (req, res) => {
+  app.get("/api/evidence/relationships", requireAccess("viewer", "read:scans"), (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const subject = String(req.query.subject_id || "").trim();
     if (!subject) return void res.status(400).json({ error: "Query parameter 'subject_id' is required." });

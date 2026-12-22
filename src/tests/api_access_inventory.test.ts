@@ -29,6 +29,11 @@ describe("default-deny API authentication against actual declared route inventor
    const viewer=createScopedApiKey(created.db,{tenant_id:"auth-inventory",name:"viewer",role:"viewer",scopes:["read:scans"],created_by:"test"}).api_key_plaintext;
    const headers={"x-api-key":viewer};
    expect((await fetch(base+"/api/scans",{headers})).status).toBe(200);
+   const writeOnly=createScopedApiKey(created.db,{tenant_id:"auth-inventory",name:"write-only",role:"analyst",scopes:["write:scans"],created_by:"test"}).api_key_plaintext;
+   for(const route of ["/api/scans","/api/scans/nonexistent","/api/scans/nonexistent/report","/api/scans/nonexistent/bundle","/api/sbom/nonexistent","/api/evidence/findings"]){
+    expect((await fetch(base+route,{headers:{"x-api-key":writeOnly}})).status,route).toBe(403);
+   }
+   expect((await fetch(base+"/api/scans/nonexistent/report",{headers})).status).toBe(404);
    expect((await fetch(base+"/api/keys",{headers})).status).toBe(403);
    expect((await fetch(base+"/api/scans",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:"{}"})).status).toBe(403);
   }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));await created.close();vi.unstubAllEnvs();}

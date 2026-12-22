@@ -1,3 +1,11 @@
+## Launch-readiness follow-up (2026-12-22 UTC)
+
+The API per-IP limiter now bounds tracked client buckets, expires inactive buckets, and includes the HTTP retry time when denying admission. Scan, repository BOM, and evidence read routes enforce the `read:scans` scope in addition to tenant and role checks. The read-only evidence conversation rejects duplicate keys in model tool arguments and final structured answers. These changes have focused HTTP and protocol regression coverage. The HLD and actual deployment boundaries are documented in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Real pinned Kimi-K3.1-Pro assessment `SCN-E52136E6DA0A` completed in 112.4 s, inspected 110 selected files out of 112 published files, validated all 96 referenced shard relationships, read 138.51 MB, generated 110 signed BOM components and retained REVIEW. No weights were stored; no numerical payload pass was requested. The publisher inventory matched independently and no applicable engine execution gaps were recorded. The saved coverage/report export workflow and signed BOM verification passed. A separate 66-state browser audit reported zero page errors, horizontal overflow or automated accessibility violations. Evidence: `evidence/runs/20261222T072952Z-07962a4d/`. The later read-scope change was tested separately with the real HTTP access inventory and tenant regression checks.
+
+Live provider discovery confirmed 3 Groq, 4 Cloudflare and 10 OpenRouter eligible catalog entries. The GLM 5.3 free connection check returned HTTP 429; the two other providers had unconfirmed account-wide daily usage. No attack campaign or new model detection-accuracy measurement was performed. Upstream dependency constraints from the prior audit persist. The production release decision remains NO-GO.
+
 ## Scan coverage, reports, and provider quotas (2026-12-22 UTC)
 
 Selected artifacts with a stored `NOT_INSPECTED` result now stay out of the inspected count. The readable AI SBOM lists shard index observations under findings, with their source files and review status. OpenRouter cooldowns use the later of the local minimum and the provider’s valid reset or retry time. The UI distinguishes a halted provider from a temporary cooldown and includes the local retry date.

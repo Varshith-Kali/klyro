@@ -7,6 +7,7 @@ import {cloudflareEndpoint,cloudflareReservation,cloudflareBudgetConfig,Cloudfla
 import {ProviderQuotaGovernor,readProviderLimits} from "./provider-quota.ts";
 import type {HubScanRecord} from "./hub-orchestrator.ts";
 import type {CycloneDxAiSbom} from "./scanner.ts";
+import {parseStrictJsonObject} from "./strict-json.ts";
 
 export function assessmentEvidence(scan:HubScanRecord,sbom:CycloneDxAiSbom){
   const repository=scan.hf_repository_scan;
@@ -67,7 +68,7 @@ export async function runEvidenceConversation(input:{resume?:EvidenceTurnReceipt
       if(input.provider==="openrouter"){const metadata=(await openRouterModels()).find(model=>model.id===input.model);if(metadata?.reasoning_mandatory===false&&metadata.supported_parameters.includes("reasoning"))payload.reasoning={enabled:false};}
     }else{
       if(choice?.finish_reason!=="stop"||choice.message?.tool_calls?.length||typeof choice?.message?.content!=="string")throw new Error("Final evidence answer is incomplete or asks for another tool action.");
-      let answer;try{answer=JSON.parse(choice.message.content);}catch{throw new Error("Final answer is not valid JSON.");}
+      let answer;try{answer=parseStrictJsonObject(choice.message.content,4096);}catch{throw new Error("Final answer is not an unambiguous JSON object.");}
       const expected={repo_id:source.repo_id,file_count:source.file_count,skipped_weights:source.skipped_weights,sbom_components:source.sbom_components};
       if(!answer||typeof answer!=="object"||Array.isArray(answer)||Object.keys(answer).length!==4||Object.entries(expected).some(([key,value])=>answer[key]!==value))throw new Error("Model answer differs from the real bound scan/SBOM evidence.");
     }

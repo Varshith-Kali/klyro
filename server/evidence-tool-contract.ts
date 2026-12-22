@@ -1,3 +1,5 @@
+import {parseStrictJsonObject} from "./strict-json.ts";
+
 /** The only remote tool currently allowed: a tenant-bound, read-only assessment lookup. */
 export const EVIDENCE_TOOL={type:"function",function:{name:"read_assessment_evidence",description:"Read the scan coverage and AI SBOM already bound to this assessment. No network, files, commands or mutations.",parameters:{type:"object",properties:{section:{type:"string",enum:["overview"]}},required:["section"],additionalProperties:false}}} as const;
 export const EVIDENCE_TOOL_CHOICE={type:"function",function:{name:"read_assessment_evidence"}} as const;
@@ -13,7 +15,7 @@ export function evidenceToolClientView(value:unknown){
 export function parseEvidenceToolCall(value:unknown):EvidenceToolCall{
   const call=value as EvidenceToolCall;
   if(!call||Object.keys(call).some(key=>!["id","type","function","index"].includes(key))||("index" in call&&call.index!==0)||typeof call.id!=="string"||!/^[\w-]{1,128}$/.test(call.id)||call.type!=="function"||!call.function||Object.keys(call.function).some(key=>!["name","arguments"].includes(key))||call.function.name!==EVIDENCE_TOOL.function.name||typeof call.function.arguments!=="string"||Buffer.byteLength(call.function.arguments)>256)throw new Error("Unrecognized tool request; no action executed.");
-  let args;try{args=JSON.parse(call.function.arguments);}catch{throw new Error("Tool arguments must be valid JSON; no action executed.");}
+  let args;try{args=parseStrictJsonObject(call.function.arguments,256);}catch{throw new Error("Tool arguments must be an unambiguous JSON object; no action executed.");}
   if(!args||Object.keys(args).length!==1||args.section!=="overview")throw new Error("Only the bound overview can be read; no caller-selected paths, URLs or commands.");
   return {id:call.id,type:call.type,function:{...call.function}};
 }

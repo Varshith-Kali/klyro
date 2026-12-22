@@ -1,5 +1,104 @@
 # Platform Architecture
 
+## High-level deployment and trust boundaries
+
+The current Klyro application is a remote-first model artifact and AI inventory assessment service with separately scoped endpoint evaluation. The default deployment is a native Node.js/Express API serving a React/Vite console, with local scanner environments and SQLite evidence. The diagram shows the implemented boundaries. PostgreSQL queue support is a separate worker deployment option; the main repository assessment path currently uses the API-owned durable SQLite job queue.
+
+```mermaid
+flowchart TB
+  subgraph CLIENT["Level 1 · Operator browser"]
+    UI["React 19 / Vite · Klyro console<br/>Overview · Scan · Results · AI SBOM · Endpoint evaluation"]
+  end
+  subgraph API["Level 2 · Application / tenant boundary"]
+    EDGE["Express API<br/>Security headers · CSRF · IP rate limit"]
+    AUTH["Authentication and scoped RBAC<br/>Local admin (loopback dev) · sessions · API keys · OIDC"]
+    JOB["Durable assessment jobs<br/>Validation · cancellation · checkpoints"]
+    REPORT["Read-only report API<br/>HTML/PDF print · CycloneDX 1.6 · SARIF · signed exports"]
+    EVAL["Endpoint evaluation controller<br/>Provider permission · signed scope · shared quotas"]
+  end
+  subgraph STATIC["Level 3A · Static artifact inspection boundary"]
+    RESOLVE["Hub resolver · pinned revision<br/>Allowlist / SSRF checks · bounded range reads"]
+    NATIVE["Native TypeScript engine<br/>Taxonomy · serialization · format/layout checks"]
+    PY["Bounded Python subprocesses<br/>ModelScan · Fickling · ModelAudit · Picklescan"]
+    MERGE["Verdict and finding aggregation<br/>Coverage · provenance · policy · triage"]
+  end
+  subgraph BOM["Level 3B · Supply-chain inventory boundary"]
+    INVENTORY["Model and dependency extraction<br/>Files · architecture · manifests · license · provenance"]
+    GENERATORS["CycloneDX enrichment<br/>cdxgen · OWASP AIBOM generator (project inventory)"]
+    ADVISORY["OSV lookup and cache<br/>Declared package advisories"]
+  end
+  subgraph ENDPOINT["Level 3C · Endpoint assessment boundary"]
+    TOOLS["Garak + Promptfoo<br/>Scoped evaluation frameworks"]
+    TOOLREAD["Read-only assessment lookup<br/>Strict JSON tool contract"]
+    JUDGE["Response evidence and scoring<br/>Unscored outcomes retained"]
+    GATE["Outbound transport gateway<br/>DNS pinning · no redirects · credential binding<br/>Free-only quotas · timeouts · kill switch"]
+  end
+  subgraph STATE["Level 4 · Persistence / signing boundary"]
+    DB["SQLite · tenant-owned evidence<br/>Jobs · scans · findings · BOMs · policies"]
+    KEYS["Ed25519 signing keyring<br/>Evidence chain · signature verification"]
+    CACHE["Bounded local object cache<br/>Separate provider quota ledger"]
+    OPTIONAL["Optional standalone worker<br/>PostgreSQL or SQLite queue adapter"]
+    PG["PostgreSQL<br/>Optional worker queue"]
+  end
+  subgraph NETWORK["Level 5 · External services"]
+    HF["Model repositories<br/>Hugging Face · ModelScope · GitHub · Ollama"]
+    OSV["OSV advisory service"]
+    LLM["Reviewed model APIs<br/>Groq · Cloudflare Workers AI · OpenRouter<br/>Explicit authorized targets"]
+  end
+  UI --> EDGE --> AUTH
+  AUTH --> JOB
+  AUTH --> REPORT
+  AUTH --> EVAL
+  JOB --> RESOLVE
+  RESOLVE --> HF
+  RESOLVE --> NATIVE
+  RESOLVE --> PY
+  NATIVE --> MERGE
+  PY --> MERGE
+  MERGE --> INVENTORY
+  INVENTORY --> GENERATORS
+  GENERATORS --> ADVISORY
+  ADVISORY --> OSV
+  MERGE --> DB
+  ADVISORY --> DB
+  EVAL --> TOOLS
+  TOOLS --> GATE --> LLM
+  TOOLS --> TOOLREAD
+  TOOLREAD --> DB
+  TOOLS --> JUDGE --> DB
+  JOB --> DB
+  REPORT --> DB
+  REPORT --> KEYS
+  DB --> KEYS
+  RESOLVE --> CACHE
+  GATE --> CACHE
+  OPTIONAL -. SQLite queue .-> DB
+  OPTIONAL -. PostgreSQL queue .-> PG
+```
+
+### Component inventory and implementation boundaries
+
+| Layer | Main implementation | Responsibility |
+| --- | --- | --- |
+| Browser | `src/App.tsx`, `src/pages`, `src/api/client.ts` | Model selection, job progress, evidence reports, login and provider readiness. |
+| API and tenancy | `server/app.ts`, `security.ts`, `api-access.ts`, `api-rate-limit.ts` | Route access, tenant isolation, request admission, authentication and authorization. |
+| Model acquisition | `hf-resolver.ts`, `hub-plan.ts`, `hub-orchestrator.ts`, `ssrf.ts` | Pinned repository identity, selection, guarded reads and resource budgets. |
+| Static scanning | `taxonomy.ts`, `tiered-range-scanner.ts`, `pickle-engine.ts`, `scanner.ts` | Native checks and applicable external ModelScan, Fickling, ModelAudit and Picklescan results. |
+| Coverage | `static-security-scope.ts`, `repository-result.ts`, tensor/ONNX stream analyzers | Distinct inventory, selected-format, byte-transfer and numerical analysis evidence. |
+| AI SBOM | `aibom-analyzer.ts`, `cyclonedx-export.ts`, `osv-client.ts` | Native repository BOM; cdxgen and OWASP AIBOM integration for supported project workflows; declared-dependency advisories. |
+| Reports | `model-report.ts`, `ModelAssessmentReport.tsx` | Confirmed and review findings, coverage, component inventory, printable HTML and separate signed exports. |
+| Endpoint evaluation | `redteam-engine.ts`, `external-redteam.ts`, `probe-planner.ts`, `redteam-judge.ts` | Scoped Garak and Promptfoo framework execution, response evidence, applicability and calibrated/unscored results. |
+| Read-only evidence conversation | `evidence-conversation.ts`, `evidence-tool-contract.ts` | Bounded structured tool request against a selected tenant assessment. |
+| Provider access | `endpoint-transport.ts`, `provider-policy.ts`, `endpoint-auth.ts`, `provider-quota.ts`, provider-specific modules | Exact endpoint credentials, free budget reservations, cooldown, timeout, permission and transport controls. |
+| State and runtime | `db.ts`, `jobs.ts`, `lattice/store.ts`, `storage/`, `worker-main.ts` | Local evidence, signatures, queues, optional PostgreSQL worker adapters, health and audit records. |
+
+### Launch boundaries
+
+- Static artifact scanning uses format-aware coverage. Optional full-byte and numerical analysis has explicit format and transfer limits. Learned backdoors and hosted deployment identity require additional evidence.
+- Endpoint conformance and read-only assessment retrieval have separate results from attack/security accuracy. The combined framework UI exists, but independent detection calibration and actual adversarial RAG/tool outcome coverage remain unqualified.
+- Native tools require a process-capable backend host. Worker deployment parity, real distributed queue scale, production key management, and independent isolation/tenancy review must be qualified for the intended deployment.
+- The current release has two unresolved Garak dependency advisories. See `STATUS.md` for actual audit results and upgrade constraints.
+
 ## Independent security review before production release
 
 The Windows static path does not provide Linux behavioral isolation. The operator has skipped sandbox implementation; no sample may be executed on this basis. A future independent reviewer must examine the worker runtime, host boundary, no-network configuration, credential isolation, resource exhaustion, output framing, per-sample disposal and failed-self-test behavior on a real Linux host before loader results become usable evidence.
