@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { platformScratchDir, reserveScratchBytes } from "./disk-guard.ts";
 import { readHttpRange } from "./range-scan.ts";
-import {isPromptAsset,isLicenseAsset} from "./repository-file-kind.ts";
+import {isPromptAsset,isLicenseAsset,isDependencyManifest} from "./repository-file-kind.ts";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
 import { escapeLogControlChars, scrubSecrets, sha256Hex } from "./scanner.ts";
 
@@ -553,7 +553,7 @@ export function selectSecurityRelevantFiles(
       CONFIG_EXACT_NAMES.has(lowerBase) ||
       isPromptAsset(entry.path) || isLicenseAsset(entry.path) ||
       isAgentOrPluginManifest ||
-      lowerBase.endsWith("requirements.txt") ||
+      isDependencyManifest(lowerBase) ||
       lowerBase.endsWith(".dockerfile") ||
       lowerBase === "package.json" ||
       lowerBase === "package-lock.json" ||

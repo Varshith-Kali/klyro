@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import {isPromptAsset} from "./repository-file-kind.ts";
+import {isPromptAsset,isDependencyManifest} from "./repository-file-kind.ts";
 import {notebookCode} from "./document-artifact.ts";
 import type { CoverageGap, ArtifactKind } from "./coverage-types.ts";
 import {
@@ -440,13 +440,7 @@ export function classifyInputTaxonomy(fileName: string, bytes?: Buffer): Taxonom
     return INPUT_TAXONOMY.find((e) => e.id === "model_card_tokenizer")!;
   }
   if (
-    lower === "requirements.txt" ||
-    lower.endsWith("requirements.txt") ||
-    lower === "poetry.lock" ||
-    lower === "uv.lock" ||
-    lower === "package-lock.json" ||
-    lower === "yarn.lock" ||
-    lower === "pnpm-lock.yaml"
+    isDependencyManifest(lower)
   ) {
     return INPUT_TAXONOMY.find((e) => e.id === "lockfiles")!;
   }

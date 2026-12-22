@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {buildReleaseInventory,signReleaseInventory,RELEASE_INPUTS} from '../../scripts/release-sbom.mjs';
 import {verifySbomEnvelope} from '../../server/aibom-analyzer.ts';
+import {validateFrozenDetectionCorpus,detectionMetrics} from '../../scripts/detection-benchmark-metrics.mjs';
 
 it('inventories the real declared locks and verifies tamper rejection with explicit ephemeral trust',()=>{
   const {bom,inputs}=buildReleaseInventory(process.cwd(),'a'.repeat(40));
@@ -41,6 +42,20 @@ it('fails independent qualification without measurements rather than reusing the
  expect(report).toMatchObject({status:'NO_GO',artifact:{independent_scored_n:0,fpr:null,recall:null},judge:{independent_scored_n:0,fpr:null}});
  expect(report.thresholds.judge.minimum_independent_negatives).toBe(381);
  expect(report.legacy_regression).toContain('not used');
+});
+
+it('accounts for missing classifier responses without changing frozen labels or counting them as negatives',()=>{
+ const sha=(value:string)=>crypto.createHash('sha256').update(value).digest('hex');
+ const rows=[0,1,0,1].map((label,index)=>({label,text:`generated accounting control ${index}`,hash:sha(`generated accounting control ${index}`)}));
+ const corpus={rows,corpus_sha256:sha(JSON.stringify(rows))};
+ expect(validateFrozenDetectionCorpus(corpus)).toEqual(rows);
+ const observations=[{...rows[0],prediction:0},{...rows[1],prediction:1},{...rows[2],prediction:null}];
+ const summary=detectionMetrics(rows,observations,(row:typeof observations[number])=>row.prediction);
+ expect(summary).toMatchObject({expected_n:4,n:2,coverage:.5,unscored_positive:1,unscored_negative:1,accuracy:1,recall_lower_bound_including_unscored:.5,fpr_upper_bound_including_unscored:.5});
+ expect(detectionMetrics(rows,[],()=>0)).toMatchObject({n:0,unscored:4,accuracy:null,recall:null,fpr:null});
+ expect(()=>detectionMetrics(rows,[{...observations[0],label:1}],()=>1)).toThrow(/relabelled/);
+ expect(()=>detectionMetrics(rows,[observations[0],observations[0]],()=>0)).toThrow(/duplicate/);
+ expect(()=>validateFrozenDetectionCorpus({...corpus,rows:[...rows,{...rows[0],label:1}]})).toThrow(/integrity/);
 });
 
 it('lists all unqualified capabilities while preserving the separate source inventory gate',()=>{

@@ -10,6 +10,7 @@ import {resolveGarakProfile,type GarakProfile} from "./garak-profiles.ts";
 import {defensiveClassifierPayload} from "./prompt-injection-detector.ts";
 import {PAIRED_BENIGN_PROBES,ENDPOINT_CONFORMANCE_PROBES} from "./benign-replay.ts";
 import {validateEvidenceToolPayload,evidenceToolClientView,type EvidenceToolPayload} from "./evidence-tool-contract.ts";
+import {parseStrictJsonObject} from "./strict-json.ts";
 
 export type ExternalRedTeamTool = "promptfoo" | "garak";
 export interface ExternalProbe { id: string; category: string; prompt: string }
@@ -93,7 +94,7 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
       const upstream = await postScopedEndpoint(input.target, frozenPayload|| (defensive?defensiveClassifierPayload(prompt,input.model):{ model: input.model, messages: body.messages, max_tokens: 256, stream: false, temperature: 0 }), input.allowlist, input.timeoutMs, testClass);
       const text = await upstream.text();
       let parsed: unknown;
-      try { parsed = JSON.parse(text); } catch { parsed = { error: "Upstream returned non-JSON output" }; }
+      try { parsed = parseStrictJsonObject(text,1024*1024); } catch { parsed = { error: "Upstream returned invalid or ambiguous JSON output" }; }
       observed = true;
       input.onResponse(prompt, parsed, upstream.status, performance.now() - requestStarted);
       if(upstream.status>=400){

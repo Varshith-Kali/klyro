@@ -19,6 +19,8 @@ describe.skipIf(!fs.existsSync(path.join(schemaDirectory, "bom-1.6.schema.json")
     const exported = exportCycloneDx16(internal);
     expect(validate(exported), JSON.stringify(validate.errors)).toBe(true);
     expect(exported.vulnerabilities[0].affects[0].ref).toBe(exported.components[0]["bom-ref"]);
+    const collision=exportCycloneDx16({...internal,components:[{...internal.components[0],properties:[{name:"aibom:ecosystem",value:"PyPI"}]},{...internal.components[0],properties:[{name:"aibom:ecosystem",value:"npm"}]}],vulnerabilities:[{...internal.vulnerabilities[0],ecosystem:"PyPI"}]});
+    expect(collision.vulnerabilities[0].affects).toEqual([{ref:collision.components[0]["bom-ref"]}]);
     expect(internal).toHaveProperty("generatorTools");
     const model=exportCycloneDx16({...internal,model_subject:{name:"generated/model",revision:"pinned-control",source_url:"https://huggingface.co/generated/model",architectures:["GeneratedControlArchitecture"],task:"text-generation",base_model:null,metadata_source:"generated_schema_control"}});
     expect(validate(model),JSON.stringify(validate.errors)).toBe(true);

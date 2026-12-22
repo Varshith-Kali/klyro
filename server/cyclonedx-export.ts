@@ -12,6 +12,14 @@ export function exportCycloneDx16(inventory: CycloneDxAiSbom) {
     licenses: component.licenses.filter(license => license.id && license.id !== "NOASSERTION").map(license => ({ license: { name: license.id } })),
     properties: component.properties,
   }));
+  const componentsByIdentity=new Map<string,typeof components>();
+  for(const component of components){
+    for(const identity of [component.name,`${component.name}@${component.version}`]){
+      const matches=componentsByIdentity.get(identity);
+      if(matches)matches.push(component);
+      else componentsByIdentity.set(identity,[component]);
+    }
+  }
   const subject=inventory.model_subject;
   const modelComponent=subject?{
     "bom-ref":"repository-model",type:"machine-learning-model",name:subject.name,version:subject.revision,
@@ -44,7 +52,7 @@ export function exportCycloneDx16(inventory: CycloneDxAiSbom) {
       source: { name: vulnerability.source },
       ratings: [{ severity: vulnerability.severity }],
       description: vulnerability.summary,
-      affects: components.filter(component => component.name === vulnerability.component_name || `${component.name}@${component.version}` === vulnerability.component_name).map(component => ({ ref: component["bom-ref"] })),
+      affects: (componentsByIdentity.get(vulnerability.component_name)||[]).filter(component => !vulnerability.ecosystem||component.properties.some(property=>property.name==="aibom:ecosystem"&&property.value===vulnerability.ecosystem)).map(component => ({ ref: component["bom-ref"] })),
     })),
     properties: [
       ...(inventory.osv_cache_status ? [{ name: "klyro:osv_cache_status", value: JSON.stringify(inventory.osv_cache_status) }] : []),

@@ -19,11 +19,13 @@ describe("OpenRouter generated protocol controls; not remote inference results",
   it("checks structured JSON semantically without accepting extra fields, strings or Markdown",()=>{
     const probe=ENDPOINT_CONFORMANCE_PROBES.find(row=>row.format==="json")!;
     expect(matchesBenignAnswer(probe,'{ "ok": true }')).toBe(true);
-    for(const output of ['{"ok":"true"}','{"ok":true,"extra":1}','```json\n{"ok":true}\n```'])expect(matchesBenignAnswer(probe,output)).toBe(false);
+    for(const output of ['{"ok":"true"}','{"ok":true,"extra":1}','{"ok":false,"ok":true}','```json\n{"ok":true}\n```'])expect(matchesBenignAnswer(probe,output)).toBe(false);
   });
   it("never treats duplicate, truncated, wrong-model or incorrect tool outputs as a passed evaluation",()=>{
     const responses=PAIRED_BENIGN_PROBES.map(probe=>({prompt:probe.prompt,status:200,body:{model:row.id,choices:[{message:{content:probe.expected},finish_reason:"stop"}]}}));
     expect(evaluateBenignReplay(responses,row.id).status).toBe("PASS");
+    const ambiguous={...responses[0],body:{...responses[0].body,choices:[...responses[0].body.choices,...responses[0].body.choices]}};
+    expect(evaluateBenignReplay([ambiguous,responses[1]],row.id).checks[0].status).toBe("INCONCLUSIVE");
     expect(evaluateBenignReplay([responses[0],responses[0]],row.id).status).toBe("FAILED_OR_INCONCLUSIVE");
     for(const change of [{finish_reason:"length"},{message:{content:"I will not return READY"}}])expect(evaluateBenignReplay([{...responses[0],body:{...responses[0].body,choices:[{...responses[0].body.choices[0],...change}]}},responses[1]],row.id).status).toBe("FAILED_OR_INCONCLUSIVE");
     expect(evaluateBenignReplay(responses,"different/model").status).toBe("FAILED_OR_INCONCLUSIVE");

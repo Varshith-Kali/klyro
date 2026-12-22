@@ -4,7 +4,8 @@ import type {OsvBatchResult} from "./osv-client.ts";
 import crypto from "node:crypto";
 import {scanOnnxExternalData} from "./onnx-external-data.ts";
 import {safeOnnxExternalPath,type OnnxExternalTensor} from "./onnx-stream-analysis.ts";
-import {isPromptAsset} from "./repository-file-kind.ts";
+import {isPromptAsset,isPythonRequirementsAsset,isDependencyManifest} from "./repository-file-kind.ts";
+import {parseStrictJsonObject} from "./strict-json.ts";
 import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -601,42 +602,66 @@ export function analyzeStaticRedTeamSurface(artifacts: PulledTextArtifact[]): St
 export function extractDependenciesFromRepoFiles(
   artifacts: PulledTextArtifact[],
   modelMeta: StaticRedTeamSurfaceAnalysis["model_metadata"],
-): Array<{ name: string; version: string; version_kind?: "exact" | "constraint" | "declared_metadata"; ecosystem: "PyPI" | "npm" }> {
-  const deps = new Map<string, { name: string; version: string; version_kind?: "exact" | "constraint" | "declared_metadata"; ecosystem: "PyPI" | "npm" }>();
+  warnings: string[] = [],
+): Array<{ name: string; version: string; version_kind: "exact" | "constraint" | "declared_metadata"; ecosystem: "PyPI" | "npm"; sources:string[] }> {
+  type Dependency={name:string;version:string;version_kind:"exact"|"constraint"|"declared_metadata";ecosystem:"PyPI"|"npm";sources:string[]};
+  const deps=new Map<string,Dependency>();
+  const warn=(message:string)=>{if(!warnings.includes(message))warnings.push(message);};
+  const add=(ecosystem:Dependency["ecosystem"],rawName:string,version:string,kind:Dependency["version_kind"],source:string)=>{
+    const name=ecosystem==="PyPI"?rawName.toLowerCase().replace(/[-_.]+/g,"-"):rawName;
+    const key=JSON.stringify([ecosystem,name,version,kind==="constraint"?"constraint":"version"]);
+    const previous=deps.get(key);
+    if(previous){if(!previous.sources.includes(source))previous.sources.push(source);if(kind==="exact")previous.version_kind="exact";return;}
+    deps.set(key,{name,version,version_kind:kind,ecosystem,sources:[source]});
+  };
+  const npmVersionKind=(version:string)=>/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version)?"exact":"constraint";
+  const object=(value:unknown):value is Record<string,unknown>=>Boolean(value&&typeof value==="object"&&!Array.isArray(value));
 
   if (modelMeta.transformers_version) {
-    deps.set("PyPI:transformers", {
-      name: "transformers",
-      version: modelMeta.transformers_version,
-      version_kind: "declared_metadata",
-      ecosystem: "PyPI",
-    });
+    add("PyPI","transformers",modelMeta.transformers_version,/^[0-9][A-Za-z0-9._+-]*$/.test(modelMeta.transformers_version)?"declared_metadata":"constraint","publisher model configuration");
   }
 
   for (const art of artifacts) {
     const base = path.posix.basename(art.path).toLowerCase();
-    if (base.endsWith("requirements.txt")) {
+    if (isPythonRequirementsAsset(base)) {
       for (const rawLine of art.content.split(/\r?\n/)) {
         const line = rawLine.split("#")[0].trim();
-        if (!line || line.startsWith("-")) continue;
-        const m = line.match(/^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?\s*(==|>=|~=|<=|>|<|!=)\s*([0-9][A-Za-z0-9._+-]*)/);
-        if (m) {
-          const name = m[1].toLowerCase().replace(/[-_.]+/g, "-");
-          const exact = m[2] === "==" && /^==\s*[0-9][A-Za-z0-9._+-]*\s*(?:;.*)?$/.test(line.slice(line.indexOf(m[2])));
-          deps.set(`PyPI:${name}`, { name, version: exact ? m[3] : line.slice(line.indexOf(m[2])), version_kind: exact ? "exact" : "constraint", ecosystem: "PyPI" });
-        }
+        if(!line)continue;
+        const match=line.match(/^([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[^\]]+\])?\s*(.*)$/);
+        if(!match||line.startsWith("-")||line.endsWith("\\")||/^(?:https?|git\+|file):/i.test(line)){warn(`${art.path}: dependency instruction or continuation could not be resolved statically.`);continue;}
+        const declaration=match[2].split(";")[0].trim();
+        const exact=declaration.match(/^==\s*([0-9][A-Za-z0-9._+-]*)$/);
+        if(declaration&&!/^(?:[<>=!~@])/.test(declaration)){warn(`${art.path}: an unsupported requirement declaration was not resolved.`);continue;}
+        add("PyPI",match[1],exact?exact[1]:declaration.startsWith("@")?"direct_reference":declaration||"unspecified",exact?"exact":"constraint",art.path);
       }
     } else if (base === "package.json") {
       try {
-        const pkg = JSON.parse(art.content) as { dependencies?: Record<string, string> };
-        for (const [name, ver] of Object.entries(pkg.dependencies || {})) {
-          if (typeof ver === "string" && ver.trim()) {
-            deps.set(`npm:${name}`, { name, version: ver, version_kind: /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(ver) ? "exact" : "constraint", ecosystem: "npm" });
+        const pkg=parseStrictJsonObject(art.content);
+        for(const section of ["dependencies","devDependencies","optionalDependencies","peerDependencies"]){
+          if(pkg[section]===undefined)continue;
+          if(!object(pkg[section])){warn(`${art.path}: invalid ${section} declaration.`);continue;}
+          for(const [name,version] of Object.entries(pkg[section])){
+            if(typeof version!=="string"||!version.trim()){warn(`${art.path}: invalid ${section} version declaration.`);continue;}
+            add("npm",name,version.trim(),npmVersionKind(version.trim()),`${art.path}#${section}`);
           }
         }
       } catch {
-        // Ignore malformed package.json
+        warn(`${art.path}: package manifest could not be parsed.`);
       }
+    }else if(base==="package-lock.json"){
+      try{
+        const lock=parseStrictJsonObject(art.content);
+        if(![2,3].includes(Number(lock.lockfileVersion))||!object(lock.packages)){warn(`${art.path}: unsupported npm lockfile layout.`);continue;}
+        for(const [location,entry] of Object.entries(lock.packages)){
+          if(!location||!location.includes("node_modules/"))continue;
+          if(!object(entry)||typeof entry.version!=="string"||!entry.version.trim()){warn(`${art.path}: unresolved npm lockfile entry.`);continue;}
+          const name=typeof entry.name==="string"?entry.name:location.split("node_modules/").at(-1)!;
+          if(!name){warn(`${art.path}: unresolved npm package name.`);continue;}
+          add("npm",name,entry.version,npmVersionKind(entry.version),`${art.path}#${location}`);
+        }
+      }catch{warn(`${art.path}: npm lockfile could not be parsed.`);}
+    }else if(isDependencyManifest(base)){
+      warn(`${art.path}: this manifest format has no repository dependency extractor; inventory and static file inspection remain available.`);
     }
   }
 
@@ -788,12 +813,14 @@ export interface HubAssessmentRequest {
 
 /** Inventory entries remain in the BOM even when their content could not be inspected. */
 export function unscannedRepositoryComponents(coverage:HubScanRecord["hf_repository_scan"],scannedPaths:Set<string>,revision:string):CycloneDxAiSbom["components"]{
-  return (coverage?.file_inventory||[]).filter(file=>file.disposition==="selected"&&!scannedPaths.has(file.path)).map(file=>({
+  const reasons=new Map((coverage?.skipped_files||[]).map(file=>[file.path,file.reason]));
+  return (coverage?.file_inventory||[]).filter(file=>!scannedPaths.has(file.path)).map(file=>({
     type:file.priority==="critical_weight"?"machine-learning-model":"file",name:file.path,version:revision,
     hashes:[],licenses:[],properties:[
       {name:"hub:coverage_class",value:"NOT_INSPECTED"},
+      {name:"hub:inventory_disposition",value:file.disposition},
       {name:"hub:inventory_source",value:"publisher_repository_tree"},
-      {name:"hub:scan_skip_reason",value:coverage?.skipped_files.find(skipped=>skipped.path===file.path)?.reason||"selected_file_not_scanned"},
+      {name:"hub:scan_skip_reason",value:reasons.get(file.path)||file.reason||"selected_file_not_scanned"},
       {name:"hub:size_bytes",value:String(file.size_bytes??"unknown")},
     ],
   }));
@@ -1601,7 +1628,10 @@ export async function runUnifiedHubAssessment(
   // Stage 3: Static Surface Analysis + Enriched CycloneDX 1.6 AISBOM
   const tSbom = performance.now();
   const staticSurface = analyzeStaticRedTeamSurface(pulledTextArtifacts);
-  const extractedDeps = extractDependenciesFromRepoFiles(pulledTextArtifacts, staticSurface.model_metadata);
+  const manifestWarnings:string[]=[];
+  const extractedDeps = extractDependenciesFromRepoFiles(pulledTextArtifacts, staticSurface.model_metadata,manifestWarnings);
+  const pulledPaths=new Set(pulledTextArtifacts.map(artifact=>artifact.path));
+  for(const file of hfCoverage?.file_inventory||[])if(isDependencyManifest(file.path)&&!pulledPaths.has(file.path))manifestWarnings.push(`${file.path}: dependency manifest content was not retrieved.`);
 
   let osvStatus = "not_queried";
   let osvVulns: CycloneDxAiSbom["vulnerabilities"] = [];
@@ -1621,7 +1651,8 @@ export async function runUnifiedHubAssessment(
             source: "OSV.dev",
             severity: adv.severity,
             component_name: `${pkgEval.name}@${pkgEval.version}`,
-            summary: extractedDeps.some(dep=>dep.name===pkgEval.name&&dep.version===pkgEval.version&&dep.version_kind==="declared_metadata")?`Potential advisory match for model-declared build metadata; deployed runtime presence is unverified. ${adv.summary}`:adv.summary,
+            ecosystem:pkgEval.ecosystem,
+            summary: extractedDeps.some(dep=>dep.ecosystem===pkgEval.ecosystem&&dep.name===pkgEval.name&&dep.version===pkgEval.version&&dep.version_kind==="declared_metadata")?`Potential advisory match for model-declared build metadata; deployed runtime presence is unverified. ${adv.summary}`:adv.summary,
           });
         }
       }
@@ -1634,12 +1665,14 @@ export async function runUnifiedHubAssessment(
 
   const primaryFile=scannedFiles.find(file=>file.scan_id===primaryScan.scan_id);
   const mergedComponents: CycloneDxAiSbom["components"] = [
-    ...primaryScan.sbom.components.map((c) => ({
+    ...primaryScan.sbom.components.map((c,index) => ({
       ...c,
       type: scannedFiles.find(file => file.scan_id === primaryScan.scan_id)?.priority === "critical_weight" ? "machine-learning-model" : "file",
-      licenses: c.licenses.length > 0 ? c.licenses : licenseList,
+      ...(index===0&&primaryFile?{name:primaryFile.path,version:resolvedRevision,purl:`pkg:generic/${encodeURIComponent(primaryFile.path)}@${encodeURIComponent(resolvedRevision)}`}:{}),
+      licenses: c.licenses.some(license=>license.id!=="NOASSERTION") ? c.licenses : licenseList,
       properties: [
         ...c.properties,
+        ...(index===0&&primaryFile?[{name:"hub:scan_id",value:primaryFile.scan_id},{name:"hub:priority",value:primaryFile.priority},{name:"hub:coverage_class",value:primaryFile.coverage_class}]:[]),
         ...(primaryFile?.payload_analysis?[{name:"hub:full_payload_analysis",value:JSON.stringify(primaryFile.payload_analysis)}]:[]),
         ...(primaryFile?.integrity_status?[{name:"hub:integrity_status",value:primaryFile.integrity_status}]:[]),
         { name: "hub:provider", value: parsed.provider },
@@ -1683,19 +1716,20 @@ export async function runUnifiedHubAssessment(
       purl: `pkg:${dep.ecosystem === "PyPI" ? "pypi" : "npm"}/${encodeURIComponent(dep.name)}${dep.version_kind === "constraint" ? "" : `@${encodeURIComponent(dep.version)}`}`,
       hashes: [],
       licenses: [],
-      properties: [{ name: "aibom:ecosystem", value: dep.ecosystem }, { name: "aibom:version_kind", value: dep.version_kind || "declared_metadata" },{name:"aibom:runtime_presence",value:"not_verified"},{name:"aibom:dependency_resolution",value:dep.version_kind==="constraint"?"unresolved_constraint":dep.version_kind==="declared_metadata"?"model_build_metadata":"declared_manifest_version"}],
+      properties: [{ name: "aibom:ecosystem", value: dep.ecosystem }, { name: "aibom:version_kind", value: dep.version_kind },{name:"aibom:runtime_presence",value:"not_verified"},{name:"aibom:dependency_resolution",value:dep.version_kind==="constraint"?"unresolved_constraint":dep.version_kind==="declared_metadata"?"model_build_metadata":"declared_manifest_version"},...dep.sources.map(source=>({name:"aibom:source_file",value:source}))],
     })),
   ];
 
   const enrichedBom: CycloneDxAiSbom = {
     ...primaryScan.sbom,
+    generatorTools:["klyro-native-repository-inventory",...(advisoryResult?.queried_count?["OSV.dev"]:[])],
     ...(hfCoverage?.security_scope?{assessment_coverage:{status:hfCoverage.security_scope.status,inventory_complete:hfCoverage.repository_listing_complete,repository_files:hfCoverage.repository_file_count,selected_files:hfCoverage.security_scope.selected_files,inspected_files:hfCoverage.security_scope.inspected_files,excluded_files:hfCoverage.file_inventory.filter(file=>file.disposition!=="selected").length,gaps:hfCoverage.security_scope.format_scope_gaps,detection_guarantee:hfCoverage.security_scope.detection_guarantee}}:{}),
     model_subject:{name:parsed.display_name,revision:resolvedRevision,source_url:parsed.canonical_url,architectures:staticSurface.model_metadata.architectures,task:staticSurface.model_metadata.pipeline_tag,base_model:staticSurface.model_metadata.base_model,metadata_source:"publisher_model_card_and_repository_configs_not_independently_verified"},
     serialNumber: `urn:uuid:${crypto.randomUUID()}`,
     timestamp: new Date().toISOString(),
     components: mergedComponents,
     vulnerabilities: [...primaryScan.sbom.vulnerabilities, ...osvVulns],
-    osv_cache_status: summarizeAdvisoryCoverage(extractedDeps.length,extractedDeps.filter(dep=>dep.version_kind==="constraint").length,advisoryResult),
+    osv_cache_status: summarizeAdvisoryCoverage(extractedDeps.length,extractedDeps.filter(dep=>dep.version_kind==="constraint").length,advisoryResult,manifestWarnings),
   };
 
   // Preserve the signed per-artifact scan and append the enriched repository BOM separately.
@@ -1708,7 +1742,7 @@ export async function runUnifiedHubAssessment(
   stages.push({
     stage: "aisbom",
     label: "CycloneDX 1.6 AISBOM & Dependency Enrichment",
-    status: "completed",
+    status: manifestWarnings.length?"partial":"completed",
     duration_ms: sbomMs,
     detail: `Generated Ed25519-signed CycloneDX 1.6 AISBOM with ${enrichedBom.components.length} component(s), ${extractedDeps.length} extracted dependency(ies), and ${enrichedBom.vulnerabilities.length} vulnerability match(es).`,
   });
@@ -1895,7 +1929,7 @@ export async function runUnifiedHubAssessment(
       components_count: enrichedBom.components.length,
       dependencies_extracted: extractedDeps.length,
       vulnerabilities_count: enrichedBom.vulnerabilities.length,
-      osv_status: osvStatus,
+      osv_status: manifestWarnings.length?"partial":osvStatus,
       license: staticSurface.model_metadata.license,
       base_model: staticSurface.model_metadata.base_model,
       architectures: staticSurface.model_metadata.architectures,

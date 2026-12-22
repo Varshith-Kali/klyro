@@ -40,5 +40,6 @@ describe("OSV response/coverage contract controls (not model detection accuracy)
  });
  it("reports all-unresolved declarations without claiming an advisory check",()=>{
   expect(summarizeAdvisoryCoverage(2,2,null)).toMatchObject({status:"not_configured",queried_packages:0,declared_packages:2,unresolved_constraints:2});
+  expect(summarizeAdvisoryCoverage(0,0,null,["unsupported manifest"])).toMatchObject({status:"partial",warnings:["unsupported manifest"],queried_packages:0});
  });
 });

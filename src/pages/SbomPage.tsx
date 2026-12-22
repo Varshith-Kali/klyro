@@ -301,6 +301,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
               </div>
               {osvStatus?.declared_packages !== undefined && <div className="text-xs text-[var(--text-secondary)]">{osvStatus.completed_packages || 0}/{osvStatus.declared_packages} declared packages checked with fresh results · {osvStatus.unresolved_constraints || 0} unresolved constraints · {osvStatus.incomplete_packages || 0} incomplete checks. Hosted runtime presence is unverified.</div>}
               {osvStatus?.package_results?.some(item=>!["live_cached","no_vulnerabilities_found"].includes(item.freshness)) && <details className="text-xs text-[var(--text-secondary)]"><summary className="cursor-pointer">View advisory coverage gaps</summary>{osvStatus.package_results.filter(item=>!["live_cached","no_vulnerabilities_found"].includes(item.freshness)).map(item=><p key={`${item.ecosystem}:${item.name}@${item.version}`} className="mt-1 break-words">{item.name}@{item.version}: {item.freshness}{item.error?` — ${item.error}`:""}</p>)}</details>}
+              {Boolean(osvStatus?.warnings?.length)&&<details className="text-xs text-[var(--text-secondary)]"><summary className="cursor-pointer">Dependency inventory warnings ({osvStatus?.warnings?.length})</summary>{osvStatus?.warnings?.map(warning=><p key={warning} className="mt-1 break-words">{warning}</p>)}</details>}
             </div>
 
             <div className="surface-card p-5 space-y-1.5">

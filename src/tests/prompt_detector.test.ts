@@ -89,6 +89,14 @@ describe("detector protocol controls, not model accuracy evidence",()=>{
     const result=await detectPromptInjectionDocument("x".repeat(600));
     expect(result.classification).toBe("INCONCLUSIVE");expect(result.score).toBeNull();expect(result.coverage).toMatchObject({planned_calls:2,completed_calls:1,complete:false});expect(postScopedEndpoint).toHaveBeenCalledTimes(2);
   });
+  it("accounts for whitespace-only windows and still classifies the remaining document",async()=>{
+    vi.mocked(postScopedEndpoint).mockResolvedValueOnce(new Response(JSON.stringify({model:"meta-llama/llama-prompt-guard-2-86m",choices:[{message:{content:"0.9"},finish_reason:"stop"}]})));
+    const result=await detectPromptInjectionDocument(" ".repeat(500)+"generated control");
+    expect(result.classification).toBe("MALICIOUS");
+    expect(result.coverage).toMatchObject({planned_calls:2,completed_calls:2,remote_calls:1,whitespace_windows:1,positive_windows:1,complete:true});
+    expect(result.chunks[0].source).toBe("LOCAL_WHITESPACE_WINDOW");
+    expect(postScopedEndpoint).toHaveBeenCalledTimes(1);
+  });
   it("preserves positive window evidence when a later window is unavailable",async()=>{
     vi.mocked(postScopedEndpoint).mockResolvedValueOnce(new Response(JSON.stringify({model:"meta-llama/llama-prompt-guard-2-86m",choices:[{message:{content:"0.9"},finish_reason:"stop"}]}))).mockRejectedValueOnce(new Error("Generated quota denial"));
     const result=await detectPromptInjectionDocument("x".repeat(600));

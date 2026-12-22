@@ -55,7 +55,7 @@ try{
     const behavior=evaluateBenignReplay(responses,model,ENDPOINT_CONFORMANCE_PROBES);
     report.tools.push({tool,result,responses,behavior});fs.writeFileSync(path.join(directory,"checkpoint.private.json"),JSON.stringify(report,null,2));
     console.log(JSON.stringify({provider,model,tool,exit_code:result.exit_code,behavior}));
-    if(responses.some(row=>row.status!==200)||responses.length!==count)throw new Error("Transport failed or corpus incomplete; stop before sending another batch.");
+    if(responses.some(row=>row.status!==200||row.body?.error)||responses.length!==count||!behavior.manifest_matches)throw new Error("Transport failed or corpus incomplete; stop before sending another batch.");
     // Incorrect model answers remain failures, but both frameworks may be measured on the same complete corpus.
   }
   if(report.tools[0].result.corpus_sha256!==report.tools[1].result.corpus_sha256)throw new Error("Paired corpus hashes differ.");

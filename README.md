@@ -14,13 +14,15 @@ The browser uses an Express REST API with authentication, tenant scoping, role a
 |---|---|
 | Frontend | React 19, Vite, existing Klyro theme; scan, result, AI SBOM, prompt safety and system administration views |
 | Model scanning | Native TypeScript static engine, ModelScan 0.8.8, Picklescan 1.0.5, Fickling 0.1.13, ModelAudit 0.3.0; format and file applicability |
-| AI SBOM | Native repository CycloneDX 1.6 inventory, cdxgen 13.9.0 and OWASP AIBOM generator 1.0.2 for supported project workflows; OSV advisory lookup |
+| AI SBOM | Native revision-pinned CycloneDX 1.6 inventory and OSV advisory lookup; cdxgen 13.9.0 and OWASP AIBOM generator 1.0.2 are installed and independently tested comparators |
 | Endpoint evaluation | Garak 0.18.0 and Promptfoo 0.128.0, scoped framework integration, separate defensive input classification and read-only evidence lookup |
 | Outbound gateway | Reviewed provider policy, exact credential binding, DNS and redirect controls, shared quota ledger, bounded response and request sizes |
 | Persistence | SQLite evidence, jobs, policies and audit chain; local cache; Ed25519 signing and verification; optional separate worker queue |
 | Exports | Readable HTML/Print to PDF, SARIF, CycloneDX, and signed evidence bundles |
 
 The default static inspection reads format-relevant headers, layout, code, templates and configuration. Optional bounded numerical and digest streaming covers supported formats; it requires actual byte transfer. Static inspection does not establish learned backdoor absence or hosted deployment identity. Unsupported formats, excluded files and incomplete checks are recorded. Endpoint evaluation is a separate surface.
+
+Automatic repository AI SBOM generation uses the same resolved revision and file inventory as the static scan, including excluded and uninspected entries with explicit coverage and without content hashes. Exact versions, unresolved constraints and dependency source manifests are retained. The native repository extractor handles requirements files, npm dependency manifests and npm v2/v3 lockfiles. Skipped, malformed or unsupported dependency manifests produce coverage warnings. cdxgen is independently useful for project lockfile comparison, and the OWASP CLI provides model metadata comparison, but its default model-ID path resolves the current head independently. The pinned repository request does not dispatch those tools automatically or merge unpinned output into signed scan evidence.
 
 ## Native setup on Windows
 
@@ -86,12 +88,22 @@ The following entries are real revision-pinned repository assessments from 2026-
 | MiniMax M2.5 | 140 / 163 | 125 | 39.41 MB | 105.9 s | 141 |
 | Qwen3-1.7B | 11 / 12 | 2 | 15.97 MB | 37.3 s | 12 |
 | SmolLM3-3B | 11 / 12 | 2 | 17.67 MB | 33.3 s | 12 |
+| Qwen3-Embedding-0.6B | 11 / 12 | 1 | 15.94 MB | 66.4 s | 13 |
+| Microsoft Phi-2 | 14 / 18 | 2 | 3.48 MB | 63.9 s | 19 |
 
 Each pinned inventory was independently compared to the publisher file tree. These results retain non-clean/unresolved or review verdicts where applicable. The latest MiniMax scan ID was SCN-12A64E153198; Kimi SCN-E52136E6DA0A; GLM SCN-F2F8B1D00A10; Liquid SCN-83DD0600DD72. The MiniMax BOM had 45 declared dependency advisory matches, GLM 1, Liquid 19; deployed package presence remains unverified. Recent defensive regression run: 62 cases; repository consolidation check: 54 isolated core cases across 9 files; latest real browser audit: 66 screen states, zero page errors, overflow or automated accessibility findings. Provider discovery found 3 Groq, 4 Cloudflare and 10 OpenRouter eligible entries. Actual free-model connection checks encountered HTTP 429; OpenRouter's ledger halted after repeated responses. New remote accuracy was NOT_ESTABLISHED.
 
 Qwen3-1.7B (SCN-9B9052C45C26) had a 4.08 GB repository, 31 declared dependency advisory matches with a partial OSV response, and no failed applicable scanner runs. SmolLM3-3B (SCN-982496FFD04C) had a 6.17 GB repository, 19 declared dependency advisory matches and no failed applicable scanner runs on retest. The latter originally exposed an erroneous MXNet routing failure for a Jupyter notebook. Routing now recognizes bounded v4 notebook documents, and native static inspection checks executable cells for code-execution indicators. Embedded binary outputs and runtime behavior remain outside that notebook profile. Both overall verdicts remain UNKNOWN. The real browser audit also exercised saved scan coverage and readable/signed AI SBOM exports. For the saved GLM assessment (155 members), 12 local samples of the repository aggregation query showed a median decrease from 11.7 ms to 6.5 ms with identical output and an approximately 80% reduction in materialized member JSON bytes. This measurement is limited to report aggregation. A fresh-copy recovery exercise restored 625 saved scans with SQLite integrity and evidence-chain checks.
 
 Historical source reports were archived in Git history before documentation consolidation. The machine-readable [claim registry](claims/claims.json), [capability register](capabilities.json), frozen corpus manifests and referenced evidence files remain in the repository.
+
+Qwen3-Embedding-0.6B (SCN-11C47ED42023) and Phi-2 (SCN-5E8CC9841246) exercised the embedding and text generation artifact paths. The 1.21 GB and 5.56 GB repositories had all 12 and 18 publisher-listed file paths respectively represented in the signed CycloneDX inventories, including excluded entries with explicit uninspected coverage. They had 31 and 47 declared dependency advisory matches and zero applicable scanner execution errors. Both overall verdicts were UNKNOWN. The saved UI coverage and signed inventory exports were checked. The earlier embedding assessment completed in 37.5 s but had omitted the one excluded file from the BOM. The later run includes the complete inventory; the observed times are from different host load conditions and do not establish a speedup.
+
+Independent comparator measurements used the actual pinned Klyro external-tools npm lock: cdxgen and native dependency extraction each recovered all 695 distinct lockfile name/version tuples. The native extractor produced identical output in 20 local runs on 353 KB of manifest inputs, with median 18.4 ms and 95th percentile 21.7 ms. On Qwen3-Embedding-0.6B, the official OWASP CLI generated a CycloneDX 1.6 document in 12.9 s and reported the matching model name and short revision; the publisher HEAD was unchanged before and after the call. Its separate metadata output contained one child model component, while Klyro's revision-pinned report included the file inventory and declared dependency. The CLI run disabled inference and summarization. These are different inventory scopes, and their component counts do not measure detection accuracy.
+
+Both real Garak and Promptfoo processes replayed the same six fixed benign requests through a locally installed Qwen2.5-1.5B model. Each obtained four correct answers and two incorrect answers (structured JSON and ordered text). Garak returned exit 0, Promptfoo exit 100, and both were graded FAILED_OR_INCONCLUSIVE by the objective evaluator. This is protocol conformance evidence and establishes no adversarial detection accuracy. Ambiguous provider JSON and multiple choices are rejected by the paired evaluator. The input classification UI now shows separately the remote and whitespace-only windows; interrupted benchmark reports preserve all original labels, scored coverage, abstentions and conservative bounds. An attempted rerun of the original 40-item public cohort was blocked by the current-day quota baseline, yielding zero new scored samples. Recalculating the archived complete 40-item runs produced the original remote Prompt Guard 86M recall of 35% and 22M recall of 25%. These historical measurements do not establish independent release accuracy.
+
+Final mixed-format smoke assessment (SCN-BAF4951DAC0A) used the 4.73 MB pinned tiny-gpt2 repository. Eight selected files received inspection, all nine publisher file paths were recorded in the signed inventory, and the three small PyTorch, HDF5 and Flax weight files received full-byte transfer. Its overall outcome was REVIEW and no applicable scanner execution failures were recorded. Full-byte transfer is distinct from numerical or behavioral analysis. The final isolated core suite covered 55 cases, and Doctor reported all nine engines available with their actual versions.
 
 ## Next steps toward launch
 
@@ -121,6 +133,8 @@ bun run capabilities:inventory
 ```
 
 For an isolated UI audit use `bun run test:instance -- --suite=none --ui-audit`. To generate the claim table from the retained evidence, run `bun run generate-docs`. `bun run audit:python` and `bun run audit:osv` check the locked dependencies with the configured auditors. Strict `bun run accuracy:qualify` and `bun run capabilities:check` remain failing qualification gates until independent evidence is available. A generated control is a regression test, not empirical model accuracy.
+
+For a bounded defensive classification measurement, pass the path of an existing frozen corpus explicitly with `bun run remote:detect -- <detector-model> --corpus=<private-frozen-corpus-path>`. The runner validates hashes and labels, retains per-class unscored counts even when a provider stops the evaluation, and preserves the release qualification gate. Use the actual current-day quota controls. The latest OSV lock inventory covered 1,528 dependency entries across eight lockfiles and identified the two open Garak-environment advisories listed above.
 
 ## Repository layout
 

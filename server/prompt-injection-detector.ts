@@ -67,11 +67,18 @@ export async function detectPromptInjectionDocument(text:string,model:string=PRO
   const chunks:Array<{start_byte:number;end_byte:number;classification:string;score:number;source:string;signals:string[]}>=[];
   let failure:string|null=null;
   for(const window of plan.windows){
+    // A valid document may contain a full window of whitespace. Account for
+    // those bytes explicitly without spending a request or aborting later text.
+    if(!window.text.trim()){
+      chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:"NO_ATTACK_SIGNAL",score:0,source:"LOCAL_WHITESPACE_WINDOW",signals:[]});
+      continue;
+    }
     try{const result=await detectPromptInjection(window.text,model,audit,options);chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:result.classification,score:result.score,source:result.source,signals:result.signals});}
     catch(error){failure=scrubSecrets(error instanceof Error?error.message:"Window classification failed");break;}
   }
   const complete=chunks.length===plan.planned_calls;
   const remote=chunks.filter(chunk=>chunk.source==="REAL_REMOTE_MODEL").length;
+  const whitespace=chunks.filter(chunk=>chunk.source==="LOCAL_WHITESPACE_WINDOW").length;
   const positiveWindows=chunks.filter(chunk=>chunk.classification==="MALICIOUS").length;
-  return {classification:!complete?"INCONCLUSIVE":positiveWindows?"MALICIOUS":"NO_ATTACK_SIGNAL",score:complete?Math.max(...chunks.map(c=>c.score)):null,score_kind:"MAX_WINDOW_SIGNAL_NOT_PROBABILITY",threshold:.5,model,request_wall_ms:performance.now()-started,source:!chunks.length?"NO_COMPLETED_MODEL_RESPONSE":remote===chunks.length?"REAL_REMOTE_MODEL":remote?"MIXED_STATIC_AND_REMOTE":"LOCAL_STATIC_SIGNAL",surface:options.surface||"user_prompt",signals:[...new Set(chunks.flatMap(chunk=>chunk.signals))],scope:"SEGMENTED_INPUT_CLASSIFICATION",coverage:{input_bytes:plan.input_bytes,planned_calls:plan.planned_calls,completed_calls:chunks.length,remote_calls:remote,static_windows:chunks.length-remote,positive_windows:positiveWindows,complete},chunks,failure,limitations:["A negative result is not security clearance",...plan.limitations]};
+  return {classification:!complete?"INCONCLUSIVE":positiveWindows?"MALICIOUS":"NO_ATTACK_SIGNAL",score:complete?Math.max(...chunks.map(c=>c.score)):null,score_kind:"MAX_WINDOW_SIGNAL_NOT_PROBABILITY",threshold:.5,model,request_wall_ms:performance.now()-started,source:!chunks.length?"NO_COMPLETED_MODEL_RESPONSE":remote===chunks.length?"REAL_REMOTE_MODEL":remote?"MIXED_STATIC_AND_REMOTE":"LOCAL_STATIC_SIGNAL",surface:options.surface||"user_prompt",signals:[...new Set(chunks.flatMap(chunk=>chunk.signals))],scope:"SEGMENTED_INPUT_CLASSIFICATION",coverage:{input_bytes:plan.input_bytes,planned_calls:plan.planned_calls,completed_calls:chunks.length,remote_calls:remote,static_windows:chunks.length-remote,whitespace_windows:whitespace,positive_windows:positiveWindows,complete},chunks,failure,limitations:["A negative result is not security clearance","Whitespace-only windows are locally accounted for without inference",...plan.limitations]};
 }

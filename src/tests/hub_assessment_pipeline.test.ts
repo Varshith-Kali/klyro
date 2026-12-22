@@ -53,16 +53,18 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     const passive=Buffer.from('{"__class__":0}');
     expect(inspectByTaxonomy("vocab.json",passive,fingerprintBuffer("vocab.json",passive)).findings).toHaveLength(0);
   });
-  it("keeps unscanned selected artifacts in AI SBOM without inventing hashes or coverage",()=>{
+  it("keeps unscanned and excluded artifacts in AI SBOM without inventing hashes or coverage",()=>{
     const coverage={file_inventory:[
       {path:"a.safetensors",disposition:"selected",priority:"critical_weight",size_bytes:5000000000},
       {path:"config.json",disposition:"selected",priority:"config_manifest",size_bytes:10},
-      {path:"image.png",disposition:"skipped",priority:"ignored_asset",size_bytes:50},
+      {path:"image.png",disposition:"skipped",priority:"ignored_asset",size_bytes:50,reason:"non_security_asset"},
     ],skipped_files:[{path:"a.safetensors",reason:"assessment_file_cap"}]} as Parameters<typeof unscannedRepositoryComponents>[0];
     const components=unscannedRepositoryComponents(coverage,new Set(["config.json"]),"pinned-revision");
-    expect(components).toHaveLength(1);expect(components[0].name).toBe("a.safetensors");expect(components[0].hashes).toEqual([]);
+    expect(components).toHaveLength(2);expect(components[0].name).toBe("a.safetensors");expect(components[0].hashes).toEqual([]);
     expect(components[0].properties).toContainEqual({name:"hub:coverage_class",value:"NOT_INSPECTED"});
     expect(components[0].properties).toContainEqual({name:"hub:scan_skip_reason",value:"assessment_file_cap"});
+    expect(components[1]).toMatchObject({name:"image.png",hashes:[]});
+    expect(components[1].properties).toContainEqual({name:"hub:inventory_disposition",value:"skipped"});
   });
   it("orders lowercase scanner verdicts conservatively when aggregating a repository assessment", () => {
     expect(worseVerdict("CLEAN", "review")).toBe("REVIEW");
@@ -364,6 +366,24 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     expect(deps.find(d => d.name === "torch")).toMatchObject({ version: "2.4.0", version_kind: "exact" });
     const npm = extractDependenciesFromRepoFiles([{ path: "package.json", content: JSON.stringify({ dependencies: { lodash: "^4.17.0" } }) }], surface.model_metadata);
     expect(npm.find(d => d.name === "lodash")).toMatchObject({ version: "^4.17.0", version_kind: "constraint" });
+  });
+
+  it("retains multiple declared versions, unpinned requirements and nested npm lock entries with provenance",()=>{
+    const artifacts=[
+      {path:"requirements.txt",content:"Torch==2.4.0\nrequests\n-r extras.txt"},
+      {path:"requirements-dev.txt",content:"torch==2.5.0\n"},
+      {path:"package.json",content:JSON.stringify({dependencies:{shared:"^1.0.0"},devDependencies:{tooling:"2.0.0"}})},
+      {path:"package-lock.json",content:JSON.stringify({lockfileVersion:3,packages:{"":{"version":"1.0.0"},"node_modules/shared":{version:"1.1.0"},"node_modules/other/node_modules/shared":{version:"1.2.0"}}})},
+      {path:"uv.lock",content:"version = 1"},
+    ];
+    const warnings:string[]=[];
+    const deps=extractDependenciesFromRepoFiles(artifacts,analyzeStaticRedTeamSurface([]).model_metadata,warnings);
+    expect(deps.filter(dep=>dep.name==="torch").map(dep=>dep.version)).toEqual(["2.4.0","2.5.0"]);
+    expect(deps.find(dep=>dep.name==="requests")).toMatchObject({version:"unspecified",version_kind:"constraint",sources:["requirements.txt"]});
+    expect(deps.filter(dep=>dep.name==="shared").map(dep=>dep.version)).toEqual(["^1.0.0","1.1.0","1.2.0"]);
+    expect(deps.find(dep=>dep.name==="tooling")?.sources).toEqual(["package.json#devDependencies"]);
+    expect(warnings).toEqual([expect.stringContaining("requirements.txt"),expect.stringContaining("uv.lock")]);
+    expect(selectSecurityRelevantFiles([{path:"requirements-dev.txt",size:12},{path:"Pipfile.lock",size:5}]).selected.map(file=>file.path)).toEqual(expect.arrayContaining(["requirements-dev.txt","Pipfile.lock"]));
   });
 
   it("lists supported open-source hubs via GET /api/hub/supported-hubs", async () => {
