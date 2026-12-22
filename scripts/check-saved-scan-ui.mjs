@@ -15,6 +15,7 @@ try{
   await page.locator('nav[aria-label="Primary navigation"]').getByRole("button",{name:"Scan Results",exact:true}).click();
   await page.getByLabel("Search saved scans",{exact:true}).waitFor();
   await page.getByLabel("Search saved scans",{exact:true}).fill(summary.scan_id);await page.getByRole("region",{name:"Repository scan inventory table",exact:true}).getByRole("button").click();
+  await page.getByRole("tab",{name:/^Files & coverage/}).click();
   const coverage=page.getByLabel("Full payload analysis coverage",{exact:true});await coverage.waitFor();const text=await coverage.innerText(),expected=summary.payload_analysis_summary;
   assert(expected.requested?text.includes(`${expected.complete_files} / ${expected.eligible_files}`):text.includes("not requested"));
   const savedResponse=await fetch(base+"/api/scans/"+summary.scan_id,{headers:{Authorization:"Bearer "+process.env.TEST_INSTANCE_TOKEN}});assert(savedResponse.ok);
@@ -27,8 +28,14 @@ try{
     const label=page.locator("[data-payload-file]").filter({hasText:artifact.path}).first();const bounds=await label.boundingBox();assert(bounds&&bounds.width>=160,"Payload filename column collapsed");
   }
   await page.screenshot({path:path.join(dir,summary.scan_id+"-saved-coverage.png"),fullPage:true});
-  await page.locator('nav[aria-label="Primary navigation"]').getByRole("button",{name:"AISBOM Inventory",exact:true}).click();
-  await page.getByRole("combobox",{name:"Select AISBOM",exact:true}).click();await page.getByRole("option").filter({hasText:summary.scan_id.slice(-6)}).click();
+  await page.getByRole("tab",{name:"Summary",exact:true}).click();
+  await page.getByRole("button",{name:"Open this model's AI SBOM",exact:true}).click();
+  const report=page.getByRole("region",{name:"Readable model assessment report"});
+  await report.getByRole("heading",{name:summary.target.split("@")[0],exact:true}).waitFor();
+  const htmlDownload=page.waitForEvent("download");
+  await report.getByRole("button",{name:"Readable HTML",exact:true}).click();
+  const html=fs.readFileSync(await (await htmlDownload).path(),"utf8");
+  assert(html.includes(summary.scan_id)&&html.includes("Confirmed findings"),"Saved report did not export the selected scan");
   await page.getByText("Technical inventory, advisory details and comparison",{exact:true}).click(); await page.getByPlaceholder("Search components…").waitFor();
   const download=page.waitForEvent("download");await page.getByRole("link",{name:"Export Signed Evidence",exact:true}).click();const file=await download,bundle=JSON.parse(fs.readFileSync(await file.path(),"utf8"));
   const proof=bundle.cyclonedx_attestation,digest=crypto.createHash("sha256").update(JSON.stringify(bundle.cyclonedx)).digest("hex");assert.equal(proof.sha256,digest);assert(crypto.verify(null,Buffer.from(digest),crypto.createPublicKey({key:Buffer.from(proof.verifying_key_hex,"hex"),format:"der",type:"spki"}),Buffer.from(proof.signature_hex,"hex")));

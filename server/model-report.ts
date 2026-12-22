@@ -7,7 +7,7 @@ export interface ModelReportSource {
   findings:ReportFinding[];consensus:{merged_verdict:string;per_tool?:unknown[]};
   sbom:{components:ReportComponent[];model_subject?:{name:string;revision:string;source_url:string;architectures:string[];task:string|null};vulnerabilities:Array<{id:string;component_name:string;summary:string;severity:string}>;osv_cache_status?:{status:string;query_scope?:string;declared_packages?:number;completed_packages?:number;unresolved_constraints?:number}};
   repository_result?:{status:string;findings:ReportFinding[];repository_findings_count?:number;missing_files:string[];unresolved_files:string[]};
-  hf_repository_scan?:{repo_id:string;resolved_revision:string;repository_file_count?:number;repository_listing_complete?:boolean;security_scope?:{status:string;selected_files:number;inspected_files:number;format_scope_gaps:Array<{path:string;reason:string}>};file_inventory?:Array<{path:string;disposition:string;reason:string}>;scanned_weight_files:Array<{path:string;coverage_class?:string}>;scanned_non_weight_files?:Array<{path:string;coverage_class?:string}>;skipped_files?:Array<{path:string;reason:string}>};
+  hf_repository_scan?:{repo_id:string;resolved_revision:string;repository_file_count?:number;repository_listing_complete?:boolean;security_scope?:{status:string;selected_files:number;inspected_files:number;format_scope_gaps:Array<{path:string;reason:string}>};file_inventory?:Array<{path:string;disposition:string;reason:string}>;scanned_weight_files:Array<{path:string;coverage_class?:string}>;scanned_non_weight_files?:Array<{path:string;coverage_class?:string}>;skipped_files?:Array<{path:string;reason:string}>;shard_index_audits?:Array<{path:string;findings:Array<{code:string;title:string;severity:string}>}>};
   evidence_record?:{record_hash:string};
   repository_inventory_evidence?:{record_hash:string};
   remote_range_scan?:{coverage_class:string;coverage_reason?:string};
@@ -15,14 +15,19 @@ export interface ModelReportSource {
 export function buildModelReport(source:ModelReportSource){
   const repo=source.hf_repository_scan,subject=source.sbom.model_subject;
   const observations=source.repository_result?.findings||source.findings;
-  const findings=observations.map(row=>({id:row.id||'',title:row.title,severity:row.severity,tool:row.tool,file:row.file_name||source.artifact.file_name,
+  const indexFindings:ReportFinding[]=(repo?.shard_index_audits||[]).flatMap(audit=>audit.findings.map(finding=>({
+    id:finding.code,title:finding.title,severity:finding.severity,tool:'SafeTensors shard index check',file_name:audit.path,
+    validation_basis:'Static check against the stored repository inventory',
+    remediation:'Check the pinned shard index and listed weight files in the source scan.',
+  })));
+  const findings=[...observations,...indexFindings].map(row=>({id:row.id||'',title:row.title,severity:row.severity,tool:row.tool,file:row.file_name||source.artifact.file_name,
     tier:findingMayBlock(row)?'Confirmed':findingValidationTier(row)==='Informational'?'Informational':'Needs review',source_tier:findingValidationTier(row),basis:row.validation_basis||'No independent confirmation recorded',remediation:row.remediation||'Review the original evidence before taking action.'}));
   const confirmed=findings.filter(row=>row.tier==='Confirmed'),review=findings.filter(row=>row.tier==='Needs review'),informational=findings.filter(row=>row.tier==='Informational');
   const members=repo?[...repo.scanned_weight_files,...(repo.scanned_non_weight_files||[])]:[{path:source.artifact.file_name,coverage_class:source.remote_range_scan?.coverage_class}];
   const coverageGaps=[...(repo?.security_scope?.format_scope_gaps||[]),...(source.repository_result?.missing_files||[]).map(path=>({path,reason:'Stored file result is missing'}))];
   const artifactUnresolved=['unknown','error','tool_unavailable','unsupported'].includes(source.consensus.merged_verdict);
   if(!repo&&(artifactUnresolved||['PARTIAL','NOT_INSPECTED'].includes(source.remote_range_scan?.coverage_class||'')))coverageGaps.push({path:source.artifact.file_name,reason:source.remote_range_scan?.coverage_reason||'Unsupported, unresolved or failed artifact assessment. Read bytes do not establish analyzed coverage.'});
-  if(source.repository_result?.repository_findings_count)coverageGaps.push({path:'Repository index checks',reason:`${source.repository_result.repository_findings_count} repository-level observations require review in the source scan evidence; they are not confirmed vulnerabilities.`});
+  if((source.repository_result?.repository_findings_count??0)>indexFindings.length)coverageGaps.push({path:'Repository index checks',reason:'Some stored observation details are unavailable. Open the source scan to review the original evidence.'});
   const incomplete=coverageGaps.length>0||Boolean(repo&&(repo.repository_listing_complete!==true||repo.security_scope?.status!=='SELECTED_FORMAT_SCOPE_REVIEWED'||source.repository_result?.status==='COVERAGE_INCOMPLETE'));
   const unresolved=source.repository_result?.unresolved_files||[];
   const conclusion=confirmed.length?'Confirmed findings recorded':incomplete?'Assessment incomplete':review.length?'Findings need review':unresolved.length?'Verdicts remain unresolved':'No confirmed findings in inspected scope';

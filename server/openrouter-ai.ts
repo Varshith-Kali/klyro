@@ -69,6 +69,21 @@ export function openRouterBudgetConfig(now=Date.now(),env:NodeJS.ProcessEnv=proc
 }
 export class OpenRouterQuotaError extends Error{constructor(message:string,public retryAfterMs=0){super(message);this.name="OpenRouterQuotaError";}}
 
+export function openRouterCooldownMs(headers: Headers, body: unknown, now = Date.now()): number {
+  const retry = headers.get("retry-after");
+  const delay = retry && /^\d+(?:\.\d+)?$/.test(retry)
+    ? Math.ceil(Number(retry) * 1000)
+    : retry ? Date.parse(retry) - now : 0;
+  const metadata = (body as { error?: { metadata?: { headers?: Record<string, unknown>; limit_source?: unknown } } } | null)?.error?.metadata;
+  const echoed = metadata?.limit_source === "openrouter_free_tier_per_minute"
+    ? Object.entries(metadata.headers ?? {}).find(([name]) => name.toLowerCase() === "x-ratelimit-reset")?.[1]
+    : undefined;
+  const resets = [headers.get("x-ratelimit-reset"), echoed]
+    .filter((value): value is string => typeof value === "string" && /^\d{13}$/.test(value))
+    .map(value => Number(value) - now);
+  return Math.max(60_000, Number.isSafeInteger(delay) ? delay : 0, ...resets);
+}
+
 /** One shared provider budget across models and keys; failed/pending calls remain spent. */
 export class OpenRouterGovernor{
   private db:DatabaseSync;
@@ -134,5 +149,13 @@ export function reserveOpenRouterQuota(target:string,payload:unknown){
   const governor=new OpenRouterGovernor(process.env.KLYRO_PROVIDER_QUOTA_DB||path.resolve("data/provider-quota.sqlite"));
   let id:string;try{id=governor.reserve(openRouterBudgetConfig(),String((payload as {model:string}).model));}catch(error){governor.close();throw error;}
   let finished=false;
-  return {settle:(status:number,headers:Headers,body?:unknown)=>{if(finished)return;finished=true;const cost=(body as {usage?:{cost?:unknown}}|undefined)?.usage?.cost;const retry=headers.get("retry-after");const delay=retry?(/^\d+(?:\.\d+)?$/.test(retry)?Number(retry)*1000:Math.max(0,Date.parse(retry)-Date.now())):60000;try{governor.settle(id,status,cost,delay);}finally{governor.close();}if(typeof cost==="number"&&cost>0)throw new Error("OpenRouter reported a nonzero charge; account/day halted. Inspect provider billing; no further calls permitted.");}};
+  return {settle:(status:number,headers:Headers,body?:unknown)=>{
+    if(finished)return;
+    finished=true;
+    const cost=(body as {usage?:{cost?:unknown}}|undefined)?.usage?.cost;
+    const now=Date.now();
+    const delay=status===429?openRouterCooldownMs(headers,body,now):0;
+    try{governor.settle(id,status,cost,delay,now);}finally{governor.close();}
+    if(typeof cost==="number"&&cost>0)throw new Error("OpenRouter reported a nonzero charge; account/day halted. Inspect provider billing; no further calls permitted.");
+  }};
 }

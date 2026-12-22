@@ -177,6 +177,9 @@ export function ScanDetailPage({
 
   const displayFindings=scan?.repository_result?.findings||scan?.findings||[];
   const repositoryResult=scan?.repository_result;
+  const repository=scan?.hf_repository_scan;
+  const inspectedWeights=repository?.scanned_weight_files.filter(file=>file.coverage_class!=="NOT_INSPECTED").length??0;
+  const inspectedFiles=inspectedWeights+(repository?.scanned_non_weight_files?.filter(file=>file.coverage_class!=="NOT_INSPECTED").length??0);
   const filteredFindings = useMemo(() => {
     if (!scan) return [];
     const q = query.trim().toLowerCase();
@@ -327,7 +330,7 @@ export function ScanDetailPage({
       <div className={`surface-card p-6 border ${verdictAccent} space-y-4`}>
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="text-xs font-medium text-[var(--text-muted)]">{scan.hf_repository_scan ? `Repository assessment · ${scan.hf_repository_scan.scanned_weight_files.length} weight files inspected` : `Model scan outcome · ${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
+            <div className="text-xs font-medium text-[var(--text-muted)]">{repository ? `Repository assessment · ${inspectedWeights} weight files inspected` : `Model scan outcome · ${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
             <div className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
               {repositoryResult ? ({COVERAGE_INCOMPLETE:'Coverage needs review',FINDINGS_REQUIRE_REVIEW:'Findings recorded',VERDICT_UNRESOLVED:'Review required',NO_FINDINGS_IN_COMPLETED_SCOPE:'No findings in completed scope'}[repositoryResult.status]||'Review required') : resultLabel(scan.consensus.merged_verdict)} <span className="text-base font-medium">{!repositoryResult&&`· Policy ${scan.policy_result.verdict}`}</span>
             </div>
@@ -380,7 +383,7 @@ export function ScanDetailPage({
             <div className="text-[11px] font-medium text-[var(--text-muted)]">Inspection scope</div>
             <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
               {scan.hf_repository_scan
-                ? `${scan.hf_repository_scan.scanned_weight_files.length + (scan.hf_repository_scan.scanned_non_weight_files?.length || 0)} files inspected`
+                ? `${inspectedFiles} files inspected`
                 : "1 uploaded or local artifact"}
             </div>
             <div className="mt-1 text-[11px] text-[var(--text-secondary)]">

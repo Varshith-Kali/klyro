@@ -14,5 +14,9 @@ export function summarizeStaticScope(input:{listing_complete:boolean;inventory:A
  }
  for(const gap of input.tool_gaps)gaps.push({path:gap.path,reason:`Applicable engine ${gap.tool} failed; inspect complementary engine evidence`});
  for(const warning of input.metadata_warnings.filter(value=>value.startsWith("auto_map_not_resolved")))gaps.push({path:"config.json",reason:warning});
- return {status:input.listing_complete&&!gaps.length?"SELECTED_FORMAT_SCOPE_REVIEWED":"INCOMPLETE",inventory_complete:input.listing_complete,selected_files:selected.length,inspected_files:selected.filter(file=>scanned.has(file.path)).length,format_scope_gaps:gaps,definition:"Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",detection_guarantee:"NOT_ESTABLISHED",learned_backdoor_testing:"NOT_PERFORMED"};
+ const inspectedFiles=selected.filter(file=>{
+  const coverage=scanned.get(file.path)?.coverage_class;
+  return coverage!==undefined&&coverage!=="NOT_INSPECTED";
+ }).length;
+ return {status:input.listing_complete&&!gaps.length?"SELECTED_FORMAT_SCOPE_REVIEWED":"INCOMPLETE",inventory_complete:input.listing_complete,selected_files:selected.length,inspected_files:inspectedFiles,format_scope_gaps:gaps,definition:"Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",detection_guarantee:"NOT_ESTABLISHED",learned_backdoor_testing:"NOT_PERFORMED"};
 }

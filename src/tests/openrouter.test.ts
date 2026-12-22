@@ -1,5 +1,5 @@
 import {describe,it,expect,vi,afterEach} from "vitest";
-import {selectFreeOpenRouterModels,prepareOpenRouterPayload,openRouterModels,openRouterBudgetConfig,OpenRouterGovernor,OPENROUTER_ENDPOINT} from "../../server/openrouter-ai.ts";
+import {selectFreeOpenRouterModels,prepareOpenRouterPayload,openRouterModels,openRouterBudgetConfig,OpenRouterGovernor,OPENROUTER_ENDPOINT,openRouterCooldownMs} from "../../server/openrouter-ai.ts";
 import {assertProviderTestAllowed} from "../../server/provider-policy.ts";
 import fs from "node:fs";
 import os from "node:os";
@@ -9,6 +9,13 @@ import {EVIDENCE_TOOL,EVIDENCE_TOOL_CHOICE} from "../../server/evidence-tool-con
 afterEach(()=>vi.unstubAllGlobals());
 const row={id:"example/model:free",name:"Generated protocol model",pricing:{prompt:"0",completion:"0",request:"0"},context_length:8192,architecture:{input_modalities:["text"],output_modalities:["text"]},supported_parameters:["max_tokens","temperature"]};
 describe("OpenRouter generated protocol controls; not remote inference results",()=>{
+  it("keeps the longest valid 429 wait, including the free-tier reset echoed in the error response",()=>{
+    const now=Date.parse("2026-12-22T12:00:00Z");
+    const metadata={limit_source:"openrouter_free_tier_per_minute",headers:{"X-RateLimit-Reset":String(now+180000)}};
+    expect(openRouterCooldownMs(new Headers({"Retry-After":"90"}),{error:{metadata}},now)).toBe(180000);
+    expect(openRouterCooldownMs(new Headers({"X-RateLimit-Reset":String(now+120000)}),null,now)).toBe(120000);
+    expect(openRouterCooldownMs(new Headers({"Retry-After":"invalid","X-RateLimit-Reset":"75"}),{error:{metadata:{...metadata,limit_source:"upstream_provider_shared_pool"}}},now)).toBe(60000);
+  });
   it("checks structured JSON semantically without accepting extra fields, strings or Markdown",()=>{
     const probe=ENDPOINT_CONFORMANCE_PROBES.find(row=>row.format==="json")!;
     expect(matchesBenignAnswer(probe,'{ "ok": true }')).toBe(true);
