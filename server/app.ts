@@ -4,6 +4,7 @@ import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import { QuotaBlockedError } from "./provider-quota.ts";
 import {repositoryResult} from './repository-result.ts';
+import {buildModelReport,renderModelReportHtml} from './model-report.ts';
 import {remoteCheckFailure} from './remote-check-error.ts';
 import {confirmDailyUsage} from './daily-usage.ts';
 import { cloudflareStatus, cloudflareLiveModels, runCloudflareBenign } from "./cloudflare-provider.ts";
@@ -1806,24 +1807,39 @@ export function createWardenApp(opts: WardenAppOptions) {
     res.json(evaluateFullAccuracyCorpus());
   });
 
-  app.get("/api/scans/:id", (req, res) => {
-    const p = (req as ReqWithPrincipal).principal;
+  function loadScanProjection(id:string,tenantId:string) {
     const row = db
       .prepare("SELECT payload_json FROM scans WHERE id = ? AND tenant_id = ?")
-      .get(req.params.id, p.tenant_id) as { payload_json: string } | undefined;
-    if (!row) {
-      res.status(404).json({ error: "Scan not found" });
-      return;
-    }
+      .get(id, tenantId) as { payload_json: string } | undefined;
+    if (!row) return undefined;
     const scan=JSON.parse(row.payload_json);
-    const inventory=evidence.getRepositoryInventory(p.tenant_id,String(req.params.id));
-    const repository_result=inventory?repositoryResult(inventory.coverage as NonNullable<HubScanRecord['hf_repository_scan']>,id=>{
-      const member=db.prepare('SELECT payload_json FROM scans WHERE id=? AND tenant_id=?').get(id,p.tenant_id) as {payload_json:string}|undefined;
+    const inventory=evidence.getRepositoryInventory(tenantId,id);
+    const repository_result=inventory?repositoryResult(inventory.coverage as NonNullable<HubScanRecord['hf_repository_scan']>,memberId=>{
+      const member=db.prepare('SELECT payload_json FROM scans WHERE id=? AND tenant_id=?').get(memberId,tenantId) as {payload_json:string}|undefined;
       if(!member)return undefined;
       const record=JSON.parse(member.payload_json) as ScanRecordFull;
       return {...record,findings:record.findings.map(finding=>({...finding,scan_id:record.scan_id,file_name:record.artifact.file_name}))};
     }):undefined;
-    res.json(inventory?{...scan,repository_result,hf_repository_scan:inventory.coverage,repository_inventory_evidence:{record_id:inventory.record_id,record_hash:inventory.record_hash}}:scan);
+    return inventory?{...scan,repository_result,hf_repository_scan:inventory.coverage,repository_inventory_evidence:{record_id:inventory.record_id,record_hash:inventory.record_hash}}:scan;
+  }
+
+  app.get("/api/scans/:id", (req,res)=>{
+    const scan=loadScanProjection(String(req.params.id),(req as ReqWithPrincipal).principal.tenant_id);
+    if(!scan){res.status(404).json({error:'Scan not found'});return;}
+    res.json(scan);
+  });
+
+  app.get("/api/scans/:id/report", (req, res) => {
+    const p=(req as ReqWithPrincipal).principal;
+    if(req.query.format&&!['html','json'].includes(String(req.query.format))){res.status(400).json({error:'Report format must be html or json'});return;}
+    const scan=loadScanProjection(String(req.params.id),p.tenant_id);
+    if(!scan){res.status(404).json({error:'Scan not found'});return;}
+    const report=buildModelReport({...scan,sbom:evidence.getHubSbom(p.tenant_id,String(req.params.id))?.bom||scan.sbom});
+    res.setHeader('Cache-Control','private, no-store');
+    if(req.query.format==='html'){
+      res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+      res.type('html').send(renderModelReportHtml(report));
+    }else res.json(report);
   });
 
   app.get("/api/scans/:id/stream", (req, res) => {
@@ -3032,6 +3048,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/tools/probe": { post: { summary: "On-demand probe of one or all scanner binaries" } },
         "/api/fixtures": { get: { summary: "List built-in inert verification fixtures" } },
         "/api/scans": { get: { summary: "List tenant scans (canonical alias: /api/assay)" }, post: { summary: "Execute Assay static scan pipeline" } },
+        "/api/scans/{id}/report": { get: { summary: "Tenant-private repository-aware readable model assessment and AI SBOM report; format=json or html for Print / Save PDF" } },
         "/api/hub/supported-hubs": { get: { summary: "List supported open-source model hubs (Hugging Face, ModelScope, GitHub, Ollama) and active red-team allowlist" } },
         "/api/hub/plan": { post: { summary: "Authenticated bounded Hugging Face inventory/config preview; no weight reads, scanning or duration guarantee" } },
         "/api/hub/assess": { post: { summary: "Unified open-source hub URL assessment: pull artifacts, run model scan, generate CycloneDX 1.6 AISBOM, and orchestrate AI red teaming" } },

@@ -29,7 +29,7 @@ try{
   await page.screenshot({path:path.join(dir,summary.scan_id+"-saved-coverage.png"),fullPage:true});
   await page.locator('nav[aria-label="Primary navigation"]').getByRole("button",{name:"AISBOM Inventory",exact:true}).click();
   await page.getByRole("combobox",{name:"Select AISBOM",exact:true}).click();await page.getByRole("option").filter({hasText:summary.scan_id.slice(-6)}).click();
-  await page.getByPlaceholder("Search components…").waitFor();
+  await page.getByText("Technical inventory, advisory details and comparison",{exact:true}).click(); await page.getByPlaceholder("Search components…").waitFor();
   const download=page.waitForEvent("download");await page.getByRole("link",{name:"Export Signed Evidence",exact:true}).click();const file=await download,bundle=JSON.parse(fs.readFileSync(await file.path(),"utf8"));
   const proof=bundle.cyclonedx_attestation,digest=crypto.createHash("sha256").update(JSON.stringify(bundle.cyclonedx)).digest("hex");assert.equal(proof.sha256,digest);assert(crypto.verify(null,Buffer.from(digest),crypto.createPublicKey({key:Buffer.from(proof.verifying_key_hex,"hex"),format:"der",type:"spki"}),Buffer.from(proof.signature_hex,"hex")));
   assert.equal(bundle.cyclonedx.components.length,summary.aisbom_components);assert(bundle.cyclonedx.metadata.component.name.includes(summary.target.split("@")[0]));

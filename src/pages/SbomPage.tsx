@@ -1,5 +1,6 @@
 import {WorkspaceLoading} from "../components/WorkspaceLoading";
 import {ScanExportLink} from "../components/ScanExportLink";
+import {ModelAssessmentReport} from '../components/ModelAssessmentReport';
 import React, { useEffect, useRef, useState } from "react";
 import { Download, GitCompare, Package, ShieldAlert, Database } from "lucide-react";
 import { api, formatShortTime, type ProjectMlBomRecord, type ScanDetail, type ScanSummary } from "../api/client";
@@ -177,6 +178,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
       <AnimatedTabs disabled={remoteGenerating||projectLoading} ariaLabel="AISBOM source" value={inventoryMode} onChange={setInventoryMode} tabs={[{id:'saved',label:'Saved inventory'},{id:'remote',label:'New repository'},{id:'local',label:'Local project · advanced'}]}/>
       {inventoryMode==='saved'&&<details className="text-xs text-[var(--text-muted)]"><summary className="cursor-pointer">More inventory options</summary><label className="flex items-center gap-2 mt-3"><input type="checkbox" checked={includeArtifactInventories} onChange={event=>setIncludeArtifactInventories(event.target.checked)}/>Show individual artifact inventories</label></details>}
       {inventoryMode==='saved'&&!selectedId&&<div className="surface-card p-8 text-center space-y-3"><h2 className="font-semibold">No saved model inventory yet</h2><p className="text-sm text-[var(--text-secondary)]">A model scan creates its AI SBOM automatically. You can also inspect a new repository here.</p><button type="button" className="btn-maroon px-4 py-2 text-sm" onClick={()=>setInventoryMode('remote')}>Add a model repository</button></div>}
+      {inventoryMode==='saved'&&detail&&!loading&&<ModelAssessmentReport key={selectedId} scanId={selectedId}/>}
       {inventoryMode==='saved'&&assessmentCoverage && (
         <section className="surface-card p-5 space-y-2 text-xs" aria-label="AI SBOM assessment coverage">
           <h2 className="text-sm font-semibold">Automatic scan → AI SBOM coverage</h2>
@@ -270,7 +272,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
       )}
 
       {detail && !loading && (
-        <>
+        <details className="space-y-5"><summary className="cursor-pointer surface-card p-4 text-sm font-semibold">Technical inventory, advisory details and comparison</summary>
           <div className="surface-card p-4 text-xs text-[var(--text-secondary)]">
             The standalone CycloneDX download contains the model AISBOM. The signed evidence download preserves the original artifact evidence and includes the standards export with its own signature.
           </div>
@@ -439,7 +441,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
               </div>
             )}
           </div></details>
-        </>
+        </details>
       )}
       </>}
     </div>

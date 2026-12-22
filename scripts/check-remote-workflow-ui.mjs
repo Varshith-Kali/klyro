@@ -31,7 +31,7 @@ try{
  assert(weights.filter(file=>file.path.endsWith('.safetensors')).every(file=>file.payload_analysis?.status==='COMPLETE_STATIC_PAYLOAD_CHECKS'),'Full streamed payload did not complete');
  assert.equal(assessment.scan.hf_repository_scan.skipped_weight_files.length,0,'Selected weight files were skipped');
  await page.getByRole('heading',{name:'What was inspected',exact:true}).waitFor();
- await page.getByRole('button',{name:'Open AISBOM Explorer',exact:true}).click();await page.getByPlaceholder('Search components…').waitFor();
+ await page.getByRole('button',{name:'Open AISBOM Explorer',exact:true}).click();await page.getByText('Technical inventory, advisory details and comparison',{exact:true}).click(); await page.getByPlaceholder('Search components…').waitFor();
  const bom=await downloadJson('Export CycloneDX 1.6 AISBOM'),signed=await downloadJson('Export Signed Evidence');assert.equal(bom.components.length,assessment.aisbom.components_count);assert.deepEqual(signed.cyclonedx,bom);
  const digest=crypto.createHash('sha256').update(JSON.stringify(bom)).digest('hex');assert.equal(digest,signed.cyclonedx_attestation.sha256);
  assert(crypto.verify(null,Buffer.from(digest),crypto.createPublicKey({key:Buffer.from(signed.cyclonedx_attestation.verifying_key_hex,'hex'),format:'der',type:'spki'}),Buffer.from(signed.cyclonedx_attestation.signature_hex,'hex')));

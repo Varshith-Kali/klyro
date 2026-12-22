@@ -74,7 +74,7 @@ try {
   report.workflows.push({ feature: "model_scan", duration_ms: performance.now() - started, assessment_id: assessment.assessment_id, summary });
 
   await page.getByRole("button", { name: "Open AISBOM Explorer", exact: true }).click();
-  await page.getByPlaceholder("Search components…").waitFor();
+  await page.getByText("Technical inventory, advisory details and comparison",{exact:true}).click(); await page.getByPlaceholder("Search components…").waitFor();
   const bom = await downloadJson("Export CycloneDX 1.6 AISBOM");
   assert.equal(bom.components.length, assessment.aisbom.components_count);
   const signed = await downloadJson("Export Signed Evidence");

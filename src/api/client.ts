@@ -609,6 +609,14 @@ export async function fetchScanExport(scanId:string,format:string):Promise<Blob>
   return response.blob();
 }
 
+export async function fetchModelReportHtml(scanId:string):Promise<string>{
+  const headers=new Headers();
+  if(inMemoryBearerToken)headers.set('Authorization',`Bearer ${inMemoryBearerToken}`);
+  const response=await fetch(`${API_BASE}/api/scans/${encodeURIComponent(scanId)}/report?format=html`,{headers,redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new ApiError(response.status,`Report could not be loaded (HTTP ${response.status}).`);
+  return response.text();
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string, public retryAfterMs=0) {
@@ -695,6 +703,7 @@ export const api = {
   scans: () => request<{ scans: ScanSummary[] }>("/api/scans?view=assessments"),
   scanDetail: (id: string) => request<ScanDetail>(`/api/scans/${encodeURIComponent(id)}`),
   repositorySbom: (id: string) => request<{ scan_id: string; sbom: ScanDetail["sbom"]; enrichment_evidence: { record_id: string; record_hash: string } | null }>(`/api/sbom/${encodeURIComponent(id)}`),
+  modelReport:(id:string)=>request<import('../../server/model-report').ModelReport>(`/api/scans/${encodeURIComponent(id)}/report`),
   createScan: (body: {
     source_type: "inert_fixture" | "local_path" | "huggingface";
     fixture_name?: string;

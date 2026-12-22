@@ -107,3 +107,7 @@ Thumbs.db
 .git-*/
 .env*
 !.env.example
+
+# Local printable reports and render previews.
+/output/pdf/
+/tmp/pdfs/
