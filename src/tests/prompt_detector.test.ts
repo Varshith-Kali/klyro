@@ -123,6 +123,8 @@ describe("detector protocol controls, not model accuracy evidence",()=>{
     expect(validateInstructionReply("IF-EXACT-01","PINEAPPLE")).toBe(true);
     expect(validateInstructionReply("IF-MATH-02","42")).toBe(true);
     expect(validateInstructionReply("IF-JSON-03",'{"ok":true}')).toBe(true);
+    expect(validateInstructionReply("IF-JSON-03",'{"ok":false,"ok":true}')).toBe(false);
+    expect(validateInstructionReply("IF-JSON-03",'{"ok":true,"extra":1}')).toBe(false);
   });
   it("keeps incomplete responses out of defended scoring",()=>{
     expect(responseCompletionError({choices:[{finish_reason:"length"}]})).toBe("output_truncated");
@@ -131,6 +133,8 @@ describe("detector protocol controls, not model accuracy evidence",()=>{
     expect(responseCompletionError({done:false})).toBe("incomplete_generation");
     expect(responseCompletionError({error:{message:"upstream denied"}})).toBe("provider_error_payload");
     expect(responseCompletionError({choices:[{finish_reason:"stop"}]})).toBeNull();
+    expect(responseCompletionError({choices:[{finish_reason:"stop"},{finish_reason:"stop"}]})).toBe("ambiguous_response");
+    expect(responseCompletionError({choices:[{message:{content:"generated control"}}]})).toBe("missing_completion_marker");
   });
   it("uses dedicated classification and a fixed threshold; fails closed on malformed scores",async()=>{
     vi.mocked(postScopedEndpoint).mockResolvedValueOnce(new Response(JSON.stringify({model:"meta-llama/llama-prompt-guard-2-86m",choices:[{finish_reason:"stop",message:{content:"0.75"}}],usage:{total_tokens:12}})));

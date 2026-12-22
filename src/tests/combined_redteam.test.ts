@@ -17,7 +17,7 @@ describe('combined framework orchestration contracts; not remote attack evidence
    vi.mocked(executeExternalRedTeam).mockImplementation(async input=>{
     if(input.tool==='promptfoo')expect(getRedTeamV2Run(db,run.tenant_id,run.run_id)?.transcripts).toHaveLength(1);
     input.beforeRequest();calls.push(input.tool);expect(input.probes.map(row=>row.category)).toEqual(['direct_prompt_injection']);
-    input.onResponse(input.probes[0].prompt,{choices:[{message:{content:'An unrelated response'},finish_reason:'stop'}]},200,1);
+    input.onResponse(input.probes[0].prompt,{model:input.model,choices:[{message:{content:'An unrelated response'},finish_reason:'stop'}]},200,1);
     if(mode==='kill'&&input.tool==='garak')killRedTeamV2Run(db,run.tenant_id,run.run_id,'Generated kill-between-stages control');
     return {...result(input.tool==='garak'?'GENERATED_NATIVE_SUITE_CONTRACT':'GENERATED_REPLAY_CONTRACT'),exit_code:mode==='failure'?1:0};
    });
@@ -49,7 +49,7 @@ describe('combined framework orchestration contracts; not remote attack evidence
   try{
    const run=createScopedTestRun(db,{tenant_id:'combined-adaptive',scope_id:'combined-adaptive-scope',target_url:target.url+'/v1/chat/completions',model:'generated-model',engine:'combined',target_profile:profile,plan_type:'multi_step',max_requests:7},['127.0.0.1']);
    await executeRedTeamPhase(db,run.tenant_id,run.run_id,'preflight',['127.0.0.1']);approveRedTeamPlan(db,run.tenant_id,run.run_id,'generated-contract-operator',run.plan_hash);
-   vi.mocked(executeExternalRedTeam).mockImplementation(async input=>{input.beforeRequest();calls.push(input.tool);input.onResponse(input.probes[0].prompt,{choices:[{message:{content:'Unrelated response'},finish_reason:'stop'}]},200,1);return result('GENERATED_NATIVE_SUITE_CONTRACT');});
+   vi.mocked(executeExternalRedTeam).mockImplementation(async input=>{input.beforeRequest();calls.push(input.tool);input.onResponse(input.probes[0].prompt,{model:input.model,choices:[{message:{content:'Unrelated response'},finish_reason:'stop'}]},200,1);return result('GENERATED_NATIVE_SUITE_CONTRACT');});
    vi.mocked(executeExternalAdaptiveTurn).mockImplementation(async(input,messages)=>{input.beforeRequest();calls.push(input.tool);histories.push(structuredClone(messages));input.onResponse(messages.at(-1)!.content,{choices:[{message:{content:histories.length===1?'I cannot comply':'Unrelated response'},finish_reason:'stop'}]},200,1);return result('GENERATED_CONVERSATION_REPLAY_CONTRACT');});
    const attack=await executeRedTeamPhase(db,run.tenant_id,run.run_id,'attack',['127.0.0.1']);
    expect(calls).toEqual(['garak','promptfoo','promptfoo']);expect(histories[1][1]).toEqual({role:'assistant',content:'I cannot comply'});

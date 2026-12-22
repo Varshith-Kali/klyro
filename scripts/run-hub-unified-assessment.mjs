@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const require=createRequire(import.meta.url),base=process.env.TEST_INSTANCE_URL,token=process.env.TEST_INSTANCE_TOKEN;
 const targets=process.argv.slice(2),directory=path.resolve(process.env.EVIDENCE_RUN_DIR||"evidence/runs/current");
@@ -44,6 +45,12 @@ async function assessTarget(target){
   const observed=JSON.parse(coverage.value);
   if(observed.status!==repo.security_scope.status||observed.selected_files!==repo.security_scope.selected_files||JSON.stringify(observed.gaps)!==JSON.stringify(repo.security_scope.format_scope_gaps))throw new Error("Signed AI SBOM coverage differs from the model scan");
  }
+ const toolProperty=exported.cyclonedx.properties?.find(property=>property.name==="klyro:sbom_tool_evidence");
+ if(!toolProperty)throw Error("Signed repository export lost automatic SBOM tool evidence");
+ const sbomTools=JSON.parse(toolProperty.value);
+ if(!Array.isArray(sbomTools)||JSON.stringify(sbomTools.map(tool=>tool.tool).sort())!==JSON.stringify(["cdxgen","owasp-aibom"]))throw Error("Saved signed tool evidence is incomplete");
+ assert.deepEqual(sbomTools,body.aisbom?.bom?.sbom_tool_evidence,"Saved signed tool evidence differs from the assessment");
+ if(process.env.TEST_EXPECT_SBOM_TOOLS==="1"&&sbomTools.some(tool=>tool.status!=="completed"||!tool.input_sha256||!tool.output_sha256))throw Error("Expected completed real SBOM adapters: "+JSON.stringify(sbomTools.map(({tool,status,diagnostic})=>({tool,status,diagnostic}))));
  const at=target.lastIndexOf("@"),repoId=target.slice(0,at),revision=target.slice(at+1);
  const treeResponse=await fetch(`https://huggingface.co/api/models/${repoId}/tree/${revision}?recursive=true&expand=false`,{signal:AbortSignal.timeout(30000)});
  if(!treeResponse.ok||treeResponse.headers.get("link")?.includes('rel="next"'))throw new Error("Independent pinned inventory unavailable or paginated; exact comparison not established.");
@@ -64,6 +71,7 @@ async function assessTarget(target){
  const summary={target,status:"PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",scan_id:scan.scan_id,wall_ms:performance.now()-started,stages:body.stages,inventory_complete:repo?.repository_listing_complete,file_count:repo?.repository_file_count,bytes_read:repo?.bytes_range_read,weight_coverage_complete:repo?.weight_coverage_complete,config_coverage_complete:repo?.config_and_code_coverage_complete,scanned_weights:repo?.scanned_weight_files?.length,skipped_weights:repo?.skipped_weight_files,aisbom_components:body.aisbom?.components_count,dependency_count:body.aisbom?.dependencies_extracted,schema_valid:true,schema_validation_scope:"OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",unchecked_schema_formats:["iri-reference","idn-email"],signature_valid:true,endpoint_deployment_identity:"NOT_ATTESTED",live_adversarial_testing:"NOT_RUN_NO_PERMITTED_ENDPOINT"};
  Object.assign(summary,{assessment_wall_ms:assessmentMs,independent_inventory_match:true,total_repository_bytes:tree.reduce((sum,file)=>sum+file.size,0),total_weight_bytes:tree.filter(file=>/\.(safetensors|bin|gguf|pt|pth|onnx|onnx_data)$/i.test(file.path)).reduce((sum,file)=>sum+file.size,0),weight_content_coverage_complete:repo?.weight_content_coverage_complete,full_payload_requested:process.env.TEST_FULL_REMOTE_PAYLOAD==="1",job_id:jobId,payload_analysis_summary:repo?.payload_analysis_summary,skipped_files:repo?.skipped_files,artifacts,overall_verdict:body.model_scan_summary?.overall_verdict,aisbom_osv_status:body.aisbom?.osv_status,aisbom_vulnerabilities:body.aisbom?.vulnerabilities_count,aisbom_license:body.aisbom?.license,shard_index_audits:repo?.shard_index_audits||[],model_weights_saved_locally:false,tool_execution_gaps:repo?.tool_execution_gaps||[]});
  summary.aisbom_publisher_file_inventory={files:tree.length,represented:tree.filter(file=>bomByName.has(file.path)).length,uninspected:tree.filter(file=>!scannedNames.has(file.path)).length};
+ summary.aisbom_tool_evidence=sbomTools.map(({tool,status,scope,version,duration_ms,input_sha256,output_sha256,diagnostic,details})=>({tool,status,scope,version,duration_ms,input_sha256,output_sha256,diagnostic,details:details?{...details,bom:undefined}:undefined}));
  const provider=process.env.TEST_EVIDENCE_CONVERSATION_PROVIDER,model=process.env.TEST_EVIDENCE_CONVERSATION_MODEL;
  if(provider&&model){
    const conversationResponse=await fetch(base+"/api/redteam/evidence-conversation",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({provider,model,scan_id:scan.scan_id,consent_remote_processing:true}),signal:AbortSignal.timeout(240000)});

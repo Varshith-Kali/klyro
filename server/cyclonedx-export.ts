@@ -57,6 +57,7 @@ export function exportCycloneDx16(inventory: CycloneDxAiSbom) {
     properties: [
       ...(inventory.osv_cache_status ? [{ name: "klyro:osv_cache_status", value: JSON.stringify(inventory.osv_cache_status) }] : []),
       ...(inventory.assessment_coverage?[{name:"klyro:assessment_coverage",value:JSON.stringify(inventory.assessment_coverage)}]:[]),
+      ...(inventory.sbom_tool_evidence?[{name:"klyro:sbom_tool_evidence",value:JSON.stringify(inventory.sbom_tool_evidence)}]:[]),
     ],
   };
 }

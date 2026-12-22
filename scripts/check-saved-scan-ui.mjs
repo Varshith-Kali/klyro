@@ -36,6 +36,7 @@ try{
   await report.getByRole("button",{name:"Readable HTML",exact:true}).click();
   const html=fs.readFileSync(await (await htmlDownload).path(),"utf8");
   assert(html.includes(summary.scan_id)&&html.includes("Confirmed findings"),"Saved report did not export the selected scan");
+  if(summary.aisbom_tool_evidence){const region=page.getByRole("region",{name:"AI SBOM tool evidence",exact:true});await region.waitFor();const toolText=await region.innerText();assert(toolText.includes("cdxgen")&&toolText.includes("OWASP AI SBOM")&&html.includes("Inventory tool evidence"),"Saved AI SBOM omitted tool evidence");}
   await page.getByText("Technical inventory, advisory details and comparison",{exact:true}).click(); await page.getByPlaceholder("Search components…").waitFor();
   const download=page.waitForEvent("download");await page.getByRole("link",{name:"Export Signed Evidence",exact:true}).click();const file=await download,bundle=JSON.parse(fs.readFileSync(await file.path(),"utf8"));
   const proof=bundle.cyclonedx_attestation,digest=crypto.createHash("sha256").update(JSON.stringify(bundle.cyclonedx)).digest("hex");assert.equal(proof.sha256,digest);assert(crypto.verify(null,Buffer.from(digest),crypto.createPublicKey({key:Buffer.from(proof.verifying_key_hex,"hex"),format:"der",type:"spki"}),Buffer.from(proof.signature_hex,"hex")));

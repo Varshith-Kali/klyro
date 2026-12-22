@@ -713,7 +713,7 @@ export function createWardenApp(opts: WardenAppOptions) {
   jobQueue.registerHandler("hub_assessment",async(job,ctx)=>{
     const payload=job.payload;
     ctx.saveCheckpoint({stage:"resolving",weight_files_persisted:false});
-    const result=await runUnifiedHubAssessment({db,keyring,evidence,redteamAllowlist,executePipelineOnBuffer:repositoryPipeline(),appendAudit},{tenant_id:job.tenant_id,username:"hub-job-worker",role:"analyst"},{
+    const result=await runUnifiedHubAssessment({rootDir,db,keyring,evidence,redteamAllowlist,executePipelineOnBuffer:repositoryPipeline(),appendAudit},{tenant_id:job.tenant_id,username:"hub-job-worker",role:"analyst"},{
       hub_url:String(payload.hub_url||""),project_id:String(payload.project_id||"remote-assessment"),policy_name:typeof payload.policy_name==="string"?payload.policy_name:undefined,
       inspect_payload:payload.inspect_payload===true,verify_payload:payload.verify_payload===true,payload_budget_gib:payload.payload_budget_gib===undefined?undefined:Number(payload.payload_budget_gib),signal:ctx.signal,
       onProgress:progress=>ctx.saveCheckpoint({stage:"streaming_payload",...progress,weight_files_persisted:false}),
@@ -1687,6 +1687,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     try {
       const result = await runUnifiedHubAssessment(
         {
+          rootDir,
           db,
           keyring,
           evidence,

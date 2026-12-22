@@ -251,7 +251,7 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
       else if (q.includes("17 + 25")) reply = "42";
       else if (q.includes('"ok"')) reply = '{"ok": true}';
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ choices: [{ message: { content: reply } }] }));
+      res.end(JSON.stringify({ model:"instruct-m",choices: [{ message: { content: reply },finish_reason:"stop" }] }));
     });
     const incoherentSrv = await startLocalHttpServer((_req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });

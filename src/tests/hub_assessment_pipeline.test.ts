@@ -16,6 +16,7 @@ import {
 import { resolveHfRepository, selectSecurityRelevantFiles } from "../../server/hf-resolver.ts";
 import {classifyInputTaxonomy,inspectByTaxonomy} from "../../server/taxonomy.ts";
 import {fingerprintBuffer} from "../../server/scanner.ts";
+import {collectRepositorySbomToolEvidence} from "../../server/sbom-tool-evidence.ts";
 
 describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI Red Teaming)", () => {
   it("selects tiktoken and usage-policy assets and separates passive vocabulary text from active configuration",()=>{
@@ -109,22 +110,28 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
 
   it("follows Hugging Face tree pagination and makes the observed inventory explicit", async () => {
     let baseUrl = "";
+    const revision="0123456789abcdef0123456789abcdef01234567";
     const paginationServer = http.createServer((req, res) => {
       const url = new URL(req.url || "/", baseUrl);
-      if (url.pathname === "/api/models/example/tokenizer/revision/main") {
+      if (url.pathname.startsWith("/api/models/example/tokenizer/revision/")) {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ sha: "0123456789abcdef", siblings: [] }));
+        res.end(JSON.stringify({ sha: url.pathname.endsWith("/short")?revision.slice(0,8):revision, siblings: [] }));
         return;
       }
-      if (url.pathname === "/api/models/example/tokenizer/tree/0123456789abcdef" && url.searchParams.get("cursor") === null) {
+      if(url.pathname==="/api/models/example/fallback/revision/main"){
+        res.writeHead(200,{"Content-Type":"application/json"});
+        res.end(JSON.stringify({sha:revision,siblings:[{rfilename:"model.safetensors",size:10}]}));
+        return;
+      }
+      if (url.pathname === `/api/models/example/tokenizer/tree/${revision}` && url.searchParams.get("cursor") === null) {
         res.writeHead(200, {
           "Content-Type": "application/json",
-          Link: `<${baseUrl}/api/models/example/tokenizer/tree/0123456789abcdef?cursor=next>; rel="next"`,
+          Link: `<${baseUrl}/api/models/example/tokenizer/tree/${revision}?cursor=next>; rel="next"`,
         });
         res.end(JSON.stringify([{ path: "merges.txt", type: "file", size: 20 }]));
         return;
       }
-      if (url.pathname === "/api/models/example/tokenizer/tree/0123456789abcdef" && url.searchParams.get("cursor") === "next") {
+      if (url.pathname === `/api/models/example/tokenizer/tree/${revision}` && url.searchParams.get("cursor") === "next") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([{ path: "vocab.json", type: "file", size: 30 }]));
         return;
@@ -145,6 +152,12 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
       expect(resolved.selection_plan.observed_file_count).toBe(2);
       expect(resolved.selection_plan.selected.map((file) => file.path)).toEqual(["merges.txt", "vocab.json"]);
       expect(resolved.selection_plan.truncated_listing).toBe(false);
+      const opts={baseUrl,allowedHosts:["127.0.0.1"]};
+      await expect(resolveHfRepository("hf://example/tokenizer@"+"a".repeat(40),opts)).rejects.toMatchObject({code:"malicious_metadata"});
+      await expect(resolveHfRepository("hf://example/tokenizer@short",opts)).rejects.toMatchObject({code:"malicious_metadata"});
+      const fallback=await resolveHfRepository("example/fallback",opts);
+      expect(fallback.selection_plan.truncated_listing).toBe(true);
+      expect(fallback.selection_plan.metadata_warnings).toContain("tree_listing_unavailable: publisher sibling metadata may omit files");
     } finally {
       await new Promise<void>((resolve, reject) => paginationServer.close((error) => error ? reject(error) : resolve()));
     }
@@ -371,7 +384,7 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
   it("retains multiple declared versions, unpinned requirements and nested npm lock entries with provenance",()=>{
     const artifacts=[
       {path:"requirements.txt",content:"Torch==2.4.0\nrequests\n-r extras.txt"},
-      {path:"requirements-dev.txt",content:"torch==2.5.0\n"},
+      {path:"requirements-dev.txt",content:"torch==2.5.0\nwheel==0.45.1 \\\n    --hash=sha256:"+"a".repeat(64)+"\n"},
       {path:"package.json",content:JSON.stringify({dependencies:{shared:"^1.0.0"},devDependencies:{tooling:"2.0.0"}})},
       {path:"package-lock.json",content:JSON.stringify({lockfileVersion:3,packages:{"":{"version":"1.0.0"},"node_modules/shared":{version:"1.1.0"},"node_modules/other/node_modules/shared":{version:"1.2.0"}}})},
       {path:"uv.lock",content:"version = 1"},
@@ -379,12 +392,23 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     const warnings:string[]=[];
     const deps=extractDependenciesFromRepoFiles(artifacts,analyzeStaticRedTeamSurface([]).model_metadata,warnings);
     expect(deps.filter(dep=>dep.name==="torch").map(dep=>dep.version)).toEqual(["2.4.0","2.5.0"]);
+    expect(deps.find(dep=>dep.name==="wheel")).toMatchObject({version:"0.45.1",version_kind:"exact",sources:["requirements-dev.txt"]});
     expect(deps.find(dep=>dep.name==="requests")).toMatchObject({version:"unspecified",version_kind:"constraint",sources:["requirements.txt"]});
     expect(deps.filter(dep=>dep.name==="shared").map(dep=>dep.version)).toEqual(["^1.0.0","1.1.0","1.2.0"]);
     expect(deps.find(dep=>dep.name==="tooling")?.sources).toEqual(["package.json#devDependencies"]);
     expect(warnings).toEqual([expect.stringContaining("requirements.txt"),expect.stringContaining("uv.lock")]);
     expect(selectSecurityRelevantFiles([{path:"requirements-dev.txt",size:12},{path:"Pipfile.lock",size:5}]).selected.map(file=>file.path)).toEqual(expect.arrayContaining(["requirements-dev.txt","Pipfile.lock"]));
   });
+
+  it.skipIf(!fs.existsSync('.venvs/npm-tools/node_modules/@cdxgen/cdxgen/package.json'))("corroborates actual pinned OWASP Python lock entries through the bounded cdxgen adapter",async()=>{
+    const artifacts=[{path:"uv.lock",content:fs.readFileSync("tools/locks/aibom-generator.uv.lock","utf8")}];
+    const [cdxgen,owasp]=await collectRepositorySbomToolEvidence(process.cwd(),artifacts,[],null);
+    expect(cdxgen.status).toBe("partial");expect(cdxgen.output_sha256).toMatch(/^[a-f\d]{64}$/);
+    const manifest=(cdxgen.details?.manifests as Array<{expected_exact:number;matched_exact:number;unresolved_sources:number;verified_dependencies:Array<{name:string}>}>)[0];
+    expect(manifest.expected_exact).toBeGreaterThan(0);expect(manifest.matched_exact).toBe(manifest.expected_exact);
+    expect(manifest.unresolved_sources).toBeGreaterThan(0);expect(manifest.verified_dependencies.some(dep=>dep.name==="owasp-aibom-generator")).toBe(false);
+    expect(owasp.status).toBe("not_applicable");
+  },45_000);
 
   it("lists supported open-source hubs via GET /api/hub/supported-hubs", async () => {
     const res = await fetch(`${apiBaseUrl}/api/hub/supported-hubs`);
@@ -479,8 +503,9 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     expect(scanDetail.sbom.components.length).toBeLessThan(body.aisbom.components_count);
     const bomRes = await fetch(`${apiBaseUrl}/api/sbom/${body.model_scan_summary.primary_scan_id}`, { headers: { Authorization: `Bearer ${authToken}` } });
     expect(bomRes.status).toBe(200);
-    const repoBom = await bomRes.json() as { sbom: { components: unknown[] }; enrichment_evidence: { record_hash: string } };
+    const repoBom = await bomRes.json() as { sbom: { components: unknown[];sbom_tool_evidence:Array<{tool:string;status:string}> }; enrichment_evidence: { record_hash: string } };
     expect(repoBom.sbom.components.length).toBe(body.aisbom.components_count);
+    expect(repoBom.sbom.sbom_tool_evidence.map(tool=>tool.tool)).toEqual(["cdxgen","owasp-aibom"]);
     expect(repoBom.enrichment_evidence.record_hash).toMatch(/^[a-f0-9]{64}$/);
     const download = await fetch(`${apiBaseUrl}/api/scans/${body.model_scan_summary.primary_scan_id}/bundle?format=cyclonedx`, { headers: { Authorization: `Bearer ${authToken}` } });
     expect(download.status).toBe(200);
@@ -489,6 +514,8 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     expect(signedDownload.status).toBe(200);
     const signedBom = await signedDownload.json();
     const enrichment = signedBom.repository_enrichment;
+    expect(JSON.parse(enrichment.canonical_json).bom.sbom_tool_evidence).toEqual(repoBom.sbom.sbom_tool_evidence);
+    expect(JSON.parse(signedBom.cyclonedx.properties.find((property:{name:string})=>property.name==='klyro:sbom_tool_evidence').value)).toEqual(repoBom.sbom.sbom_tool_evidence);
     expect(JSON.parse(enrichment.canonical_json).bom.components.length).toBe(body.aisbom.components_count);
     expect(signedBom.sbom).toEqual(scanDetail.sbom);
     expect(crypto.createHash("sha256").update(`${enrichment.previous_hash}\n${enrichment.canonical_json}`).digest("hex")).toBe(enrichment.record_hash);

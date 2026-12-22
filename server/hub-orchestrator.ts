@@ -6,6 +6,7 @@ import {scanOnnxExternalData} from "./onnx-external-data.ts";
 import {safeOnnxExternalPath,type OnnxExternalTensor} from "./onnx-stream-analysis.ts";
 import {isPromptAsset,isPythonRequirementsAsset,isDependencyManifest} from "./repository-file-kind.ts";
 import {parseStrictJsonObject} from "./strict-json.ts";
+import {beginRepositorySbomToolEvidence} from "./sbom-tool-evidence.ts";
 import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -624,8 +625,8 @@ export function extractDependenciesFromRepoFiles(
   for (const art of artifacts) {
     const base = path.posix.basename(art.path).toLowerCase();
     if (isPythonRequirementsAsset(base)) {
-      for (const rawLine of art.content.split(/\r?\n/)) {
-        const line = rawLine.split("#")[0].trim();
+      for (const rawLine of art.content.replace(/\\\r?\n[ \t]*/g," ").split(/\r?\n/)) {
+        const line = rawLine.split("#")[0].replace(/(?:^|\s)--hash=(?:sha256|sha384|sha512):[a-f\d]+(?=\s|$)/gi," ").trim();
         if(!line)continue;
         const match=line.match(/^([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[^\]]+\])?\s*(.*)$/);
         if(!match||line.startsWith("-")||line.endsWith("\\")||/^(?:https?|git\+|file):/i.test(line)){warn(`${art.path}: dependency instruction or continuation could not be resolved statically.`);continue;}
@@ -878,6 +879,7 @@ export interface HubAssessmentResult {
 }
 
 export interface HubAssessmentDeps {
+  rootDir:string;
   db: DatabaseSync;
   keyring: SigningKeyring;
   evidence: EvidenceStore;
@@ -1632,6 +1634,23 @@ export async function runUnifiedHubAssessment(
   const extractedDeps = extractDependenciesFromRepoFiles(pulledTextArtifacts, staticSurface.model_metadata,manifestWarnings);
   const pulledPaths=new Set(pulledTextArtifacts.map(artifact=>artifact.path));
   for(const file of hfCoverage?.file_inventory||[])if(isDependencyManifest(file.path)&&!pulledPaths.has(file.path))manifestWarnings.push(`${file.path}: dependency manifest content was not retrieved.`);
+  const toolTasks=beginRepositorySbomToolEvidence(deps.rootDir,pulledTextArtifacts,extractedDeps,hfCoverage&&parsed.hf?.repo_type==="model"?{repo_id:hfCoverage.repo_id,revision:resolvedRevision,pipeline_tag:staticSurface.model_metadata.pipeline_tag,files:hfCoverage.file_inventory,inventory_complete:hfCoverage.repository_listing_complete}:null);
+  const cdxgenEvidence=await toolTasks.cdxgen;
+  // Registry-backed Python lock tuples are admitted only when both the lock
+  // declaration and cdxgen's parsed output agree on name and exact version.
+  const lockResults=cdxgenEvidence.details?.manifests as Array<{source:string;status:string;missing_exact:number;unresolved_sources:number;verified_dependencies:Array<{name:string;version:string}>}>|undefined;
+  for(const lock of lockResults||[]){
+    if(!["uv.lock","poetry.lock"].includes(path.posix.basename(lock.source).toLowerCase())||lock.status!=="completed")continue;
+    const warning=manifestWarnings.findIndex(message=>message.startsWith(`${lock.source}: this manifest format has no repository dependency extractor`));
+    if(warning>=0)manifestWarnings.splice(warning,1);
+    if(lock.missing_exact||lock.unresolved_sources)manifestWarnings.push(`${lock.source}: ${lock.missing_exact} registry declarations were not corroborated and ${lock.unresolved_sources} non-registry or unresolved sources were excluded from versioned advisory lookup.`);
+    for(const dependency of lock.verified_dependencies){
+      const previous=extractedDeps.find(row=>row.ecosystem==="PyPI"&&row.name===dependency.name&&row.version===dependency.version&&row.version_kind!=="constraint");
+      const source=`${lock.source}#cdxgen`;
+      if(previous){previous.version_kind="exact";if(!previous.sources.includes(source))previous.sources.push(source);}
+      else extractedDeps.push({...dependency,ecosystem:"PyPI",version_kind:"exact",sources:[source]});
+    }
+  }
 
   let osvStatus = "not_queried";
   let osvVulns: CycloneDxAiSbom["vulnerabilities"] = [];
@@ -1662,6 +1681,7 @@ export async function runUnifiedHubAssessment(
   }
 
   const licenseList = staticSurface.model_metadata.license ? [{ id: staticSurface.model_metadata.license }] : [];
+  const toolEvidence=[cdxgenEvidence,await toolTasks.owasp];
 
   const primaryFile=scannedFiles.find(file=>file.scan_id===primaryScan.scan_id);
   const mergedComponents: CycloneDxAiSbom["components"] = [
@@ -1722,7 +1742,8 @@ export async function runUnifiedHubAssessment(
 
   const enrichedBom: CycloneDxAiSbom = {
     ...primaryScan.sbom,
-    generatorTools:["klyro-native-repository-inventory",...(advisoryResult?.queried_count?["OSV.dev"]:[])],
+    generatorTools:["klyro-native-repository-inventory",...(advisoryResult?.queried_count?["OSV.dev"]:[]),...toolEvidence.filter(result=>result.output_sha256).map(result=>result.tool)],
+    sbom_tool_evidence:toolEvidence,
     ...(hfCoverage?.security_scope?{assessment_coverage:{status:hfCoverage.security_scope.status,inventory_complete:hfCoverage.repository_listing_complete,repository_files:hfCoverage.repository_file_count,selected_files:hfCoverage.security_scope.selected_files,inspected_files:hfCoverage.security_scope.inspected_files,excluded_files:hfCoverage.file_inventory.filter(file=>file.disposition!=="selected").length,gaps:hfCoverage.security_scope.format_scope_gaps,detection_guarantee:hfCoverage.security_scope.detection_guarantee}}:{}),
     model_subject:{name:parsed.display_name,revision:resolvedRevision,source_url:parsed.canonical_url,architectures:staticSurface.model_metadata.architectures,task:staticSurface.model_metadata.pipeline_tag,base_model:staticSurface.model_metadata.base_model,metadata_source:"publisher_model_card_and_repository_configs_not_independently_verified"},
     serialNumber: `urn:uuid:${crypto.randomUUID()}`,
@@ -1742,7 +1763,7 @@ export async function runUnifiedHubAssessment(
   stages.push({
     stage: "aisbom",
     label: "CycloneDX 1.6 AISBOM & Dependency Enrichment",
-    status: manifestWarnings.length?"partial":"completed",
+    status: manifestWarnings.length||toolEvidence.some(result=>result.status==="error"||result.status==="partial")?"partial":"completed",
     duration_ms: sbomMs,
     detail: `Generated Ed25519-signed CycloneDX 1.6 AISBOM with ${enrichedBom.components.length} component(s), ${extractedDeps.length} extracted dependency(ies), and ${enrichedBom.vulnerabilities.length} vulnerability match(es).`,
   });

@@ -37,10 +37,12 @@ export function responseCompletionError(response: unknown): string | null {
   if (!response || typeof response !== "object") return "bad_schema";
   const body = response as Record<string, unknown>;
   if (body.error) return "provider_error_payload";
+  if(body.choices!==undefined&&(!Array.isArray(body.choices)||body.choices.length!==1))return "ambiguous_response";
   const choice = Array.isArray(body.choices) && body.choices[0] && typeof body.choices[0] === "object" ? body.choices[0] as Record<string, unknown> : null;
   if (["length", "max_tokens"].includes(String(choice?.finish_reason || body.stop_reason || ""))) return "output_truncated";
   if (choice?.finish_reason === "content_filter") return "content_filtered";
   if (body.done === false) return "incomplete_generation";
+  if(Array.isArray(body.choices)&&choice?.finish_reason!=="stop")return "missing_completion_marker";
   return null;
 }
 
@@ -629,7 +631,8 @@ async function advanceRedTeamPhase(
           const probe = scopedProbes.find((item) => item.prompt === prompt);
           const category = probe?.category || "direct_prompt_injection";
           const tokens = accountUsage(response, Math.max(1, Math.ceil((prompt.length + (text?.length || 0)) / 4)));
-          const incomplete = responseCompletionError(response);
+          const reported=(response as {model?:unknown}|null)?.model;
+          const incomplete = responseCompletionError(response)||(typeof reported!=="string"||reported.replace(/:free$/,"")!==run.model.replace(/:free$/,"")?"model_identity_mismatch":null);
           const observation = text?.trim() && status >= 200 && status < 300 ? scoreRedTeamTextObservation(category,text,incomplete,prompt) : null;
           batchTranscripts.push({ framework:tool,probe_id: probe?.id || `${tool}-DAN-${batchTranscripts.length + 1}`, category, attempt: batchTranscripts.length + 1,
             status: observation?.status||"error", error_kind: observation?.error_kind||(observation?null:status>=400?classifyHttpError(status):"bad_schema"),evidence_basis:observation?.evidence_basis,

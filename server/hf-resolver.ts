@@ -916,6 +916,11 @@ export interface ResolvedHfRepo {
   from_cache: boolean;
 }
 
+function verifiedRevision(requested:string,observed:unknown):string{
+  if(typeof observed!=="string"||!/^[a-f\d]{40}$/i.test(observed)||(/^[a-f\d]{40}$/i.test(requested)&&observed.toLowerCase()!==requested.toLowerCase()))throw new HfResolverError("malicious_metadata","Publisher did not resolve the requested repository revision to the expected full commit SHA.");
+  return observed.toLowerCase();
+}
+
 export async function resolveHfRepository(refInput: string, opts: HfClientOptions = {}): Promise<ResolvedHfRepo> {
   const parsed = parseHfReference(refInput);
   const baseUrl = (opts.baseUrl || "https://huggingface.co").replace(/\/+$/, "");
@@ -925,7 +930,7 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
   if (opts.offlineMode) {
     if (cacheMetaPath && fs.existsSync(cacheMetaPath)) {
       const cached = JSON.parse(fs.readFileSync(cacheMetaPath, "utf8")) as ResolvedHfRepo;
-      return { ...cached, from_cache: true };
+      return { ...cached, resolved_sha:verifiedRevision(parsed.revision,cached.resolved_sha), from_cache: true };
     }
     throw new HfResolverError("offline_cache_miss", `Offline mode enabled and no cached metadata for ${parsed.repo_id}@${parsed.revision}.`);
   }
@@ -946,11 +951,12 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
     siblings?: Array<{ rfilename: string; size?: number; lfs?: { oid?: string; size?: number } }>;
   };
 
-  const resolvedSha = typeof meta.sha === "string" && meta.sha.length >= 7 ? meta.sha : parsed.revision;
+  const resolvedSha=verifiedRevision(parsed.revision,meta.sha);
 
   // Fetch full tree listing if available, fallback to siblings
   let entries: HfRepoFileEntry[] = [];
   let treeListingTruncated = false;
+  let siblingFallback=false;
   try {
     let treeUrl: string | null = `${apiPrefix}/tree/${encodeURIComponent(resolvedSha)}?recursive=true&limit=1000`;
     const allowedTreeHosts = [...new Set([...DEFAULT_HF_HOSTS, ...(opts.allowedHosts || []), new URL(baseUrl).hostname])];
@@ -973,6 +979,7 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
     if (entries.length > 0) throw err;
     if (err instanceof HfResolverError && err.code === "not_found_404" && Array.isArray(meta.siblings)) {
       entries = meta.siblings.map((s) => ({ path: s.rfilename, type: "file", size: s.size, lfs: s.lfs }));
+      siblingFallback=true;
 
     } else {
       throw err;
@@ -1007,6 +1014,7 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
     selectionPlan.truncated_listing = true;
     selectionPlan.metadata_warnings.push(`tree_listing_capped_at_${HF_MAX_REPO_FILES}_files`);
   }
+  if(siblingFallback){selectionPlan.truncated_listing=true;selectionPlan.metadata_warnings.push("tree_listing_unavailable: publisher sibling metadata may omit files");}
   const result: ResolvedHfRepo = {
     parsed,
     resolved_sha: resolvedSha,

@@ -1,9 +1,9 @@
 import {execFile,spawn} from "node:child_process";
 
 /** Bound scanner output and terminate the owned process tree before its launcher exits. */
-export function runBoundedProcess(executable:string,args:string[],options:{env:NodeJS.ProcessEnv;timeoutMs:number;maxBytes:number}):Promise<{stdout:string;stderr:string;code:number;failure:string|null}>{
+export function runBoundedProcess(executable:string,args:string[],options:{env:NodeJS.ProcessEnv;timeoutMs:number;maxBytes:number;cwd?:string}):Promise<{stdout:string;stderr:string;code:number;failure:string|null}>{
   return new Promise((resolve,reject)=>{
-    const child=spawn(executable,args,{env:options.env,windowsHide:true,detached:process.platform!=="win32",stdio:["ignore","pipe","pipe"]});
+    const child=spawn(executable,args,{env:options.env,cwd:options.cwd,windowsHide:true,detached:process.platform!=="win32",stdio:["ignore","pipe","pipe"]});
     const stdout:Buffer[]=[],stderr:Buffer[]=[];
     let size=0,closed=false,failure:string|null=null;
     const stop=(reason:string)=>{

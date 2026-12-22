@@ -81,6 +81,7 @@ export interface ScanSummary {
 }
 
 export interface CycloneDxAiSbom {
+  sbom_tool_evidence?:Array<{tool:string;status:string;scope:string;version?:string;duration_ms:number;input_sha256?:string;output_sha256?:string;diagnostic?:string;details?:Record<string,unknown>}>;
   bomFormat: "CycloneDX";
   specVersion: "1.6";
   serialNumber: string;
