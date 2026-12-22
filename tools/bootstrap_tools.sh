@@ -62,6 +62,7 @@ provision_venv "picklescan" "picklescan==1.0.5"
 
 # 2. venv-redteam: garak (NVIDIA/garak, floor >= 0.17.0)
 provision_venv "venv-redteam" "garak>=0.17.0"
+uv pip check --python "$VENV_ROOT/venv-redteam/bin/python" || die "Garak's locked environment has incompatible or missing dependencies."
 
 # 3. venv-aibom: OWASP AIBOM Generator from the canonical repository and exact commit.
 AIBOM_REPO="https://github.com/GenAI-Security-Project/aibom-generator.git"

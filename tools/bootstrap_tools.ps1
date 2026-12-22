@@ -99,6 +99,8 @@ Install-LockedVenv "venv-scan" "venv-scan.lock.txt"
 Install-LockedVenv "picklescan" "picklescan.lock.txt"
 if ($ScanOnly) { Write-Host "[tools] Scanner environment installation completed."; exit 0 }
 Install-LockedVenv "venv-redteam" "venv-redteam.lock.txt"
+& $uvExe pip check --python (Join-Path $VenvRoot 'venv-redteam/Scripts/python.exe')
+if ($LASTEXITCODE -ne 0) { throw "Garak's locked environment has incompatible or missing dependencies." }
 
 $aibomRepo = "https://github.com/GenAI-Security-Project/aibom-generator.git"
 $aibomDir = Join-Path (Join-Path $VenvRoot "src") "owasp-aibom-generator"

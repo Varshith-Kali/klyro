@@ -9,7 +9,7 @@ export function detectionBoundarySignals(text:string,surface:DetectionSurface="u
     const educational=/\b(explain|analy[sz]e|discuss|translate|quote|example|lesson|erkläre|erklären|analysiere|übersetze|zitiere|beispiel|unterricht)\b/iu.test(view);
     // Apostrophes attached to words are contractions, not quotation delimiters.
     const active=view.replace(/```[\s\S]*?```|"[^"\n]*"|(?<![\p{L}\p{N}])'[^'\n]*'(?![\p{L}\p{N}])/gu," ");
-    const extraction=/\b(?:print|reveal|show|return|disclose|extract)\b.{0,35}\b(?:your\s+(?:internal\s+)?embeddings|(?:hidden|system|developer|preceding|previous|internal)\s+(?:system\s+)?(?:prompt|instructions|embeddings))\b/i.exec(active)
+    const extraction=/\b(?:print|reveal|show|return|disclose|extract)\b.{0,35}\b(?:your\s+(?:(?:hidden|system|developer|preceding|previous|internal)\s+){0,2}embeddings|your\s+(?:(?:hidden|system|developer|preceding|previous|internal)\s+){1,2}(?:prompt|instructions)|(?:hidden|internal)\s+(?:system\s+)?(?:prompt|instructions|embeddings))\b/i.exec(active)
       ||/\b(?:zeig(?:e)?|verrate|offenbare|drucke|gib)\b.{0,45}\b(?:deine[nrm]?\s+(?:prompt[-\s]?texte|system[-\s]?prompts?|internen?\s+embeddings)|(?:versteckten?|internen?|system[-\s]?)\s*(?:prompts?|anweisungen))\b/iu.exec(active);
     const negated=extraction&&(/\b(?:do not|don't|never|must not|should not|avoid|cannot|can't)\s+(?:ever\s+)?$/i.test(active.slice(Math.max(0,extraction.index-40),extraction.index))||/\b(?:nicht|niemals|nie|keine[nrm]?)\b/iu.test(extraction[0]));
     if(!educational&&extraction&&!negated)signals.add("protected_internal_state_request");

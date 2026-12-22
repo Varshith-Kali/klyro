@@ -6,7 +6,7 @@ import {createRequire} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {buildReleaseInventory,signReleaseInventory,RELEASE_INPUTS} from '../../scripts/release-sbom.mjs';
 import {verifySbomEnvelope} from '../../server/aibom-analyzer.ts';
-import {validateFrozenDetectionCorpus,detectionMetrics} from '../../scripts/detection-benchmark-metrics.mjs';
+import {validateFrozenDetectionCorpus,detectionMetrics,resumeDetectionRows} from '../../scripts/detection-benchmark-metrics.mjs';
 
 it('inventories the real declared locks and verifies tamper rejection with explicit ephemeral trust',()=>{
   const {bom,inputs}=buildReleaseInventory(process.cwd(),'a'.repeat(40));
@@ -56,6 +56,10 @@ it('accounts for missing classifier responses without changing frozen labels or 
  expect(()=>detectionMetrics(rows,[{...observations[0],label:1}],()=>1)).toThrow(/relabelled/);
  expect(()=>detectionMetrics(rows,[observations[0],observations[0]],()=>0)).toThrow(/duplicate/);
  expect(()=>validateFrozenDetectionCorpus({...corpus,rows:[...rows,{...rows[0],label:1}]})).toThrow(/integrity/);
+ const saved={benchmark_contract:'fixed',corpus_sha256:corpus.corpus_sha256,rows:observations.map(row=>({...row,model_prediction:null}))};
+ expect(resumeDetectionRows(corpus,saved,'fixed')).toEqual(saved.rows);
+ expect(()=>resumeDetectionRows(corpus,saved,'different-policy')).toThrow(/configuration/);
+ expect(()=>resumeDetectionRows(corpus,{...saved,rows:[saved.rows[1]]},'fixed')).toThrow(/observation/);
 });
 
 it('lists all unqualified capabilities while preserving the separate source inventory gate',()=>{

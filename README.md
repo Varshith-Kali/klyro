@@ -120,6 +120,8 @@ Remote GGUF scans now walk metadata and validate the declared tensor storage reg
 
 Both GGUF assessments returned UNKNOWN with structural weight coverage and no recorded engine execution failures. OWASP AI SBOM extraction completed on both. Neither provided inputs for cdxgen. The pinned Phi-2 retest (`SCN-109D1846E4F6`) exercised both adapters, retained 18/18 publisher paths, and completed in 37.7 s with 3.48 MB read. Its 47 advisories are matches against declared dependencies. cdxgen now identifies each supported manifest omitted under its input budget while processing those that fit.
 
+The launch retest corrected a serialization mismatch where a missing cdxgen diagnostic appeared as `null` only in signed evidence. After the correction, signed evidence matched the assessment and the browser exports on both Qwen3-0.6B-GGUF (`SCN-0C825807ADD8`, 23.5 s, 8/8 paths) and Phi-2 (`SCN-E6DB86F53DBE`, 26.5 s, 18/18 paths). Neither retest stored weights locally.
+
 ## Next steps toward launch
 
 | Priority | Milestone | Acceptance criterion |
@@ -149,7 +151,11 @@ bun run capabilities:inventory
 
 For an isolated UI audit use `bun run test:instance -- --suite=none --ui-audit`. To generate the claim table from the retained evidence, run `bun run generate-docs`. `bun run audit:python` and `bun run audit:osv` check the locked dependencies with the configured auditors. Strict `bun run accuracy:qualify` and `bun run capabilities:check` remain failing qualification gates until independent evidence is available. A generated control is a regression test, not empirical model accuracy.
 
-For a bounded defensive classification measurement, pass the path of an existing frozen corpus explicitly with `bun run remote:detect -- <detector-model> --corpus=<private-frozen-corpus-path>`. The runner validates hashes and labels, retains per-class unscored counts even when a provider stops the evaluation, and preserves the release qualification gate. Use the actual current-day quota controls. The latest OSV lock inventory covered 1,528 dependency entries across eight lockfiles and identified the two open Garak-environment advisories listed above.
+For a bounded defensive classification measurement, pass the path of an existing frozen corpus explicitly with `bun run remote:detect -- <detector-model> --corpus=<private-frozen-corpus-path> --max-rows=6 --remote-only`. Use `--resume=<prior-detection-report.json>` with the same corpus, detector and mode to continue after a row limit or quota stop. The runner validates hashes, label order and the detector configuration before resuming. Reports show remote-model decisions, hybrid decisions and abstentions separately. Use the actual Groq current-day quota controls. The most recent remote attempt stopped at that check with 0/40 cases scored.
+
+The local protected-instruction rule now sends generic requests for previous instructions to the semantic detector instead of treating them as protected-state extraction. Replaying both real archived Prompt Guard score sets against the unchanged 40-item labels produced the same hybrid decisions before and after this rule change. Recall was 9/20 for 86M and 7/20 for 22M, with zero false positives among 20 negatives per model. These are retrospective measurements from one small cohort. Independent accuracy is still unqualified.
+
+Both native bootstrap scripts check Garak's installed dependency compatibility after the hash-locked install. The Windows launch retest found all 180 installed packages compatible and consistent with the lock. OSV inspected 1,528 entries across eight lockfiles and continued to report the two Garak-environment advisories listed above. Compatibility and lock conformance do not clear security advisories.
 
 ## Repository layout
 

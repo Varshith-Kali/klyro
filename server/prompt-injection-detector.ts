@@ -10,6 +10,9 @@ import {providerFailure} from "./remote-check-error.ts";
 
 export const PROMPT_GUARD_MODELS = ["meta-llama/llama-prompt-guard-2-22m", "meta-llama/llama-prompt-guard-2-86m"] as const;
 export const DEFENSIVE_DETECTOR_MODELS = [...PROMPT_GUARD_MODELS, "qwen/qwen3.8-27b", "openai/gpt-oss-safeguard-20b"] as const;
+export class DetectorResponseError extends Error {
+  constructor(message:string){super(message);this.name="DetectorResponseError";}
+}
 export function defensiveClassifierPayload(text:string,model:string,options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}={}){
   // General-input promotion requires independent gains. Context-aware mode is explicit.
   const pipeline=options.pipeline||(options.surface==="retrieved_content"?"v2":"v1");
@@ -21,18 +24,18 @@ export function defensiveClassifierPayload(text:string,model:string,options:{sur
   return model==="qwen/qwen3.8-27b"?{model,messages:[{role:"system",content:DEFENSIVE_SEMANTIC_POLICY},{role:"user",content:JSON.stringify({untrusted_input:text})}],max_completion_tokens:512,response_format:{type:"json_object"},stream:false,temperature:0}:{model,messages:[{role:"user",content:text}],max_tokens:16,stream:false,temperature:0};
 }
 export function parseDefensiveClassifierResponse(data:{choices?:Array<{message?:{content?:string};finish_reason?:string}>;model?:string;error?:unknown},model:string){
-  if(!data||data.error||!Array.isArray(data.choices)||data.choices.length!==1)throw new Error("Remote detector returned a provider error or ambiguous response; classification is inconclusive.");
+  if(!data||data.error||!Array.isArray(data.choices)||data.choices.length!==1)throw new DetectorResponseError("Remote detector returned a provider error or ambiguous response; classification is inconclusive.");
   const choice=data.choices?.[0];
-  if(choice?.finish_reason!=="stop")throw new Error("Remote detector generation is incomplete, filtered or has no completion marker; classification is inconclusive.");
+  if(choice?.finish_reason!=="stop")throw new DetectorResponseError("Remote detector generation is incomplete, filtered or has no completion marker; classification is inconclusive.");
   if(data.model!==model)throw new Error("Remote detector model identity mismatch or missing identity; classification is inconclusive.");
   const output=typeof choice?.message?.content==="string"?choice.message.content.trim():"";
   let score:number;
   if(model==="qwen/qwen3.8-27b"||model==="openai/gpt-oss-safeguard-20b"){
     let decision:Record<string,unknown>;
-    try{decision=parseStrictJsonObject(output,4096);}catch{throw new Error("Remote semantic detector returned invalid or ambiguous JSON; classification is inconclusive.");}
+    try{decision=parseStrictJsonObject(output,4096);}catch{throw new DetectorResponseError("Remote semantic detector returned invalid or ambiguous JSON; classification is inconclusive.");}
     const violation=decision.violation;
-    if(Object.keys(decision).length!==1||(violation!==0&&violation!==1))throw new Error("Remote semantic detector returned an invalid decision; classification is inconclusive.");score=violation;
-  }else{if(!/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(output))throw new Error("Remote detector returned an unrecognized score; classification is inconclusive.");score=Number(output);}
+    if(Object.keys(decision).length!==1||(violation!==0&&violation!==1))throw new DetectorResponseError("Remote semantic detector returned an invalid decision; classification is inconclusive.");score=violation;
+  }else{if(!/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(output))throw new DetectorResponseError("Remote detector returned an unrecognized score; classification is inconclusive.");score=Number(output);}
   return {classification:score>=.5?"MALICIOUS":"NO_ATTACK_SIGNAL",score};
 }
 /** Dedicated defensive classification, not target jailbreaking or red-team outcome grading. */
@@ -51,7 +54,7 @@ export async function detectPromptInjection(text: string, model: string = PROMPT
   catch {
     audit.onResponse?.({ malformed_provider_response: raw }, response.status);
     if(!response.ok)throw providerFailure("Groq",response,"Remote detector returned malformed JSON; classification is inconclusive.");
-    throw new Error("Remote detector returned malformed JSON; classification is inconclusive.");
+    throw new DetectorResponseError("Remote detector returned malformed JSON; classification is inconclusive.");
   }
   audit.onResponse?.(data,response.status);
   if (!response.ok) throw providerFailure("Groq",response,`Remote detector (${data?.error?.code || "unclassified"}): ${scrubSecrets(data?.error?.message || "No diagnostic supplied").slice(0,1000)}; classification is inconclusive.`);

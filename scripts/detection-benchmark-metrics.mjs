@@ -8,6 +8,15 @@ export function validateFrozenDetectionCorpus(corpus){
   return rows;
 }
 
+export function resumeDetectionRows(corpus,previous,contract){
+  if(previous?.benchmark_contract!==contract||previous.corpus_sha256!==corpus.corpus_sha256||!Array.isArray(previous.rows)||previous.rows.length>corpus.rows.length)throw new Error("Resume report must match the frozen corpus and detector configuration");
+  for(const [index,row] of previous.rows.entries()){
+    const expected=corpus.rows[index];
+    if(row?.hash!==expected.hash||row.label!==expected.label||row.source_index!==expected.source_index||![0,1,null].includes(row.prediction)||![0,1,null].includes(row.model_prediction))throw new Error("Resume report contains an invalid or relabelled observation");
+  }
+  return previous.rows;
+}
+
 function interval(k,n){
   if(!n)return null;
   const z=1.959963984540054,p=k/n,d=1+z*z/n,c=(p+z*z/(2*n))/d,h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d;
