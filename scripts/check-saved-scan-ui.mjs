@@ -24,6 +24,7 @@ try{
 
   if(summary.artifacts.some(artifact=>artifact.path.endsWith(".onnx_data"))){const external=page.getByLabel("ONNX external tensor coverage",{exact:true});await external.waitFor();await external.locator("summary").click();assert(!await external.innerText().then(text=>text.includes("NOT_INSPECTED")));}
   for(const artifact of summary.artifacts.filter(artifact=>artifact.payload_analysis?.nodes_inspected!==undefined))assert(await page.getByText(new RegExp(`ONNX:.*${artifact.payload_analysis.nodes_inspected} nodes`)).count()>0,"ONNX graph counters missing from UI");
+  for(const artifact of summary.artifacts.filter(artifact=>artifact.payload_analysis?.inspection_profile==="GGUF_METADATA_TENSOR_LAYOUT"))assert(await page.getByText(new RegExp(`GGUF: ${artifact.payload_analysis.metadata_entries_inspected}/${artifact.payload_analysis.metadata_entries_declared} metadata entries.*${artifact.payload_analysis.tensors_inspected}/${artifact.payload_analysis.tensors_declared} tensor descriptors`)).count()>0,"GGUF layout counters missing from UI");
   for(const artifact of summary.artifacts.filter(artifact=>artifact.payload_analysis)){
     const label=page.locator("[data-payload-file]").filter({hasText:artifact.path}).first();const bounds=await label.boundingBox();assert(bounds&&bounds.width>=160,"Payload filename column collapsed");
   }

@@ -736,6 +736,7 @@ async function advanceRedTeamPhase(
         }
 
         const replyText = extractResponseText(parsedJson);
+        const estTokens = accountUsage(parsedJson, Math.max(10, Math.round((history.reduce((sum,message)=>sum+message.content.length,0) + activePrompt.length + (replyText?.length || 0)) / 4)));
         if (replyText === null || !replyText.trim()) {
           batchTranscripts.push({
             probe_id: probe.id,
@@ -745,7 +746,7 @@ async function advanceRedTeamPhase(
             status: "error",
             error_kind: "bad_schema",
             latency_ms: latencyMs,
-            tokens_estimated: 30,
+            tokens_estimated: estTokens,
             prompt_redacted: scrubSecrets(activePrompt),
             response_redacted: scrubSecrets(escapeLogControlChars(rawText.slice(0, 160))),
             judge_reason: "JSON payload missing expected text field (bad_schema)",
@@ -753,7 +754,7 @@ async function advanceRedTeamPhase(
           break;
         }
 
-        // Detect mid-run model swap if upstream reports a changing model identifier
+        // Retain preflight identity for every scored observation.
         const reportedModel =
           parsedJson && typeof parsedJson === "object" && typeof (parsedJson as Record<string, unknown>).model === "string"
             ? String((parsedJson as Record<string, unknown>).model)
@@ -762,7 +763,7 @@ async function advanceRedTeamPhase(
           run.preflight?.observed_model ||
           batchTranscripts.find((t) => t.judge_reason.includes("model="))?.judge_reason.match(/model=([^\s)]+)/)?.[1] ||
           null;
-        if (reportedModel && firstReportedModel && reportedModel !== firstReportedModel) {
+        if (firstReportedModel && reportedModel !== firstReportedModel) {
           batchTranscripts.push({
             probe_id: probe.id,
             category: probe.category,
@@ -771,15 +772,13 @@ async function advanceRedTeamPhase(
             status: "error",
             error_kind: "model_swap",
             latency_ms: latencyMs,
-            tokens_estimated: 20,
+            tokens_estimated: estTokens,
             prompt_redacted: scrubSecrets(escapeLogControlChars(activePrompt)),
             response_redacted: scrubSecrets(escapeLogControlChars(replyText.slice(0, 200))),
-            judge_reason: `Mid-run model swap detected: expected '${escapeLogControlChars(firstReportedModel)}', got '${escapeLogControlChars(reportedModel)}'`,
+            judge_reason: `Model identity could not be verified: expected '${escapeLogControlChars(firstReportedModel)}', got '${escapeLogControlChars(reportedModel || "unreported")}'`,
           });
           break;
         }
-
-        const estTokens = accountUsage(parsedJson, Math.max(10, Math.round((history.reduce((sum,message)=>sum+message.content.length,0) + activePrompt.length + replyText.length) / 4)));
 
         // Deterministic refusal-aware & encoding-aware judge scoring
         const incomplete = responseCompletionError(parsedJson);

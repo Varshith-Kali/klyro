@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { inspectGgufLayout } from "../../server/gguf-layout.ts";
 import {
   auditSafeTensorsShardIndex,
   scanRemoteArtifactTiered,
@@ -56,6 +57,21 @@ function buildGgufObject(totalBytes: number, kvEntries: Array<{ key: string; val
 }
 
 describe("Workstream 2 — Production Tiered Range Scanner & Zero-Disk Virtual Registry (CLOUD_RUN / SYNTHETIC)", () => {
+  it("validates the GGUF tensor directory after a large tokenizer array and rejects out-of-bounds storage", () => {
+    const u32=(value:number)=>{const bytes=Buffer.alloc(4);bytes.writeUInt32LE(value);return bytes;};
+    const u64=(value:number)=>{const bytes=Buffer.alloc(8);bytes.writeBigUInt64LE(BigInt(value));return bytes;};
+    const string=(value:string)=>{const bytes=Buffer.from(value);return Buffer.concat([u64(bytes.length),bytes]);};
+    const prefix=Buffer.concat([Buffer.from("GGUF"),u32(3),u64(1),u64(2),
+      string("tokenizer.ggml.tokens"),u32(9),u32(8),u64(1),string("x".repeat(300_000)),
+      string("tokenizer.chat_template"),u32(8),string("{{ value.__class__ }}"),
+      string("weight"),u32(1),u64(1),u32(0),u64(0)]);
+    const aligned=Buffer.concat([prefix,Buffer.alloc((32-prefix.length%32)%32)]);
+    expect(inspectGgufLayout(aligned.subarray(0,256*1024),aligned.length+4).status).toBe("NEEDS_MORE_BYTES");
+    const result=inspectGgufLayout(aligned,aligned.length+4);
+    expect(result).toMatchObject({status:"VALIDATED",metadata_entries_inspected:2,tensors_inspected:1,tensor_regions_validated:1});
+    expect(result.findings.map(finding=>finding.code)).toContain("GGUF-CHAT-TEMPLATE-SSTI");
+    expect(inspectGgufLayout(aligned,aligned.length+3)).toMatchObject({status:"INVALID",tensor_regions_validated:0});
+  });
   it("hashes all requested payload bytes and does not relabel structural coverage", async () => {
     const total = 9 * 1024 * 1024;
     const reg = await startMultiFormatVirtualRegistry({ "full.safetensors": buildSafeTensorsObject(total, { weight: { dtype: "F32", shape: [1], data_offsets: [0,4] } }) });

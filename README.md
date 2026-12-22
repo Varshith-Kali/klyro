@@ -111,6 +111,15 @@ Final mixed-format smoke assessment (SCN-BAF4951DAC0A) used the 4.73 MB pinned t
 
 The defensive evaluation now rejects missing completion markers, ambiguous choices, duplicate JSON keys, and substituted model identities during the relevant framework/preflight checks. The real local Qwen2.5-1.5B rerun met all three instruction preflight checks and each framework completed six fixed benign requests, with four correct answers each. Both remained inconclusive for the two failed instruction checks. The latest remote detection attempt remained quota-blocked and scored none of the 40 original labels. The current source lock audit again identified the two outstanding Garak-environment advisories; no independent accuracy claim was added.
 
+Remote GGUF scans now walk metadata and validate the declared tensor storage regions, including quantization block sizes, alignment, file bounds and overlap. The saved coverage view exposes the metadata and tensor counts. The additional payload stream can verify the full file digest when requested. Numerical values and learned behavior remain outside this GGUF profile. The default bounded runs below stored no weights locally. Each retained every publisher file path in its schema-validated, signed AI SBOM, including excluded files, and completed the saved UI and report export checks.
+
+| Pinned Hugging Face run | Published weight bytes | Total bytes read | GGUF tensor regions validated | Wall time | AI SBOM file paths |
+|---|---:|---:|---:|---:|---:|
+| [Qwen3-0.6B-GGUF](https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/tree/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8), `SCN-713479A845EC` | 4,252,418,688 | 33,554,838 | 1,244 across four files | 20.6 s | 8 / 8 |
+| [Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF/tree/bc640142c66e1fdd12af0bd68f40445458f3869b), `SCN-7D73EDC0458E` | 15,797,169,824 | 41,962,160 | 1,990 across five files | 26.5 s | 9 / 9 |
+
+Both GGUF assessments returned UNKNOWN with structural weight coverage and no recorded engine execution failures. OWASP AI SBOM extraction completed on both. Neither provided inputs for cdxgen. The pinned Phi-2 retest (`SCN-109D1846E4F6`) exercised both adapters, retained 18/18 publisher paths, and completed in 37.7 s with 3.48 MB read. Its 47 advisories are matches against declared dependencies. cdxgen now identifies each supported manifest omitted under its input budget while processing those that fit.
+
 ## Next steps toward launch
 
 | Priority | Milestone | Acceptance criterion |

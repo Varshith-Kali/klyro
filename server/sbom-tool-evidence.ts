@@ -31,7 +31,7 @@ const environment=(directory:string):NodeJS.ProcessEnv=>{
   return {...env,HOME:directory,USERPROFILE:directory,TEMP:directory,TMP:directory,XDG_CONFIG_HOME:directory,HF_HOME:directory,HF_HUB_OFFLINE:"1",HF_HUB_DISABLE_IMPLICIT_TOKEN:"1",HF_HUB_DISABLE_TELEMETRY:"1",TRANSFORMERS_OFFLINE:"1",PYTHONUTF8:"1",PYTHONIOENCODING:"utf-8",CDXGEN_SECURE_MODE:"true",NPM_CONFIG_OFFLINE:"true",PIP_NO_INDEX:"1"};
 };
 
-async function runAdapter(tool:SbomToolEvidence["tool"],scope:string,input:unknown,execute:(directory:string,inputPath:string,outputPath:string)=>Promise<{code:number;failure:string|null;stderr?:string}>,interpret:(raw:Record<string,unknown>)=>Pick<SbomToolEvidence,"status"|"version"|"details">):Promise<SbomToolEvidence>{
+async function runAdapter(tool:SbomToolEvidence["tool"],scope:string,input:unknown,execute:(directory:string,inputPath:string,outputPath:string)=>Promise<{code:number;failure:string|null;stderr?:string}>,interpret:(raw:Record<string,unknown>)=>Pick<SbomToolEvidence,"status"|"version"|"details"|"diagnostic">):Promise<SbomToolEvidence>{
   const started=performance.now(),base={tool,scope};
   const serialized=JSON.stringify(input);
   if(Buffer.byteLength(serialized)>MAX_INPUT)return {...base,status:"partial",duration_ms:0,diagnostic:"Input exceeds bounded metadata adapter size"};
@@ -63,7 +63,17 @@ export function beginRepositorySbomToolEvidence(rootDir:string,artifacts:Artifac
   });
   const metadata=declared.filter(dep=>dep.ecosystem==="PyPI"&&dep.version_kind==="declared_metadata"&&/^[a-z\d-]+$/i.test(dep.name)&&/^[\d][\w.+-]*$/.test(dep.version));
   if(metadata.length)manifests.push({source:"publisher model configuration (normalized declaration)",kind:"requirements",content:metadata.map(dep=>`${dep.name}==${dep.version}`).join("\n")});
-  const bounded=manifests.slice(0,8);
+  const bounded:typeof manifests=[];
+  const omitted:Array<{source:string;reason:string}>=[];
+  let inputBytes=2; // JSON array delimiters
+  for(const manifest of manifests){
+    const entryBytes=Buffer.byteLength(JSON.stringify(manifest))+(bounded.length?1:0);
+    if(bounded.length>=8||inputBytes+entryBytes>MAX_INPUT){
+      omitted.push({source:manifest.source,reason:bounded.length>=8?"manifest count limit":"serialized input byte limit"});
+      continue;
+    }
+    bounded.push(manifest);inputBytes+=entryBytes;
+  }
   const cdxgen:Promise<SbomToolEvidence>=bounded.length?runAdapter("cdxgen",cdxScope,bounded,async(directory,inputPath,outputPath)=>runBoundedProcess(process.execPath,["--permission",`--allow-fs-read=${path.join(root,".venvs/npm-tools")}`,`--allow-fs-read=${path.join(root,"tools/cdxgen_snapshot.mjs")}`,`--allow-fs-read=${path.join(root,"package.json")}`,`--allow-fs-read=${directory}`,`--allow-fs-write=${directory}`,path.join(root,"tools/cdxgen_snapshot.mjs"),packageDirectory,inputPath,outputPath],{env:environment(directory),cwd:directory,timeoutMs:35000,maxBytes:256*1024}),raw=>{
     if(raw.version!=="13.9.0"||!Array.isArray(raw.results)||raw.results.length!==bounded.length)throw Error("Unexpected cdxgen result manifest");
     const adapterResults=raw.results;
@@ -77,8 +87,8 @@ export function beginRepositorySbomToolEvidence(rootDir:string,artifacts:Artifac
       const verified_dependencies=input.kind==="python_lock"?expected.filter(entry=>observed.has(key(entry))):[];
       return {source:input.source,scope:input.source.endsWith("(normalized declaration)")?"DERIVED_BUILD_METADATA_CONFORMANCE":"ORIGINAL_RETRIEVED_MANIFEST",status:result.status,expected_exact:expectedKeys.size,matched_exact:expectedKeys.size-missing.length,missing_exact:missing.length,additional_exact:additional.length,unresolved_sources:result.unresolvedSources||0,missing_sample:missing.slice(0,20),additional_sample:additional.slice(0,20),verified_dependencies,...(result.diagnostic?{diagnostic:scrubSecrets(result.diagnostic)}:{})};
     });
-    return {status:manifests.length!==bounded.length||results.some(result=>result.status!=="completed"||result.missing_exact||result.additional_exact||result.unresolved_sources)?"partial":"completed",version:String(raw.version),details:{manifests:results,omitted_manifest_count:manifests.length-bounded.length}};
-  }):Promise.resolve({tool:"cdxgen",scope:cdxScope,status:"not_applicable",duration_ms:0,diagnostic:"No supported dependency manifest or versioned build metadata was retrieved"});
+    return {status:omitted.length||results.some(result=>result.status!=="completed"||result.missing_exact||result.additional_exact||result.unresolved_sources)?"partial":"completed",version:String(raw.version),diagnostic:omitted.length?`${omitted.length} supported manifest(s) exceeded the cdxgen count or input byte limit. See signed inventory evidence for paths and reasons.`:undefined,details:{manifests:results,omitted_manifest_count:omitted.length,omitted_manifests:omitted}};
+  }):Promise.resolve({tool:"cdxgen",scope:cdxScope,status:omitted.length?"partial":"not_applicable",duration_ms:0,diagnostic:omitted.length?"All supported manifests exceed the adapter input budget":"No supported dependency manifest or versioned build metadata was retrieved",...(omitted.length?{details:{omitted_manifest_count:omitted.length,omitted_manifests:omitted}}:{})});
   const owaspScope="PINNED_RETRIEVED_METADATA_UPSTREAM_EXTRACTION";
   const owasp:Promise<SbomToolEvidence>=snapshot?runAdapter("owasp-aibom",owaspScope,{...snapshot,artifacts:Object.fromEntries(artifacts.filter(artifact=>["config.json","tokenizer_config.json","README.md"].includes(artifact.path)).map(artifact=>[artifact.path,artifact.content]))},async(directory,inputPath,outputPath)=>{
     const checkout=["aibom-generator","owasp-aibom-generator"].map(name=>path.join(root,".venvs/src",name)).find(candidate=>fs.existsSync(path.join(candidate,"src/models/service.py")));

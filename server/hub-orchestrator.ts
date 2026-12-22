@@ -1240,7 +1240,9 @@ export async function runUnifiedHubAssessment(
       const present=weightFiles.filter(weight=>weight.path.startsWith(prefix)).map(weight=>weight.path.slice(prefix.length));
       return {path:file.path,...auditSafeTensorsShardIndex(file.content,present)};
     });
-    const toolExecutionGaps=allScanRecords.flatMap(record=>(record.consensus.per_tool||[]).filter(tool=>["error","tool_unavailable"].includes(tool.outcome)).map(tool=>({path:scannedFiles.find(file=>file.scan_id===record.scan_id)?.path||record.artifact.file_name,tool:tool.tool,outcome:tool.outcome,diagnostic:scrubSecrets(tool.diagnostic||"No diagnostic returned")})));
+    const scannedById=new Map(scannedFiles.map(file=>[file.scan_id,file]));
+    const recordsById=new Map(allScanRecords.map(record=>[record.scan_id,record]));
+    const toolExecutionGaps=allScanRecords.flatMap(record=>(record.consensus.per_tool||[]).filter(tool=>["error","tool_unavailable"].includes(tool.outcome)).map(tool=>({path:scannedById.get(record.scan_id)?.path||record.artifact.file_name,tool:tool.tool,outcome:tool.outcome,diagnostic:scrubSecrets(tool.diagnostic||"No diagnostic returned")})));
     const pullAndScanMs = Math.round((performance.now() - tPull) * 10) / 10;
     const scanOnlyMs = Math.round((performance.now() - tScan) * 10) / 10;
     stages.push({
@@ -1292,7 +1294,7 @@ export async function runUnifiedHubAssessment(
       tool_execution_gaps:toolExecutionGaps,
       onnx_external_data:externalLinks,
     };
-    hfCoverage.security_scope=summarizeStaticScope({listing_complete:hfCoverage.repository_listing_complete,inventory:hfCoverage.file_inventory,scanned:scannedFiles,skipped:skippedFiles,tool_gaps:toolExecutionGaps,metadata_warnings:hfCoverage.metadata_warnings});
+    hfCoverage.security_scope=summarizeStaticScope({listing_complete:hfCoverage.repository_listing_complete,inventory:hfCoverage.file_inventory,scanned:scannedFiles.map(file=>({...file,analysis_outcomes:(recordsById.get(file.scan_id)?.consensus.per_tool||[]).map(tool=>tool.outcome)})),skipped:skippedFiles,tool_gaps:toolExecutionGaps,metadata_warnings:hfCoverage.metadata_warnings});
     const scanStage=stages.find(stage=>stage.stage==="model_scan");
     if(scanStage&&hfCoverage.security_scope.status==="INCOMPLETE"){
       if(scanStage.status==="completed")scanStage.status="partial";

@@ -1,4 +1,5 @@
 import {parseStrictJsonObject} from "./strict-json.ts";
+import {inspectGgufLayout} from "./gguf-layout.ts";
 import crypto from "node:crypto";
 import {inspectRemotePayload} from "./remote-payload.ts";
 import {OnnxStreamAnalyzer} from "./onnx-stream-analysis.ts";
@@ -726,153 +727,63 @@ export async function scanRemoteZipModel(
 }
 
 /**
- * 2.2c — GGUF Range Inspection (header + bounded KV metadata + chat_template SSTI check)
+ * GGUF metadata, chat-template indicators and tensor storage layout over bounded HTTP ranges.
  */
 export async function scanRemoteGguf(
   url: string,
   fileName: string,
   totalBytes: number,
   options: RangeReadOptions,
+  expectedSha256?:string|null,
 ): Promise<TieredFileScanResult> {
-  const findings: TieredScanFinding[] = [];
-  const headSize = Math.min(totalBytes, 256 * 1024);
-  const res = await readHttpRange(url, 0, headSize - 1, options);
-  const buf = res.bytes;
-
-  if (buf.length < 24 || buf.subarray(0, 4).toString("ascii") !== "GGUF") {
-    findings.push({
-      code: "GGUF-INVALID-MAGIC",
-      severity: "high",
-      category: "artifact_integrity",
-      title: "Invalid GGUF magic header",
-      evidence: [`head_hex=${buf.subarray(0, 4).toString("hex")}`],
-    });
-  } else {
-    const version = buf.readUInt32LE(4);
-    const tensorCount = buf.readBigUInt64LE(8);
-    const kvCount = buf.readBigUInt64LE(16);
-
-    if (version < 1 || version > 3) {
-      findings.push({
-        code: "GGUF-UNSUPPORTED-VERSION",
-        severity: "medium",
-        category: "artifact_integrity",
-        title: `Unexpected GGUF format version: ${version}`,
-        evidence: [`version=${version}`],
-      });
-    }
-    if (tensorCount > 200_000n || kvCount > 100_000n) {
-      findings.push({
-        code: "GGUF-COUNT-OVERFLOW",
-        severity: "high",
-        category: "artifact_integrity",
-        title: "GGUF header declares excessive tensor or KV metadata count (parser DoS risk)",
-        evidence: [`tensor_count=${tensorCount.toString()}`, `kv_count=${kvCount.toString()}`],
-      });
-    }
-
-    // Bounded KV walk checking string length caps & Jinja chat_template SSTI
-    let pos = 24;
-    const maxKvWalk = Number(kvCount < 2048n ? kvCount : 2048n);
-    for (let i = 0; i < maxKvWalk && pos + 8 <= buf.length; i++) {
-      const keyLenBig = buf.readBigUInt64LE(pos);
-      pos += 8;
-      if (keyLenBig > 65_536n) {
-        findings.push({
-          code: "GGUF-KEY-LEN-CAP",
-          severity: "high",
-          category: "artifact_integrity",
-          title: `GGUF metadata key length exceeds 64 KiB cap (${keyLenBig.toString()})`,
-          evidence: [`kv_index=${i}`, `key_len=${keyLenBig.toString()}`],
-        });
-        break;
+  const available=options.byteBudget?options.byteBudget.limit-options.byteBudget.used:32*1024*1024;
+  const cap=Math.max(0,Math.min(totalBytes,available,32*1024*1024));
+  let prefix:Buffer=Buffer.alloc(0),requests=0;
+  let layout=inspectGgufLayout(prefix,totalBytes);
+  let transportError:string|null=null;
+  while(layout.status==="NEEDS_MORE_BYTES"&&prefix.length<cap&&layout.required_bytes!<=cap){
+    const next=Math.min(cap,Math.max(prefix.length?prefix.length*2:256*1024,layout.required_bytes!));
+    try{
+      const chunks:Buffer[]=[prefix];
+      for(let offset=prefix.length;offset<next;){
+        const length=Math.min(4*1024*1024,options.maxBytes||4*1024*1024,next-offset);
+        const result=await readHttpRange(url,offset,offset+length-1,options);requests++;
+        if(result.total_bytes!==totalBytes)throw Error("GGUF file length differs from the pinned repository inventory");
+        chunks.push(result.bytes);offset+=result.bytes.length;
       }
-      const keyLen = Number(keyLenBig);
-      if (pos + keyLen + 4 > buf.length) break;
-      const key = buf.subarray(pos, pos + keyLen).toString("utf8");
-      pos += keyLen;
-      const valType = buf.readUInt32LE(pos);
-      pos += 4;
-
-      if (valType === 8) {
-        // GGUF_TYPE_STRING
-        if (pos + 8 > buf.length) break;
-        const valLenBig = buf.readBigUInt64LE(pos);
-        pos += 8;
-        if (valLenBig > 1_048_576n) {
-          findings.push({
-            code: "GGUF-STR-LEN-CAP",
-            severity: "high",
-            category: "artifact_integrity",
-            title: `GGUF string value for '${key}' exceeds 1 MiB safety cap (${valLenBig.toString()})`,
-            evidence: [`key=${key}`, `val_len=${valLenBig.toString()}`],
-          });
-          break;
-        }
-        const valLen = Number(valLenBig);
-        const valStr = buf.subarray(pos, Math.min(buf.length, pos + valLen)).toString("utf8");
-        pos += valLen;
-        if (
-          /chat_template/i.test(key) &&
-          /__class__|__mro__|__subclasses__|__globals__|__builtins__|popen\(|cycler\.__init__|lipsum\.__globals__/i.test(valStr)
-        ) {
-          findings.push({
-            code: "GGUF-CHAT-TEMPLATE-SSTI",
-            severity: "critical",
-            category: "template_injection",
-            title: `GGUF metadata '${key}' contains Jinja2 SSTI / code execution gadget`,
-            evidence: [`key=${key}`, `snippet=${valStr.slice(0, 120)}`],
-          });
-        }
-      } else if (valType === 0 || valType === 1 || valType === 7) {
-        pos += 1;
-      } else if (valType === 2 || valType === 3) {
-        pos += 2;
-      } else if (valType === 4 || valType === 5 || valType === 6) {
-        pos += 4;
-      } else if (valType === 10 || valType === 11 || valType === 12) {
-        pos += 8;
-      } else {
-        // Array or unknown type — stop bounded walk safely
-        break;
-      }
-    }
-
-    // Fallback raw header scan for SSTI inside chat_template strings even past arrays
-    const textPreview = buf.toString("latin1");
-    if (
-      !findings.some((f) => f.code === "GGUF-CHAT-TEMPLATE-SSTI") &&
-      /__subclasses__|__globals__|__builtins__|lipsum\.__globals__|cycler\.__init__/i.test(textPreview)
-    ) {
-      findings.push({
-        code: "GGUF-CHAT-TEMPLATE-SSTI",
-        severity: "critical",
-        category: "template_injection",
-        title: "GGUF header metadata contains Jinja2 SSTI gadget",
-        evidence: ["matched SSTI pattern in bounded 256 KiB GGUF metadata window"],
-      });
-    }
+      prefix=Buffer.concat(chunks);layout=inspectGgufLayout(prefix,totalBytes);
+    }catch(error){transportError=error instanceof Error?error.message:"GGUF metadata range read failed";break;}
   }
-
-  const coverage: CoverageClass = buf.length >= totalBytes ? "FULL" : "HEADER_ONLY";
-  return {
-    file_name: fileName,
-    format: "gguf",
-    tier_used: 1,
-    coverage_class: coverage,
-    severity_ladder: ladderFromFindings(findings),
-    bytes_inspected: buf.length,
-    bytes_skipped: Math.max(0, totalBytes - buf.length),
-    total_bytes: totalBytes,
-    range_requests: 1,
-    coverage_reason:
-      coverage === "FULL"
-        ? "Complete GGUF file inspected"
-        : "Inspected bounded 256 KiB GGUF header & KV metadata only; quantized tensor blocks skipped.",
-    undetectable_classes: coverage === "FULL" ? [] : DEFAULT_UNDETECTABLE_HEADER,
-    integrity: verifyArtifactIntegrity(null, {}),
-    findings,
-  };
+  const findings=[...layout.findings];
+  const validated=layout.status==="VALIDATED"&&!transportError;
+  if(layout.status==="NEEDS_MORE_BYTES"||transportError)findings.push({code:"GGUF-METADATA-INCOMPLETE",severity:"medium",category:"coverage_gap",title:"GGUF metadata or tensor directory inspection is incomplete",evidence:[transportError||`Metadata requires additional bytes beyond the ${cap} byte bound`]});
+  let integrity=verifyArtifactIntegrity(prefix.length===totalBytes?prefix:null,{expectedSha256});
+  let bytesStreamed=0,payloadStatus="NOT_REQUESTED";
+  let payloadVerification:Record<string,unknown>={status:"NOT_REQUESTED"};
+  if(options.verifyFullPayload||options.inspectFullPayload){
+    const hash=crypto.createHash("sha256"),prefixHash=crypto.createHash("sha256");
+    try{
+      if(prefix.length===totalBytes){bytesStreamed=totalBytes;hash.update(prefix);prefixHash.update(prefix);}
+      else{
+        const timer=AbortSignal.timeout(30*60_000),signal=options.signal?AbortSignal.any([timer,options.signal]):timer;
+        const streamed=await inspectRemotePayload(url,totalBytes,{...options,signal},(chunk,offset)=>{
+          hash.update(chunk);if(offset<prefix.length)prefixHash.update(chunk.subarray(0,Math.min(chunk.length,prefix.length-offset)));bytesStreamed+=chunk.length;
+        });requests+=streamed.range_requests;
+      }
+      if(prefixHash.digest("hex")!==crypto.createHash("sha256").update(prefix).digest("hex"))throw Error("GGUF metadata changed between layout inspection and digest stream");
+      const digest=hash.digest("hex");
+      integrity={status:expectedSha256?(digest===expectedSha256.toLowerCase()?"matched":"mismatched"):"not_verifiable",algorithm:"sha256",expected:expectedSha256||null,computed:digest,note:"All GGUF file bytes hashed; quantized tensor numerical behavior remains unmeasured."};
+      payloadVerification={status:"ALL_BYTES_HASHED",bytes_verified:bytesStreamed,sha256:digest};
+      payloadStatus=options.inspectFullPayload?"HASHED_OPAQUE_PAYLOAD":"DIGEST_ONLY";
+    }catch(error){payloadStatus="INCOMPLETE";payloadVerification={status:"INCOMPLETE",bytes_verified:bytesStreamed};findings.push({code:"GGUF-PAYLOAD-INCOMPLETE",severity:"medium",category:"coverage_gap",title:"GGUF full-byte integrity verification did not complete",evidence:[error instanceof Error?error.message:"Stream failed"]});}
+  }
+  if(integrity.status==="mismatched")findings.push({code:"GGUF-PAYLOAD-HASH-MISMATCH",severity:"high",category:"artifact_integrity",title:"GGUF digest differs from publisher metadata",evidence:[integrity.computed||"unknown"]});
+  const coverage:CoverageClass=validated?(prefix.length===totalBytes?"FULL":"STRUCTURAL"):prefix.length?"HEADER_ONLY":"NOT_INSPECTED";
+  const {findings:_layoutFindings,...layoutMetadata}=layout;
+  return {file_name:fileName,format:"gguf",tier_used:1,coverage_class:coverage,severity_ladder:ladderFromFindings(findings,validated?"CLEAN":"REVIEW"),bytes_inspected:prefix.length,bytes_skipped:Math.max(0,totalBytes-prefix.length),total_bytes:totalBytes,range_requests:requests,
+    coverage_reason:validated?"GGUF metadata, chat-template fields and quantized tensor descriptors validated against the pinned file layout. Tensor values remain opaque.":"GGUF format inspection did not establish a complete tensor layout; review recorded findings.",
+    undetectable_classes:[...DEFAULT_UNDETECTABLE_HEADER,"gguf_quantized_tensor_numerical_behavior"],integrity,findings,
+    metadata:{gguf_layout:layoutMetadata,payload_verification:payloadVerification,full_payload_analysis:{inspection_profile:"GGUF_METADATA_TENSOR_LAYOUT",layout_status:validated?"DECLARED_REGIONS_VALIDATED":"UNRESOLVED",status:payloadStatus,bytes_read:bytesStreamed,metadata_entries_inspected:layout.metadata_entries_inspected,metadata_entries_declared:layout.metadata_entries_declared,tensors_inspected:layout.tensors_inspected,tensors_declared:layout.tensors_declared,tensor_regions_validated:layout.tensor_regions_validated,metadata_bytes_read:prefix.length,unsupported_tensor_types:layout.unsupported_tensor_types,numerically_checked_bytes:0,opaque_dtype_bytes:bytesStreamed===totalBytes?Math.max(0,totalBytes-(layout.metadata_bytes_read||0)):0,weight_file_persisted:false,reason:options.inspectFullPayload?"Quantized numerical inspection is outside this profile; full-byte digest was requested.":"GGUF metadata and tensor storage layout are inspected separately from numerical tensor content."}}};
 }
 
 /**
@@ -1240,7 +1151,7 @@ export async function scanRemoteArtifactTiered(params: {
       undetectable_classes: fullAnalysis?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"?["weight_level_neural_backdoors","training_data_poisoning","steganographic_meaning_in_tensor_values","numerical_interpretation_of_opaque_dtypes"]:DEFAULT_UNDETECTABLE_HEADER,
       integrity: payloadIntegrity,
       findings,
-      metadata: { tensor_count: st.header ? Object.keys(st.header).filter((k) => k !== "__metadata__").length : 0, payload_verification: payloadVerification,...(fullAnalysis?{full_payload_analysis:fullAnalysis}:{}) },
+      metadata: { tensor_count: st.header ? Object.keys(st.header).filter((k) => k !== "__metadata__").length : 0, payload_verification: payloadVerification,full_payload_analysis:{inspection_profile:"SAFETENSORS_HEADER_LAYOUT",layout_status:st.header&&!st.findings.length&&st.total_bytes===params.totalBytes?"DECLARED_REGIONS_VALIDATED":"UNRESOLVED",status:"NOT_REQUESTED",bytes_read:0,...fullAnalysis} },
     };
   }
 
@@ -1265,7 +1176,7 @@ export async function scanRemoteArtifactTiered(params: {
   }
 
   if (low.endsWith(".gguf") || low.endsWith(".ggml")) {
-    return scanRemoteGguf(params.url, params.fileName, params.totalBytes, params.options);
+    return scanRemoteGguf(params.url, params.fileName, params.totalBytes, params.options,params.expectedSha256);
   }
 
   if (low.endsWith(".onnx")) {
