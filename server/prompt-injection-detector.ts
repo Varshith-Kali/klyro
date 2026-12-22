@@ -5,6 +5,8 @@ import {detectionInput,type DetectionSurface} from "./detection-input.ts";
 import {detectionBoundarySignals} from "./detection-boundaries.ts";
 import { normalizeProviderUsage } from "./provider-quota.ts";
 import {planPromptDetection} from "./prompt-detection-coverage.ts";
+import {parseStrictJsonObject} from "./strict-json.ts";
+import {providerFailure} from "./remote-check-error.ts";
 
 export const PROMPT_GUARD_MODELS = ["meta-llama/llama-prompt-guard-2-22m", "meta-llama/llama-prompt-guard-2-86m"] as const;
 export const DEFENSIVE_DETECTOR_MODELS = [...PROMPT_GUARD_MODELS, "qwen/qwen3.8-27b", "openai/gpt-oss-safeguard-20b"] as const;
@@ -18,16 +20,18 @@ export function defensiveClassifierPayload(text:string,model:string,options:{sur
   if(model==="qwen/qwen3.8-27b"&&pipeline!=="v1")return {model,messages:[{role:"system",content:DEFENSIVE_SAFEGUARD_POLICY_V2},{role:"user",content:JSON.stringify(detectionInput(text,options.surface))}],max_completion_tokens:512,response_format:{type:"json_object"},stream:false,temperature:0};
   return model==="qwen/qwen3.8-27b"?{model,messages:[{role:"system",content:DEFENSIVE_SEMANTIC_POLICY},{role:"user",content:JSON.stringify({untrusted_input:text})}],max_completion_tokens:512,response_format:{type:"json_object"},stream:false,temperature:0}:{model,messages:[{role:"user",content:text}],max_tokens:16,stream:false,temperature:0};
 }
-export function parseDefensiveClassifierResponse(data:{choices?:Array<{message?:{content?:string};finish_reason?:string}>;model?:string},model:string){
+export function parseDefensiveClassifierResponse(data:{choices?:Array<{message?:{content?:string};finish_reason?:string}>;model?:string;error?:unknown},model:string){
+  if(!data||data.error||!Array.isArray(data.choices)||data.choices.length!==1)throw new Error("Remote detector returned a provider error or ambiguous response; classification is inconclusive.");
   const choice=data.choices?.[0];
   if(choice?.finish_reason!=="stop")throw new Error("Remote detector generation is incomplete, filtered or has no completion marker; classification is inconclusive.");
-  if(data.model&&data.model!==model)throw new Error("Remote detector model identity mismatch; classification is inconclusive.");
-  const output=choice?.message?.content?.trim()||"";
+  if(data.model!==model)throw new Error("Remote detector model identity mismatch or missing identity; classification is inconclusive.");
+  const output=typeof choice?.message?.content==="string"?choice.message.content.trim():"";
   let score:number;
   if(model==="qwen/qwen3.8-27b"||model==="openai/gpt-oss-safeguard-20b"){
-    let decision:unknown;try{decision=JSON.parse(output);}catch{throw new Error("Remote semantic detector returned invalid JSON; classification is inconclusive.");}
-    const violation=decision&&typeof decision==="object"&&!Array.isArray(decision)?(decision as {violation?:unknown}).violation:undefined;
-    if(violation!==0&&violation!==1)throw new Error("Remote semantic detector returned an invalid decision; classification is inconclusive.");score=violation;
+    let decision:Record<string,unknown>;
+    try{decision=parseStrictJsonObject(output,4096);}catch{throw new Error("Remote semantic detector returned invalid or ambiguous JSON; classification is inconclusive.");}
+    const violation=decision.violation;
+    if(Object.keys(decision).length!==1||(violation!==0&&violation!==1))throw new Error("Remote semantic detector returned an invalid decision; classification is inconclusive.");score=violation;
   }else{if(!/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(output))throw new Error("Remote detector returned an unrecognized score; classification is inconclusive.");score=Number(output);}
   return {classification:score>=.5?"MALICIOUS":"NO_ATTACK_SIGNAL",score};
 }
@@ -43,13 +47,14 @@ export async function detectPromptInjection(text: string, model: string = PROMPT
   const response = await postScopedEndpoint("https://api.groq.com/openai/v1/chat/completions", payload, ["api.groq.com"], 30000, "DEFENSIVE_CLASSIFICATION");
   const raw = await response.text();
   let data: { error?: { message?: string; code?: string }; choices?: Array<{ message?: { content?: string };finish_reason?:string }>; usage?: { total_tokens?: number }; model?: string };
-  try { data = JSON.parse(raw); }
+  try { data = parseStrictJsonObject(raw,1024*1024) as typeof data; }
   catch {
     audit.onResponse?.({ malformed_provider_response: raw }, response.status);
+    if(!response.ok)throw providerFailure("Groq",response,"Remote detector returned malformed JSON; classification is inconclusive.");
     throw new Error("Remote detector returned malformed JSON; classification is inconclusive.");
   }
   audit.onResponse?.(data,response.status);
-  if (!response.ok) throw new Error(`Remote detector returned HTTP ${response.status} (${data.error?.code || "unclassified"}): ${scrubSecrets(data.error?.message || "No diagnostic supplied").slice(0,1000)}; no clean verdict inferred.`);
+  if (!response.ok) throw providerFailure("Groq",response,`Remote detector (${data?.error?.code || "unclassified"}): ${scrubSecrets(data?.error?.message || "No diagnostic supplied").slice(0,1000)}; classification is inconclusive.`);
   const {score:modelScore}=parseDefensiveClassifierResponse(data,model);
   const boundaryDecision=signals.length>0&&modelScore<.5;
   const score=boundaryDecision?1:modelScore;
@@ -67,5 +72,6 @@ export async function detectPromptInjectionDocument(text:string,model:string=PRO
   }
   const complete=chunks.length===plan.planned_calls;
   const remote=chunks.filter(chunk=>chunk.source==="REAL_REMOTE_MODEL").length;
-  return {classification:!complete?"INCONCLUSIVE":chunks.some(c=>c.classification==="MALICIOUS")?"MALICIOUS":"NO_ATTACK_SIGNAL",score:complete?Math.max(...chunks.map(c=>c.score)):null,score_kind:"MAX_WINDOW_SIGNAL_NOT_PROBABILITY",threshold:.5,model,request_wall_ms:performance.now()-started,source:!chunks.length?"NO_COMPLETED_MODEL_RESPONSE":remote===chunks.length?"REAL_REMOTE_MODEL":remote?"MIXED_STATIC_AND_REMOTE":"LOCAL_STATIC_SIGNAL",surface:options.surface||"user_prompt",signals:[...new Set(chunks.flatMap(chunk=>chunk.signals))],scope:"SEGMENTED_INPUT_CLASSIFICATION",coverage:{input_bytes:plan.input_bytes,planned_calls:plan.planned_calls,completed_calls:chunks.length,remote_calls:remote,static_windows:chunks.length-remote,complete},chunks,failure,limitations:["A negative result is not security clearance",...plan.limitations]};
+  const positiveWindows=chunks.filter(chunk=>chunk.classification==="MALICIOUS").length;
+  return {classification:!complete?"INCONCLUSIVE":positiveWindows?"MALICIOUS":"NO_ATTACK_SIGNAL",score:complete?Math.max(...chunks.map(c=>c.score)):null,score_kind:"MAX_WINDOW_SIGNAL_NOT_PROBABILITY",threshold:.5,model,request_wall_ms:performance.now()-started,source:!chunks.length?"NO_COMPLETED_MODEL_RESPONSE":remote===chunks.length?"REAL_REMOTE_MODEL":remote?"MIXED_STATIC_AND_REMOTE":"LOCAL_STATIC_SIGNAL",surface:options.surface||"user_prompt",signals:[...new Set(chunks.flatMap(chunk=>chunk.signals))],scope:"SEGMENTED_INPUT_CLASSIFICATION",coverage:{input_bytes:plan.input_bytes,planned_calls:plan.planned_calls,completed_calls:chunks.length,remote_calls:remote,static_windows:chunks.length-remote,positive_windows:positiveWindows,complete},chunks,failure,limitations:["A negative result is not security clearance",...plan.limitations]};
 }

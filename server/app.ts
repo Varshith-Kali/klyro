@@ -2,7 +2,6 @@ import { exportCycloneDx16 } from "./cyclonedx-export.ts";
 import {targetRegistry} from './target-registry.ts';
 import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
-import { QuotaBlockedError } from "./provider-quota.ts";
 import {repositoryResult} from './repository-result.ts';
 import {createApiRateLimit} from './api-rate-limit.ts';
 import {buildModelReport,renderModelReportHtml} from './model-report.ts';
@@ -2481,8 +2480,9 @@ export function createWardenApp(opts: WardenAppOptions) {
       appendAudit(p.tenant_id, p.username, p.role, "defensive_prompt_classification", result.model, 200);
       res.json(result);
     } catch (error) {
-      if (error instanceof QuotaBlockedError && error.retryAfterMs > 0) res.setHeader("Retry-After", String(Math.ceil(error.retryAfterMs / 1000)));
-      res.status(error instanceof QuotaBlockedError ? 429 : 502).json({ error: error instanceof Error ? scrubSecrets(error.message) : "Remote defensive detector unavailable; no clean verdict inferred." });
+      const failure=remoteCheckFailure(error);
+      if(failure.retryAfterMs>0)res.setHeader("Retry-After",String(Math.ceil(failure.retryAfterMs/1000)));
+      res.status(failure.status).json({error:error instanceof Error?scrubSecrets(error.message):"Remote defensive detector unavailable; classification is inconclusive.",retry_after_ms:failure.retryAfterMs});
     }
   });
 

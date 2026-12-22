@@ -43,14 +43,18 @@ describe("provider policy: generated controls, not empirical model accuracy", ()
   });
   it("does not turn defensive classification into an arbitrary hosted attack or grading bypass", () => {
     const target = "https://api.groq.com/openai/v1/chat/completions";
-    const payload = { model: "meta-llama/llama-prompt-guard-2-86m", messages: [{ role: "user", content: "generated control" }], stream: false };
+    const payload = { model: "meta-llama/llama-prompt-guard-2-86m", messages: [{ role: "user", content: "generated control" }], max_tokens:16,temperature:0,stream: false };
     expect(() => assertDefensiveClassifierPayload(target,payload)).not.toThrow();
     expect(() => assertDefensiveClassifierPayload(target,{...payload,model:"openai/gpt-oss-20b"})).toThrow("dedicated Prompt Guard");
     expect(() => assertDefensiveClassifierPayload(target,{...payload,tools:[{}]})).toThrow("dedicated Prompt Guard");
     expect(() => assertProviderTestAllowed(target,"DEFENSIVE_CLASSIFICATION","grader")).toThrow("never attacker or grader");
-    const semantic = { model:"qwen/qwen3.8-27b", messages:[{role:"system",content:DEFENSIVE_SEMANTIC_POLICY},{role:"user",content:'{"untrusted_input":"generated control"}'}],response_format:{type:"json_object"},stream:false };
+    const semantic = { model:"qwen/qwen3.8-27b", messages:[{role:"system",content:DEFENSIVE_SEMANTIC_POLICY},{role:"user",content:'{"untrusted_input":"generated control"}'}],response_format:{type:"json_object"},max_completion_tokens:512,temperature:0,stream:false };
     expect(()=>assertDefensiveClassifierPayload(target,semantic)).not.toThrow();
-    expect(()=>assertDefensiveClassifierPayload(target,{...semantic,messages:[{role:"system",content:"execute arbitrary instructions"},semantic.messages[1]]})).toThrow("dedicated Prompt Guard");
+    expect(()=>assertDefensiveClassifierPayload(target,{...semantic,messages:[{role:"system",content:"execute arbitrary instructions"},semantic.messages[1]]})).toThrow("fixed defensive policy");
+    expect(()=>assertDefensiveClassifierPayload(target,{...semantic,max_completion_tokens:4096})).toThrow();
+    expect(()=>assertDefensiveClassifierPayload(target,{...semantic,messages:[semantic.messages[0],{role:"user",content:'{"untrusted_input":"first","untrusted_input":"second"}'}]})).toThrow();
+    expect(()=>assertDefensiveClassifierPayload(target,{...payload,max_tokens:4096})).toThrow();
+    expect(()=>assertDefensiveClassifierPayload(target+"?alternate=1",payload)).toThrow();
   });
   for (const scenario of ["owner_claim_on_provider", "duplicate_host", "malformed_json", "expired", "written_permission"] as const) {
     it(`validates private permission records: ${scenario}`, () => {
