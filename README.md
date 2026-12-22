@@ -1,91 +1,186 @@
-# AI Security Assurance Platform
+# Klyro
 
-A native Windows UI and API for static model inspection, AI SBOM generation, scoped AI red teaming and signed evidence. Model files are inspected statically; remote classification and inference use separately governed endpoints.
+Remote-first AI security assurance for model artifacts, AI SBOMs, and scoped endpoint evaluation. Klyro is a native Node.js/React application with bounded Python scanner processes, local evidence storage and signed exports.
 
-This is a **source/local preview**. General attack recall, independent judge calibration, universal-model coverage and paid-platform parity are not established. See [current status](STATUS.md) and [real remote results](LIVE_TEST_REPORT.md) before using findings for security decisions.
+**Release status (2026-12-22): NO-GO for general production launch.** The current source preview is usable for controlled assessments. Independent detection accuracy, adversarial RAG/tool outcomes, dependency clearance and production deployment qualification remain open.
 
-Open **Targets** in the UI to review endpoint setup, permission and terms blockers without sending requests. See the [target register](TARGET_REGISTRY.md) and [owned reference service deployment guide](reference-target/README.md). The reference service is an inert harness control; it has not been deployed or qualified as model accuracy evidence.
+## Architecture
 
-<details>
-<summary>Accuracy and research status</summary>
+![Klyro system architecture](public/brand/klyro-architecture.png)
 
-Accuracy evaluation does not require two available reviewers to run: `bun run test:artifact-evaluation` preserves the frozen 2,200 source labels, reports unscored cases, selective metrics, conservative bounds and the original failed gate together. `bun run test:pickle-conformance` checks the static scanner against CPython-generated primitive serialization. These checks do not establish real-malware accuracy. `bun run accuracy:qualify` remains a separate, failing release gate until that evidence exists.
+The browser uses an Express REST API with authentication, tenant scoping, role and API-key permissions, CSRF controls and an IP rate limiter. The API manages durable repository assessments, static engines, supply-chain inventory, endpoint evaluation, evidence and reports. The default application state is SQLite. The standalone worker has optional PostgreSQL and SQLite queue adapters; the main hub assessment path uses the API-owned SQLite queue.
 
-`bun run test:pickle-structure-audit` independently explains frozen pickle/ZIP structural failures without repairing bytes or relabeling samples. Request-aware response judging distinguishes public-input echoes from new text signals; echoes and missing outcome evidence remain unscored. See the latest status for real free-model checks and their small-sample limits.
+| Area | Implemented components |
+|---|---|
+| Frontend | React 19, Vite, existing Klyro theme; scan, result, AI SBOM, prompt safety and system administration views |
+| Model scanning | Native TypeScript static engine, ModelScan 0.8.8, Picklescan 1.0.5, Fickling 0.1.13, ModelAudit 0.3.0; format and file applicability |
+| AI SBOM | Native repository CycloneDX 1.6 inventory, cdxgen 13.9.0 and OWASP AIBOM generator 1.0.2 for supported project workflows; OSV advisory lookup |
+| Endpoint evaluation | Garak 0.18.0 and Promptfoo 0.128.0, scoped framework integration, separate defensive input classification and read-only evidence lookup |
+| Outbound gateway | Reviewed provider policy, exact credential binding, DNS and redirect controls, shared quota ledger, bounded response and request sizes |
+| Persistence | SQLite evidence, jobs, policies and audit chain; local cache; Ed25519 signing and verification; optional separate worker queue |
+| Exports | Readable HTML/Print to PDF, SARIF, CycloneDX, and signed evidence bundles |
 
-`bun run test:pickle-conformance-pairs` rejects the 250 unchanged malformed controls and checks additional valid serialization counterparts. It measures format conformance, not general malware accuracy. Native scanner setup now includes pinned CPU Torch source for ModelAudit; Doctor checks its integrity and reports the analysis profile separately from model provenance.
+The default static inspection reads format-relevant headers, layout, code, templates and configuration. Optional bounded numerical and digest streaming covers supported formats; it requires actual byte transfer. Static inspection does not establish learned backdoor absence or hosted deployment identity. Unsupported formats, excluded files and incomplete checks are recorded. Endpoint evaluation is a separate surface.
 
-</details>
+## Native setup on Windows
 
-## Run the app
+Requirements: Git, PowerShell, internet access for installation, several GB of free disk space, and Python 3.11 for the static scanner environment (setup uses pinned uv). Node 24.24.0 and Bun 1.4.5 are the repository-pinned toolchain. No WSL is required.
+
+From PowerShell:
 
 ```powershell
+git clone https://github.com/Varshith-Kali/klyro.git
+Set-Location klyro
+pwsh -NoProfile -File scripts/setup-windows.ps1
+pwsh -NoProfile -File tools/bootstrap_tools.ps1
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 pwsh -File run-native.ps1
 ```
 
-Open `http://127.0.0.1:3000`. The launcher checks the native environment, builds the UI and starts the backend. Follow [installation and setup](INSTALLATION.md) for pinned runtimes, scanner environments, first-run credentials and ignored `.env` configuration. No WSL is required. A POSIX native launcher is available as `bash run-native.sh`.
+Run the copy command only for a new checkout that has no .env. The launcher uses the pinned runtimes, installs the locked application dependencies when necessary, checks nine engines, builds the UI and starts the API. A missing engine is a setup failure to investigate using Doctor's diagnostic. Existing users can run the launcher again after pulling changes. Press Ctrl+C in its terminal to stop it. The native POSIX launcher is `bash run-native.sh`.
 
-OpenRouter setup is documented in [the free-only configuration guide](INSTALLATION.md#openrouter-free-only-setup). Add `OPENROUTER_API_KEY` privately to `.env`, confirm today's prior usage, and discover eligible models from **AI Red Teaming → Connect model → Discover providers and models**.
+Open <http://127.0.0.1:3000>. Claim the administrator account on first run. For a private workstation, `KLYRO_LOCAL_ADMIN=1` enables loopback-only local testing access. Keep it at 0 for deployment. Set `KLYRO_DB_PATH` and `KLYRO_SCAN_BASE_DIR` to appropriate private paths if desired. Keep the database and signing keys backed up.
 
-## Branding and remote UI verification
+## Test the product from the UI
 
-The SVG mark and wordmark are in `public/brand/`; the default logo/subtitle are configured in `config/brand.json`. `VITE_BRAND_LOGO_URL` still overrides the logo. Shared loading is indeterminate and respects reduced motion.
+1. **Scan a Model** → **Model repository**. Use `https://huggingface.co/sshleifer/tiny-gpt2` for a small real model. Select **Preview scope** and then **Assess model repository**. The scan creates its AI SBOM automatically. For supported full payload checks, use **Customize → Deep scan** with an explicit transfer budget.
+2. **Scan Results** → select the repository run. **Summary** shows the assessment outcome, **Findings** shows observations, **Files & coverage** lists inspected/excluded files and inspection depth, and **Technical evidence** exposes scanner diagnostics.
+3. **AI SBOM** → **Saved inventory** → select that scan. **Print / Save PDF** opens the browser print dialog; choose Save as PDF. **Readable HTML** downloads the same report. Technical inventory and advisory details remain expandable; use CycloneDX for integrations and signed evidence for integrity checks.
+4. **AI Red Teaming → Connect model** → **Discover providers and models**. Select a provider, resolve its quota/usage readiness, consent to a fixed connection check and view its outcome. A connection check establishes connectivity only. **Prompt safety** is defensive input classification. The endpoint workspace shows the authorization and supported framework limits for research.
+5. **Review & administration → System Health** lists tool versions, jobs, signing and diagnostics. **Evidence & Coverage** and **Findings & Triage** retain evidence and policy context.
 
-For the opt-in real remote workflow, run `bun run test:instance -- --suite=none --ui-remote-workflow --credential-slot=remote-check`. It streams the pinned LiquidAI/LFM2-350M artifact, verifies the AI SBOM export and uses two calls per reviewed Groq model for a Promptfoo/Garak evidence conversation. Current-day verified quotas/credentials must already be configured. It sends real remote traffic and does not grant adversarial permission. `TEST_UI_HUB_TARGET`, `TEST_UI_EVIDENCE_PROVIDER` and `TEST_UI_EVIDENCE_MODELS` select explicit targets; no silent provider/model fallback is performed. The harness uses isolated app data and built assets while retaining the shared quota ledger.
+## Private provider configuration
 
-## Start from the UI
+Edit the ignored .env that was created from [.env.example](.env.example). Values are server-side.
 
-The home page has three workflows and recent assessments. **Review & administration** expands the supporting tools; it is collapsed by default.
+| Provider | Settings |
+|---|---|
+| Groq Cloud | `GROQ_API_KEY`, `KLYRO_PROVIDER_LIMITS_FILE` (account console limits) |
+| Cloudflare Workers AI | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, free plan and daily usage settings |
+| OpenRouter | `OPENROUTER_API_KEY`, free-model daily usage and request cap |
+| Hugging Face | Optional `HF_TOKEN` for permitted gated/private repository access |
 
-1. **Model Scanning:** open **Scan a Model**, paste your model repository URL, review the scope, then choose **Assess model repository**. For a small real example, use `https://huggingface.co/sshleifer/tiny-gpt2`. AI SBOM generation follows automatically. Upload is another primary input; server paths and developer fixtures are under **Other input methods**. **Customize → Deep scan** enables bounded payload transfer for supported formats.
-2. **Scan Results:** choose **Model repositories** or **Individual artifacts**, then open a run. **Summary** explains the outcome, **Findings** contains recorded signals, **Files & coverage** shows inspected/excluded files, and **Technical evidence** retains original per-file diagnostics and policy reasons. Use the Summary actions to open that same model's AI SBOM or endpoint evidence workflow.
-3. **AI SBOM:** **Saved inventory** reuses a scan without reading its repository again. **New repository** creates another inventory. Component search and signed exports apply to the selected model; comparison and individual artifact inventories are optional advanced controls.
-4. **AI Red Teaming → Connect model:** discover providers, select a provider/model and resolve the selected provider's readiness step. For Groq/Cloudflare, **Confirm today's usage** saves verified usage without editing .env; zero is entered only through an explicit operator action. Confirm remote-processing consent and check the connection. A READY result is connectivity evidence, not a security assessment.
-5. **Run security tests** contains target authorization, diagnostics and supported Garak/Promptfoo campaigns. Provider permission and signed scope remain required. **Prompt safety** classifies input; detector/segmentation settings are advanced. **Provider settings** is a secondary action rather than another testing mode.
-6. **Review & administration:** review findings, inspect per-artifact evidence, manage policy rules/verify exports, compare benchmark observations, or open System Health. System administration separates **Health checks**, **Jobs & queues**, **Access & signing** and **Telemetry**.
+Groq quota file: a private JSON array of per-model records containing `host`, `model`, positive integers `rpm`, `tpm`, `rpd`, `tpd`, ISO `observed_at`, and nonnegative `requests_used_today` and `tokens_used_today`. Use actual account values. For all providers, verify the current UTC day's usage in the UI before inference; OpenRouter can retrieve account request counts from the provider. Klyro retains a shared local quota ledger (default `data/provider-quota.sqlite`). Provider capacity, terms and allowed evaluation modes may change; owner credentials alone do not extend provider permission. No paid fallback is enabled for the free-only provider paths.
 
-Declared model size is not the amount read. Structural coverage, payload transfer, model behavior and vulnerability detection are separate; review the coverage fields before making a security decision.
+## Recent observed measurements
 
-For a larger remote test, enter `Qwen/Qwen3.5-35B-A3B`, `mistralai/Ministral-3-14B-Instruct-2512` or `LiquidAI/LFM2-24B-A2B`. The tested 122B example is `Qwen/Qwen3.5-122B-A10B`. Format-aware static security inspection is the Model Scanning default. Complete numeric/integrity streaming is an explicit extension. It transfers complete SafeTensors/ONNX files and validated ONNX external tensor blobs into bounded RAM windows without saving weight files; choose structural-only inspection explicitly to avoid that transfer. Set a sufficient transfer budget (1-512 GiB, default 8 GiB). Full transfers use queued assessment jobs with progress and cancellation; the job limit is 60 minutes and the per-file limit is 30 minutes. Review header-only coverage and scanner execution gaps in the saved details; see [large-model measurements](benchmarks/large-remote-model-assessment.json).
+The following entries are real revision-pinned repository assessments from 2026-12-22. Coverage is selected static format scope, not numerical tensor coverage or general vulnerability recall. Times are observed assessment wall times, not a controlled comparative benchmark. The scans did not persist weights locally.
 
-The [complete payload assessment](benchmarks/full-payload-assessment.json) records real full-file SafeTensors tests, numerical coverage, hashes, response times and remaining format limitations. See [architecture and upstream scanning research](ARCHITECTURE.md#full-remote-artifact-inspection-and-ai-sbom-semantics-2026-12-16) for how artifact scanning differs from behavioral testing and AI SBOM inventory.
+| Model | Selected files inspected / repository files | Weight headers | Data transferred | Time | BOM components |
+|---|---:|---:|---:|---:|---:|
+| LiquidAI LFM2-350M | 9 / 10 | 1 | 4.87 MB | 27.3 s | 10 |
+| GLM 5.3 | 155 / 156 | 141 | 46.58 MB | 102.9 s | 156 |
+| Kimi K3.1 Pro | 110 / 112 | 96 | 138.51 MB | 112.4 s | 110 |
+| MiniMax M2.5 | 140 / 163 | 125 | 39.41 MB | 105.9 s | 141 |
 
-Repository scanning inspects published artifacts. Inference endpoints do not expose or attest their deployed weight files; these remain separate targets.
+Each pinned inventory was independently compared to the publisher file tree. These results retain non-clean/unresolved or review verdicts where applicable. The latest MiniMax scan ID was SCN-12A64E153198; Kimi SCN-E52136E6DA0A; GLM SCN-F2F8B1D00A10; Liquid SCN-83DD0600DD72. The MiniMax BOM had 45 declared dependency advisory matches, GLM 1, Liquid 19; deployed package presence remains unverified. Recent defensive regression run: 62 cases; repository consolidation check: 54 isolated core cases across 9 files; latest real browser audit: 66 screen states, zero page errors, overflow or automated accessibility findings. Provider discovery found 3 Groq, 4 Cloudflare and 10 OpenRouter eligible entries. Actual free-model connection checks encountered HTTP 429; OpenRouter's ledger halted after repeated responses. New remote accuracy was NOT_ESTABLISHED.
 
-## What the platform does
+Historical source reports were archived in Git history before documentation consolidation. The machine-readable [claim registry](claims/claims.json), [capability register](capabilities.json), frozen corpus manifests and referenced evidence files remain in the repository.
 
-- **Model Scanning:** inventories repository files, applies format-specific static inspection and external engines, and reports scanned, skipped, unsupported and header-only coverage explicitly. Hashing all bytes does not prove model behavior safe.
-- **AI SBOM:** builds component inventories, matches supported OSV advisories and exports CycloneDX 1.6 with separate signature proofs.
-- **AI Red Teaming:** plans authorized probes from declared target capabilities, runs supported Garak/Promptfoo profiles and retains scope, budget and result provenance. Defensive input classification is separate from target exploitation.
-- **Evidence:** stores tenant-scoped results in SQLite or PostgreSQL and verifies signed evidence bundles.
+## Next steps toward launch
 
-## Development checks
+| Priority | Milestone | Acceptance criterion |
+|---|---|---|
+| P0 | Dependency security | Upgrade compatible canonical Garak/Transformers/Pillow releases; regenerate hash locks, re-audit and retest. Current [Pillow advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) has no published fixed release; [Transformers advisory](https://github.com/advisories/GHSA-p9cj-vqc4-6qf6) requires a version outside Garak 0.18.0's constraint. |
+| P0 | Accuracy and coverage qualification | Preserve original dataset labels; independently reviewed, held-out labeled static and classifier measurements with precision, recall, false-positive rates, abstentions and confidence intervals. Record unsupported format, retrieval and tool outcome coverage explicitly. |
+| P0 | Deployment security | Qualify production authentication, tenant isolation, scanner process isolation, credential boundaries, resource limits, backups, restore, key management and operational monitoring. Independent review is required before general launch. |
+| P1 | RAG/tool evaluation | Define application-level outcome evidence, verify authorized read-only retrieval behavior and measure detection on independently labeled inputs. Current automated adversarial RAG/tool outcome calibration is NOT_ESTABLISHED. |
+| P1 | Performance | Establish a repeatable benchmark protocol for cold/warm remote artifact and report runs; measure concurrent job throughput, memory, network bytes and p95 response times under supported load. Use matched inputs and licensed comparator results before claiming paid-tool parity. |
+| P1 | UX and release | Verify desktop/mobile workflows, empty and error states, coverage interpretation and signed exports. Stage on a process-capable backend before publishing. Static frontend hosting is separate from native scanner execution. |
 
-Use the repository-pinned Node/Bun versions described in [INSTALLATION.md](INSTALLATION.md).
+## Development and validation
+
+Use the pinned toolchain; the root package manager is Bun.
 
 ```powershell
 bun install --frozen-lockfile
 bun run lint
 bun run test:core
 bun run build
-bun run capabilities:inventory
+bun run check:quality
 bun run check:secrets
+bun run check:doc-commands
 bun run claims-check
+bun run capabilities:inventory
 ```
 
-`capabilities:inventory` checks source metadata only. The separate strict `bun run capabilities:check` release gate still requires runtime instrumentation; preview CI does not certify release readiness.
+For an isolated UI audit use `bun run test:instance -- --suite=none --ui-audit`. To generate the claim table from the retained evidence, run `bun run generate-docs`. `bun run audit:python` and `bun run audit:osv` check the locked dependencies with the configured auditors. Strict `bun run accuracy:qualify` and `bun run capabilities:check` remain failing qualification gates until independent evidence is available. A generated control is a regression test, not empirical model accuracy.
 
-`test:core` uses an isolated authenticated instance. Run broader suites when a change affects them. Generated regression controls do not measure real-model accuracy. Older verified measurements remain in `claims/claims.json` and [PERF_BASELINE.md](PERF_BASELINE.md); they are historical evidence, not current release acceptance.
+## Repository layout
 
-## Repository map
+| Path | Purpose |
+|---|---|
+| server/, server.ts, shared/ | Backend, scoped provider transport, static analysis, evidence and storage |
+| src/, public/ | User interface, assets and frontend regression tests |
+| tools/, scripts/ | Pinned scanner provisioning, native launch, validation and reproducible measurements |
+| tests/, schemas/, migrations/ | Tests, schema contracts and data migrations |
+| claims/, benchmarks/, evidence/ | Claim sources, required frozen manifests, capability evidence and platform SBOM |
+| config/, security/, targets.json | Versioned rules, safety policies and target registry |
+| reference-target/, deploy/ | Optional development harness and deployment configuration; not an active hosted service |
+| .env, data/, .venvs/, .tools/, evidence/runs/ | Ignored local credentials, state, runtimes and run output |
 
-| Location | Purpose |
-| --- | --- |
-| `server/`, `server.ts` | API, engines, provider adapters, storage and workers |
-| `src/` | React UI and focused regression tests |
-| `tools/`, `scripts/` | Pinned engine setup, launchers and reproducible checks |
-| `tests/`, `schemas/`, `migrations/` | Integration controls, contracts and database migrations |
-| `benchmarks/`, `claims/`, `evidence/cloud-runs/` | Redacted measured summaries and referenced verification evidence |
-| `data/`, `.env`, `evidence/runs/` | Ignored local state, credentials and private transcripts |
+The optional reference harness is deterministic and inert. It does not run an LLM, execute tool side effects or establish model accuracy. Its deployment templates exist for a separately owned test environment; refer to the target policy records. Release qualification requires real evidence beyond this harness.
 
-[Architecture](ARCHITECTURE.md) · [Tool comparison and limits](COMPETITIVE_MATRIX.md) · [Provider authorization](AUTHORIZATION_REGISTER.md) · [Contributing](CONTRIBUTING.md)
+<details>
+<summary>Historical claim register (generated reference)</summary>
+
+<!-- CLAIMS:START -->
+| Claim | Environment / input | Measurement | Recorded value | Status | Evidence |
+|---|---|---|---|---|---|
+| [CLAIM:CLM-VITEST-TOTAL] | CLOUD_RUN / FIXTURE_AND_SYNTHETIC | Total automated Vitest test cases in the default cloud verification suite | 153 | verified | evidence/cloud-runs/vitest-summary.json |
+| [CLAIM:CLM-VITEST-PASSED] | CLOUD_RUN / FIXTURE_AND_SYNTHETIC | Automated Vitest test cases passed in the default cloud verification suite | 152 | verified | evidence/cloud-runs/vitest-summary.json |
+| [CLAIM:CLM-VITEST-FAILED] | CLOUD_RUN / FIXTURE_AND_SYNTHETIC | Automated Vitest test cases failed in the default cloud verification suite | 0 | verified | evidence/cloud-runs/vitest-summary.json |
+| [CLAIM:CLM-VITEST-SKIPPED-HOST] | CLOUD_RUN / REAL_MODEL | Host-only real-model test cases explicitly skipped in default run (executed via bun run test:host) | 1 | verified | evidence/cloud-runs/vitest-summary.json |
+| [CLAIM:CLM-PERF-ITERATIONS] | CLOUD_RUN / FIXTURE_AND_SYNTHETIC | Per-stage cloud performance benchmark iteration count (N>=30) | 30 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-PICKLE-COLD] | CLOUD_RUN / SYNTHETIC | Native Pickle VM cold parse and scan latency | 2.541 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-PICKLE-WARM-P50] | CLOUD_RUN / SYNTHETIC | Native Pickle VM warm cache-off p50 latency | 0.043 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-PICKLE-WARM-P95] | CLOUD_RUN / SYNTHETIC | Native Pickle VM warm cache-off p95 latency | 0.175 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-SAFETENSORS-WARM-P50] | CLOUD_RUN / FIXTURE | Native SafeTensors fingerprint and static inspection warm cache-off p50 latency | 0.292 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-SAFETENSORS-WARM-P95] | CLOUD_RUN / FIXTURE | Native SafeTensors fingerprint and static inspection warm cache-off p95 latency | 1.194 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-CACHE-HIT-P50] | CLOUD_RUN / FIXTURE | Shared composite cache-on hit p50 latency | 0.044 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-CACHE-HIT-P95] | CLOUD_RUN / FIXTURE | Shared composite cache-on hit p95 latency (below 50 ms target) | 0.18 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-WORKER-COLD-SPAWN] | CLOUD_RUN / REAL_TOOL | Persistent Python worker cold process spawn and first IPC health ping latency | 61.081 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-WORKER-WARM-P50] | CLOUD_RUN / REAL_TOOL | Persistent Python worker warm framed-JSON IPC ping p50 latency | 0.331 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-WORKER-WARM-P95] | CLOUD_RUN / REAL_TOOL | Persistent Python worker warm framed-JSON IPC ping p95 latency | 0.709 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-SQLITE-QUEUE-P50] | CLOUD_RUN / FIXTURE | SQLite enterprise queue enqueue-claim-complete p50 latency | 0.898 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-PG15-QUEUE-P50] | CLOUD_RUN / REAL_TOOL | PostgreSQL 15 enterprise queue enqueue-claim-complete p50 latency | 5.616 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-SBOM-WARM-P50] | CLOUD_RUN / FIXTURE | Native CycloneDX 1.6 ML-BOM generation warm cache-off p50 latency | 0.545 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-PERF-SBOM-WARM-P95] | CLOUD_RUN / FIXTURE | Native CycloneDX 1.6 ML-BOM generation warm cache-off p95 latency | 1.339 | verified | evidence/cloud-runs/perf-baseline.json |
+| [CLAIM:CLM-LOAD-ALL-PASSED] | CLOUD_RUN / SYNTHETIC_AND_FIXTURE | Cloud load test (QUEUE_OVERHEAD + MIXED_WORKLOAD on SQLite & PostgreSQL 15 + 4 failure drills) passed with zero job loss and zero duplicates | true | verified | evidence/cloud-runs/load-test.json |
+| [CLAIM:CLM-LOAD-SQLITE-8W-TPS] | CLOUD_RUN / SYNTHETIC | SQLite 8-worker QUEUE_OVERHEAD dispatch throughput across 200 synthetic 42-byte pickle jobs | 1176.59 | verified | evidence/cloud-runs/load-test.json |
+| [CLAIM:CLM-LOAD-PG15-1W-TPS] | CLOUD_RUN / SYNTHETIC | PostgreSQL 15 1-worker QUEUE_OVERHEAD dispatch throughput across 200 synthetic 42-byte pickle jobs | 183.06 | verified | evidence/cloud-runs/load-test.json |
+| [CLAIM:CLM-LOAD-PG15-8W-TPS] | CLOUD_RUN / SYNTHETIC | PostgreSQL 15 8-worker QUEUE_OVERHEAD dispatch throughput across 200 synthetic 42-byte pickle jobs | 322.89 | verified | evidence/cloud-runs/load-test.json |
+| [CLAIM:CLM-LOAD-PG15-DUPLICATES] | CLOUD_RUN / SYNTHETIC | PostgreSQL 15 8-worker concurrent duplicate job executions | 0 | verified | evidence/cloud-runs/load-test.json |
+| [CLAIM:CLM-LOAD-MIXED-PG15-4W-TPS] | CLOUD_RUN / SYNTHETIC_AND_FIXTURE | PostgreSQL 15 4-worker MIXED_WORKLOAD throughput across 48 realistic jobs (256 KiB SafeTensors hash+scan, 140 GB virtual range scan, CycloneDX ML-BOM) | 123.25 | verified | evidence/cloud-runs/load-test.json |
+| [CLAIM:CLM-LOAD-MIXED-PG15-COMPLETED] | CLOUD_RUN / SYNTHETIC_AND_FIXTURE | PostgreSQL 15 4-worker MIXED_WORKLOAD jobs completed with zero failures and zero duplicates | 48 | verified | evidence/cloud-runs/load-test.json |
+| [CLAIM:CLM-DRILL-PG15-LEASE-RECLAIM] | CLOUD_RUN / REAL_TOOL | Worker crash expired-lease reclamation drill on live PostgreSQL 15 | true | verified | evidence/cloud-runs/load-test.json |
+| [CLAIM:CLM-DRILL-TRANSIENT-DB] | CLOUD_RUN / REAL_TOOL | Transient database error recovery drill inside EnterpriseWorkerService | true | verified | evidence/cloud-runs/load-test.json |
+| [CLAIM:CLM-DRILL-429-BURST] | CLOUD_RUN / FIXTURE | Virtual registry HTTP 429 burst backoff recovery drill | true | verified | evidence/cloud-runs/load-test.json |
+| [CLAIM:CLM-DRILL-DISK-GUARD] | CLOUD_RUN / FIXTURE | Disk-guard low-free-space fail-closed refusal drill | true | verified | evidence/cloud-runs/load-test.json |
+| [CLAIM:CLM-ACCURACY-SYNTH-TP] | CLOUD_RUN / GENERATED_SYNTHETIC_FIXTURES | True positives detected across 6 technique classes (40 generated synthetic harmless-marker positives per class) | 240 | verified | evidence/cloud-runs/accuracy-benchmark.json |
+| [CLAIM:CLM-ACCURACY-SYNTH-FP] | CLOUD_RUN / GENERATED_SYNTHETIC_FIXTURES | False positives across 120 generated synthetic benign controls | 0 | verified | evidence/cloud-runs/accuracy-benchmark.json |
+| [CLAIM:CLM-OSV-TOTAL-PAIRS] | CLOUD_RUN / REAL_TOOL | Live OSV positive and negative control pairs queried across Go, PyPI, crates.io, and npm | 15 | verified | evidence/cloud-runs/osv-controls.json |
+| [CLAIM:CLM-OSV-EXACT-MATCHES] | CLOUD_RUN / REAL_TOOL | Live OSV advisory-set exact matches between platform client and authoritative api.osv.dev | 15 | verified | evidence/cloud-runs/osv-controls.json |
+| [CLAIM:CLM-OSV-WARM-CACHE-HITS] | CLOUD_RUN / REAL_TOOL | Offline warm cache hits after persistent OSV batch query | 15 | verified | evidence/cloud-runs/osv-controls.json |
+| [CLAIM:CLM-UI-ENDPOINTS-VERIFIED] | CLOUD_RUN / REAL_TOOL | Live HTTP API endpoints verified across full web console wiring audit | 17 | verified | evidence/cloud-runs/ui-wiring.json |
+| [CLAIM:CLM-UI-FIELDS-VERIFIED] | CLOUD_RUN / REAL_TOOL | Live JSON response fields verified across wired web console endpoints with zero copy violations | 74 | verified | evidence/cloud-runs/ui-wiring.json |
+| [CLAIM:CLM-CONTRACTS-ROUTES] | CLOUD_RUN / REAL_TOOL | Client API routes audited against OpenAPI paths with zero orphan routes | 55 | verified | evidence/cloud-runs/ui-wiring.json |
+| [CLAIM:CLM-UI-CONTRAST-MIN] | CLOUD_RUN / REAL_TOOL | Minimum WCAG 2.1 AA contrast ratio across all 22 light and dark theme token pairs (target >= 4.5) | 5.62 | verified | evidence/cloud-runs/ui-quality.json |
+| [CLAIM:CLM-UI-JS-GZIP-BYTES] | CLOUD_RUN / REAL_TOOL | Production frontend gzipped JS bundle size (budget <= 204,800 bytes) | 186989 | verified | evidence/cloud-runs/ui-quality.json |
+| [CLAIM:CLM-QUALITY-CIRCULAR] | CLOUD_RUN / REAL_TOOL | Circular ESM imports detected across server/ and src/ | 0 | verified | evidence/cloud-runs/code-quality.json |
+| [CLAIM:CLM-QUALITY-LICENSES] | CLOUD_RUN / REAL_TOOL | Direct runtime dependencies audited with permissive SPDX licenses (0 copyleft/disallowed) | 16 | verified | evidence/cloud-runs/code-quality.json |
+| [CLAIM:CLM-MUTATION-SCORE] | CLOUD_RUN / REAL_TOOL | Targeted programmatic mutation testing kill score across server/verdict.ts and server/lattice/codec.ts | 100 | verified | evidence/cloud-runs/mutation-report.json |
+| [CLAIM:CLM-LOCAL-WINDOWS-ENGINES] | UNVERIFIED_LOCAL / REAL_TOOL | Worker-vs-CLI verdict conformance for modelaudit, modelaudit-picklescan, modelscan, fickling, owasp-aibom, cdxgen, garak, and promptfoo on Windows host | null | unverified_local | scripts/verify-host.ps1 |
+| [CLAIM:CLM-LOCAL-REAL-MODELS] | UNVERIFIED_LOCAL / REAL_MODEL | Real small model corpus scanning (under 100 MB per file, under 1 GB total), real-world FP rate at scale, and host range_scan_host.test.ts against local weights | null | unverified_local | scripts/verify-host.ps1 |
+| [CLAIM:CLM-LOCAL-REDTEAM-HUMAN-KAPPA] | UNVERIFIED_LOCAL / REAL_MODEL | Two-annotator human judge calibration (Cohen kappa >= 0.80) on real instruction-following LLM endpoints | null | unverified_local | scripts/verify-host.ps1 |
+| [CLAIM:CLM-LOCAL-BROWSER-E2E] | UNVERIFIED_LOCAL / REAL_TOOL | Playwright end-to-end flows, axe WCAG 2.1 AA accessibility checks, and Lighthouse performance budgets on host browser | null | unverified_local | scripts/verify-host.ps1 |
+| [CLAIM:CLM-REMOTE-20B-N] | LOCAL_RUN / REAL_REMOTE_MODEL | Observed benign remote latency requests for GPT-OSS 20B; five repeated prompts, not independent accuracy probes | 40 | verified | benchmarks/remote-api-summary.json |
+| [CLAIM:CLM-REMOTE-120B-N] | LOCAL_RUN / REAL_REMOTE_MODEL | Observed benign remote latency requests for GPT-OSS 120B; five repeated prompts | 40 | verified | benchmarks/remote-api-summary.json |
+| [CLAIM:CLM-REMOTE-20B-P50] | LOCAL_RUN / REAL_REMOTE_MODEL | Descriptive remote request p50 milliseconds excluding quota wait, GPT-OSS 20B | 495.49099999999453 | verified | benchmarks/remote-api-summary.json |
+| [CLAIM:CLM-PROMPTGUARD86-TP] | LOCAL_RUN / PUBLIC_LABELED_DATASET_AND_REAL_REMOTE_CLASSIFIER | Detected positive labels on forty frozen public short inputs; not red-team exploit accuracy | 7 | verified | benchmarks/remote-api-summary.json |
+| [CLAIM:CLM-PROMPTGUARD86-FN] | LOCAL_RUN / PUBLIC_LABELED_DATASET_AND_REAL_REMOTE_CLASSIFIER | Missed positive labels on that same frozen set; threshold unchanged | 13 | verified | benchmarks/remote-api-summary.json |
+<!-- CLAIMS:END -->
+
+</details>
+
+License: see [LICENSE](LICENSE).

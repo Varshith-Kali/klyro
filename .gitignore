@@ -44,6 +44,7 @@ evidence/E2E_REPORT.md
 evidence/git-commit.txt
 evidence/SHA256SUMS.txt
 evidence/runs/
+evidence/host-runs/
 evidence/qa-results.json
 evidence/validation-results.json
 evidence/cleanup/
@@ -111,3 +112,6 @@ Thumbs.db
 # Local printable reports and render previews.
 /output/pdf/
 /tmp/pdfs/
+/tmp/
+/reports/
+/sboms/

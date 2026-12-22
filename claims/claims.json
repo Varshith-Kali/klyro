@@ -3,7 +3,7 @@
   "generated_by": "scripts/generate-docs.mjs",
   "honesty_policy": "Every CLOUD_RUN or LOCAL_RUN verified claim resolves to a retained evidence JSON or redacted summary and an exact JSON path. Private remote transcripts remain ignored; the public summary does not independently authenticate those private transcripts. UNVERIFIED_LOCAL entries remain unverified until actually observed.",
   "managed_docs": [
-    "PERF_BASELINE.md"
+    "README.md"
   ],
   "claims": [
     {
