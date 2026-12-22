@@ -41,6 +41,18 @@ Run the copy command only for a new checkout that has no .env. The launcher uses
 
 Open <http://127.0.0.1:3000>. Claim the administrator account on first run. For a private workstation, `KLYRO_LOCAL_ADMIN=1` enables loopback-only local testing access. Keep it at 0 for deployment. Set `KLYRO_DB_PATH` and `KLYRO_SCAN_BASE_DIR` to appropriate private paths if desired. Keep the database and signing keys backed up.
 
+### Production staging and recovery
+
+Build the UI before starting the production server. First-run administrator claim requires a direct loopback connection. For a non-loopback production listener, configure an absolute persistent `KLYRO_DB_PATH`, disable workstation administrator access, and provision authentication before binding. The main API owns a SQLite evidence store and queue. Use a single process-capable staging backend with protected persistent storage, a TLS reverse proxy, private filesystem permissions and restricted scanner execution. The optional PostgreSQL worker queue is separate from the API storage backend.
+
+Database backups use a consistent SQLite snapshot and are published to a fresh file after an integrity check. Keep signing keys in a protected backup separately. To restore a database backup into a new path:
+
+```powershell
+node --import tsx scripts/restore-database.mjs <backup-file> <new-database-file>
+```
+
+Replace the placeholders with actual paths before running. Validate the restored state and signing chain, then stop the service and switch its configured database path. Restore refuses an existing destination or its WAL/SHM files. Public deployment and multi-instance operation still require staging qualification.
+
 ## Test the product from the UI
 
 1. **Scan a Model** → **Model repository**. Use `https://huggingface.co/sshleifer/tiny-gpt2` for a small real model. Select **Preview scope** and then **Assess model repository**. The scan creates its AI SBOM automatically. For supported full payload checks, use **Customize → Deep scan** with an explicit transfer budget.
@@ -72,8 +84,12 @@ The following entries are real revision-pinned repository assessments from 2026-
 | GLM 5.3 | 155 / 156 | 141 | 46.58 MB | 102.9 s | 156 |
 | Kimi K3.1 Pro | 110 / 112 | 96 | 138.51 MB | 112.4 s | 110 |
 | MiniMax M2.5 | 140 / 163 | 125 | 39.41 MB | 105.9 s | 141 |
+| Qwen3-1.7B | 11 / 12 | 2 | 15.97 MB | 37.3 s | 12 |
+| SmolLM3-3B | 11 / 12 | 2 | 17.67 MB | 33.3 s | 12 |
 
 Each pinned inventory was independently compared to the publisher file tree. These results retain non-clean/unresolved or review verdicts where applicable. The latest MiniMax scan ID was SCN-12A64E153198; Kimi SCN-E52136E6DA0A; GLM SCN-F2F8B1D00A10; Liquid SCN-83DD0600DD72. The MiniMax BOM had 45 declared dependency advisory matches, GLM 1, Liquid 19; deployed package presence remains unverified. Recent defensive regression run: 62 cases; repository consolidation check: 54 isolated core cases across 9 files; latest real browser audit: 66 screen states, zero page errors, overflow or automated accessibility findings. Provider discovery found 3 Groq, 4 Cloudflare and 10 OpenRouter eligible entries. Actual free-model connection checks encountered HTTP 429; OpenRouter's ledger halted after repeated responses. New remote accuracy was NOT_ESTABLISHED.
+
+Qwen3-1.7B (SCN-9B9052C45C26) had a 4.08 GB repository, 31 declared dependency advisory matches with a partial OSV response, and no failed applicable scanner runs. SmolLM3-3B (SCN-982496FFD04C) had a 6.17 GB repository, 19 declared dependency advisory matches and no failed applicable scanner runs on retest. The latter originally exposed an erroneous MXNet routing failure for a Jupyter notebook. Routing now recognizes bounded v4 notebook documents, and native static inspection checks executable cells for code-execution indicators. Embedded binary outputs and runtime behavior remain outside that notebook profile. Both overall verdicts remain UNKNOWN. The real browser audit also exercised saved scan coverage and readable/signed AI SBOM exports. For the saved GLM assessment (155 members), 12 local samples of the repository aggregation query showed a median decrease from 11.7 ms to 6.5 ms with identical output and an approximately 80% reduction in materialized member JSON bytes. This measurement is limited to report aggregation. A fresh-copy recovery exercise restored 625 saved scans with SQLite integrity and evidence-chain checks.
 
 Historical source reports were archived in Git history before documentation consolidation. The machine-readable [claim registry](claims/claims.json), [capability register](capabilities.json), frozen corpus manifests and referenced evidence files remain in the repository.
 
@@ -116,7 +132,7 @@ For an isolated UI audit use `bun run test:instance -- --suite=none --ui-audit`.
 | tests/, schemas/, migrations/ | Tests, schema contracts and data migrations |
 | claims/, benchmarks/, evidence/ | Claim sources, required frozen manifests, capability evidence and platform SBOM |
 | config/, security/, targets.json | Versioned rules, safety policies and target registry |
-| reference-target/, deploy/ | Optional development harness and deployment configuration; not an active hosted service |
+| reference-target/ | Optional development harness and its scoped deployment templates |
 | .env, data/, .venvs/, .tools/, evidence/runs/ | Ignored local credentials, state, runtimes and run output |
 
 The optional reference harness is deterministic and inert. It does not run an LLM, execute tool side effects or establish model accuracy. Its deployment templates exist for a separately owned test environment; refer to the target policy records. Release qualification requires real evidence beyond this harness.

@@ -4,6 +4,7 @@ import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import {repositoryResult} from './repository-result.ts';
 import {createApiRateLimit} from './api-rate-limit.ts';
+import {isDirectLoopbackRequest} from './local-admin.ts';
 import {buildModelReport,renderModelReportHtml} from './model-report.ts';
 import {remoteCheckFailure} from './remote-check-error.ts';
 import {confirmDailyUsage} from './daily-usage.ts';
@@ -943,6 +944,10 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
 
   app.post("/api/auth/claim", (req, res) => {
+    if (!isDirectLoopbackRequest(req)) {
+      res.status(403).json({ error: "First-run administrator setup requires a direct loopback connection on the server." });
+      return;
+    }
     if (hasAdminConfigured()) {
       res.status(409).json({ error: "Admin account is already configured. Please sign in." });
       return;
@@ -1799,11 +1804,22 @@ export function createWardenApp(opts: WardenAppOptions) {
     if (!row) return undefined;
     const scan=JSON.parse(row.payload_json);
     const inventory=evidence.getRepositoryInventory(tenantId,id);
-    const repository_result=inventory?repositoryResult(inventory.coverage as NonNullable<HubScanRecord['hf_repository_scan']>,memberId=>{
-      const member=db.prepare('SELECT payload_json FROM scans WHERE id=? AND tenant_id=?').get(memberId,tenantId) as {payload_json:string}|undefined;
-      if(!member)return undefined;
-      const record=JSON.parse(member.payload_json) as ScanRecordFull;
-      return {...record,findings:record.findings.map(finding=>({...finding,scan_id:record.scan_id,file_name:record.artifact.file_name}))};
+    // Members need only findings and engine outcomes. Preserve signed bundles and
+    // avoid materializing each member's complete SBOM, HTML and SARIF payload.
+    const memberQuery=inventory?db.prepare(`
+      SELECT json_extract(payload_json,'$.scan_id') AS scan_id,
+             json_extract(payload_json,'$.artifact.file_name') AS file_name,
+             json_extract(payload_json,'$.findings') AS findings_json,
+             json_extract(payload_json,'$.consensus.merged_verdict') AS verdict,
+             json_extract(payload_json,'$.consensus.per_tool') AS tools_json
+      FROM scans WHERE id=? AND tenant_id=?
+    `):undefined;
+    const repository_result=inventory&&memberQuery?repositoryResult(inventory.coverage as NonNullable<HubScanRecord['hf_repository_scan']>,memberId=>{
+      const member=memberQuery.get(memberId,tenantId) as {scan_id:string;file_name:string;findings_json:string|null;verdict:string|null;tools_json:string|null}|undefined;
+      if(!member||member.scan_id!==memberId||!member.findings_json||!member.verdict||!member.file_name)return undefined;
+      const findings=JSON.parse(member.findings_json) as ExtendedFinding[];
+      const per_tool=member.tools_json?JSON.parse(member.tools_json) as Array<{outcome:string}>:undefined;
+      return {scan_id:member.scan_id,findings:findings.map(finding=>({...finding,scan_id:member.scan_id,file_name:member.file_name})),consensus:{merged_verdict:member.verdict,per_tool}};
     }):undefined;
     return inventory?{...scan,repository_result,hf_repository_scan:inventory.coverage,repository_inventory_evidence:{record_id:inventory.record_id,record_hash:inventory.record_hash}}:scan;
   }

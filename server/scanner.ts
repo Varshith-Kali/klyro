@@ -1,5 +1,5 @@
 import { inspectSafeTensorsHeader } from "./range-scan.ts";
-import {isPlainLicenseDocument} from './document-artifact.ts';
+import {isPlainLicenseDocument,notebookCode} from './document-artifact.ts';
 import {runBoundedProcess} from "./bounded-process.ts";
 import {runVersionCommand} from "./version-probe.ts";
 import crypto from "node:crypto";
@@ -348,7 +348,7 @@ export function computeCompositeCacheKey(
     .sort()
     .join("|");
   // Filename controls scanner routing. Adapter changes must not reuse earlier analysis.
-  return sha256Hex(JSON.stringify(['static-analysis-2026-12-22.1',contentSha256,toolSig,argsSpec,path.basename(artifactName)]));
+  return sha256Hex(JSON.stringify(['static-analysis-2026-12-22.2',contentSha256,toolSig,argsSpec,path.basename(artifactName)]));
 }
 
 export function measured<T>(
@@ -1613,6 +1613,9 @@ export async function executeExternalScanner(
   fileName: string,
   artifactHash: string,
 ): Promise<{ verdict: PerToolVerdict; findings: Finding[] }> {
+  if(toolName==="modelaudit"&&detectModelFormat(fileName,artifactBytes)==="unknown"&&notebookCode(fileName,artifactBytes)!==null){
+    return {verdict:{tool:toolName,tool_version:toolStatus?.version||"not_applicable",outcome:"not_applicable",finding_count:0,duration_ms:0,command_hash:sha256Hex(`modelaudit:validated_notebook_document:${artifactHash}`),diagnostic:"Recognized v4 notebook document; ModelAudit has no notebook analyzer. Native executable-cell and text checks remain applicable; embedded binary outputs and runtime behavior are outside this profile."},findings:[]};
+  }
   if(toolName==='modelaudit'&&detectModelFormat(fileName,artifactBytes)==='unknown'&&isPlainLicenseDocument(fileName,artifactBytes)){
     return {verdict:{tool:toolName,tool_version:toolStatus?.version||'not_applicable',outcome:'not_applicable',finding_count:0,duration_ms:0,command_hash:sha256Hex(`modelaudit:plain_license_document:${artifactHash}`),diagnostic:'Validated UTF-8 license text is not a model serialization. ModelAudit binary routing is not applicable; repository text/range inspection and license inventory remain separate. No clean model verdict is inferred.'},findings:[]};
   }

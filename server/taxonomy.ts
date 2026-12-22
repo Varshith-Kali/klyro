@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import {isPromptAsset} from "./repository-file-kind.ts";
+import {notebookCode} from "./document-artifact.ts";
 import type { CoverageGap, ArtifactKind } from "./coverage-types.ts";
 import {
   escapeLogControlChars,
@@ -897,7 +898,10 @@ export function inspectByTaxonomy(
     }
 
     if (entry.id === "jupyter_notebook" || entry.id === "source_code") {
-      if (/(!curl\s+[^"\n]+\|\s*sh|os\.system\(|subprocess\.(Popen|run|check_output)|base64\.b64decode\([^)]+\)\s*\)|\bexec\s*\()/i.test(text)) {
+      const cells=entry.id==="jupyter_notebook"?notebookCode(fileName,bytes):null;
+      if(entry.id==="jupyter_notebook"&&cells===null)gaps.push({gap_id:`GAP-${hash.slice(0,10).toUpperCase()}-NB`,artifact_id:artifactId,artifact_label:fileName,analyzer:"jupyter_notebook",reason:"Notebook structure was not recognized as a bounded v4 document; executable cell coverage is unresolved.",support_tier:"TIER_2",remediation:"Validate the notebook format before relying on static cell inspection."});
+      const codeToInspect=cells===null?[text]:cells;
+      if (codeToInspect.some(source=>/(!curl\s+[^"\n]+\|\s*sh|os\.system\(|subprocess\.(Popen|run|check_output)|base64\.b64decode\([^)]+\)\s*\)|\bexec\s*\()/i.test(source))) {
         findings.push(
           makeFinding(
             hash,
@@ -962,6 +966,7 @@ export function inspectByTaxonomy(
   let verdict: ExtendedToolOutcome = "clean";
   if (findings.some((f) => f.severity === "critical")) verdict = "malicious";
   else if (findings.length > 0) verdict = "suspicious";
+  else if(entry.id==="jupyter_notebook"&&gaps.length>0)verdict="unknown";
 
   return {
     taxonomy_entry: entry,

@@ -587,10 +587,26 @@ export function backupDatabaseFile(db: DatabaseSync, sourcePath: string, backupP
   if (sourcePath === ":memory:") {
     throw new Error("Cannot file-backup an in-memory SQLite database");
   }
-  fs.mkdirSync(path.dirname(backupPath), { recursive: true });
-  // Flush WAL into main DB before copying for a consistent point-in-time snapshot
-  db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
-  fs.copyFileSync(sourcePath, backupPath);
+  const destination=path.resolve(backupPath);
+  if(fs.existsSync(destination)||fs.existsSync(destination+"-wal")||fs.existsSync(destination+"-shm"))throw new Error("Backup destination must be a new database path.");
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  const stagingDir=fs.mkdtempSync(path.join(path.dirname(destination),".klyro-backup-"));
+  const staged=path.join(stagingDir,"snapshot.sqlite");
+  try{
+    // SQLite holds a consistent read snapshot even while another connection writes WAL.
+    db.prepare("VACUUM INTO ?").run(staged);
+    fs.chmodSync(staged,0o600);
+    const probe=new DatabaseSync(staged,{readOnly:true});
+    try{
+      const check=probe.prepare("PRAGMA integrity_check").get() as {integrity_check:string};
+      if(check.integrity_check!=="ok")throw new Error("Backup snapshot failed integrity check.");
+    }finally{probe.close();}
+    // Publish the finished snapshot atomically without replacing a pre-existing file.
+    fs.linkSync(staged,destination);
+  }finally{
+    if(fs.existsSync(staged))fs.unlinkSync(staged);
+    fs.rmdirSync(stagingDir);
+  }
   const stat = fs.statSync(backupPath);
   return {
     backup_path: backupPath,
@@ -603,28 +619,24 @@ export function restoreDatabaseFile(backupPath: string, targetPath: string): {
   restored: boolean;
   migrations: MigrationRecord[];
 } {
+  if(backupPath===":memory:"||targetPath===":memory:")throw new Error("Restore requires persistent file paths.");
   if (!fs.existsSync(backupPath)) {
     throw new Error(`Backup file not found: ${backupPath}`);
   }
-  // Validate backup integrity before overwriting target
-  const probe = new DatabaseSync(backupPath);
+  // Restore into a fresh database. Never replace a live database or remove its WAL.
+  const target=path.resolve(targetPath);
+  if(fs.existsSync(target)||fs.existsSync(target+"-wal")||fs.existsSync(target+"-shm"))throw new Error("Restore requires a fresh destination. Stop the service and switch to the validated restored database separately.");
+  const probe = new DatabaseSync(backupPath,{readOnly:true});
   try {
     const check = probe.prepare("PRAGMA integrity_check").get() as { integrity_check: string };
     if (check.integrity_check !== "ok") {
       throw new Error(`Backup failed SQLite integrity_check: ${check.integrity_check}`);
     }
+    backupDatabaseFile(probe,backupPath,target);
   } finally {
     probe.close();
   }
 
-  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  fs.copyFileSync(backupPath, targetPath);
-  // Remove stale WAL/SHM if present
-  for (const suffix of ["-wal", "-shm"]) {
-    if (fs.existsSync(`${targetPath}${suffix}`)) {
-      fs.unlinkSync(`${targetPath}${suffix}`);
-    }
-  }
   const reopened = initDatabase(targetPath);
   try {
     return { restored: true, migrations: getAppliedMigrations(reopened) };
