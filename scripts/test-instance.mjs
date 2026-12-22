@@ -6,10 +6,10 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { execFileSync } from "node:child_process";
 import net from "node:net";
-import express from "express";
 import dotenv from "dotenv";
 import { Pool } from "pg";
 import { createWardenApp } from "../server/app.ts";
+import { mountProductionUi } from "../server/production-ui.ts";
 
 const root = process.cwd();
 const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
@@ -234,8 +234,7 @@ try {
   delete process.env.KLYRO_API_KEY;
   delete process.env.WARDEN_API_KEY;
   warden = createWardenApp({ rootDir: root, dbPath, scanBaseDir: scanDir, redteamAllowlist: ["127.0.0.1", "localhost"] });
-  warden.app.use(express.static(uiBuildDir, { fallthrough: true }));
-  warden.app.get("/{*path}", (_req, res) => res.sendFile(path.join(uiBuildDir, "index.html")));
+  mountProductionUi(warden.app,uiBuildDir);
   server = http.createServer(warden.app);
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -261,6 +260,11 @@ try {
   if (claim.response.status !== 201 || typeof claim.body.token !== "string") {
     throw new Error(`Normal first-run admin claim failed with HTTP ${claim.response.status}.`);
   }
+  const [missingApi,missingAsset]=await Promise.all([
+    fetch(`${instanceUrl}/api/__missing_route__`,{headers:{Authorization:`Bearer ${claim.body.token}`},signal:AbortSignal.timeout(5_000)}),
+    fetch(`${instanceUrl}/assets/__missing_chunk__.js`,{signal:AbortSignal.timeout(5_000)}),
+  ]);
+  if(missingApi.status!==404||!(missingApi.headers.get("content-type")||"").includes("application/json")||missingAsset.status!==404)throw new Error(`Production route fallback: expected 404 for missing API and asset, got ${missingApi.status} and ${missingAsset.status}.`);
   credentials = {
     TEST_INSTANCE_URL: instanceUrl,
     TEST_INSTANCE_USERNAME: username,

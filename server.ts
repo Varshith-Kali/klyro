@@ -2,10 +2,10 @@ import "./server/load-environment.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import express from "express";
 import { createServer as createViteServer } from "vite";
 import { createWardenApp } from "./server/app.ts";
 import {validateListenerConfig} from "./server/listener-config.ts";
+import {mountProductionUi} from "./server/production-ui.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,10 +21,7 @@ try{listener=validateListenerConfig(process.env,configured);}catch(error){await 
 const {host:HOST,port:PORT}=listener;
 
 if (isProd) {
-  app.use(express.static(path.join(__dirname, "dist")));
-  app.get("/{*path}", (_req, res) => {
-    res.sendFile(path.join(__dirname, "dist", "index.html"));
-  });
+  mountProductionUi(app,path.join(__dirname,"dist"));
 } else {
   const vite = await createViteServer({
     server: { middlewareMode: true, hmr: false },

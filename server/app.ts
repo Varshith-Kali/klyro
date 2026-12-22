@@ -11,7 +11,7 @@ import {confirmDailyUsage} from './daily-usage.ts';
 import { cloudflareStatus, cloudflareLiveModels, runCloudflareBenign } from "./cloudflare-provider.ts";
 import {openRouterStatus,openRouterCatalog,runOpenRouterBenign} from "./openrouter-provider.ts";
 import {assessmentEvidence,runEvidenceConversation} from "./evidence-conversation.ts";
-import {remoteWorkspace,remoteConnectionCheck} from "./remote-workspace.ts";
+import {groqModelReadiness,remoteWorkspace,remoteConnectionCheck} from "./remote-workspace.ts";
 import { planTargetProbes, planCombinedTargetProbes, parseTargetProbeProfile } from "./probe-planner.ts";
 import { canonicalizeHostname } from "./ssrf.ts";
 import crypto from "node:crypto";
@@ -2422,6 +2422,13 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
   app.get("/api/providers/openrouter",requireAccess("admin","run:redteam"),(_req,res)=>res.json(openRouterStatus()));
   app.get("/api/providers/workspace",requireAccess("admin","run:redteam"),async(_req,res)=>res.json(await remoteWorkspace()));
+  app.get("/api/providers/groq/detector-readiness",requireAccess("admin","run:redteam"),(req,res)=>{
+    const model=req.query.model;
+    if(typeof model!=="string"||!DEFENSIVE_DETECTOR_MODELS.includes(model as typeof DEFENSIVE_DETECTOR_MODELS[number]))return void res.status(400).json({error:"Choose a supported defensive detector."});
+    const result=groqModelReadiness(model,"DEFENSIVE_CLASSIFICATION");
+    res.setHeader("Cache-Control","no-store");
+    res.json({model,...result,inference_dispatched:false});
+  });
   app.post('/api/providers/usage/confirm',requireAccess('admin','run:redteam'),(req,res)=>{
     try{
       const principal=(req as ReqWithPrincipal).principal;
@@ -3065,6 +3072,7 @@ export function createWardenApp(opts: WardenAppOptions) {
         "/api/redteam/judge/calibration": { get: { summary: "Tenant-scoped reviewed judge calibration" }, post: { summary: "Import two-reviewer JSONL calibration dataset" } },
         "/api/redteam/detect-input": { post: { summary: "Consent-based remote defensive input classification; not target exploitation or security clearance", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["text", "consent_remote_processing"], properties: { text: { type: "string", description: "Public/synthetic untrusted input, 1–480 UTF-8 bytes; never silently truncated" }, model: { type: "string", enum: [...DEFENSIVE_DETECTOR_MODELS] }, consent_remote_processing: { type: "boolean", enum: [true] } } } } } }, responses: { "200": { description: "Observed classifier decision; a negative result is not security clearance" }, "400": { description: "Invalid input, model or missing consent" }, "429": { description: "Provider quota/cooldown prevents dispatch" }, "502": { description: "Remote classifier unavailable or malformed; no clean verdict inferred" } } } },
         "/api/providers/cloudflare": { get: { summary: "Admin-only Cloudflare readiness and conservative account-wide free budget; no credentials returned" } },
+        "/api/providers/groq/detector-readiness": { get: { summary: "Check the selected defensive detector's local quota baseline without inference", parameters: [{name:"model",in:"query",required:true,schema:{type:"string",enum:[...DEFENSIVE_DETECTOR_MODELS]}}],responses:{"200":{description:"Current quota baseline and detector dispatch readiness"},"400":{description:"Unsupported detector"}} } },
         "/api/providers/openrouter":{get:{summary:"Admin-only OpenRouter free-only setup, shared request budget and provider permission status"}},
         "/api/targets":{get:{summary:"Admin-only target metadata, permission and credential-presence inventory; no remote requests or quota checks"}},
         "/api/providers/openrouter/models":{post:{summary:"Discover live zero-cost explicit text model IDs; no inference or key required"}},

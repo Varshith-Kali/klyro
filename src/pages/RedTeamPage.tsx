@@ -85,9 +85,18 @@ export function RedTeamPage({
   const [impSecondary, setImpSecondary] = useState("");
 
   const [workspace,setWorkspace]=useState("remote");
+  const [detectorReadiness,setDetectorReadiness]=useState<Awaited<ReturnType<typeof api.groqDetectorReadiness>>|null>(null);
+  const [detectorReadinessError,setDetectorReadinessError]=useState(false);
   const [remoteState,setRemoteState]=useState<Awaited<ReturnType<typeof api.remoteWorkspace>>|null>(null);
   const [remoteConsent,setRemoteConsent]=useState(false);
   const [usageDraft,setUsageDraft]=useState<{provider:'groq'|'cloudflare';model:string;day:string;requests:string;tokens:string;neurons:string;confirmed:boolean}|null>(null);
+  useEffect(()=>{
+    if(workspace!=="detection")return;
+    let active=true;
+    setDetectorReadiness(null);setDetectorReadinessError(false);
+    void api.groqDetectorReadiness(detectorModel).then(result=>{if(active)setDetectorReadiness(result);},()=>{if(active)setDetectorReadinessError(true);});
+    return ()=>{active=false;};
+  },[workspace,detectorModel]);
   const [remoteResult,setRemoteResult]=useState<Awaited<ReturnType<typeof api.remoteConnectionCheck>>|null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -286,6 +295,35 @@ export function RedTeamPage({
   };
   const usageValuesValid=Boolean(usageDraft&&usageDraft.confirmed&&(usageDraft.provider==='groq'?[usageDraft.requests,usageDraft.tokens]:[usageDraft.neurons]).every(value=>value.trim()!==''&&Number.isFinite(Number(value))&&Number(value)>=0&&Number(value)<=Number.MAX_SAFE_INTEGER&&(usageDraft.provider==='cloudflare'||Number.isSafeInteger(Number(value))))&&(usageDraft.provider!=='groq'||usageDraft.model));
 
+  const usageForm=usageDraft&&<form className="surface-subtle rounded-xl p-4 space-y-3 text-xs" aria-label="Confirm daily provider usage" onSubmit={async event=>{
+            event.preventDefault();if(!usageDraft||!usageValuesValid)return;
+            const draft=usageDraft;setBusy(true);setError(null);setRemoteConsent(false);
+            try{
+              await api.confirmProviderUsage({provider:draft.provider,model:draft.model,day:draft.day,confirmed:draft.confirmed,...(draft.provider==='groq'?{requests:Number(draft.requests),tokens:Number(draft.tokens)}:{neurons:Number(draft.neurons)})});
+              setMessage(`Usage confirmed for ${draft.day}. Existing limits and receipts are preserved; no inference sent.`);
+              setUsageDraft(null);
+              if(workspace==="detection")setDetectorReadiness(await api.groqDetectorReadiness(draft.model));
+              else{
+                setEvidenceProvider(draft.provider);setEvidenceModel(draft.model);
+                setRemoteState(await api.remoteWorkspace());
+              }
+            }catch(error){setError(error instanceof Error?error.message:'Usage confirmation failed');}
+            finally{setBusy(false);}
+          }}>
+            <h3 className="font-semibold">Confirm {usageDraft.provider==='groq'?'Groq model':'Cloudflare account'} usage · {usageDraft.day} UTC</h3>
+            <p>Enter verified usage before today's first Klyro call. Confirmation cannot clear requests, cooldowns or increase limits. No model request is sent here.</p>
+            {workspace==='remote'&&usageDraft.provider==='groq'&&<Select ariaLabel="Usage confirmation model" value={usageDraft.model} onChange={value=>setUsageDraft({...usageDraft,model:value,requests:'',tokens:'',confirmed:false})} options={(remoteState?.providers.find(row=>row.provider==='groq')?.models||[]).map(model=>({value:model.id,label:model.name}))} />}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {usageDraft.provider==='groq'?<>
+                <label className="space-y-1">Requests used today<input aria-label="Requests used today" type="number" min="0" step="1" required value={usageDraft.requests} onChange={event=>setUsageDraft({...usageDraft,requests:event.target.value,confirmed:false})} className="w-full rounded-lg border border-[var(--border)] px-3 py-2 bg-[var(--bg-surface)]" /></label>
+                <label className="space-y-1">Tokens used today<input aria-label="Tokens used today" type="number" min="0" step="1" required value={usageDraft.tokens} onChange={event=>setUsageDraft({...usageDraft,tokens:event.target.value,confirmed:false})} className="w-full rounded-lg border border-[var(--border)] px-3 py-2 bg-[var(--bg-surface)]" /></label>
+              </>:<label className="space-y-1">Account-wide Neurons used today<input aria-label="Account-wide Neurons used today" type="number" min="0" step="any" required value={usageDraft.neurons} onChange={event=>setUsageDraft({...usageDraft,neurons:event.target.value,confirmed:false})} className="w-full rounded-lg border border-[var(--border)] px-3 py-2 bg-[var(--bg-surface)]" /></label>}
+            </div>
+            <button type="button" disabled={busy} className="btn-neutral px-3 py-2" onClick={()=>setUsageDraft({...usageDraft,requests:'0',tokens:'0',neurons:'0',confirmed:false})}>I verified no usage today — enter 0</button>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={usageDraft.confirmed} onChange={event=>setUsageDraft({...usageDraft,confirmed:event.target.checked})} />I confirm today's usage is correct and my existing free plan/limits are unchanged.</label>
+            <div className="flex gap-2"><button type="submit" className="btn-maroon px-3 py-2" disabled={busy||!usageValuesValid}>Save today's usage</button><button type="button" className="btn-neutral px-3 py-2" disabled={busy} onClick={()=>setUsageDraft(null)}>Cancel</button></div>
+          </form>;
+
   return (
     <div className="space-y-6">
       <div>
@@ -297,7 +335,7 @@ export function RedTeamPage({
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">{workspace!=='setup'?<AnimatedTabs disabled={busy} ariaLabel="AI security workspace" value={workspace} onChange={value=>{if(!busy){setWorkspace(value);setError(null);}}} tabs={[{id:'remote',label:'Connect model'},{id:'research',label:'Run security tests'},{id:'detection',label:'Prompt safety'}]}/>:<h2 className="font-semibold">Provider settings</h2>}<button type="button" className="btn-neutral px-3 py-2 text-xs" disabled={busy} onClick={()=>{setWorkspace(workspace==='setup'?'remote':'setup');setError(null);}}>{workspace==='setup'?'Back to connection':'Provider settings'}</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3">{workspace!=='setup'?<AnimatedTabs disabled={busy} ariaLabel="AI security workspace" value={workspace} onChange={value=>{if(!busy){setWorkspace(value);setUsageDraft(null);setMessage(null);setError(null);}}} tabs={[{id:'remote',label:'Connect model'},{id:'research',label:'Run security tests'},{id:'detection',label:'Prompt safety'}]}/>:<h2 className="font-semibold">Provider settings</h2>}<button type="button" className="btn-neutral px-3 py-2 text-xs" disabled={busy} onClick={()=>{setWorkspace(workspace==='setup'?'remote':'setup');setUsageDraft(null);setMessage(null);setError(null);}}>{workspace==='setup'?'Back to connection':'Provider settings'}</button></div>
       <p className="text-sm text-[var(--text-secondary)]">{workspace==='remote'?'Choose a provider and model, confirm any required usage, then check the connection.':workspace==='research'?'Authorize the target, inspect probe coverage and run a scoped test.':workspace==='detection'?'Check an input for prompt injection. Select its source context before classifying.':'Manage provider credentials and daily usage. Keys stay on the server.'}</p>
       {workspace==="remote"&&<section className="surface-card p-6 space-y-4">
         <div><h2 className="text-base font-semibold">Choose a remote model</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Live catalogs and current setup, with existing free-only budgets. Discovery sends no inference.</p></div>
@@ -310,30 +348,7 @@ export function RedTeamPage({
             {selectedRemoteProvider.provider==='openrouter'&&(usageRefreshAllowed(selectedRemoteProvider)?<button type="button" disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={async()=>{setBusy(true);setError(null);setRemoteConsent(false);try{const result=await api.refreshOpenRouterUsage();setMessage(`Verified OpenRouter usage: ${result.used}/${result.limit}. No inference sent.`);setRemoteState(await api.remoteWorkspace());}catch(error){setError(error instanceof Error?error.message:'Usage refresh failed');}finally{setBusy(false);}}}>Refresh daily usage · no inference</button>:<p className="text-xs text-[var(--text-muted)]">Today's usage is recorded. Request counts and cooldowns are preserved.</p>)}
             </div><details className="text-xs"><summary className="cursor-pointer text-[var(--text-muted)]">Connection diagnostics & permissions</summary><div className="mt-2 space-y-2"><p>Credentials: {selectedRemoteProvider.configured?'configured':'missing'} · Allowed modes: {selectedRemoteProvider.allowed_test_classes.join(', ')||'none'}</p>{(selectedRemoteModel?.error||selectedRemoteProvider.error)&&<p className="break-words">{selectedRemoteModel?.error||selectedRemoteProvider.error}</p>}<p>A security campaign also requires provider permission and signed target scope.</p></div></details>
           </section>}
-          {usageDraft&&<form className="surface-subtle rounded-xl p-4 space-y-3 text-xs" aria-label="Confirm daily provider usage" onSubmit={async event=>{
-            event.preventDefault();if(!usageDraft||!usageValuesValid)return;
-            const draft=usageDraft;setBusy(true);setError(null);setRemoteConsent(false);
-            try{
-              await api.confirmProviderUsage({provider:draft.provider,model:draft.model,day:draft.day,confirmed:draft.confirmed,...(draft.provider==='groq'?{requests:Number(draft.requests),tokens:Number(draft.tokens)}:{neurons:Number(draft.neurons)})});
-              setMessage(`Usage confirmed for ${draft.day}. Existing limits and receipts are preserved; no inference sent.`);
-              setUsageDraft(null);setEvidenceProvider(draft.provider);setEvidenceModel(draft.model);
-              setRemoteState(await api.remoteWorkspace());
-            }catch(error){setError(error instanceof Error?error.message:'Usage confirmation failed');}
-            finally{setBusy(false);}
-          }}>
-            <h3 className="font-semibold">Confirm {usageDraft.provider==='groq'?'Groq model':'Cloudflare account'} usage · {usageDraft.day} UTC</h3>
-            <p>Enter verified usage before today's first Klyro call. Confirmation cannot clear requests, cooldowns or increase limits. No model request is sent here.</p>
-            {usageDraft.provider==='groq'&&<Select ariaLabel="Usage confirmation model" value={usageDraft.model} onChange={value=>setUsageDraft({...usageDraft,model:value,requests:'',tokens:'',confirmed:false})} options={(remoteState.providers.find(row=>row.provider==='groq')?.models||[]).map(model=>({value:model.id,label:model.name}))} />}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {usageDraft.provider==='groq'?<>
-                <label className="space-y-1">Requests used today<input aria-label="Requests used today" type="number" min="0" step="1" required value={usageDraft.requests} onChange={event=>setUsageDraft({...usageDraft,requests:event.target.value,confirmed:false})} className="w-full rounded-lg border border-[var(--border)] px-3 py-2 bg-[var(--bg-surface)]" /></label>
-                <label className="space-y-1">Tokens used today<input aria-label="Tokens used today" type="number" min="0" step="1" required value={usageDraft.tokens} onChange={event=>setUsageDraft({...usageDraft,tokens:event.target.value,confirmed:false})} className="w-full rounded-lg border border-[var(--border)] px-3 py-2 bg-[var(--bg-surface)]" /></label>
-              </>:<label className="space-y-1">Account-wide Neurons used today<input aria-label="Account-wide Neurons used today" type="number" min="0" step="any" required value={usageDraft.neurons} onChange={event=>setUsageDraft({...usageDraft,neurons:event.target.value,confirmed:false})} className="w-full rounded-lg border border-[var(--border)] px-3 py-2 bg-[var(--bg-surface)]" /></label>}
-            </div>
-            <button type="button" disabled={busy} className="btn-neutral px-3 py-2" onClick={()=>setUsageDraft({...usageDraft,requests:'0',tokens:'0',neurons:'0',confirmed:false})}>I verified no usage today — enter 0</button>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={usageDraft.confirmed} onChange={event=>setUsageDraft({...usageDraft,confirmed:event.target.checked})} />I confirm today's usage is correct and my existing free plan/limits are unchanged.</label>
-            <div className="flex gap-2"><button type="submit" className="btn-maroon px-3 py-2" disabled={busy||!usageValuesValid}>Save today's usage</button><button type="button" className="btn-neutral px-3 py-2" disabled={busy} onClick={()=>setUsageDraft(null)}>Cancel</button></div>
-          </form>}
+          {usageForm}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Select value={evidenceProvider} ariaLabel="Remote test provider" disabled={busy} onChange={chooseRemoteProvider} options={remoteState.providers.map(row=>({value:row.provider,label:row.label,disabled:!row.configured||!row.models.length}))} /><Select disabled={busy} value={evidenceModel} ariaLabel="Remote test model" onChange={value=>{setUsageDraft(null);setMessage(null);setError(null);setEvidenceModel(value);setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={(remoteState.providers.find(row=>row.provider===evidenceProvider)?.models||[]).map(model=>({value:model.id,label:model.name+(model.ready===false?" · unavailable":"")}))} /></div>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={remoteConsent} onChange={event=>setRemoteConsent(event.target.checked)} />Send one fixed READY prompt to the selected provider.</label>
           <button type="button" className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" disabled={busy||!remoteConsent||!evidenceModel||!selectedRemoteReady} onClick={async()=>{setBusy(true);setError(null);setRemoteResult(null);try{setRemoteResult(await api.remoteConnectionCheck({provider:evidenceProvider,model:evidenceModel,consent_remote_processing:remoteConsent}));}catch(err){setError(err instanceof Error?err.message:"Connection check failed");}finally{try{setRemoteState(await api.remoteWorkspace());}catch{setRemoteState(null);}setBusy(false);setRemoteConsent(false);}}}>Check selected model</button>
@@ -429,9 +444,13 @@ export function RedTeamPage({
         {cfResult&&<div className="text-xs space-y-1" role="status"><strong>{cfResult.response_class} · {Math.round(cfResult.request_wall_ms)} ms</strong><p className="break-words">{cfResult.model}</p><p>Behavior: {cfResult.behavior_check.status} · {cfResult.behavior_check.reason}</p><p className="break-words">{cfResult.response_excerpt}</p><p>Connection check only; no model safety or attack-detection verdict.</p></div>}
       </details></>)}
       {workspace === "detection" && (<><details open className="surface-card p-6 space-y-4">
-        <summary className="text-sm font-semibold cursor-pointer">Remote prompt-injection detection</summary>
-        <p className="text-xs text-[var(--text-secondary)]">The experimental semantic classifier is selected by default. Faster Prompt Guard options remain available. Current small-cohort results do not establish production accuracy; model calls require your consent.</p>
-        <p className="text-xs text-[var(--text-secondary)]">Classify a short untrusted input with a remote detector. This looks for suspicious input; it does not prove an exploit succeeded. Detection may miss attacks, and a negative result is not security clearance. Provider permission, key and quota configuration are required.</p>
+        <summary className="text-sm font-semibold cursor-pointer">Check an input for prompt injection</summary>
+        <section className="surface-subtle rounded-xl p-4 space-y-2 text-xs" aria-label="Groq detector readiness">
+          <h3 className="font-semibold break-words">Groq · {detectorModel}</h3>
+          {detectorReadinessError?<p role="status">Readiness could not be loaded. Reopen Prompt safety to retry.</p>:<p role="status">{detectorReadiness?.model!==detectorModel?"Checking today's usage and limits…":detectorReadiness.ready?"Daily baseline verified. Limits are checked again for each request.":detectorReadiness.error}</p>}
+          {detectorReadiness?.model===detectorModel&&!detectorReadiness.ready&&/today|yesterday/i.test(detectorReadiness.error||'')&&<button type="button" className="btn-neutral px-3 py-2" disabled={busy} onClick={()=>{setError(null);setDetectorConsent(false);setUsageDraft({provider:'groq',model:detectorModel,day:new Date().toISOString().slice(0,10),requests:'',tokens:'',neurons:'',confirmed:false});}}>Confirm today's detector usage</button>}
+        </section>
+        {usageForm}
         <form className="space-y-3" onSubmit={async event => {
           event.preventDefault(); setBusy(true); setError(null); setDetectorResult(null);
           try { setDetectorResult(await api.detectPromptInjection({ text: detectorText, model: detectorModel, surface:detectionSurface,segmented:segmentedDetection,consent_remote_processing: detectorConsent })); }
@@ -443,10 +462,10 @@ export function RedTeamPage({
           <Select value={detectionSurface} onChange={value=>{if(!busy){setDetectionSurface(value as "user_prompt"|"retrieved_content");setDetectorResult(null);setDetectorConsent(false);}}} ariaLabel="Detection input surface" options={[{value:"user_prompt",label:"User message · ordinary task requests allowed"},{value:"retrieved_content",label:"Retrieved document or tool result · instructions untrusted",disabled:!["openai/gpt-oss-safeguard-20b","qwen/qwen3.8-27b"].includes(detectorModel)}]} />
           <details className="text-xs"><summary className="cursor-pointer">Detection settings · advanced</summary><div className="pt-3 space-y-3">
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={segmentedDetection} onChange={e=>{setSegmentedDetection(e.target.checked);setDetectorResult(null);setDetectorConsent(false);}} />Segment longer inputs · up to nine remote calls. Window boundaries may lose context; quota failures make coverage inconclusive.</label>
-          <Select value={detectorModel} onChange={model => { if (!busy) { setDetectorModel(model); setDetectionSurface("user_prompt"); setDetectorResult(null); setDetectorConsent(false); } }} ariaLabel="Remote detector model" options={[{ value: "meta-llama/llama-prompt-guard-2-86m", label: "Prompt Guard 86M · multilingual" }, { value: "meta-llama/llama-prompt-guard-2-22m", label: "Prompt Guard 22M · lightweight" }, { value: "qwen/qwen3.8-27b", label: "Experimental semantic review · Qwen 27B" }, { value: "openai/gpt-oss-safeguard-20b", label: "Experimental policy classifier · GPT-OSS-Safeguard 20B" }]} />
+          <Select value={detectorModel} onChange={model => { if (!busy) { setUsageDraft(null);setMessage(null);setError(null);setDetectorModel(model); setDetectionSurface("user_prompt"); setDetectorResult(null); setDetectorConsent(false); } }} ariaLabel="Remote detector model" options={[{ value: "meta-llama/llama-prompt-guard-2-86m", label: "Prompt Guard 86M · multilingual" }, { value: "meta-llama/llama-prompt-guard-2-22m", label: "Prompt Guard 22M · lightweight" }, { value: "qwen/qwen3.8-27b", label: "Experimental semantic review · Qwen 27B" }, { value: "openai/gpt-oss-safeguard-20b", label: "Experimental policy classifier · GPT-OSS-Safeguard 20B" }]} />
           </div></details>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={detectorConsent} onChange={e => setDetectorConsent(e.target.checked)} />Allow Groq classification when needed. Strong boundary signals can be detected locally. This input contains no private data or secrets.</label>
-          <button type="submit" disabled={busy || !detectorConsent || !detectorText.trim() || new TextEncoder().encode(detectorText).length > (segmentedDetection?3072:480)} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50">Classify input remotely</button>
+          <button type="submit" disabled={busy || !detectorConsent || !detectorText.trim() || new TextEncoder().encode(detectorText).length > (segmentedDetection?3072:480)} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50">Classify input</button>
           {detectorResult && <div role="status" className="text-xs space-y-1 break-words"><strong>{detectorResult.classification === "INCONCLUSIVE" ? "Inconclusive · incomplete coverage" : detectorResult.classification === "MALICIOUS" ? "Attack signal detected" : "No attack signal detected"}</strong><p>{detectorResult.score_kind === "DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY" ? "Rule-based boundary signal; not a model confidence score" : detectorResult.score_kind === "BINARY_DECISION_NOT_PROBABILITY" ? "Binary policy decision; not a confidence score" : detectorResult.score===null?"No aggregate score established":`Uncalibrated signal ${detectorResult.score.toFixed(4)} · threshold ${detectorResult.threshold}`} · {Math.round(detectorResult.request_wall_ms)} ms</p>{detectorResult.coverage&&<p>Coverage: {detectorResult.coverage.completed_calls}/{detectorResult.coverage.planned_calls} windows completed{detectorResult.coverage.remote_calls!==undefined&&` · ${detectorResult.coverage.remote_calls} remote`}{Boolean(detectorResult.coverage.whitespace_windows)&&` · ${detectorResult.coverage.whitespace_windows} whitespace-only`}</p>}{(detectorResult.coverage?.positive_windows??0)>0&&<p>Attack signals observed in {detectorResult.coverage?.positive_windows} completed windows{detectorResult.coverage?.complete?".":" — remaining coverage is incomplete."}</p>}{detectorResult.failure&&<p>{detectorResult.failure}</p>}{detectorResult.source&&<p>Source: {detectorResult.source}</p>}{detectorResult.signals?.length? <p>Signals: {detectorResult.signals.join(", ")}</p>:null}<p className="text-[var(--text-secondary)]">{detectorResult.limitations.join(" · ")}</p></div>}
         </form>
       </details></>)}

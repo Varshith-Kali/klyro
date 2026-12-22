@@ -62,7 +62,7 @@ Replace the placeholders with actual paths before running. Validate the restored
 1. **Scan a Model** → **Model repository**. Use `https://huggingface.co/sshleifer/tiny-gpt2` for a small real model. Select **Preview scope** and then **Assess model repository**. The scan creates its AI SBOM automatically. For supported full payload checks, use **Customize → Deep scan** with an explicit transfer budget.
 2. **Scan Results** → select the repository run. **Summary** shows the assessment outcome, **Findings** shows observations, **Files & coverage** lists inspected/excluded files and inspection depth, and **Technical evidence** exposes scanner diagnostics.
 3. **AI SBOM** → **Saved inventory** → select that scan. **Print / Save PDF** opens the browser print dialog; choose Save as PDF. **Readable HTML** downloads the same report. Technical inventory and advisory details remain expandable; use CycloneDX for integrations and signed evidence for integrity checks.
-4. **AI Red Teaming → Connect model** → **Discover providers and models**. Select a provider, resolve its quota/usage readiness, consent to a fixed connection check and view its outcome. A connection check establishes connectivity only. **Prompt safety** is defensive input classification. The endpoint workspace shows the authorization and supported framework limits for research.
+4. **AI Red Teaming → Connect model** checks connectivity. To classify an input, open **Prompt safety**, choose a detector under **Detection settings**, and use **Confirm today's detector usage** if its Groq baseline is stale. The form shows the exact detector and UTC date. Enter verified account usage, then classify a public or synthetic input. **Run security tests** shows coverage and tool limits for a scoped endpoint evaluation.
 5. **Review & administration → System Health** lists tool versions, jobs, signing and diagnostics. **Evidence & Coverage** and **Findings & Triage** retain evidence and policy context.
 
 ## Private provider configuration
@@ -121,6 +121,8 @@ Remote GGUF scans now walk metadata and validate the declared tensor storage reg
 Both GGUF assessments returned UNKNOWN with structural weight coverage and no recorded engine execution failures. OWASP AI SBOM extraction completed on both. Neither provided inputs for cdxgen. The pinned Phi-2 retest (`SCN-109D1846E4F6`) exercised both adapters, retained 18/18 publisher paths, and completed in 37.7 s with 3.48 MB read. Its 47 advisories are matches against declared dependencies. cdxgen now identifies each supported manifest omitted under its input budget while processing those that fit.
 
 The launch retest corrected a serialization mismatch where a missing cdxgen diagnostic appeared as `null` only in signed evidence. After the correction, signed evidence matched the assessment and the browser exports on both Qwen3-0.6B-GGUF (`SCN-0C825807ADD8`, 23.5 s, 8/8 paths) and Phi-2 (`SCN-E6DB86F53DBE`, 26.5 s, 18/18 paths). Neither retest stored weights locally.
+
+The production UI audit script exercised 66 desktop, tablet and mobile screens in Chromium. Starting from **Scan a Model**, the browser resolved the pinned tiny-gpt2 scope, ran the scan, checked its signed 9-component AI SBOM and opened saved file coverage. The scan measured 27.5 s across eight selected files. On **Prompt safety**, the browser checked detector readiness and a local boundary-signal classification through the real API.
 
 ## Next steps toward launch
 
