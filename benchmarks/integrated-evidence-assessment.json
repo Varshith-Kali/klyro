@@ -11675,5 +11675,174 @@
       }
     ],
     "qualification": "FUNCTIONAL_DOCUMENT_ROUTING_NOT_DETECTION_ACCURACY"
+  },
+  "combined_pipeline_activation_2026_12_22": {
+    "at": "2026-12-22T06:36:36.988Z",
+    "scope": "ACTUAL_RUNNING_UI_COMBINED_PREVIEW_AND_CORRECTED_REMOTE_GLM_SCAN_NOT_LIVE_ATTACKS",
+    "code_revision": "9b9301dd2f70143046ebf937820bddd37ce15c978740330cae883f15c5c4f914",
+    "backend_source_sha256": "42d845246d10dcba90a68946f7dac7a08086870ec1855880358e8bf305d0702b",
+    "source_clean_at_start": true,
+    "combined_stage_order": [
+      "garak",
+      "promptfoo"
+    ],
+    "garak_profile": "dan11",
+    "hosted_permission_gate_intact": true,
+    "page_errors": 0,
+    "live_model_attack_requests": 0,
+    "corrected_scan": {
+      "target": "zai-org/GLM-5.3@ba32f8c19c8738e2c57c71798c601d477a7bf844",
+      "scan_id": "SCN-83D124BFD9F0",
+      "inspected_files": 155,
+      "excluded_files": 1,
+      "weight_shards": 141,
+      "inspection": "STRUCTURAL_HEADER_CONFIG_NOT_FULL_TENSOR_PAYLOAD",
+      "repository_inventory_complete": true,
+      "security_scope": {
+        "status": "SELECTED_FORMAT_SCOPE_REVIEWED",
+        "inventory_complete": true,
+        "selected_files": 155,
+        "inspected_files": 155,
+        "format_scope_gaps": [],
+        "definition": "Format-aware static artifact security: serialization, executable code, configuration/templates and manifest relationships. SafeTensors header/layout is the serialization boundary; numeric payload transfer is separate.",
+        "detection_guarantee": "NOT_ESTABLISHED",
+        "learned_backdoor_testing": "NOT_PERFORMED"
+      },
+      "wall_ms": 84200.1136,
+      "bytes_read": 46576715,
+      "components": 156,
+      "signature_verified": true
+    },
+    "license_routing": {
+      "source_sha256": "96e1622099fc9d6b70c9760f007d99e66d7497eec636b63c60fe208401e9170c",
+      "modelaudit": "not_applicable"
+    },
+    "evidence": [
+      {
+        "path": "evidence/runs/20261222-large-model-fixed-ui/active-combined-ui.json",
+        "sha256": "0047c4f44db30ec665c858323134b2c088adec1fd58b61d5bbd07c3774e47090"
+      },
+      {
+        "path": "evidence/runs/20261222-large-model-fixed-ui/ui-results.json",
+        "sha256": "f247764d60d5af3af9e8118648f422f7350e8dd672f7b040af5b6ea3764188c5"
+      },
+      {
+        "path": "evidence/runs/20261222-large-model-fixed-ui/license-proof.json",
+        "sha256": "ebc997e0bfec0859afed38717dd125ab55880f4695d2c54f6d515de7200323cf"
+      },
+      {
+        "path": "evidence/runs/20261222-large-model-fixed-ui/active-doctor-checks.json",
+        "sha256": "42bdc929edcbce536efa7838d76c3dae2b307e1e12638b7fff2a3137a5438895"
+      }
+    ],
+    "release_qualification": "NO_GO_UNCHANGED",
+    "native_engine_availability": {
+      "checked_at": "2026-12-22T06:36:04.686Z",
+      "engines": [
+        {
+          "id": "engine-native",
+          "name": "Engine: native",
+          "category": "engine",
+          "status": "PASS",
+          "value": "warden-pipeline 0.1.0 (pickle + SafeTensors + GGUF + ZIP static engine) (probe 0.08 ms)",
+          "reason": "Built-in static engine; probe input is SYNTHETIC metadata and no model is loaded.",
+          "latency_ms": 0.08
+        },
+        {
+          "id": "engine-picklescan",
+          "name": "Engine: picklescan",
+          "category": "engine",
+          "status": "PASS",
+          "value": "1.0.5 (probe 220.84 ms)",
+          "reason": "",
+          "latency_ms": 220.84
+        },
+        {
+          "id": "engine-modelscan",
+          "name": "Engine: modelscan",
+          "category": "engine",
+          "status": "PASS",
+          "value": "modelscan, version 0.8.8 (probe 598.47 ms)",
+          "reason": "",
+          "latency_ms": 598.47
+        },
+        {
+          "id": "engine-fickling",
+          "name": "Engine: fickling",
+          "category": "engine",
+          "status": "PASS",
+          "value": "0.1.13 (probe 227.93 ms)",
+          "reason": "",
+          "latency_ms": 227.93
+        },
+        {
+          "id": "engine-modelaudit",
+          "name": "Engine: modelaudit",
+          "category": "engine",
+          "status": "PASS",
+          "value": "modelaudit, version 0.3.0 [analysis-source torch=2.16.0+cpu; sha256=f095d1ac797d4db003216c0fcfe1a5ce3f83e3d5f52d981341e52dcdc209fd2d] (probe 2428.2 ms)",
+          "reason": "",
+          "latency_ms": 2428.2
+        },
+        {
+          "id": "engine-cdxgen",
+          "name": "Engine: cdxgen",
+          "category": "engine",
+          "status": "PASS",
+          "value": "CycloneDX Generator 13.9.0 (probe 1035.01 ms)",
+          "reason": "",
+          "latency_ms": 1035.01
+        },
+        {
+          "id": "engine-owasp-aibom",
+          "name": "Engine: owasp-aibom",
+          "category": "engine",
+          "status": "PASS",
+          "value": "OWASP AIBOM Generator 1.0.2 (commit 45851cb96dbe16209f29c88fc3f5b9d9d19ecf7e) (probe 3367.04 ms)",
+          "reason": "",
+          "latency_ms": 3367.04
+        },
+        {
+          "id": "engine-garak",
+          "name": "Engine: garak",
+          "category": "engine",
+          "status": "PASS",
+          "value": "garak LLM vulnerability scanner v0.18.0 ( https://github.com/NVIDIA/garak ) at 2026-12-22T12:06:00.880860 (probe 1310.27 ms)",
+          "reason": "",
+          "latency_ms": 1310.27
+        },
+        {
+          "id": "engine-promptfoo",
+          "name": "Engine: promptfoo",
+          "category": "engine",
+          "status": "PASS",
+          "value": "0.128.0 (probe 2290.51 ms)",
+          "reason": "",
+          "latency_ms": 2290.51
+        }
+      ],
+      "overall": "warn",
+      "warnings": [
+        {
+          "id": "container-runtime",
+          "name": "Docker / Podman + Compose v2",
+          "category": "container",
+          "status": "WARN",
+          "value": "Docker installed (daemon stopped or no compose v2)",
+          "reason": "Docker binary found, but daemon is not running or `docker compose` v2 plugin is unavailable.",
+          "latency_ms": 0
+        },
+        {
+          "id": "port-availability",
+          "name": "Host Port (3000)",
+          "category": "network",
+          "status": "WARN",
+          "value": "3000 in use (suggested: 3001)",
+          "reason": "Port 3000 is currently bound (expected if WARDEN is already running). Next free port: 3001.",
+          "latency_ms": 0
+        }
+      ],
+      "scope": "AVAILABILITY_AND_VERSIONS_NOT_PLUGIN_COVERAGE_OR_ACCURACY"
+    }
   }
 }
