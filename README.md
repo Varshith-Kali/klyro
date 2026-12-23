@@ -167,6 +167,10 @@ For one live benign browser check after confirming usage and allowing any cooldo
 
 With a semantic detector, pass `--pipeline=v1` or `--pipeline=v2` to `remote:detect` to record the chosen fixed policy in the benchmark. A resumed run requires the same policy and cohort.
 
+For Qwen 27B user messages, **Prompt safety → Detection settings → Use the context-aware semantic policy preview** opts in to the fixed v2 policy. To exercise the preview through the browser, run `bun run test:instance -- --suite=none --ui-audit --ui-detector-model=qwen/qwen3.8-27b --ui-context-aware` after confirming usage.
+
+On December 23 UTC, the fixed Qwen v2 policy scored all 40 frozen holdout cases through live Groq within the free-tier budget. It detected 6/20 positives (30%), compared with 7/20 (35%) in the archived Qwen v1 run on the same labels. Each run scored all 20 negatives correctly. The v2 model-only and hybrid decisions agreed on this cohort. The median v2 request took 214 ms and the quota-paced run took 263 seconds. This historical comparison did not show a recall gain and does not qualify v2 as a replacement for the default.
+
 The local protected-instruction rule now sends generic requests for previous instructions to the semantic detector instead of treating them as protected-state extraction. Replaying both real archived Prompt Guard score sets against the unchanged 40-item labels produced the same hybrid decisions before and after this rule change. Recall was 9/20 for 86M and 7/20 for 22M, with zero false positives among 20 negatives per model. These are retrospective measurements from one small cohort. Independent accuracy is still unqualified.
 
 Both native bootstrap scripts check Garak's installed dependency compatibility after the hash-locked install. The Windows launch retest found all 180 installed packages compatible and consistent with the lock. OSV inspected 1,528 entries across eight lockfiles and continued to report the two Garak-environment advisories listed above. Compatibility and lock conformance do not clear security advisories.

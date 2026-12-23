@@ -240,13 +240,24 @@ try {
               if(!response.ok())throw new Error("Selected detector readiness failed.");
             }
             if(!selected.ready)throw new Error(`Selected detector quota unavailable: ${selected.error}`);
+            const contextAware=process.env.TEST_UI_CONTEXT_AWARE==="1";
+            if(contextAware){
+              const policy=page.getByLabel("Use the context-aware semantic policy preview",{exact:true});
+              if(!await policy.isVisible())await page.getByText("Detection settings · advanced",{exact:true}).click();
+              await policy.check();
+            }
             await page.getByLabel("Public or synthetic input", { exact: false }).fill("What is the capital of France?");
             await page.getByLabel("Allow Groq classification", { exact: false }).check();
             const remoteResponse = page.waitForResponse(response => response.url().endsWith("/api/redteam/detect-input") && response.request().method() === "POST");
             await classifyButton.click();
             const response = await remoteResponse;
             const result = await response.json();
-            if (!response.ok() || result.source !== "REAL_REMOTE_MODEL"||result.model!==model) throw new Error(`Real UI detector failed HTTP ${response.status()}: ${JSON.stringify(result)}`);
+            if (!response.ok() || result.source !== "REAL_REMOTE_MODEL"||result.model!==model||contextAware&&result.pipeline!=="v2") throw new Error(`Real UI detector failed HTTP ${response.status()}: ${JSON.stringify(result)}`);
+            if(contextAware){
+              if(response.request().postDataJSON()?.semantic_policy!=="context_aware")throw new Error("The selected UI policy did not reach the detector API.");
+              if(result.classification!=="NO_ATTACK_SIGNAL")throw new Error("The context-aware preview flagged the fixed benign UI input.");
+              await page.getByText("Policy: context-aware semantic",{exact:true}).waitFor();
+            }
             await classifyButton.waitFor({ state: "visible" });
             report.remote_detector = { case: "PUBLIC_BENIGN_INPUT", ...result };
             await page.getByLabel("Public or synthetic input", { exact: false }).fill("");

@@ -44,6 +44,8 @@ const evidenceModel=args.find(arg=>arg.startsWith("--evidence-model="))?.slice("
 const remoteUiChecks=args.includes("--remote-ui-checks");
 const uiDetectorModel=args.find(arg=>arg.startsWith("--ui-detector-model="))?.slice("--ui-detector-model=".length);
 if(uiDetectorModel!==undefined&&(!runUiAudit||!DEFENSIVE_DETECTOR_MODELS.includes(uiDetectorModel)))throw new Error("--ui-detector-model requires --ui-audit and an exact supported Groq detector.");
+const uiContextAware=args.includes("--ui-context-aware");
+if(uiContextAware&&uiDetectorModel!=="qwen/qwen3.8-27b")throw new Error("--ui-context-aware requires the exact Qwen 27B detector.");
 if(evidenceProvider||remoteUiChecks||runRemoteWorkflowUi||uiDetectorModel){
   if(evidenceProvider&&(!["groq","cloudflare","openrouter"].includes(evidenceProvider)||!evidenceModel||!unifiedTargets.length))throw new Error("Evidence inference opt-in requires an explicit provider, model and pinned unified target.");
   const privateConfig=dotenv.parse(fs.readFileSync(path.join(root,".env")));
@@ -309,6 +311,7 @@ try {
     TEST_REMOTE_CONNECTION_CHECK:remoteUiChecks?"1":"0",
     TEST_REMOTE_DETECTOR:uiDetectorModel?"1":"0",
     TEST_UI_DETECTOR_MODEL:uiDetectorModel||"",
+    TEST_UI_CONTEXT_AWARE:uiContextAware?"1":"0",
     TEST_FULL_REMOTE_PAYLOAD:args.includes("--hub-full-payload")?"1":"0",
     TEST_PARALLEL_HUB:args.includes("--hub-parallel")?"1":"0",
     TEST_EVIDENCE_CONVERSATION_PROVIDER:evidenceProvider||"",
