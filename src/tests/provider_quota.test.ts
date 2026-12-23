@@ -63,6 +63,7 @@ describe("quota arithmetic controls; not remote performance benchmarks", () => {
     try {
       const r = g.reserve(limits, 100, now);
       g.settle(limits, r, 200, new Headers({ "x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "50", "x-ratelimit-limit-tokens": "1000", "x-ratelimit-remaining-tokens": "999", "x-ratelimit-reset-tokens": "7.66s" }), 10, now + 1);
+      expect(g.plan(limits,1,now+2).max_requests_today).toBe(0);
       expect(() => g.reserve(limits, 1, now + 2)).toThrow("Daily 50%");
       const other = { ...limits, model: "minute-control" };
       const r2 = g.reserve(other, 100, now);
@@ -81,6 +82,7 @@ describe("quota arithmetic controls; not remote performance benchmarks", () => {
         expect(() => g.reserve(limits, 10, time + 1)).toThrow(/cooldown|three consecutive/);
       }
       expect(() => g.reserve(limits, 1, now + 360000)).toThrow("three consecutive");
+      expect(g.plan(limits,1,now+360000).max_requests_today).toBe(0);
       expect(() => g.reserve(limits, 1, now + 86400000)).not.toThrow();
       expect(retryAfterMs("2")).toBe(2000);
       expect(retryAfterMs("Tue, 15 Dec 2026 12:00:10 GMT", now)).toBe(10000);

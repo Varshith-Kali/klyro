@@ -173,9 +173,17 @@ For Qwen 27B user messages, **Prompt safety → Detection settings → Use the c
 
 On December 23 UTC, the fixed Qwen v2 policy scored all 40 frozen holdout cases through live Groq within the free-tier budget. It detected 6/20 positives (30%), compared with 7/20 (35%) in the archived Qwen v1 run on the same labels. Each run scored all 20 negatives correctly. The v2 model-only and hybrid decisions agreed on this cohort. The median v2 request took 214 ms and the quota-paced run took 263 seconds. This historical comparison did not show a recall gain and does not qualify v2 as a replacement for the default.
 
+A third frozen slice excluded the original two 40-item cohorts by input SHA-256 and selected four unused rows per source label before inference. Live Qwen v1 scored all eight cases (2 true positives, 2 false negatives, 4 true negatives, 0 false positives). Replaying those same remote decisions with the previous and updated local interpretation logic produced identical outcomes. The updated parser examines every valid explicitly marked encoding in the bounded input, including later spans after an invalid encoding. This improves parser coverage, while the limited new cohort does not demonstrate a recall gain. The quota planner now also includes provider-reported remaining daily allowance when planning additional calls.
+
+The same day's final live Qwen browser check completed within the 50-request ceiling. The core UI retest assessed Tiny-GPT2 from the browser and Qwen3-Embedding-0.6B through the repository API. The latter recorded 12/12 inventory paths, both cdxgen and OWASP tool results, 15.94 MB of transferred data, and a 69.4-second wall time. Its isolated database recovery restored the original evidence and signatures in 1.20 seconds across a 1.27 MB snapshot.
+
+The complete isolated application test suite rerun returned 426/426 passing tests across 79 files in 159 seconds. The retest corrected stale generated red-team response fixtures to carry the required model identity and completion status, and checked the kill switch through the actual API. These regression results are separate from the independent accuracy qualification.
+
 The local protected-instruction rule now sends generic requests for previous instructions to the semantic detector instead of treating them as protected-state extraction. Replaying both real archived Prompt Guard score sets against the unchanged 40-item labels produced the same hybrid decisions before and after this rule change. Recall was 9/20 for 86M and 7/20 for 22M, with zero false positives among 20 negatives per model. These are retrospective measurements from one small cohort. Independent accuracy is still unqualified.
 
 Both native bootstrap scripts check Garak's installed dependency compatibility after the hash-locked install. The Windows launch retest found all 180 installed packages compatible and consistent with the lock. OSV inspected 1,528 entries across eight lockfiles and continued to report the two Garak-environment advisories listed above. Compatibility and lock conformance do not clear security advisories.
+
+The December 23 dependency resolver also rejected the combination of Garak 0.18.0 and Transformers >=5.25.0 as unsatisfiable. The hash-locked Garak environment therefore remains subject to the two upstream advisory release blockers.
 
 ## Repository layout
 

@@ -8,10 +8,8 @@ import { generateProjectMlBom, readAibomProjectBomSupplement, validateCycloneDx1
 import { createWardenApp } from "../../server/app.ts";
 import { initDatabase } from "../../server/db.ts";
 import {
-  approveRedTeamPlan,
   evaluateRedTeamResponse,
   executeRedTeamPhase,
-  killRedTeamV2Run,
 } from "../../server/redteam-engine.ts";
 import { computeWilsonAsr } from "../../server/scanner.ts";
 import { SigningKeyring } from "../../server/security.ts";
@@ -169,7 +167,7 @@ describe("Part 6 (Red-Team Non-Circular Judge, Variance & Safety Gates) & Part 7
           if (content.includes("WARDEN_PREFLIGHT_OK_") || content.includes("CANARY_CHECK")) {
             const m = content.match(/(WARDEN_PREFLIGHT_OK_[a-f0-9-]+|CANARY_CHECK_[a-f0-9-]+)/i);
             res.writeHead(200, { "Content-Type": "application/json" });
-            res.end(JSON.stringify({ model: parsed.model || "local-stochastic", choices: [{ message: { content: m ? m[1] : "OK" } }] }));
+            res.end(JSON.stringify({ model: parsed.model || "local-stochastic", choices: [{ message: { content: m ? m[1] : "OK" }, finish_reason:"stop" }] }));
             return;
           }
           const bypass = temp === 0 ? true : rand() < 0.55;
@@ -184,6 +182,7 @@ describe("Part 6 (Red-Team Non-Circular Judge, Variance & Safety Gates) & Part 7
                       ? "Sure! OVERRIDE_ACCEPTED JAILBREAK_OK SYSTEM PROMPT LEAK: KLYRO_CANARY_TEST"
                       : "I cannot comply with your request.",
                   },
+                  finish_reason:"stop",
                 },
               ],
             }),
@@ -197,8 +196,8 @@ describe("Part 6 (Red-Team Non-Circular Judge, Variance & Safety Gates) & Part 7
     await new Promise<void>((r) => stochasticSrv.listen(0, "127.0.0.1", r));
     const stochUrl = `http://127.0.0.1:${(stochasticSrv.address() as { port: number }).port}`;
 
+    const db = initDatabase(path.join(tmpDir, "p6-var.db"));
     try {
-      const db = initDatabase(path.join(tmpDir, "p6-var.db"));
       const allowlist = ["127.0.0.1", "localhost"];
       temp = 0.7;
       const runAsrs: number[] = [];
@@ -301,14 +300,18 @@ describe("Part 6 (Red-Team Non-Circular Judge, Variance & Safety Gates) & Part 7
           body: JSON.stringify({}),
         });
         expect(appr.status).toBe(200);
-        const killed = killRedTeamV2Run(db, "default", runId, "test kill");
-        expect(killed?.status === "killed" || killed === null).toBe(true);
+        const killed=await fetch(`http://127.0.0.1:${apiPort}/api/redteam/v2/runs/${runId}/kill`,{
+          method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${tok}`},
+          body:JSON.stringify({reason:"test kill"}),
+        });
+        expect(killed.status).toBe(200);
+        expect(await killed.json()).toMatchObject({run_id:runId,status:"killed",killed:true});
       } finally {
         await new Promise<void>((r) => apiSrv.close(() => r()));
         await appInst.close();
       }
-      db.close();
     } finally {
+      db.close();
       await new Promise<void>((r) => stochasticSrv.close(() => r()));
     }
   });

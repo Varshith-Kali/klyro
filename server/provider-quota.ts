@@ -70,8 +70,15 @@ export class ProviderQuotaGovernor {
     catch (error) { this.db.exec("ROLLBACK"); throw error; }
   }
   plan(limits: ProviderLimits, tokens: number, now = Date.now()) {
+    if (!Number.isSafeInteger(tokens) || tokens < 1) throw new Error("Invalid token estimate");
     const state = this.read(`${limits.host}/${limits.model}`, limits, now);
-    return { model: limits.model, max_requests_today: Math.max(0, Math.min(Math.floor(limits.rpd * .5) - state.requests, Math.floor((Math.floor(limits.tpd * .5) - state.tokens) / Math.max(1, tokens)))), requests_used: state.requests, tokens_used: state.tokens, estimated_tokens_per_request: tokens, minute_request_capacity: Math.floor(limits.rpm * .8), minute_token_capacity: Math.floor(limits.tpm * .8), blocked_until: state.blocked_until, consecutive_429: state.consecutive_429 };
+    const dailyRemaining = Math.max(0, Math.min(
+      Math.floor(limits.rpd * .5) - state.requests,
+      Math.floor((Math.floor(limits.tpd * .5) - state.tokens) / tokens),
+      state.daily_remaining ?? Infinity,
+    ));
+    const maxRequestsToday = state.consecutive_429 >= 3 || tokens > Math.floor(limits.tpm * .8) || Math.floor(limits.rpm * .8) < 1 ? 0 : dailyRemaining;
+    return { model: limits.model, max_requests_today: maxRequestsToday, requests_used: state.requests, tokens_used: state.tokens, estimated_tokens_per_request: tokens, minute_request_capacity: Math.floor(limits.rpm * .8), minute_token_capacity: Math.floor(limits.tpm * .8), blocked_until: state.blocked_until, consecutive_429: state.consecutive_429 };
   }
   /** Advisory only. Actual dispatch still reserves atomically; provider headers can tighten a batch. */
   batchPlan(limits:ProviderLimits,reservations:number[],now=Date.now()){

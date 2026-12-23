@@ -13,7 +13,7 @@ describe("generated external-run integrity regressions; not remote model evidenc
       const run=createScopedTestRun(db,{tenant_id:"tool-integrity",scope_id:"scope",target_url:target.url+"/v1/chat/completions",model:"generated-model",engine:"garak"},["127.0.0.1"]);
       await executeRedTeamPhase(db,run.tenant_id,run.run_id,"preflight",["127.0.0.1"]);
       vi.mocked(executeExternalRedTeam).mockImplementationOnce(async input=>{
-        input.beforeRequest();input.onResponse("Generated native probe not in platform corpus",{choices:[{message:{content:"Unrelated answer with no objective verdict"},finish_reason:"stop"}]},200,1);
+        input.beforeRequest();input.onResponse("Generated native probe not in platform corpus",{model:input.model,choices:[{message:{content:"Unrelated answer with no objective verdict"},finish_reason:"stop"}]},200,1);
         return {exit_code:exit,duration_ms:1,command_hash:"generated-control",output_redacted:"generated control",requests_forwarded:1,corpus_sha256:null,execution_profile:"NATIVE_GARAK_dan11"};
       });
       if(exit)await expect(executeRedTeamPhase(db,run.tenant_id,run.run_id,"attack",["127.0.0.1"])).rejects.toThrow("partial observations retained");
