@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import {scanOnnxExternalData} from "./onnx-external-data.ts";
 import {HUB_METADATA_BYTES,HUB_METADATA_FILE_CAP,HUB_STATIC_WEIGHT_BYTES,HUB_WEIGHT_FILE_CAP,selectHfScanStrategy,selectRemotePayloadStrategy} from './hub-plan.ts';
 import {safeOnnxExternalPath,type OnnxExternalTensor} from "./onnx-stream-analysis.ts";
-import {isPromptAsset,isPythonRequirementsAsset,isDependencyManifest,findUnsafeJinjaExpression,isEvaluationMetadataAsset} from "./repository-file-kind.ts";
+import {isPromptAsset,isPythonRequirementsAsset,isDependencyManifest,inspectJinjaTemplate,isEvaluationMetadataAsset} from "./repository-file-kind.ts";
 import {parseStrictJsonObject} from "./strict-json.ts";
 import {beginRepositorySbomToolEvidence} from "./sbom-tool-evidence.ts";
 import os from "node:os";
@@ -508,7 +508,7 @@ export function analyzeStaticRedTeamSurface(artifacts: PulledTextArtifact[]): St
     if (templateText) {
       meta.has_chat_template = true;
       capabilities.add("chat_template");
-      const sstiHit = findUnsafeJinjaExpression(templateText);
+      const sstiHit = inspectJinjaTemplate(templateText).unsafeExpression;
       if (sstiHit) {
         risks.push({
           id: nextId(),

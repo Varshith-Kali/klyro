@@ -36,6 +36,8 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     const inspect=(name:string,text:string)=>{const bytes=Buffer.from(text);return inspectByTaxonomy(name,bytes,fingerprintBuffer(name,bytes));};
     expect(inspect('chat_template.jinja',"{{ messages[0].content }}{# {{ ''.__class__ }} #}{% raw %}{{ ''.__class__ }}{% endraw %}").findings).toHaveLength(0);
     expect(inspect('chat_template.jinja',"{{ ''.__class__.__mro__ }}").findings.some(f=>f.rule_id==='AUR-JINJA-001')).toBe(true);
+    expect(inspect('chat_template.jinja',"{{ '}}' ~ ''.__class__ }}").findings.some(f=>f.rule_id==='AUR-JINJA-001')).toBe(true);
+    expect(inspect('chat_template.jinja','{{'.repeat(50000)).findings.some(f=>f.rule_id==='AUR-JINJA-INCOMPLETE')).toBe(true);
     expect(inspect('.eval_results/benchmark.yaml','- name: benchmark\n  value: 42').taxonomy_entry?.id).toBe('evaluation_metadata');
     expect(inspect('.eval_results/benchmark.yaml','- name: benchmark\n  value: 42').findings).toHaveLength(0);
     expect(inspect('docs/deploy_guide.md','```html\n<script>example()</script>\n```').findings).toHaveLength(0);

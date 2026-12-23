@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import {isPromptAsset,isDependencyManifest,isPublisherDocumentationAsset,isEvaluationMetadataAsset,findUnsafeJinjaExpression} from "./repository-file-kind.ts";
+import {isPromptAsset,isDependencyManifest,isPublisherDocumentationAsset,isEvaluationMetadataAsset,inspectJinjaTemplate} from "./repository-file-kind.ts";
 import {isPlainLicenseDocument,notebookCode} from "./document-artifact.ts";
 import {inspectPickleWire} from './pickle-wire.ts';
 import {load as loadYaml,JSON_SCHEMA} from 'js-yaml';
@@ -761,8 +761,9 @@ export function inspectByTaxonomy(
       if(!textValid){
         findings.push(makeFinding(hash,'medium','artifact_integrity','Repository text artifact contains invalid UTF-8 or binary control bytes','AUR-REPO-TEXT-001','text_integrity',['Expected bounded UTF-8 text'],'Review the original artifact type and encoding.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-20'));
       }else if(entry.id==='standalone_jinja_template'){
-        const match=findUnsafeJinjaExpression(text);
-        if(match)findings.push(makeFinding(hash,'critical','template_injection','Standalone chat template contains a potentially unsafe Jinja expression','AUR-JINJA-001','tokenizer_ssti',[`Active template expression references ${match}`],'Remove unsafe object traversal or execution sinks and review the template in the intended sandbox.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-1336'));
+        const inspection=inspectJinjaTemplate(text);
+        if(inspection.unsafeExpression)findings.push(makeFinding(hash,'critical','template_injection','Standalone chat template contains a potentially unsafe Jinja expression','AUR-JINJA-001','tokenizer_ssti',[`Active template expression references ${inspection.unsafeExpression}`],'Remove unsafe object traversal or execution sinks and review the template in the intended sandbox.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-1336'));
+        if(inspection.unterminated)findings.push(makeFinding(hash,'medium','coverage_gap','Standalone Jinja template has an unterminated lexical block','AUR-JINJA-INCOMPLETE','text_integrity',['Unclosed expression, statement, comment or raw block'],'Validate the template syntax without rendering untrusted expressions.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-20'));
       }else if(entry.id==='evaluation_metadata'){
         try{
           if(bytes.length>2*1024**2)throw Error('metadata exceeds parser limit');
