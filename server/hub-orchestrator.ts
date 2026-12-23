@@ -710,19 +710,22 @@ async function fetchBoundedHubBytes(
   timeoutMs: number,
   headers?: Record<string, string>,
 ): Promise<{ bytes: Buffer; sha256: string; contentType: string; finalUrl: string }> {
-  await validateHubFetchUrl(url, allowedHosts, explicitExtraHosts);
+  let current=await validateHubFetchUrl(url, allowedHosts, explicitExtraHosts);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const requestHeaders=new Headers({"User-Agent":`platform-hub-scanner/${WARDEN_VERSION}`,...headers});
   try {
-    const res = await fetch(url, {
-      method: "GET",
-      headers: {
-        "User-Agent": `platform-hub-scanner/${WARDEN_VERSION}`,
-        ...(headers || {}),
-      },
-      redirect: "follow",
-      signal: controller.signal,
-    });
+    let res:Response;
+    for(let redirects=0;;redirects++){
+      res=await fetch(current,{method:'GET',headers:requestHeaders,redirect:'manual',signal:controller.signal});
+      if(![301,302,303,307,308].includes(res.status))break;
+      const location=res.headers.get('location');
+      await res.body?.cancel().catch(()=>{});
+      if(!location||redirects>=5)throw new HubOrchestratorError('hub_redirect_failed','Hub redirect missing location or exceeded five hops.',502);
+      const target=await validateHubFetchUrl(new URL(location,current).href,allowedHosts,explicitExtraHosts);
+      if(target.origin!==current.origin){requestHeaders.delete('authorization');requestHeaders.delete('cookie');}
+      current=target;
+    }
     if (!res.ok) {
       throw new HubOrchestratorError("hub_fetch_failed", `Hub download returned HTTP ${res.status} for ${url}`, res.status === 404 ? 404 : 502);
     }
@@ -731,6 +734,7 @@ async function fetchBoundedHubBytes(
     }
     const contentLength = Number(res.headers.get("content-length") || "0");
     if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      await res.body?.cancel().catch(()=>{});
       throw new HubOrchestratorError("artifact_exceeds_limit", `Artifact size (${contentLength} B) exceeds interactive pull cap (${maxBytes} B).`, 413);
     }
     const reader = res.body?.getReader();
@@ -1500,7 +1504,7 @@ export async function runUnifiedHubAssessment(
         const weight=file.priority==='critical_weight',inspectPayload=strategy.payloadPaths.has(filePath);
         if(weight&&file.size!==null&&(file.size>maxArtifactBytes||inspectPayload||/\.onnx$/i.test(filePath))){
           if(inspectPayload&&strategy.auto&&!payloadDeadline)payloadDeadline=AbortSignal.timeout(30*60_000);
-          const tiered=await scanRemoteArtifactTiered({url:fileUrl,fileName:filePath,totalBytes:file.size,expectedSha256,options:{allowedHosts:allowedHubHosts,timeoutMs:15000,byteBudget:{used:0,limit:HUB_STATIC_WEIGHT_BYTES},payloadByteBudget:payloadBudget,inspectFullPayload:inspectPayload&&(strategy.auto||req.inspect_payload===true),verifyFullPayload:inspectPayload,signal:req.signal,payloadSignal:payloadDeadline,onPayloadProgress:bytes=>req.onProgress?.({file:filePath,bytes_received:bytes,total_bytes:file.size!})}});
+          const tiered=await scanRemoteArtifactTiered({url:fileUrl,fileName:filePath,totalBytes:file.size,expectedSha256,options:{allowedHosts:allowedHubHosts,headers:{'User-Agent':`Klyro/${WARDEN_VERSION}`},timeoutMs:15000,byteBudget:{used:0,limit:HUB_STATIC_WEIGHT_BYTES},payloadByteBudget:payloadBudget,inspectFullPayload:inspectPayload&&(strategy.auto||req.inspect_payload===true),verifyFullPayload:inspectPayload,signal:req.signal,payloadSignal:payloadDeadline,onPayloadProgress:bytes=>req.onProgress?.({file:filePath,bytes_received:bytes,total_bytes:file.size!})}});
           const identitySha256=sha256Hex(`modelscope-repository-file:${org}/${repo}@${fileRevision}/${filePath}:${file.size}`);
           const rec=await deps.executePipelineOnBuffer(principal.tenant_id,`${org}_${repo}/${filePath}`,null,policyName,`modelscope-range://${org}/${repo}@${fileRevision}/${filePath}`,projectId,principal.username,{...tiered,identitySha256,contentSha256:tiered.integrity.computed});
           allScanRecords.push(rec);scannedFiles.push({path:filePath,priority:file.priority,scan_id:rec.scan_id,sha256:rec.artifact.sha256,sha256_kind:rec.artifact.sha256_kind||'repository_identity',size_bytes:file.size,verdict:rec.consensus.merged_verdict,policy_verdict:rec.policy_result.verdict,findings_count:rec.findings.length,coverage_class:tiered.coverage_class,bytes_inspected:tiered.bytes_inspected,payload_analysis:tiered.metadata?.full_payload_analysis,integrity_status:tiered.integrity.status});

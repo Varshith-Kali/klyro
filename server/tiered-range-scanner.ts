@@ -1160,7 +1160,7 @@ export async function scanRemoteArtifactTiered(params: {
     };
   }
 
-  if (low.endsWith(".pt") || low.endsWith(".pth") || low.endsWith(".bin") || low.endsWith(".ckpt")) {
+  if (low.endsWith(".pt") || low.endsWith(".pth") || low.endsWith(".bin") || low.endsWith(".ckpt") || low.endsWith(".ot")) {
     // Peek first 4 bytes to distinguish PyTorch ZIP vs legacy non-ZIP pickle
     const peek = await readHttpRange(params.url, 0, Math.min(params.totalBytes - 1, 15), params.options);
     if(peek.bytes.length===16&&peek.bytes.subarray(0,12).toString("ascii")==="GPT-OSS v1.0"&&peek.bytes.readUInt32LE(12)===0){

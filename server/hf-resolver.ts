@@ -86,6 +86,7 @@ const WEIGHT_EXTENSIONS = new Set([
   ".pt",
   ".pth",
   ".ckpt",
+  ".ot",
   ".safetensors",
   ".gguf",
   ".ggml",
@@ -175,7 +176,7 @@ export const SECURITY_RELEVANT_FILE_PATTERNS: ReadonlyArray<{
     category: "model_weights",
     priority: "critical_weight",
     patterns: [
-      "*.pkl", "*.pickle", "*.bin", "*.pt", "*.pth", "*.ckpt", "*.safetensors",
+      "*.pkl", "*.pickle", "*.bin", "*.pt", "*.pth", "*.ckpt", "*.ot", "*.safetensors",
       "*.gguf", "*.ggml", "*.onnx", "*.h5", "*.hdf5", "*.keras", "*.tflite",
       "*.msgpack", "*.mlmodel", "*.joblib", "*.npy", "*.npz", "*.pb",
     ],

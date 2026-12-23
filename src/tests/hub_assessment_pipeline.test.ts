@@ -27,6 +27,10 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     expect(inspectByTaxonomy('media_utils.py',imageCode,fingerprintBuffer('media_utils.py',imageCode)).findings.some(f=>f.rule_id==='AUR-SRC-001')).toBe(false);
     const executed=Buffer.from('exec(base64.b64decode(raw_base64))');
     expect(inspectByTaxonomy('media_utils.py',executed,fingerprintBuffer('media_utils.py',executed)).findings.some(f=>f.rule_id==='AUR-SRC-001')).toBe(true);
+    const arrayConfig=Buffer.from('[{"name":"corpus","lines":100,"weight":1}]');
+    expect(inspectByTaxonomy('data_config.json',arrayConfig,fingerprintBuffer('data_config.json',arrayConfig)).findings.some(f=>f.rule_id==='AUR-CONFIG-JSON-001')).toBe(false);
+    expect(inspectByTaxonomy('config.json',arrayConfig,fingerprintBuffer('config.json',arrayConfig)).findings.some(f=>f.rule_id==='AUR-CONFIG-JSON-001')).toBe(true);
+    expect(selectSecurityRelevantFiles([{path:'rust_model.ot',size:90887379}]).selected[0]).toMatchObject({priority:'critical_weight'});
   });
   it("selects tiktoken and usage-policy assets and separates passive vocabulary text from active configuration",()=>{
     const plan=selectSecurityRelevantFiles(["tiktoken.model","USAGE_POLICY"].map(path=>({path,type:"file",size:100})));
@@ -174,6 +178,7 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
 
   let hubServer: http.Server;
   let hubBaseUrl = "";
+  let forbiddenRedirectHits=0;
   let chatServer: http.Server;
   let chatBaseUrl = "";
   let apiServer: http.Server;
@@ -185,6 +190,8 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     // 1. Local mock open-source hub serving a repo manifest + SafeTensors + chat_template.jinja + config.json + requirements.txt + README.md
     hubServer = http.createServer((req, res) => {
       const url = req.url || "/";
+      if(url==='/repo/redirect-out.json'){res.writeHead(302,{Location:hubBaseUrl.replace('127.0.0.1','localhost')+'/repo/forbidden.json'}).end();return;}
+      if(url==='/repo/forbidden.json'){forbiddenRedirectHits++;res.writeHead(200,{'Content-Type':'application/json'}).end('{}');return;}
       if (url === "/repo/hub-manifest.json") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(
@@ -320,6 +327,10 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
       await new Promise(resolve=>setTimeout(resolve,100));
     }
     expect(state).toBe("failed");
+  });
+  it('validates redirect hosts before requesting the destination',async()=>{
+    const response=await fetch(apiBaseUrl+'/api/hub/assess',{method:'POST',headers:{Authorization:'Bearer '+authToken,'Content-Type':'application/json'},body:JSON.stringify({hub_url:hubBaseUrl+'/repo/redirect-out.json',extra_allowed_hub_hosts:['127.0.0.1']})});
+    expect(response.status).toBe(403);expect(forbiddenRedirectHits).toBe(0);
   });
   it('authorizes daily usage confirmation and preserves generated limits without inference',async()=>{
     const url=apiBaseUrl+'/api/providers/usage/confirm',day=new Date().toISOString().slice(0,10);

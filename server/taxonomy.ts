@@ -72,7 +72,7 @@ export const INPUT_TAXONOMY: TaxonomyEntry[] = [
     id: "pytorch_zip",
     category: "model_files",
     label: "PyTorch ZIP Archive (.pt / .pth / .bin)",
-    extensions: [".pt", ".pth", ".bin", ".ckpt"],
+    extensions: [".pt", ".pth", ".bin", ".ckpt", ".ot"],
     artifact_kind: "model",
     support_tier: "TIER_1",
     detectors: ["pickle_global", "zip_slip", "zip_bomb", "zip_symlink", "zip_nested_archive", "modelscan", "modelaudit"],
@@ -849,7 +849,9 @@ export function inspectByTaxonomy(
       if(fileName.toLowerCase().endsWith(".json")){
         try {
           const parsed=JSON.parse(text);
-          if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Expected an object");
+          const name=path.basename(fileName).toLowerCase();
+          const requiresObject=["config.json","dtypes.json","vocab.json","tokenizer.json","tekken.json"].includes(name)||/^(?:tokenizer|generation|preprocessor|processor|video_preprocessor|image_processor|feature_extractor)_config\.json$/.test(name);
+          if(!parsed||typeof parsed!=="object"||(requiresObject&&Array.isArray(parsed)))throw new Error(requiresObject?'Expected an object for the known model schema':'Expected a JSON object or array');
           if(path.basename(fileName).toLowerCase()==="vocab.json"&&Object.values(parsed).some(value=>!Number.isSafeInteger(value)||Number(value)<0))throw new Error("Vocabulary token IDs must be nonnegative safe integers");
           if(path.basename(fileName).toLowerCase()==="vocab.json")activeConfigurationText="";
           if(path.basename(fileName).toLowerCase()==="tokenizer.json"){
@@ -867,7 +869,7 @@ export function inspectByTaxonomy(
             activeConfigurationText=JSON.stringify({...parsed,vocab:undefined,special_tokens:undefined});
           }
         }catch{
-          findings.push(makeFinding(hash,"high","artifact_integrity","Model configuration or vocabulary JSON is malformed","AUR-CONFIG-JSON-001","config_json_structure",["Expected valid object JSON; vocab.json values must be nonnegative integer token IDs"],"Repair the publisher configuration before loading the model.","LLM03:2025 Supply Chain","AML.T0010: ML Supply Chain Compromise","CWE-20"));
+          findings.push(makeFinding(hash,"high","artifact_integrity","Model configuration or vocabulary JSON is malformed","AUR-CONFIG-JSON-001","config_json_structure",["JSON failed syntactic validation or its known model/tokenizer schema constraints"],"Repair the publisher configuration before loading the model.","LLM03:2025 Supply Chain","AML.T0010: ML Supply Chain Compromise","CWE-20"));
         }
       }
       if (/(__class__|__subclasses__|__globals__|__builtins__|trust_remote_code["']?\s*:\s*true)/i.test(activeConfigurationText)) {
