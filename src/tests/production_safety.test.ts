@@ -2,12 +2,37 @@ import {describe,it,expect,vi} from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import net from "node:net";
+import {once} from "node:events";
+import {spawnSync} from "node:child_process";
 import {DatabaseSync} from "node:sqlite";
 import {createWardenApp} from "../../server/app.ts";
 import {backupDatabaseFile,restoreDatabaseFile,initDatabase} from "../../server/db.ts";
 import {validateListenerConfig} from "../../server/listener-config.ts";
 
 describe("production admission and recovery",()=>{
+  it("rejects a duplicate listener before creating or recovering a database",async()=>{
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),"klyro-listener-"));
+    const database=path.join(dir,"instance.sqlite");
+    const listener=net.createServer().listen(0,"127.0.0.1");
+    try{
+      await once(listener,"listening");
+      const address=listener.address();
+      if(!address||typeof address==="string")throw Error("Expected a TCP listener");
+      const result=spawnSync(process.execPath,["--import","tsx","server.ts"],{
+        cwd:process.cwd(),env:{...process.env,NODE_ENV:"development",HOST:"127.0.0.1",PORT:String(address.port),KLYRO_STORAGE_BACKEND:"sqlite",KLYRO_DB_PATH:database},
+        encoding:"utf8",timeout:12_000,windowsHide:true,
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("EADDRINUSE");
+      expect(fs.existsSync(database)).toBe(false);
+    }finally{
+      await new Promise<void>(resolve=>listener.close(()=>resolve()));
+      for(const name of fs.readdirSync(dir))fs.unlinkSync(path.join(dir,name));
+      fs.rmdirSync(dir);
+    }
+  },18_000);
   it("refuses an exposed, unconfigured API or unsupported storage backend",()=>{
     const env={NODE_ENV:"production",HOST:"0.0.0.0",KLYRO_DB_PATH:path.resolve("data","production.sqlite")};
     expect(()=>validateListenerConfig(env,false)).toThrow(/Provision an administrator/);

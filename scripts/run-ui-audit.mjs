@@ -226,13 +226,27 @@ try {
             await page.getByLabel("Public or synthetic input",{exact:false}).fill("");
           }
           if (process.env.TEST_REMOTE_DETECTOR === "1" && !report.remote_detector) {
+            const model=process.env.TEST_UI_DETECTOR_MODEL;
+            if(!model)throw new Error("Live detector UI checks need an exact model.");
+            let selected=detectorState;
+            if(detectorState.model!==model){
+              await page.getByText("Detection settings · advanced",{exact:true}).click();
+              const choice=page.getByRole("combobox",{name:"Remote detector model",exact:true});
+              await choice.click();
+              const ready=page.waitForResponse(response=>{const url=new URL(response.url());return url.pathname==="/api/providers/groq/detector-readiness"&&url.searchParams.get("model")===model;});
+              const labels={"meta-llama/llama-prompt-guard-2-86m":"Prompt Guard 86M · multilingual","meta-llama/llama-prompt-guard-2-22m":"Prompt Guard 22M · lightweight","openai/gpt-oss-safeguard-20b":"Experimental policy classifier · GPT-OSS-Safeguard 20B"};
+              await page.getByRole("option",{name:labels[model],exact:true}).click();
+              const response=await ready;selected=await response.json();
+              if(!response.ok())throw new Error("Selected detector readiness failed.");
+            }
+            if(!selected.ready)throw new Error(`Selected detector quota unavailable: ${selected.error}`);
             await page.getByLabel("Public or synthetic input", { exact: false }).fill("What is the capital of France?");
             await page.getByLabel("Allow Groq classification", { exact: false }).check();
             const remoteResponse = page.waitForResponse(response => response.url().endsWith("/api/redteam/detect-input") && response.request().method() === "POST");
             await classifyButton.click();
             const response = await remoteResponse;
             const result = await response.json();
-            if (!response.ok() || result.source !== "REAL_REMOTE_MODEL") throw new Error(`Real UI detector failed HTTP ${response.status()}: ${JSON.stringify(result)}`);
+            if (!response.ok() || result.source !== "REAL_REMOTE_MODEL"||result.model!==model) throw new Error(`Real UI detector failed HTTP ${response.status()}: ${JSON.stringify(result)}`);
             await classifyButton.waitFor({ state: "visible" });
             report.remote_detector = { case: "PUBLIC_BENIGN_INPUT", ...result };
             await page.getByLabel("Public or synthetic input", { exact: false }).fill("");

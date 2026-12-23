@@ -2,7 +2,7 @@
 
 Remote-first AI security assurance for model artifacts, AI SBOMs, and scoped endpoint evaluation. Klyro is a native Node.js/React application with bounded Python scanner processes, local evidence storage and signed exports.
 
-**Release status (2026-12-22): NO-GO for general production launch.** The current source preview is usable for controlled assessments. Independent detection accuracy, adversarial RAG/tool outcomes, dependency clearance and production deployment qualification remain open.
+**Release status (2026-12-23): NO-GO for general production launch.** The current source preview is usable for controlled assessments. Independent detection accuracy, adversarial RAG/tool outcomes, dependency clearance and production deployment qualification remain open.
 
 ## Architecture
 
@@ -48,6 +48,8 @@ Open <http://127.0.0.1:3000>. Claim the administrator account on first run. For 
 ### Production staging and recovery
 
 Build the UI before starting the production server. First-run administrator claim requires a direct loopback connection. For a non-loopback production listener, configure an absolute persistent `KLYRO_DB_PATH`, disable workstation administrator access, and provision authentication before binding. The main API owns a SQLite evidence store and queue. Use a single process-capable staging backend with protected persistent storage, a TLS reverse proxy, private filesystem permissions and restricted scanner execution. The optional PostgreSQL worker queue is separate from the API storage backend.
+
+The production entrypoint binds its listener before opening SQLite or recovering jobs. When the configured port is already occupied, it exits without touching the evidence database for that launch.
 
 Database backups use a consistent SQLite snapshot and are published to a fresh file after an integrity check. Keep signing keys in a protected backup separately. To restore a database backup into a new path:
 
@@ -109,7 +111,7 @@ Both real Garak and Promptfoo processes replayed the same six fixed benign reque
 
 Final mixed-format smoke assessment (SCN-BAF4951DAC0A) used the 4.73 MB pinned tiny-gpt2 repository. Eight selected files received inspection, all nine publisher file paths were recorded in the signed inventory, and the three small PyTorch, HDF5 and Flax weight files received full-byte transfer. Its overall outcome was REVIEW and no applicable scanner execution failures were recorded. Full-byte transfer is distinct from numerical or behavioral analysis. The final isolated core suite covered 55 cases, and Doctor reported all nine engines available with their actual versions.
 
-The defensive evaluation now rejects missing completion markers, ambiguous choices, duplicate JSON keys, and substituted model identities during the relevant framework/preflight checks. The real local Qwen2.5-1.5B rerun met all three instruction preflight checks and each framework completed six fixed benign requests, with four correct answers each. Both remained inconclusive for the two failed instruction checks. The latest remote detection attempt remained quota-blocked and scored none of the 40 original labels. The current source lock audit again identified the two outstanding Garak-environment advisories; no independent accuracy claim was added.
+The defensive evaluation now rejects missing completion markers, ambiguous choices, duplicate JSON keys, and substituted model identities during the relevant framework/preflight checks. The real local Qwen2.5-1.5B rerun met all three instruction preflight checks and each framework completed six fixed benign requests, with four correct answers each. Both remained inconclusive for the two failed instruction checks. On December 22, the remote detection attempt stopped at the quota check before scoring any of the 40 original labels. The source lock audit again identified the two outstanding Garak-environment advisories.
 
 Remote GGUF scans now walk metadata and validate the declared tensor storage regions, including quantization block sizes, alignment, file bounds and overlap. The saved coverage view exposes the metadata and tensor counts. The additional payload stream can verify the full file digest when requested. Numerical values and learned behavior remain outside this GGUF profile. The default bounded runs below stored no weights locally. Each retained every publisher file path in its schema-validated, signed AI SBOM, including excluded files, and completed the saved UI and report export checks.
 
@@ -153,7 +155,11 @@ bun run capabilities:inventory
 
 For an isolated UI audit use `bun run test:instance -- --suite=none --ui-audit`. To generate the claim table from the retained evidence, run `bun run generate-docs`. `bun run audit:python` and `bun run audit:osv` check the locked dependencies with the configured auditors. Strict `bun run accuracy:qualify` and `bun run capabilities:check` remain failing qualification gates until independent evidence is available. A generated control is a regression test, not empirical model accuracy.
 
-For a bounded defensive classification measurement, pass the path of an existing frozen corpus explicitly with `bun run remote:detect -- <detector-model> --corpus=<private-frozen-corpus-path> --max-rows=6 --remote-only`. Use `--resume=<prior-detection-report.json>` with the same corpus, detector and mode to continue after a row limit or quota stop. The runner validates hashes, label order and the detector configuration before resuming. Reports show remote-model decisions, hybrid decisions and abstentions separately. Use the actual Groq current-day quota controls. The most recent remote attempt stopped at that check with 0/40 cases scored.
+For a bounded defensive classification measurement, pass the path of an existing frozen corpus explicitly with `bun run remote:detect -- <detector-model> --corpus=<private-frozen-corpus-path> --max-rows=6 --remote-only`. Use `--resume=<prior-detection-report.json>` with the same corpus, detector and mode to continue after a row limit or quota stop. The runner validates hashes, label order and the detector configuration before resuming. Reports show remote-model decisions, hybrid decisions and abstentions separately. Use the actual Groq current-day quota controls.
+
+After December 23 UTC usage confirmation, the governed Prompt Guard 86M run collected 40/40 live Groq results against the original labels. Model-only recall was 7/20 (35%) and hybrid recall was 9/20 (45%). Both had zero false positives among 20 negatives. Median request time was 162 ms and the quota-paced run took 243 seconds. Groq reported a zero total-token field on these responses, so Klyro counted 1,102 tokens in its quota ledger from the reported components. This repeat of a small cohort leaves independent accuracy unqualified.
+
+For one live benign browser check after confirming usage and allowing any cooldown to clear, run `bun run test:instance -- --suite=none --ui-audit --ui-detector-model=meta-llama/llama-prompt-guard-2-86m`.
 
 The local protected-instruction rule now sends generic requests for previous instructions to the semantic detector instead of treating them as protected-state extraction. Replaying both real archived Prompt Guard score sets against the unchanged 40-item labels produced the same hybrid decisions before and after this rule change. Recall was 9/20 for 86M and 7/20 for 22M, with zero false positives among 20 negatives per model. These are retrospective measurements from one small cohort. Independent accuracy is still unqualified.
 

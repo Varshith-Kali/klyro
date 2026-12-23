@@ -1,5 +1,6 @@
 import "./server/load-environment.ts";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer as createViteServer } from "vite";
@@ -11,35 +12,52 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const isProd = process.env.NODE_ENV === "production";
-validateListenerConfig(process.env,true);
+const {host:HOST,port:PORT}=validateListenerConfig(process.env,true);
 if(isProd&&!fs.existsSync(path.join(__dirname,"dist","index.html")))throw new Error("Production UI is missing. Build the frontend before starting the production server.");
-const warden = createWardenApp({ rootDir: __dirname });
-const { app } = warden;
-const configured=Boolean((process.env.KLYRO_API_KEY||process.env.WARDEN_API_KEY)?.trim())||Boolean(process.env.KLYRO_OIDC_ISSUER&&process.env.KLYRO_OIDC_AUDIENCE&&process.env.KLYRO_OIDC_JWKS_URL)||(warden.db.prepare("SELECT COUNT(*) AS n FROM auth_users WHERE role='admin'").get() as {n:number}).n>0;
-let listener:ReturnType<typeof validateListenerConfig>;
-try{listener=validateListenerConfig(process.env,configured);}catch(error){await warden.close();throw error;}
-const {host:HOST,port:PORT}=listener;
-
-if (isProd) {
-  mountProductionUi(app,path.join(__dirname,"dist"));
-} else {
-  const vite = await createViteServer({
-    server: { middlewareMode: true, hmr: false },
-    appType: "spa",
-  });
-  app.use(vite.middlewares);
-}
-
-const server = app.listen(PORT, HOST, () => {
-  console.log(`WARDEN Enterprise AI Security Platform listening on http://${HOST}:${PORT}`);
-  console.log(JSON.stringify({event:"runtime_identity",...warden.runtime}));
+let warden:ReturnType<typeof createWardenApp>|undefined;
+let requestListener:http.RequestListener|undefined;
+const server=http.createServer((req,res)=>{
+  if(requestListener)requestListener(req,res);
+  else res.writeHead(503,{"Content-Type":"application/json","Connection":"close"}).end(JSON.stringify({error:"Klyro is starting."}));
 });
+let vite:Awaited<ReturnType<typeof createViteServer>>|undefined;
+const closeResources=async()=>{
+  try{await warden?.close();}
+  finally{await vite?.close();}
+};
+try {
+  // Bind before opening the database or recovering jobs. A duplicate launch on
+  // an occupied port must never requeue work owned by the running instance.
+  await new Promise<void>((resolve,reject)=>{
+    server.once("error",reject);
+    server.listen(PORT,HOST,()=>{server.off("error",reject);resolve();});
+  });
+  warden=createWardenApp({rootDir:__dirname});
+  const {app,db}=warden;
+  const configured=Boolean((process.env.KLYRO_API_KEY||process.env.WARDEN_API_KEY)?.trim())||Boolean(process.env.KLYRO_OIDC_ISSUER&&process.env.KLYRO_OIDC_AUDIENCE&&process.env.KLYRO_OIDC_JWKS_URL)||(db.prepare("SELECT COUNT(*) AS n FROM auth_users WHERE role='admin'").get() as {n:number}).n>0;
+  validateListenerConfig(process.env,configured);
+  if(isProd)mountProductionUi(app,path.join(__dirname,"dist"));
+  else{
+    vite=await createViteServer({server:{middlewareMode:true,hmr:false},appType:"spa"});
+    app.use(vite.middlewares);
+  }
+  requestListener=app;
+} catch(error) {
+  if(server.listening)await new Promise<void>(resolve=>server.close(()=>resolve()));
+  await closeResources();
+  throw error;
+}
+console.log(`Klyro listening on http://${HOST}:${PORT}`);
+console.log(JSON.stringify({event:"runtime_identity",...warden.runtime}));
 
-async function gracefulShutdown(signal: string) {
-  console.log(`Received ${signal}; draining durable job queue and shutting down WARDEN...`);
-  server.close(async () => {
-    await warden.close();
-    process.exit(0);
+let shuttingDown=false;
+function gracefulShutdown(signal:string){
+  if(shuttingDown)return;
+  shuttingDown=true;
+  console.log(`Received ${signal}; draining the durable job queue and shutting down Klyro.`);
+  server.close((error)=>{
+    if(error)console.error(error);
+    void closeResources().then(()=>{process.exitCode=error?1:0;},failure=>{console.error(failure);process.exitCode=1;});
   });
 }
 

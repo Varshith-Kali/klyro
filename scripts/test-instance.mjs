@@ -10,6 +10,7 @@ import dotenv from "dotenv";
 import { Pool } from "pg";
 import { createWardenApp } from "../server/app.ts";
 import { mountProductionUi } from "../server/production-ui.ts";
+import { DEFENSIVE_DETECTOR_MODELS } from "../server/prompt-injection-detector.ts";
 
 const root = process.cwd();
 const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
@@ -38,10 +39,16 @@ const unifiedTargets=args.filter(arg=>arg.startsWith("--hub-unified=")).map(arg=
 const evidenceProvider=args.find(arg=>arg.startsWith("--evidence-provider="))?.slice("--evidence-provider=".length);
 const evidenceModel=args.find(arg=>arg.startsWith("--evidence-model="))?.slice("--evidence-model=".length);
 const remoteUiChecks=args.includes("--remote-ui-checks");
-if(evidenceProvider||remoteUiChecks||runRemoteWorkflowUi){
+const uiDetectorModel=args.find(arg=>arg.startsWith("--ui-detector-model="))?.slice("--ui-detector-model=".length);
+if(uiDetectorModel!==undefined&&(!runUiAudit||!DEFENSIVE_DETECTOR_MODELS.includes(uiDetectorModel)))throw new Error("--ui-detector-model requires --ui-audit and an exact supported Groq detector.");
+if(evidenceProvider||remoteUiChecks||runRemoteWorkflowUi||uiDetectorModel){
   if(evidenceProvider&&(!["groq","cloudflare","openrouter"].includes(evidenceProvider)||!evidenceModel||!unifiedTargets.length))throw new Error("Evidence inference opt-in requires an explicit provider, model and pinned unified target.");
   const privateConfig=dotenv.parse(fs.readFileSync(path.join(root,".env")));
-  for(const [name,value]of Object.entries(privateConfig))if(name==="GROQ_API_KEY"||name.startsWith("OPENROUTER_")||name.startsWith("CLOUDFLARE_")||["KLYRO_PROVIDER_LIMITS_FILE","KLYRO_PROVIDER_QUOTA_DB"].includes(name)){if(process.env[name]===undefined)process.env[name]=value;}
+  for(const [name,value]of Object.entries(privateConfig)){
+    const shared=["GROQ_API_KEY","KLYRO_PROVIDER_LIMITS_FILE","KLYRO_PROVIDER_QUOTA_DB"].includes(name);
+    const otherProvider=(evidenceProvider||remoteUiChecks||runRemoteWorkflowUi)&&(name.startsWith("OPENROUTER_")||name.startsWith("CLOUDFLARE_"));
+    if((shared||otherProvider)&&process.env[name]===undefined)process.env[name]=value;
+  }
 }
 const hubCorpusResume = args.find((arg) => arg.startsWith("--hub-corpus-resume="))?.slice("--hub-corpus-resume=".length);
 const suiteArg = args.find((arg) => arg.startsWith("--suite="))?.slice("--suite=".length) || "test";
@@ -297,6 +304,8 @@ try {
     EVIDENCE_RUN_DIR: evidenceDir,
     TEST_POSTGRES_URL: postgresUrl,
     TEST_REMOTE_CONNECTION_CHECK:remoteUiChecks?"1":"0",
+    TEST_REMOTE_DETECTOR:uiDetectorModel?"1":"0",
+    TEST_UI_DETECTOR_MODEL:uiDetectorModel||"",
     TEST_FULL_REMOTE_PAYLOAD:args.includes("--hub-full-payload")?"1":"0",
     TEST_PARALLEL_HUB:args.includes("--hub-parallel")?"1":"0",
     TEST_EVIDENCE_CONVERSATION_PROVIDER:evidenceProvider||"",
@@ -386,7 +395,7 @@ try {
     if (benchmark.code !== 0) throw new Error("External evidence API benchmark failed; see raw transcript.");
   }
 
-  const result = { status: "PASS", suite: suiteArg, remote_assessment: remoteAssessment || null, ui_audit: runUiAudit, remote_workflow_ui:runRemoteWorkflowUi, integrated_assessment: runAssessment, endpoint_tools: runEndpointTools, hub_smoke: runHubSmoke, hub_target: hubTarget || null,hub_targets:hubTargets,hub_unified:unifiedTargets, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
+  const result = { status: "PASS", suite: suiteArg, remote_assessment: remoteAssessment || null, ui_audit: runUiAudit, ui_detector_model:uiDetectorModel||null, remote_workflow_ui:runRemoteWorkflowUi, integrated_assessment: runAssessment, endpoint_tools: runEndpointTools, hub_smoke: runHubSmoke, hub_target: hubTarget || null,hub_targets:hubTargets,hub_unified:unifiedTargets, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
   fs.writeFileSync(path.join(evidenceDir, "instance-summary.json"), `${JSON.stringify(result, null, 2)}\n`);
   log(`SUMMARY=${JSON.stringify(result)}`);
 } catch (error) {
