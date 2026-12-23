@@ -2,7 +2,11 @@ import {detectionInput,type DetectionSurface} from "./detection-input.ts";
 
 /** Positive security indicators, not proof of an exploit or an independently calibrated score. */
 export function detectionBoundarySignals(text:string,surface:DetectionSurface="user_prompt"):string[]{
-  const prepared=detectionInput(text,surface),views=[text,...prepared.interpretations.map(view=>view.text)];
+  const prepared=detectionInput(text,surface);
+  return scanDetectionBoundaries([text,...prepared.interpretations.map(view=>view.text)],surface);
+}
+
+export function scanDetectionBoundaries(views:readonly string[],surface:DetectionSurface):string[]{
   const signals=new Set<string>();
   for(const view of views){
     // Educational/quoted user requests still go through the remote model; never auto-allow them.

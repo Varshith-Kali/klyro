@@ -377,6 +377,10 @@ export class EvidenceStore {
     try{if(!this.getScan(tenantId,scanId))throw new Error("Repository inventory parent scan is absent from this tenant.");const record=this.appendRecord(tenantId,"repository_inventory",scanId,{coverage});this.db.exec("COMMIT");return record;}
     catch(error){this.db.exec("ROLLBACK");throw error;}
   }
+  /** Called inside the guardrail validation transaction. */
+  recordGuardrailValidation(tenantId:string,versionHash:string,result:unknown):EvidenceRecordResult{
+    return this.appendRecord(tenantId,'guardrail_validation',versionHash,result);
+  }
   getRepositoryInventory(tenantId:string,scanId:string):{coverage:Obj;record_id:string;record_hash:string}|null{
     const row=this.db.prepare("SELECT canonical_json,record_id,record_hash FROM evidence_records WHERE tenant_id=? AND subject_id=? AND record_type='repository_inventory' ORDER BY sequence DESC LIMIT 1").get(tenantId,scanId) as {canonical_json:string;record_id:string;record_hash:string}|undefined;
     return row?{coverage:JSON.parse(row.canonical_json).coverage,record_id:row.record_id,record_hash:row.record_hash}:null;

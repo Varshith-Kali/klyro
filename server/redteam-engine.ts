@@ -107,6 +107,7 @@ export interface RedTeamTranscriptEntry {
 }
 
 export interface RedTeamV2Run {
+  guardrail_decisions?:import('./guardrail-runtime.ts').RunGuardrailDecision[];
   garak_profile?:GarakProfile;
   target_profile?: TargetProbeProfile;
   probe_plan?: ReturnType<typeof planTargetProbes> | ReturnType<typeof planCombinedTargetProbes>;
@@ -430,11 +431,13 @@ export function attachEvidenceMetadataToRun(
   runId: string,
   recordId: string,
   recordHash: string,
+  guardrailDecisions?:RedTeamV2Run['guardrail_decisions'],
 ): RedTeamV2Run | null {
   const run = getRedTeamV2Run(db, tenantId, runId);
   if (!run) return null;
   run.evidence_record_id = recordId;
   run.evidence_record_hash = recordHash;
+  if(guardrailDecisions?.length)run.guardrail_decisions=guardrailDecisions;
   saveRun(db, run);
   return run;
 }

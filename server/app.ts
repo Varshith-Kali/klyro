@@ -1,5 +1,8 @@
 import { exportCycloneDx16 } from "./cyclonedx-export.ts";
 import {targetRegistry} from './target-registry.ts';
+import {GuardrailStore} from './guardrail-store.ts';
+import {registerGuardrailRoutes} from './guardrail-routes.ts';
+import {guardrailsRunSnapshot,withGuardrailContext} from './guardrail-runtime.ts';
 import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import {repositoryResult} from './repository-result.ts';
@@ -83,6 +86,7 @@ import {
   getRedTeamV2Run,
   killRedTeamV2Run,
   listRedTeamV2Runs,
+  type RedTeamV2Run,
   type RedTeamPhase,
   type RedTeamPlanType,
 } from "./redteam-engine.ts";
@@ -216,6 +220,8 @@ export function createWardenApp(opts: WardenAppOptions) {
   let closing=false;
   const keyring = new SigningKeyring(db);
   const evidence = new EvidenceStore(db, keyring);
+  const guardrailsEnabled=/^(?:1|true)$/i.test(process.env.KLYRO_GUARDRAILS||'');
+  const guardrailStore=new GuardrailStore(db,evidence);
   const obs = new ObservabilityHub();
   const cacheCleanup = cleanupExpiredPlatformCache();
   obs.log("info", "platform_cache_cleanup", cacheCleanup);
@@ -740,6 +746,12 @@ export function createWardenApp(opts: WardenAppOptions) {
     void requireAccess("viewer")(req,res,next);
   });
   app.use(express.json({ limit: "2mb" }));
+  if(guardrailsEnabled)app.use('/api',(req,_res,next)=>{
+    const principal=(req as ReqWithPrincipal).principal;
+    if(!principal||principal.auth_method==='anonymous'){next();return;}
+    withGuardrailContext({tenant:principal.tenant_id,store:guardrailStore},next);
+  });
+  registerGuardrailRoutes(app,{store:guardrailStore,enabled:guardrailsEnabled,viewer:requireAccess('viewer'),analyst:requireAccess('analyst','run:redteam'),admin:requireAccess('admin','run:redteam'),db,keyring,allowlist:redteamAllowlist,rootDir});
 
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -2671,10 +2683,13 @@ export function createWardenApp(opts: WardenAppOptions) {
     try {
       const requestedTimeout = Number(req.body?.timeout_ms);
       const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(1000, Math.min(15_000, requestedTimeout)) : 4000;
-      let updated = await executeRedTeamPhase(db, p.tenant_id, String(req.params.id), phase, redteamAllowlist, { timeoutMs });
+      const runId=String(req.params.id);
+      const guardrailDecisions:NonNullable<RedTeamV2Run['guardrail_decisions']>=[];
+      let updated = await guardrailsRunSnapshot(runId,guardrailDecisions,()=>executeRedTeamPhase(db, p.tenant_id, runId, phase, redteamAllowlist, { timeoutMs }));
+      if(guardrailDecisions.length)updated.guardrail_decisions=[...new Map([...(updated.guardrail_decisions||[]),...guardrailDecisions].map(item=>[JSON.stringify(item),item])).values()];
       if (updated.transcripts.length > 0) {
         const evidenceRecord = evidence.ingestRedTeamRun(updated);
-        updated = attachEvidenceMetadataToRun(db, p.tenant_id, updated.run_id, evidenceRecord.record_id, evidenceRecord.record_hash) || updated;
+        updated = attachEvidenceMetadataToRun(db, p.tenant_id, updated.run_id, evidenceRecord.record_id, evidenceRecord.record_hash,updated.guardrail_decisions) || updated;
       }
       appendAudit(p.tenant_id, p.username, p.role, `CRUCIBLE_V2_${phase.toUpperCase()}`, updated.run_id, 200);
       res.json(updated);

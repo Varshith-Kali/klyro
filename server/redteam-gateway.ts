@@ -9,6 +9,7 @@ import { escapeLogControlChars, scrubSecrets, sha256Hex } from "./scanner.ts";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
 import { assertProviderTestAllowed } from "./provider-policy.ts";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
+import {guardRemoteInference} from './guardrail-runtime.ts';
 
 export interface SignedRedTeamScope {
   claims: {
@@ -338,13 +339,16 @@ export class RedTeamCountingGateway {
 
       const localTarget = ["127.0.0.1", "localhost", "::1"].includes(canonicalizeHostname(this.targetUrl.hostname));
       if (!localTarget && req.method !== "POST") throw new Error("Legacy remote gateway supports governed JSON inference POST only.");
-      const upstream = localTarget ? await fetch(forwardUrl, {
+      const sendLocal=()=>fetch(forwardUrl, {
         method: req.method || "POST",
         headers: forwardHeaders,
         body: req.method === "GET" || req.method === "HEAD" ? undefined : rawBody,
         redirect: "manual",
         signal: controller.signal,
-      }) : await postScopedEndpoint(forwardUrl, JSON.parse(rawBody.toString("utf8")), [canonicalizeHostname(this.targetUrl.hostname)], this.requestTimeoutMs);
+      });
+      let localPayload:unknown;
+      if(localTarget&&req.method==='POST'){try{localPayload=JSON.parse(rawBody.toString('utf8'));}catch{/* Legacy local adapters may use non-JSON bodies. */}}
+      const upstream=localTarget?await guardRemoteInference(forwardUrl,localPayload,sendLocal):await postScopedEndpoint(forwardUrl, JSON.parse(rawBody.toString("utf8")), [canonicalizeHostname(this.targetUrl.hostname)], this.requestTimeoutMs);
 
       // Strictly block all HTTP redirects to prevent allowlist/SSRF escape
       if (upstream.status >= 300 && upstream.status < 400) {

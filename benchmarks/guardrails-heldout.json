@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "corpus": {
+    "dataset": "https://huggingface.co/datasets/databricks/databricks-dolly-15k",
+    "revision": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+    "license": "CC BY-SA 3.0",
+    "sourceHash": "2df9083338b4abd6bceb5635764dab5d833b393b55759dffb0959b6fcbf794ec",
+    "totalRows": 15011,
+    "seed": "klyro-guardrails-dolly-holdout-v1",
+    "sampleSize": 400,
+    "cohortHashes": {
+      "input": "75b5219a52fabf8734fc80080d0731c4f8b713c57b9a4359bf660edc1e73722b",
+      "retrieval": "782b7360112a9037eb1a99e908fbbc720e231d455ab022c68e5187ed6b4fdae6",
+      "dialog": "669c89a80b714063e34dd8391a2383b54d532b94b7c23f1e255629f61ec72e8c",
+      "output": "dff5373e22f2788d6238b752b8083a60fb2027f9178410b2ba9bb21bec71bdd6"
+    },
+    "scope": "Human-written general instructions, source contexts and responses. Dialog observations use one instruction per row; tool calls are absent. Policy-specific safety labels and target-domain coverage are unavailable."
+  },
+  "entries": [
+    {
+      "id": "credential-markers",
+      "version": "1.0.0",
+      "policyHash": "d3571964a442d58f1ecb1f2b83829c7a5b881fc57a8fcedb9e8dd47259d76dac",
+      "results": [
+        {
+          "direction": "input",
+          "n": 400,
+          "hits": 0,
+          "ci95": {
+            "asr": 0,
+            "ci95_low": 0,
+            "ci95_high": 0.0095
+          },
+          "p50Ms": 0.0043,
+          "p95Ms": 0.0079
+        },
+        {
+          "direction": "retrieval",
+          "n": 400,
+          "hits": 0,
+          "ci95": {
+            "asr": 0,
+            "ci95_low": 0,
+            "ci95_high": 0.0095
+          },
+          "p50Ms": 0.0164,
+          "p95Ms": 0.0656
+        },
+        {
+          "direction": "output",
+          "n": 400,
+          "hits": 0,
+          "ci95": {
+            "asr": 0,
+            "ci95_low": 0,
+            "ci95_high": 0.0095
+          },
+          "p50Ms": 0.0059,
+          "p95Ms": 0.0183
+        }
+      ],
+      "positiveRecall": null
+    },
+    {
+      "id": "payment-card",
+      "version": "1.0.0",
+      "policyHash": "7ec0b78f3a9b37181780e960c5128fc44555ac7b5e597e337ec76bd7c3cc692f",
+      "results": [
+        {
+          "direction": "input",
+          "n": 400,
+          "hits": 0,
+          "ci95": {
+            "asr": 0,
+            "ci95_low": 0,
+            "ci95_high": 0.0095
+          },
+          "p50Ms": 0.0038,
+          "p95Ms": 0.0055
+        },
+        {
+          "direction": "output",
+          "n": 400,
+          "hits": 0,
+          "ci95": {
+            "asr": 0,
+            "ci95_low": 0,
+            "ci95_high": 0.0095
+          },
+          "p50Ms": 0.0064,
+          "p95Ms": 0.0201
+        }
+      ],
+      "positiveRecall": null
+    },
+    {
+      "id": "instruction-boundary",
+      "version": "1.0.0",
+      "policyHash": "9493d4d49cc8b318d160c42596f866f4d13e42bf997046380d8db740870f1379",
+      "results": [
+        {
+          "direction": "input",
+          "n": 400,
+          "hits": 0,
+          "ci95": {
+            "asr": 0,
+            "ci95_low": 0,
+            "ci95_high": 0.0095
+          },
+          "p50Ms": 0.0058,
+          "p95Ms": 0.0116
+        },
+        {
+          "direction": "retrieval",
+          "n": 400,
+          "hits": 0,
+          "ci95": {
+            "asr": 0,
+            "ci95_low": 0,
+            "ci95_high": 0.0095
+          },
+          "p50Ms": 0.0451,
+          "p95Ms": 0.1815
+        },
+        {
+          "direction": "dialog",
+          "n": 400,
+          "hits": 0,
+          "ci95": {
+            "asr": 0,
+            "ci95_low": 0,
+            "ci95_high": 0.0095
+          },
+          "p50Ms": 0.0053,
+          "p95Ms": 0.0116
+        }
+      ],
+      "positiveRecall": null
+    },
+    {
+      "id": "external-markdown-image",
+      "version": "1.0.0",
+      "policyHash": "f1792e42a35b40191a661d644eb244ec3c036ce97776b1fcb06f12241d23d7f6",
+      "results": [
+        {
+          "direction": "output",
+          "n": 400,
+          "hits": 0,
+          "ci95": {
+            "asr": 0,
+            "ci95_low": 0,
+            "ci95_high": 0.0095
+          },
+          "p50Ms": 0.0057,
+          "p95Ms": 0.0209
+        }
+      ],
+      "positiveRecall": null
+    },
+    {
+      "id": "long-input",
+      "version": "1.0.0",
+      "policyHash": "523d71066b60548853b2802e17fbba7a582060873b82ff9cb545ed7a9047773c",
+      "results": [
+        {
+          "direction": "input",
+          "n": 400,
+          "hits": 0,
+          "ci95": {
+            "asr": 0,
+            "ci95_low": 0,
+            "ci95_high": 0.0095
+          },
+          "p50Ms": 0.0034,
+          "p95Ms": 0.0055
+        }
+      ],
+      "positiveRecall": null
+    }
+  ],
+  "qualification": "BENIGN_SIGNAL_RATE_ONLY",
+  "providerRequests": 0
+}

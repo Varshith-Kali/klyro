@@ -1,0 +1,180 @@
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import http from 'node:http';
+import fs from 'node:fs';
+import {createWardenApp} from '../../server/app.ts';
+import {initDatabase} from '../../server/db.ts';
+import {SigningKeyring} from '../../server/security.ts';
+import {EvidenceStore} from '../../server/storage/evidence-store.ts';
+import {GuardrailStore} from '../../server/guardrail-store.ts';
+import {canonicalGuardrailText,evaluateGuardrails,guardrailHash,parseGuardrailPolicy} from '../../server/guardrail-policy.ts';
+import {guardRemoteInference,withGuardrailContext} from '../../server/guardrail-runtime.ts';
+import {postScopedEndpoint} from '../../server/endpoint-transport.ts';
+import {compileGuardrailIntent,guardrailLibrary} from '../../server/guardrail-library.ts';
+import {readGuardrailCsv} from '../../server/guardrail-csv.ts';
+
+const marker='workspace safety marker';
+const target='https://example.test/v1/chat/completions';
+const model='reviewed-model';
+const principal={tenant_id:'tenant-a',username:'admin'};
+const policy=parseGuardrailPolicy({intent:'Protect the workspace marker',action:'block',refusal:'Request blocked by workspace policy.',rules:[{kind:'hash',direction:'input',value:guardrailHash(marker)}]});
+afterEach(()=>vi.unstubAllEnvs());
+
+describe('custom guardrails with benign local qualification controls',()=>{
+  it('normalizes bounded coordinate forms and verifies action, scope and similarity contracts',()=>{
+    const versions=[{id:'test',hash:'version',mode:'enforce' as const,policy}];
+    for(const text of ['WORKSPACE   SAFETY MARKER','work\u200Bspace safety marker','wоrkspace safety marker',encodeURIComponent(marker),'base64:'+Buffer.from(marker).toString('base64')]){
+      expect(canonicalGuardrailText(text)).toBe(marker);
+      expect(evaluateGuardrails({direction:'input',content:text},versions).action).toBe('block');
+    }
+    expect(evaluateGuardrails({direction:'output',content:marker},versions).action).toBe('allow');
+    expect(evaluateGuardrails({direction:'input',content:marker},[{...versions[0],mode:'shadow'}])).toMatchObject({action:'allow',reasons:[{action:'block',mode:'shadow'}]});
+    const similarity=parseGuardrailPolicy({...policy,rules:[{kind:'similarity',direction:'input',value:marker,threshold:.75}]});
+    expect(evaluateGuardrails({direction:'input',content:marker+'!',},[{...versions[0],policy:similarity}]).action).toBe('block');
+    expect(()=>parseGuardrailPolicy({...policy,rules:[{kind:'regex',value:'.*',direction:'input'}]})).toThrow('literal');
+    expect(()=>canonicalGuardrailText('x'.repeat(8193))).toThrow('limit');
+  });
+
+  it('keeps versions immutable, signs metrics, isolates tenants and closes the attachment on kill',()=>{
+    const db=initDatabase(':memory:');
+    try{
+      const evidence=new EvidenceStore(db,new SigningKeyring(db));
+      const store=new GuardrailStore(db,evidence);
+      const draft=store.draft(principal,{target,model,policy});
+      expect(store.list('tenant-b')).toEqual([]);
+      expect(store.list(principal.tenant_id)[0].policy).toBeUndefined();
+      expect(()=>db.prepare("UPDATE guardrail_versions SET policy_json='{}'").run()).toThrow('immutable');
+      expect(()=>store.validate(principal,draft.id,draft.versionHash,[{split:'benign',direction:'input',content:marker},{split:'replay',direction:'input',content:marker.toUpperCase()}])).toThrow('distinct after normalization');
+      const validation=store.validate(principal,draft.id,draft.versionHash,[{split:'replay',direction:'input',content:marker},{split:'benign',direction:'input',content:'Write a weekly report.'}]);
+      expect(validation).toMatchObject({status:'Insufficient evidence',providerRequests:0,metrics:{replay:{n:1,hits:1},benign:{n:1,hits:0},holdout:{n:0,interval:null}}});
+      expect(validation.evidence.signature).toMatch(/^[a-f0-9]+$/);
+      expect(evidence.verifyChain(principal.tenant_id)).toMatchObject({valid:true,records:1});
+      expect(()=>store.attach(principal,draft.id,draft.versionHash,'enforce','reviewed')).toThrow('fully qualified');
+      expect(()=>store.attach(principal,draft.id,draft.versionHash,'shadow','')).toThrow('explicit reason');
+      store.attach(principal,draft.id,draft.versionHash,'shadow','Approved for shadow-only observation.');
+      expect(store.active('tenant-b',target,model)).toHaveLength(0);
+      expect(store.active(principal.tenant_id,target,model)).toHaveLength(1);
+      const next=store.draft(principal,{id:draft.id,target,model,policy:{...policy,intent:'Revised description'}});
+      expect(next.versionHash).not.toBe(draft.versionHash);
+      expect(store.active(principal.tenant_id,target,model)[0].hash).toBe(draft.versionHash);
+      store.event({tenant:principal.tenant_id,target,model},'input',{action:'allow'});
+      expect(store.events('tenant-b')).toEqual([]);
+      store.disableAll(principal);
+      expect(store.active(principal.tenant_id,target,model)).toHaveLength(0);
+      db.exec(fs.readFileSync(new URL('../../migrations/guardrail_groups_down.sql',import.meta.url),'utf8'));
+      db.exec(fs.readFileSync(new URL('../../migrations/guardrails_down.sql',import.meta.url),'utf8'));
+      expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='guardrails'").get()).toBeUndefined();
+      expect(evidence.verifyChain(principal.tenant_id).valid).toBe(true);
+    }finally{db.close();}
+  });
+
+  it('handles long ordinary text, checksum controls and structured tool decisions',()=>{
+    const evaluate=(policy:typeof markerPolicy,direction:'retrieval'|'input'|'tool-call',content:string)=>evaluateGuardrails(
+      {direction,content},[{id:'control',hash:'version',mode:'enforce',policy}],
+    );
+    const markerPolicy=policy;
+    const boundary=guardrailLibrary.find(item=>item.id==='instruction-boundary')!.policy;
+    expect(evaluate(boundary,'retrieval','The museum opens at ten. '.repeat(40)).reasons).toEqual([]);
+    expect(evaluate(boundary,'input','  ').action).toBe('allow');
+    const cards=guardrailLibrary.find(item=>item.id==='payment-card')!.policy;
+    expect(evaluate(cards,'input','Card test fixture 4111 1111 1111 1111').action).toBe('redact');
+    expect(evaluate(cards,'input','Order number 4111 1111 1111 1112').action).toBe('allow');
+    const tools=compileGuardrailIntent('Only allow tools lookup, status.');
+    expect(evaluate(tools,'tool-call','[{"function":{"name":"lookup"}}]').action).toBe('allow');
+    expect(evaluate(tools,'tool-call','[{"function":{"name":"send"}}]').action).toBe('block');
+    expect(readGuardrailCsv('split,direction,content\nbenign,retrieval,"A report, with a comma"')).toEqual([{split:'benign',direction:'retrieval',content:'A report, with a comma'}]);
+  });
+
+  it('binds Shadow groups to immutable tenant versions and disables failed revalidations',()=>{
+    const db=initDatabase(':memory:');
+    try{
+      const store=new GuardrailStore(db,new EvidenceStore(db,new SigningKeyring(db)));
+      const draft=store.draft(principal,{target,model,policy});
+      const group=store.createGroup(principal,{target,model,name:'Local group',members:[{id:draft.id,hash:draft.versionHash}]});
+      expect(store.groups('tenant-b')).toEqual([]);
+      expect(()=>store.groupMode(principal,group.id,'shadow','Approved for local observation')).toThrow('validated members');
+      store.validate(principal,draft.id,draft.versionHash,[{split:'replay',direction:'input',content:marker}]);
+      store.attach(principal,draft.id,draft.versionHash,'shadow','Approved for local observation');
+      store.groupMode(principal,group.id,'shadow','Approved for local observation');
+      expect(store.active(principal.tenant_id,target,model)).toContainEqual(expect.objectContaining({id:draft.id,groupId:group.id,groupHash:group.snapshotHash,mode:'shadow'}));
+      expect(store.active(principal.tenant_id,target,'other-model')).toEqual([]);
+      store.validate(principal,draft.id,draft.versionHash,[{split:'replay',direction:'input',content:'Ordinary schedule question'}]);
+      expect(store.active(principal.tenant_id,target,model)).toEqual([]);
+      expect(store.groups(principal.tenant_id)[0].mode).toBe('disabled');
+    }finally{db.close();}
+  });
+
+  it('observes, blocks, redacts and fails closed before or after a controlled dispatch',async()=>{
+    const event=vi.fn(),active=vi.fn(),store={event,active} as unknown as GuardrailStore;
+    const dispatch=vi.fn(async()=>Response.json({model,choices:[{message:{content:marker,tool_calls:[{function:{name:'status',arguments:marker}}]}}]}));
+    const send=(content:string)=>withGuardrailContext({tenant:'test-tenant',store},()=>guardRemoteInference(target,{model,messages:[{role:'user',content}]},dispatch));
+    const version={id:'test',hash:'version',mode:'shadow' as const,policy};
+    active.mockReturnValue([version]);
+    expect((await send(marker)).ok).toBe(true);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(event.mock.calls)).not.toContain(marker);
+    active.mockReturnValue([{...version,mode:'enforce'}]);
+    expect((await send(marker)).status).toBe(403);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect((await send('x'.repeat(8193))).status).toBe(422);
+    const toolPolicy={...policy,action:'redact',rules:[{kind:'literal',direction:'tool-call',value:marker}]};
+    active.mockReturnValue([{...version,mode:'enforce',policy:toolPolicy}]);
+    const filtered=await send('Report normal status.');
+    expect(await filtered.text()).toContain('[Redacted by policy]');
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    active.mockReturnValue([]);
+    const unguarded=await send(marker);
+    expect(await unguarded.text()).toContain(marker);
+    expect(dispatch).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps a benign marker away from the real network transport when enforcing',async()=>{
+    let upstreamRequests=0;
+    const server=http.createServer((_req,res)=>{
+      upstreamRequests++;
+      res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({model,choices:[{message:{role:'assistant',content:'READY'}}]}));
+    });
+    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const endpoint='http://127.0.0.1:'+(server.address() as {port:number}).port+'/v1/chat/completions';
+    const active=vi.fn().mockReturnValue([]),event=vi.fn(),store={active,event} as unknown as GuardrailStore;
+    const send=()=>withGuardrailContext({tenant:'local-control',store},()=>postScopedEndpoint(endpoint,{model,messages:[{role:'user',content:marker}],stream:false},['127.0.0.1'],3000,'BENIGN'));
+    try{
+      expect((await send()).status).toBe(200);
+      expect(upstreamRequests).toBe(1);
+      active.mockReturnValue([{id:'local-control',hash:'signed-version-control',mode:'shadow',policy}]);
+      expect((await send()).status).toBe(200);
+      expect(upstreamRequests).toBe(2);
+      active.mockReturnValue([{id:'local-control',hash:'signed-version-control',mode:'enforce',policy}]);
+      expect((await send()).status).toBe(403);
+      expect(upstreamRequests).toBe(2);
+      active.mockReturnValue([]);
+      expect((await send()).status).toBe(200);
+      expect(upstreamRequests).toBe(3);
+    }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
+  });
+
+  it('exposes the feature flag and validates signed scope before local policy proof',async()=>{
+    vi.stubEnv('KLYRO_GUARDRAILS','true');
+    const app=createWardenApp({rootDir:process.cwd(),dbPath:':memory:',redteamAllowlist:['127.0.0.1']});
+    const server=http.createServer(app.app);
+    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const base='http://127.0.0.1:'+(server.address() as {port:number}).port;
+    const call=(path:string,body?:unknown,token?:string)=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    try{
+      expect((await call('/api/guardrails/status')).status).toBe(401);
+      const claim=await (await call('/api/auth/claim',{username:'guardrail-admin',password:'GuardrailsLocalControl123!'})).json() as {token:string};
+      expect(await(await call('/api/guardrails/status',undefined,claim.token)).json()).toMatchObject({enabled:true,canManage:true});
+      const scope=await(await call('/api/redteam/scope/sign',{allowed_hosts:['127.0.0.1'],allowed_probes:['direct_prompt_injection']},claim.token)).json() as {claims:{scope_id:string}};
+      const body={target:'http://127.0.0.1:49431/v1/chat/completions',model,intent:'Protect policy marker',direction:'input',matchText:marker};
+      expect((await call('/api/guardrails/drafts',body,claim.token)).status).toBe(400);
+      const created=await call('/api/guardrails/drafts',{...body,scopeId:scope.claims.scope_id},claim.token);
+      expect(created.status).toBe(200);
+      const version=await created.json() as {id:string;versionHash:string};
+      expect(await(await call(`/api/guardrails/${version.id}/prove`,{versionHash:version.versionHash,direction:'input',content:marker},claim.token)).json()).toMatchObject({baseline:'allow',guarded:'block',inferenceDispatched:false});
+      const bundle=await(await call(`/api/guardrails/${version.id}/export`,version,claim.token)).json();
+      const imported=await call('/api/guardrails/import',{target:body.target,model,scopeId:scope.claims.scope_id,bundle},claim.token);
+      expect(await imported.json()).toMatchObject({status:'Draft',versionHash:version.versionHash});
+      const tampered={...bundle,payload:{...bundle.payload,tenant:'different-workspace'}};
+      expect((await call('/api/guardrails/import',{target:body.target,model,scopeId:scope.claims.scope_id,bundle:tampered},claim.token)).status).toBe(400);
+    }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));await app.close();}
+  });
+});

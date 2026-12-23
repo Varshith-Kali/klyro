@@ -772,6 +772,21 @@ export const api = {
       { method: "POST", body: JSON.stringify({ project_path, live_osv }) },
     ),
   redteam: () => request<RedTeamData>("/api/redteam"),
+  guardrailsStatus:()=>request<{enabled:boolean;canManage:boolean}>('/api/guardrails/status'),
+  guardrails:()=>request<GuardrailRecord[]>('/api/guardrails'),
+  guardrailEvents:()=>request<GuardrailEvent[]>('/api/guardrails/events'),
+  guardrailLibrary:()=>request<{entries:GuardrailLibraryEntry[]}>('/api/guardrails/library'),
+  guardrailGroups:()=>request<GuardrailGroup[]>('/api/guardrails/groups'),
+  createGuardrailGroup:(body:unknown)=>request<{id:string}>('/api/guardrails/groups',{method:'POST',body:JSON.stringify(body)}),
+  guardrailGroupMode:(id:string,body:unknown)=>request<{mode:string}>(`/api/guardrails/groups/${encodeURIComponent(id)}/mode`,{method:'POST',body:JSON.stringify(body)}),
+  guardrailFeedback:(body:unknown)=>request<{recorded:boolean}>('/api/guardrails/feedback',{method:'POST',body:JSON.stringify(body)}),
+  importGuardrail:(body:unknown)=>request<{id:string;versionHash:string}>('/api/guardrails/import',{method:'POST',body:JSON.stringify(body)}),
+  exportGuardrail:(id:string,versionHash:string)=>request<unknown>(`/api/guardrails/${encodeURIComponent(id)}/export`,{method:'POST',body:JSON.stringify({versionHash})}),
+  draftGuardrail:(body:unknown)=>request<{id:string;versionHash:string}>('/api/guardrails/drafts',{method:'POST',body:JSON.stringify(body)}),
+  validateGuardrail:(id:string,body:unknown)=>request<GuardrailValidation>(`/api/guardrails/${encodeURIComponent(id)}/validate`,{method:'POST',body:JSON.stringify(body)}),
+  guardrailMode:(id:string,body:unknown)=>request<{mode:string}>(`/api/guardrails/${encodeURIComponent(id)}/mode`,{method:'POST',body:JSON.stringify(body)}),
+  disableGuardrails:()=>request<{disabled:boolean}>('/api/guardrails/disable-all',{method:'POST',body:'{}'}),
+  proveGuardrail:(id:string,body:unknown)=>request<{baseline:string;guarded:string;comparison:string|null;reasons:GuardrailReason[];latencyMs:number}>(`/api/guardrails/${encodeURIComponent(id)}/prove`,{method:'POST',body:JSON.stringify(body)}),
   confirmProviderUsage:(body:{provider:'groq'|'cloudflare';model?:string;day:string;requests?:number;tokens?:number;neurons?:number;confirmed:boolean})=>request<{status:string;provider:string;model:string|null;day:string;inference_dispatched:false;limits_changed:false}>('/api/providers/usage/confirm',{method:'POST',body:JSON.stringify(body)}),
   planProbes: (body:{target_url:string;engine:"native"|"garak"|"promptfoo"|"combined";garak_profile?:"dan11"|"dan_classic";target_profile:TargetProbeProfile})=>request<{plan_sha256:string;selected_categories:string[];rows?:Array<{category:string;status:string;reason:string}>;limitations:string[]}>("/api/redteam/probe-plan",{method:"POST",body:JSON.stringify(body)}),
   evidenceConversation:(body:{scan_id:string;provider:"groq"|"cloudflare"|"openrouter";model:string;consent_remote_processing:boolean})=>request<{status:string;provider:string;model:string;source:{scan_id:string;repo_id:string;source_sha256:string};wall_ms:number;tool_receipt:{executions:number;mutations:number};evidence_record:{record_id:string;record_hash:string};limitations:string[]}>("/api/redteam/evidence-conversation",{method:"POST",body:JSON.stringify(body)}),
@@ -1097,7 +1112,34 @@ export interface DiagnosticsSnapshot {
   };
 }
 
+export interface GuardrailValidation {
+  status:string;
+  metricBasis?:'INTERVENTION_SIMULATION'|'SIGNAL_ONLY';
+  corpusHash:string;
+  metrics:Record<string,{n:number;hits:number;interval:{asr:number;ci95_low:number;ci95_high:number}|null}>;
+  failures:string[];
+  missingEvidence:string[];
+  latencyMs:{p50:number;p95:number};
+  evidence:{recordId:string;hash:string;signature:string};
+}
+export interface GuardrailRecord {
+  id:string;target:string;model:string;version_hash:string;intent:string;status:string;mode:string|null;
+  policy?:import('../../server/guardrail-policy.ts').GuardrailPolicy;
+  validation:GuardrailValidation|null;
+}
+export interface GuardrailLibraryEntry {
+  id:string;name:string;description:string;action:string;version:string;directions:string[];
+  efficacy:{results:Array<{direction:string;n:number;hits:number;ci95:{ci95_low:number;ci95_high:number};p95Ms:number}>}|null;
+}
+export interface GuardrailGroup {
+  id:string;name:string;target:string;model:string;mode:string;snapshotHash:string;members:Array<{id:string;hash:string}>;
+}
+interface GuardrailReason {id:string;versionHash:string;mode:string;kind:string;score:number;action:string}
+export interface GuardrailEvent {
+  id:string;target:string;model:string;direction:string;created_at:string;decision:{action:string;reasons?:GuardrailReason[];reason?:string};
+}
 export interface RedTeamV2RunRecord {
+  guardrail_decisions?:Array<{versionHash:string;id:string;mode:string;action:string;direction:string}>;
   framework_results?:Array<{tool:'garak'|'promptfoo';phase:string;status:'completed'|'skipped'|'error';reason?:string;result?:{requests_forwarded:number;execution_profile:string;exit_code:number}}>;
   framework_observations?:Array<{tool:'garak'|'promptfoo';observations:number;text_signals:number;refusal_signals:number;errors:number;unscored:number}>;
   transcripts?:Array<{probe_id:string;category:string;status:string;error_kind:string|null;judge_reason:string;evidence_basis?:string;response_redacted:string;turn?:number}>;

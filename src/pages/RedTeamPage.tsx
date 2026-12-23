@@ -1,4 +1,5 @@
 import React, { useState,useEffect } from "react";
+import {GuardrailsPanel} from './GuardrailsPanel';
 import {displayOwaspLabel} from "../../shared/owasp.ts";
 import { Shield, KeyRound, Play, FileUp, Radio, CheckCircle2, AlertTriangle } from "lucide-react";
 import {
@@ -86,6 +87,9 @@ export function RedTeamPage({
   const [impSecondary, setImpSecondary] = useState("");
 
   const [workspace,setWorkspace]=useState("remote");
+  const [guardrailStatus,setGuardrailStatus]=useState({enabled:false,canManage:false});
+  const guardrailsEnabled=guardrailStatus.enabled;
+  useEffect(()=>{let active=true;void api.guardrailsStatus().then(result=>{if(active)setGuardrailStatus(result);},()=>{});return()=>{active=false;};},[]);
   const [detectorReadiness,setDetectorReadiness]=useState<Awaited<ReturnType<typeof api.groqDetectorReadiness>>|null>(null);
   const [detectorReadinessError,setDetectorReadinessError]=useState(false);
   const [remoteState,setRemoteState]=useState<Awaited<ReturnType<typeof api.remoteWorkspace>>|null>(null);
@@ -363,8 +367,9 @@ export function RedTeamPage({
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">{workspace!=='setup'?<AnimatedTabs disabled={busy} ariaLabel="AI security workspace" value={workspace} onChange={value=>{if(!busy){setWorkspace(value);setUsageDraft(null);setMessage(null);setError(null);}}} tabs={[{id:'remote',label:'Connect model'},{id:'research',label:'Run security tests'},{id:'detection',label:'Prompt safety'}]}/>:<h2 className="font-semibold">Provider settings</h2>}<button type="button" className="btn-neutral px-3 py-2 text-xs" disabled={busy} onClick={()=>{setWorkspace(workspace==='setup'?'remote':'setup');setUsageDraft(null);setMessage(null);setError(null);}}>{workspace==='setup'?'Back to connection':'Provider settings'}</button></div>
-      <p className="text-sm text-[var(--text-secondary)]">{workspace==='remote'?'Choose a provider and model. Available quota information loads automatically.':workspace==='research'?'Authorize the target, inspect probe coverage and run a scoped test.':workspace==='detection'?'Check an input for prompt injection. Select its source context before classifying.':'Manage provider credentials and daily usage. Keys stay on the server.'}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">{workspace!=='setup'?<AnimatedTabs disabled={busy} ariaLabel="AI security workspace" value={workspace} onChange={value=>{if(!busy){setWorkspace(value);setUsageDraft(null);setMessage(null);setError(null);}}} tabs={[{id:'remote',label:'Connect model'},{id:'research',label:'Run security tests'},{id:'detection',label:'Prompt safety'},...(guardrailsEnabled?[{id:'guardrails',label:'Guardrails'}]:[])]}/>:<h2 className="font-semibold">Provider settings</h2>}<button type="button" className="btn-neutral px-3 py-2 text-xs" disabled={busy} onClick={()=>{setWorkspace(workspace==='setup'?'remote':'setup');setUsageDraft(null);setMessage(null);setError(null);}}>{workspace==='setup'?'Back to connection':'Provider settings'}</button></div>
+      {workspace!=='guardrails'&&<p className="text-sm text-[var(--text-secondary)]">{workspace==='remote'?'Choose a provider and model. Available quota information loads automatically.':workspace==='research'?'Authorize the target, inspect probe coverage and run a scoped test.':workspace==='detection'?'Check an input for prompt injection. Select its source context before classifying.':'Manage provider credentials and daily usage. Keys stay on the server.'}</p>}
+      {workspace==='guardrails'&&guardrailsEnabled&&<GuardrailsPanel canManage={guardrailStatus.canManage} scopes={(data?.scopes||[]).map(scope=>scope.claims.scope_id)}/>}
       {workspace==="remote"&&<section className="surface-card p-6 space-y-4">
         <div><h2 className="text-base font-semibold">Choose a remote model</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Live model catalogs and free-tier usage. Refreshing sends no inference.</p></div>
         <div className="flex items-center gap-3"><button type="button" disabled={busy||remoteLoading} className="px-4 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={()=>void discoverRemoteModels()}>Discover providers and models</button>{remoteLoading?<span role="status" className="text-xs text-[var(--text-muted)]">Checking providers…</span>:remoteState&&<span className="text-xs text-[var(--text-muted)]">Updated {formatShortTime(remoteState.checked_at)}</span>}</div>
@@ -757,6 +762,7 @@ export function RedTeamPage({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-mono font-semibold text-[var(--text-primary)]">
                     {run.run_id} · {run.target_host} · {run.plan_type || "single_step"} · phase={run.phase} · status={run.status.toUpperCase()}
+                    {Boolean(run.guardrail_decisions?.length)&&<span className="ml-2 font-sans">Guardrail active · {run.guardrail_decisions?.some(item=>item.mode==='enforce')?'Layered assessment':'Shadow observations'}</span>}
                   </div>
                   <div className="font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
                     Budget: {run.budget.requests_used}/{run.budget.max_requests} requests including {run.budget.validation_requests_used || 0} validation · {run.budget.tokens_used}/{run.budget.max_tokens} tokens ({run.budget.token_accounting || "not reported"}) · {run.budget.cost_basis === "local_no_provider_charge" ? "Local endpoint: no provider charge" : `$${run.budget.usd_used.toFixed(4)}/${run.budget.max_usd} (${run.budget.cost_basis || "legacy estimate"})`}

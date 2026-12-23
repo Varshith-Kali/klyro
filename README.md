@@ -26,6 +26,12 @@ Automatic repository AI SBOM generation uses the same resolved revision and file
 
 The pinned OWASP adapter uses upstream metadata extraction and CycloneDX serialization with the exact model-card and configuration text already retrieved by the scanner, plus the publisher's resolved inventory. Model loading, inference and independent head resolution are disabled. The helpers run in bounded temporary workspaces with isolated environment variables. cdxgen uses Node filesystem and subprocess permissions and a network connection guard. The Python adapter also blocks network and subprocess operations after its standard-library platform initialization. These process controls require further OS-level isolation qualification for hostile production workloads. Tool outcomes, input/output digests, comparison scope and OWASP-generated metadata are retained inside the signed repository BOM and displayed in the saved inventory and readable report. Existing historical BOMs retain their original evidence.
 
+## Custom guardrails preview
+
+Set `KLYRO_GUARDRAILS=true` and restart Klyro. Open **AI Red Teaming → Guardrails** and select a signed target scope, exact endpoint and model. Start in **Library** or **Custom policies**, then use **Test Lab** to validate independently labeled CSV or JSON rows containing `split` (`benign`, `replay`, or `holdout`), `direction` (`input`, `retrieval`, `dialog`, `output`, or `tool-call`), and `content`. Klyro keeps the measurements and signed corpus hash and discards the submitted rows. Enable Shadow with a reason, then use **Activity** to review what the policy would have done. **Groups** attaches exact policy versions together for the same target and model. The [design](GUARDRAILS_DESIGN.md) and [held-out results](benchmarks/guardrails-heldout.json) describe the qualification limits.
+
+Use **Prove policy locally** to compare decisions without sending inference. A validated insufficient-evidence draft can be attached in Shadow with a recorded approval reason. **Disable all guardrails** clears active attachments for the workspace. Production qualification and enforcement remain gated. See [design and migration notes](GUARDRAILS_DESIGN.md).
+
 ## Native setup on Windows
 
 Requirements: Git, PowerShell, internet access for installation, several GB of free disk space, and Python 3.11 for the static scanner environment (setup uses pinned uv). Node 24.24.0 and Bun 1.4.5 are the repository-pinned toolchain. No WSL is required.
