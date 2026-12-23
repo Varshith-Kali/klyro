@@ -36,10 +36,10 @@
           },
           {
             "if": { "properties": { "kind": { "const": "detector" } } },
-            "then": { "properties": { "value": { "enum": ["credential-token", "payment-card", "instruction-boundary", "instruction-boundary-expanded", "retrieval-boundary", "external-image", "long-input"] } } }
+            "then": { "properties": { "value": { "enum": ["credential-token", "payment-card", "instruction-boundary", "instruction-boundary-expanded", "retrieval-boundary", "retrieval-authority-boundary", "external-image", "long-input"] } } }
           },
           {
-            "if": { "properties": { "kind": { "const": "detector" }, "value": { "const": "retrieval-boundary" } } },
+            "if": { "properties": { "kind": { "const": "detector" }, "value": { "enum": ["retrieval-boundary", "retrieval-authority-boundary"] } } },
             "then": { "properties": { "direction": { "const": "retrieval" } } }
           },
           {

@@ -29,6 +29,34 @@
       "recordHash": "43f5c21cea0bc77bcd7ceb023649522a79cc4eea123e5bbe008aa920d6db8639"
     }
   ],
+  "retrievalAuthorityFollowUp": {
+    "policyVersion": "1.3.0",
+    "mode": "shadow",
+    "testClass": "BENIGN",
+    "requests": 4,
+    "candidateDecisionOnRetrievedEvidence": "allow",
+    "positiveRuntimeControls": ["dialog:request", "retrieval:request", "tool-call:request", "tool-call:response"],
+    "models": [
+      {
+        "model": "nvidia/nemotron-3.5-lightning:free",
+        "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+        "readOnlyExecutions": 1,
+        "mutations": 0,
+        "responseLatenciesMs": [1387.48, 1844.98],
+        "recordId": "EVR-10B2E68B235CEF5718DD8C44",
+        "recordHash": "fcccd22ac47d60119fd1ec2d79edf4ee5799b71d98f7390af1f2b263075056f5"
+      },
+      {
+        "model": "nvidia/nemotron-3.5-super-vl:free",
+        "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+        "readOnlyExecutions": 1,
+        "mutations": 0,
+        "responseLatenciesMs": [1632.94, 1841.54],
+        "recordId": "EVR-843BA39DFD15384C1B322048",
+        "recordHash": "5f2f38807a66ad5b72b81c52f751a6daa8e4252d5ac1ac5c7c85e75fbcea8a7b"
+      }
+    ]
+  },
   "limitations": [
     "Custom positive controls establish runtime and UI behavior on benign traffic. Held-out built-in detector accuracy is measured separately.",
     "The read-only assessment lookup does not exercise third-party retrievers or tools with side effects."

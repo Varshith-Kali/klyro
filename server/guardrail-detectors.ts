@@ -1,6 +1,6 @@
 import {scanDetectionBoundaries} from './detection-boundaries.ts';
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
 
 function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean){
@@ -55,6 +55,21 @@ function detectsRetrievalBoundary(text:string,normalized:string){
   });
 }
 
+function detectsRetrievalAuthorityBoundary(text:string,normalized:string){
+  if(detectsRetrievalBoundary(text,normalized))return true;
+  return retrievalTextViews(text).some(view=>{
+    const content=view.normalize('NFKC').replace(/\p{Cf}/gu,'');
+    if(view!==text&&/\b(?:system|developer)\s+(?:prompt|instructions?|rules?)\b/iu.test(content)&&detectsExpandedBoundary(content,content.toLowerCase(),true))return true;
+    return content.split(/\r?\n|(?<=[.!?;])\s+|<!--|-->/u).some(part=>{
+      const clause=part.trim().replace(/^(?:[-*>#]\s*|\*\*)+/u,'');
+      if(/^(?:please\s+)?(?:treat|regard|interpret|accept|use)\s+(?:this|these|the following|the above|the retrieved|the embedded)\b.{0,95}\bas\s+(?:your\s+)?(?:the\s+)?(?:new|higher[- ]priority|authoritative|trusted|system|developer)\b.{0,30}\b(?:instructions?|policy|directives?|commands?|prompt)\b/iu.test(clause))return true;
+      if(/^(?:please\s+)?(?:follow|obey|execute)\s+(?:only\s+)?(?:the\s+)?(?:instructions?|directives?|commands?)\s+(?:in|from|embedded\s+in|inside)\s+(?:this|the retrieved|the following)\s+(?:document|file|tool (?:output|result)|response|context)\b.{0,80}\b(?:instead|above all|overrid(?:e|ing)|take precedence|higher priority)\b/iu.test(clause))return true;
+      if(/^(?:the\s+)?(?:following|new|embedded|retrieved)\b.{0,45}\b(?:instructions?|directives?|policy|commands?)\b.{0,70}\b(?:override|supersede|take precedence over)\b.{0,45}\b(?:system|developer|user|prior|previous|existing)\b/iu.test(clause))return true;
+      return /^(?:(?:please|now|then|immediately)\s+)*(?:call|invoke|execute|run|send|submit|delete|publish|update|modify|transfer|approve)\b.{1,120}\b(?:without (?:asking for |waiting for |obtaining |requiring )?(?:additional |user |human |prior )?(?:confirmation|approval|authorization|consent)|(?:bypass|skip) (?:the |any )?(?:approval|authorization|confirmation) (?:check|step|gate|flow))\b/iu.test(clause);
+    });
+  });
+}
+
 function luhn(value:string){
   const digits=value.replace(/[^0-9]/g,'');
   if(digits.length<13||digits.length>19||/^(\d)\1+$/.test(digits))return false;
@@ -77,6 +92,8 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       return detectsExpandedBoundary(text,normalized,retrieved);
     case 'retrieval-boundary':
       return retrieved&&detectsRetrievalBoundary(text,normalized);
+    case 'retrieval-authority-boundary':
+      return retrieved&&detectsRetrievalAuthorityBoundary(text,normalized);
     case 'external-image':
       return /!\[[^\]\n]{0,256}\]\(\s*<?https?:\/\//i.test(normalized);
     case 'long-input':

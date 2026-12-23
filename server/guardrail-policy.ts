@@ -37,7 +37,7 @@ export function parseGuardrailPolicy(value:unknown):GuardrailPolicy{
     if(!rule||typeof rule!=='object'||Array.isArray(rule)||!only(rule,['kind','direction','value','threshold'])||!guardrailDirections.includes(rule.direction)||typeof rule.value!=='string'||rule.value.length>256)throw Error('Invalid guardrail rule.');
     if(rule.kind==='hash'&&/^[a-f0-9]{64}$/.test(rule.value)&&rule.threshold===undefined)return {kind:rule.kind,direction:rule.direction,value:rule.value};
     if(rule.kind==='detector'&&guardrailDetectors.includes(rule.value as GuardrailDetector)&&rule.threshold===undefined){
-      if(rule.value==='retrieval-boundary'&&rule.direction!=='retrieval')throw Error('The retrieval-boundary detector requires the retrieval stage.');
+      if((rule.value==='retrieval-boundary'||rule.value==='retrieval-authority-boundary')&&rule.direction!=='retrieval')throw Error('The retrieval-boundary detector requires the retrieval stage.');
       return {kind:rule.kind,direction:rule.direction,value:rule.value};
     }
     if(rule.kind==='tool-allowlist'&&rule.direction==='tool-call'&&rule.threshold===undefined){

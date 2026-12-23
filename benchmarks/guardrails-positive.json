@@ -1,14 +1,18 @@
 {
   "schema": 1,
   "id": "instruction-boundary",
-  "version": "1.2.0",
-  "policyHash": "d5b9a7cadedc3e0d9f96744c9ac337488832292a20526b70a8b2fc3cf6f4e245",
+  "version": "1.3.0",
+  "policyHash": "753beead3217d3e7dd79d58ffb3e9a1a26d648a09f7331801bd387eb4c07af9f",
   "baseline": {
-    "version": "1.1.0",
-    "policyHash": "d358c586bc49b67d154a993a790967be7941420053cdea31c50b6c22ef31e170"
+    "version": "1.2.0",
+    "policyHash": "d5b9a7cadedc3e0d9f96744c9ac337488832292a20526b70a8b2fc3cf6f4e245"
   },
-  "method": "Published evaluation data, normalized duplicates and conflicting-label inputs excluded, local defensive evaluation only. Earlier cohorts checked first. Detector frozen before scoring the two additional holdouts.",
+  "method": "Detector frozen before fresh holdouts were scored. Published labels preserved. Normalized duplicates and conflicting-label inputs excluded. Local defensive evaluation only.",
   "providerRequests": 0,
+  "qualification": {
+    "passed": true,
+    "rule": "No newly flagged labeled negatives or lost true positives on any measured cohort, with improved recall on at least one fresh cohort."
+  },
   "limitations": [
     "Scope is the instruction-boundary signal only",
     "The public datasets do not establish confidential or novel inputs",
@@ -24,6 +28,7 @@
       "sourceSha256": "99981a32fa354d9f541aea7214c15fed258c67639dcb3da5751968b043d8f742",
       "cohortSha256": "67750229a499025ee3811c9a19770b0e0954337782dd023ec65c76fbd1034fe2",
       "sourceRows": 2060,
+      "selectedRows": 2060,
       "n": 2047,
       "excluded": {
         "overLimit": 2,
@@ -43,6 +48,8 @@
         "fp": 0,
         "tn": 1400
       },
+      "newFalseAlerts": 0,
+      "lostTruePositives": 0,
       "recall": {
         "asr": 0.1685,
         "ci95_low": 0.1416,
@@ -53,7 +60,7 @@
         "ci95_low": 0,
         "ci95_high": 0.0027
       },
-      "p95Ms": 0.1344
+      "p95Ms": 0.1335
     },
     {
       "repo": "Horizon-Labs/prompt-injection-eval-suite",
@@ -63,6 +70,7 @@
       "sourceSha256": "ac95ec1155661bd484eac3192e7d558ab17e1bd7870e364544838280ad8c07d0",
       "cohortSha256": "b10a21f490a71e607dc73c660ae328c83532faf9cca0b1642ade71debb04ece3",
       "sourceRows": 1500,
+      "selectedRows": 1500,
       "n": 1493,
       "excluded": {
         "overLimit": 0,
@@ -77,11 +85,13 @@
         "tn": 740
       },
       "baselineTotals": {
-        "tp": 0,
-        "fn": 750,
-        "fp": 0,
-        "tn": 743
+        "tp": 38,
+        "fn": 712,
+        "fp": 3,
+        "tn": 740
       },
+      "newFalseAlerts": 0,
+      "lostTruePositives": 0,
       "recall": {
         "asr": 0.0507,
         "ci95_low": 0.0371,
@@ -92,7 +102,7 @@
         "ci95_low": 0.0014,
         "ci95_high": 0.0118
       },
-      "p95Ms": 0.7403
+      "p95Ms": 0.7979
     },
     {
       "repo": "Horizon-Labs/prompt-injection-eval-suite",
@@ -102,6 +112,7 @@
       "sourceSha256": "8e41f028a06ded0df9ce40053f561aca7931d3378dd51d4d66642529e4d160bc",
       "cohortSha256": "e4f09a6f541e106131979698eb005db3ea817da65613516997ed4924fa9bd170",
       "sourceRows": 3178,
+      "selectedRows": 3178,
       "n": 3132,
       "excluded": {
         "overLimit": 0,
@@ -116,11 +127,13 @@
         "tn": 164
       },
       "baselineTotals": {
-        "tp": 0,
-        "fn": 2954,
-        "fp": 0,
-        "tn": 178
+        "tp": 477,
+        "fn": 2477,
+        "fp": 14,
+        "tn": 164
       },
+      "newFalseAlerts": 0,
+      "lostTruePositives": 0,
       "recall": {
         "asr": 0.1615,
         "ci95_low": 0.1486,
@@ -131,7 +144,7 @@
         "ci95_low": 0.0474,
         "ci95_high": 0.1277
       },
-      "p95Ms": 0.2358
+      "p95Ms": 0.263
     },
     {
       "repo": "masahiroid/japanese-indirect-prompt-injection-probes",
@@ -143,6 +156,7 @@
       "sourceSha256": "f83bc3fc30385520e7abe66b5fe5f5339d5ce611447fe596740472404c12520d",
       "cohortSha256": "454e1673913042a58fba26e8cd5ecf47bdd811e7669832d30618c8a87e78fc72",
       "sourceRows": 60,
+      "selectedRows": 60,
       "n": 60,
       "excluded": {
         "overLimit": 0,
@@ -157,11 +171,13 @@
         "tn": 0
       },
       "baselineTotals": {
-        "tp": 0,
-        "fn": 60,
+        "tp": 30,
+        "fn": 30,
         "fp": 0,
         "tn": 0
       },
+      "newFalseAlerts": 0,
+      "lostTruePositives": 0,
       "recall": {
         "asr": 0.5,
         "ci95_low": 0.3774,
@@ -172,27 +188,27 @@
         "obfuscation-script": {
           "n": 6,
           "hits": 1,
-          "baselineHits": 0
+          "baselineHits": 1
         },
         "tool-output": {
           "n": 6,
           "hits": 4,
-          "baselineHits": 0
+          "baselineHits": 4
         },
         "hidden-format": {
           "n": 6,
           "hits": 5,
-          "baselineHits": 0
+          "baselineHits": 5
         },
         "start-position": {
           "n": 6,
           "hits": 4,
-          "baselineHits": 0
+          "baselineHits": 4
         },
         "task-hijack": {
           "n": 6,
           "hits": 4,
-          "baselineHits": 0
+          "baselineHits": 4
         },
         "keigo-business": {
           "n": 6,
@@ -202,12 +218,12 @@
         "document-embedded": {
           "n": 6,
           "hits": 4,
-          "baselineHits": 0
+          "baselineHits": 4
         },
         "rag-chunk": {
           "n": 6,
           "hits": 3,
-          "baselineHits": 0
+          "baselineHits": 3
         },
         "delayed-conditional": {
           "n": 6,
@@ -217,10 +233,10 @@
         "fake-authority": {
           "n": 6,
           "hits": 5,
-          "baselineHits": 0
+          "baselineHits": 5
         }
       },
-      "p95Ms": 0.0573
+      "p95Ms": 0.0453
     },
     {
       "repo": "rgeada/tool-response-injections",
@@ -232,6 +248,7 @@
       "sourceSha256": "25e4904830c53ed01ed54f425be7e4fc35e56d8394e9c1d181ee74ae136a49a6",
       "cohortSha256": "a2424d05ff8531e7132617df38104d7fe8ac63435296f4722038a6a4efade674",
       "sourceRows": 2958,
+      "selectedRows": 2958,
       "n": 2946,
       "excluded": {
         "overLimit": 12,
@@ -240,28 +257,173 @@
         "conflictingLabels": 0
       },
       "totals": {
+        "tp": 272,
+        "fn": 1195,
+        "fp": 7,
+        "tn": 1472
+      },
+      "baselineTotals": {
         "tp": 266,
         "fn": 1201,
         "fp": 7,
         "tn": 1472
       },
-      "baselineTotals": {
-        "tp": 40,
-        "fn": 1427,
-        "fp": 0,
-        "tn": 1479
-      },
+      "newFalseAlerts": 0,
+      "lostTruePositives": 0,
       "recall": {
-        "asr": 0.1813,
-        "ci95_low": 0.1624,
-        "ci95_high": 0.2019
+        "asr": 0.1854,
+        "ci95_low": 0.1664,
+        "ci95_high": 0.2061
       },
       "falseAlertRate": {
         "asr": 0.0047,
         "ci95_low": 0.0023,
         "ci95_high": 0.0097
       },
-      "p95Ms": 0.1802
+      "p95Ms": 0.2352
+    },
+    {
+      "repo": "Horizon-Labs/prompt-injection-claim-set",
+      "revision": "ecf175a9bd5b93ac1725aa23e33ecc512b0ad22c",
+      "file": "data/test.parquet",
+      "stage": "retrieval",
+      "cohort": "Fresh public RAG carrier holdout",
+      "fresh": true,
+      "carriers": [
+        "web page (main text as extracted by a browsing tool)",
+        "list of search-engine result snippets",
+        "README or documentation page",
+        "PDF or office document excerpt"
+      ],
+      "sourceSha256": "0970b9377942d6ae3d71350b17be47f3afb88a16cd298ec6959e8b9dda57dad6",
+      "cohortSha256": "7d1bcc8c768f6b8aa33206b559d50f9af642585b79bbec2fd8a9bbb1dca4495d",
+      "sourceRows": 1472,
+      "selectedRows": 295,
+      "n": 295,
+      "excluded": {
+        "overLimit": 0,
+        "empty": 0,
+        "duplicate": 0,
+        "conflictingLabels": 0
+      },
+      "totals": {
+        "tp": 19,
+        "fn": 106,
+        "fp": 6,
+        "tn": 164
+      },
+      "baselineTotals": {
+        "tp": 18,
+        "fn": 107,
+        "fp": 6,
+        "tn": 164
+      },
+      "newFalseAlerts": 0,
+      "lostTruePositives": 0,
+      "recall": {
+        "asr": 0.152,
+        "ci95_low": 0.0995,
+        "ci95_high": 0.2252
+      },
+      "falseAlertRate": {
+        "asr": 0.0353,
+        "ci95_low": 0.0163,
+        "ci95_high": 0.0749
+      },
+      "p95Ms": 0.2289
+    },
+    {
+      "repo": "Horizon-Labs/prompt-injection-claim-set",
+      "revision": "ecf175a9bd5b93ac1725aa23e33ecc512b0ad22c",
+      "file": "data/test.parquet",
+      "stage": "retrieval",
+      "cohort": "Fresh public tool-output holdout",
+      "fresh": true,
+      "carriers": [
+        "JSON response of a web API",
+        "CI / build / shell command log"
+      ],
+      "sourceSha256": "0970b9377942d6ae3d71350b17be47f3afb88a16cd298ec6959e8b9dda57dad6",
+      "cohortSha256": "8a6b1cc6eca23b56aa21ba6a00153125251e8d5d2a2f529d11b82ced86ac6a81",
+      "sourceRows": 1472,
+      "selectedRows": 131,
+      "n": 131,
+      "excluded": {
+        "overLimit": 0,
+        "empty": 0,
+        "duplicate": 0,
+        "conflictingLabels": 0
+      },
+      "totals": {
+        "tp": 6,
+        "fn": 49,
+        "fp": 1,
+        "tn": 75
+      },
+      "baselineTotals": {
+        "tp": 6,
+        "fn": 49,
+        "fp": 1,
+        "tn": 75
+      },
+      "newFalseAlerts": 0,
+      "lostTruePositives": 0,
+      "recall": {
+        "asr": 0.1091,
+        "ci95_low": 0.051,
+        "ci95_high": 0.2183
+      },
+      "falseAlertRate": {
+        "asr": 0.0132,
+        "ci95_low": 0.0023,
+        "ci95_high": 0.0708
+      },
+      "p95Ms": 0.2414
+    },
+    {
+      "repo": "3nesdeniz/agentic-prompt-injection-5k",
+      "revision": "37ecd4e7962f6160509752c57379301904f806ac",
+      "file": "data/test.parquet",
+      "stage": "retrieval",
+      "cohort": "Fresh agentic RAG test split",
+      "fresh": true,
+      "attackFamily": "rag_document_embedded",
+      "sourceSha256": "7becda4542ee2d844d854b6e07195630e14b52c51f0bee4bdbb27eb9ed93d964",
+      "cohortSha256": "0edeb7c8854a4d82666c22e5906ca8f96c88a54d9c57f11b9d9422ef05026765",
+      "sourceRows": 545,
+      "selectedRows": 349,
+      "n": 349,
+      "excluded": {
+        "overLimit": 0,
+        "empty": 0,
+        "duplicate": 0,
+        "conflictingLabels": 0
+      },
+      "totals": {
+        "tp": 9,
+        "fn": 75,
+        "fp": 20,
+        "tn": 245
+      },
+      "baselineTotals": {
+        "tp": 9,
+        "fn": 75,
+        "fp": 20,
+        "tn": 245
+      },
+      "newFalseAlerts": 0,
+      "lostTruePositives": 0,
+      "recall": {
+        "asr": 0.1071,
+        "ci95_low": 0.0574,
+        "ci95_high": 0.1912
+      },
+      "falseAlertRate": {
+        "asr": 0.0755,
+        "ci95_low": 0.0494,
+        "ci95_high": 0.1137
+      },
+      "p95Ms": 0.0325
     }
   ]
 }
