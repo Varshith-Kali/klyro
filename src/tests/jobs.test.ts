@@ -173,13 +173,14 @@ describe("B2: Durable SQLite Job Queue & State Machine Property Tests", () => {
     try {
       const q = new DurableJobQueue(db);
       q.registerHandler("hang", async (_job, ctx) => {
-        await new Promise<void>((resolve, reject) => {
+        await new Promise<void>(resolve => {
           const t = setTimeout(resolve, 5000);
           ctx.signal.addEventListener("abort", () => {
             clearTimeout(t);
-            reject(new Error("aborted"));
+            resolve();
           });
         });
+        return {late:true};
       });
 
       const { job } = q.enqueue({
@@ -192,6 +193,7 @@ describe("B2: Durable SQLite Job Queue & State Machine Property Tests", () => {
       const res = await q.processNext();
       expect(res?.job_id).toBe(job.job_id);
       expect(res?.state).toBe("timed_out");
+      expect(res?.result).toBeNull();
       expect(q.listDlq("t1").length).toBe(1);
     } finally {
       cleanup();
@@ -243,5 +245,38 @@ describe("B2: Durable SQLite Job Queue & State Machine Property Tests", () => {
     } finally {
       cleanup();
     }
+  });
+
+  it("finalizes orphaned cancellations and releases queue capacity on restart",()=>{
+    const {db,cleanup}=makeTempDb("recover-cancel");
+    try{
+      const queue=new DurableJobQueue(db,{maxGlobalConcurrency:1});
+      const {job}=queue.enqueue({tenant_id:"tenant-a",kind:"work",payload:{}});
+      queue.dequeueNext();
+      expect(queue.requestCancel(job.job_id,"tenant-a")?.state).toBe("cancelling");
+      expect(queue.requestCancel(job.job_id,"tenant-a")?.state).toBe("cancelling");
+      const next=queue.enqueue({tenant_id:"tenant-a",kind:"work",payload:{}}).job;
+      expect(queue.dequeueNext()).toBeNull();
+      expect(queue.recoverStalledJobs()).toBe(1);
+      expect(queue.getJob(job.job_id,"tenant-a")).toMatchObject({state:"failed",completed_at:expect.any(String)});
+      expect(queue.dequeueNext()?.job_id).toBe(next.job_id);
+    }finally{cleanup();}
+  });
+
+  it("waits for an interrupted handler to finish and preserves its retry budget",async()=>{
+    const {db,cleanup}=makeTempDb("shutdown-interruption");
+    try{
+      const queue=new DurableJobQueue(db);
+      queue.registerHandler("work",async(_job,ctx)=>{
+        await new Promise<void>(resolve=>ctx.signal.addEventListener("abort",()=>resolve(),{once:true}));
+        await new Promise(resolve=>setTimeout(resolve,35));
+        ctx.saveCheckpoint({stage:"cleanup_finished"});
+        return {late:true};
+      });
+      queue.enqueue({tenant_id:"tenant-a",kind:"work",payload:{},max_attempts:1});
+      const active=queue.processNext();
+      expect(await queue.shutdown(0)).toMatchObject({drained:true,active_remaining:0});
+      expect(await active).toMatchObject({state:"queued",attempts:0,result:null,checkpoint:{stage:"cleanup_finished"}});
+    }finally{cleanup();}
   });
 });

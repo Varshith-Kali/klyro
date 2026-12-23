@@ -51,6 +51,8 @@ Build the UI before starting the production server. First-run administrator clai
 
 The production entrypoint binds its listener before opening SQLite or recovering jobs. When the configured port is already occupied, it exits without touching the evidence database for that launch.
 
+Shutdown first lets active jobs finish, then interrupts and requeues remaining work after the drain window without spending a retry. The service waits for active handlers to finish cleanup before closing SQLite. Startup recovers interrupted work and finalizes pending cancellations left by a crash.
+
 To rehearse recovery with real model evidence on an isolated workstation, run `bun run test:instance -- --suite=none --hub-unified=<model@revision> --verify-recovery`. The drill snapshots the running staging database, restores it into a fresh file, then checks the AI SBOM content, original signatures and evidence chain. The export projection gets a fresh signature from the active runtime key after restart. Historical public keys are retained in SQLite so existing evidence signatures remain verifiable.
 
 Database backups use a consistent SQLite snapshot and are published to a fresh file after an integrity check. Runtime private signing keys live in memory. To restore a database backup into a new path:

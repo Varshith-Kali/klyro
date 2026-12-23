@@ -1,10 +1,12 @@
 import crypto from "node:crypto";
+import {setTimeout as delay} from "node:timers/promises";
 import type { DatabaseSync } from "node:sqlite";
 import { escapeLogControlChars, scrubSecrets } from "./scanner.ts";
 
 export type JobState = "queued" | "running" | "cancelling" | "done" | "failed" | "timed_out";
 
 export const TERMINAL_JOB_STATES: ReadonlySet<JobState> = new Set(["done", "failed", "timed_out"]);
+const shutdownInterruption = new Error("Job interrupted by service shutdown");
 
 const ALLOWED_TRANSITIONS: Record<JobState, ReadonlySet<JobState>> = {
   queued: new Set(["running", "cancelling", "failed"]),
@@ -220,6 +222,7 @@ export class DurableJobQueue {
       result?: unknown;
       next_run_at?: number;
       increment_attempts?: boolean;
+      refund_attempt?: boolean;
     } = {},
   ): JobRecord {
     const row = this.db.prepare("SELECT * FROM jobs WHERE job_id = ?").get(jobId) as RawJobRow | undefined;
@@ -228,7 +231,7 @@ export class DurableJobQueue {
       throw new Error(`Invalid job state transition: ${row.state} -> ${nextState}`);
     }
     const now = new Date().toISOString();
-    const attempts = patch.increment_attempts ? row.attempts + 1 : row.attempts;
+    const attempts = Math.max(0, row.attempts + Number(Boolean(patch.increment_attempts)) - Number(Boolean(patch.refund_attempt)));
     const startedAt = nextState === "running" ? row.started_at || now : row.started_at;
     const completedAt = TERMINAL_JOB_STATES.has(nextState) ? now : row.completed_at;
     const resultJson = patch.result !== undefined ? JSON.stringify(patch.result) : row.result_json;
@@ -259,7 +262,7 @@ export class DurableJobQueue {
   requestCancel(jobId: string, tenantId: string): JobRecord | null {
     const job = this.getJob(jobId, tenantId);
     if (!job) return null;
-    if (TERMINAL_JOB_STATES.has(job.state)) return job;
+    if (TERMINAL_JOB_STATES.has(job.state) || job.state === "cancelling") return job;
     const updated = this.transitionState(jobId, "cancelling", { error_message: "Cancellation requested by operator" });
     const controller = this.activeControllers.get(jobId);
     if (controller) {
@@ -343,6 +346,7 @@ export class DurableJobQueue {
     this.activeControllers.set(job.job_id, controller);
     let timedOut = false;
     const timer = setTimeout(() => {
+      if (controller.signal.aborted) return;
       timedOut = true;
       controller.abort();
     }, job.timeout_ms);
@@ -357,6 +361,7 @@ export class DurableJobQueue {
         signal: controller.signal,
       });
 
+      controller.signal.throwIfAborted();
       const current = this.getJob(job.job_id, job.tenant_id);
       if (current?.state === "cancelling") {
         return this.transitionState(job.job_id, "failed", { error_message: "Job cancelled during execution" });
@@ -364,6 +369,15 @@ export class DurableJobQueue {
       return this.transitionState(job.job_id, "done", { result, error_message: null });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      if (controller.signal.reason === shutdownInterruption) {
+        const current = this.getJob(job.job_id, job.tenant_id);
+        if (current?.state === "cancelling") return this.transitionState(job.job_id, "failed", { error_message: "Cancelled" });
+        return this.transitionState(job.job_id, "queued", {
+          error_message: shutdownInterruption.message,
+          next_run_at: Date.now(),
+          refund_attempt: true,
+        });
+      }
       if (timedOut) {
         const timed = this.transitionState(job.job_id, "timed_out", {
           error_message: `Job exceeded timeout (${job.timeout_ms} ms)`,
@@ -391,15 +405,19 @@ export class DurableJobQueue {
     }
   }
 
-  /**
-   * Recover orphaned 'running' jobs left over after a crash/restart so resumable scans continue cleanly.
-   */
+  /** Recover running work and finalize pending cancellations after a restart. */
   recoverStalledJobs(): number {
+    const now = new Date().toISOString();
     const res = this.db
       .prepare(
-        "UPDATE jobs SET state = 'queued', next_run_at = ?, updated_at = ? WHERE state = 'running'",
+        `UPDATE jobs SET
+          next_run_at = CASE WHEN state = 'running' THEN ? ELSE next_run_at END,
+          completed_at = CASE WHEN state = 'cancelling' THEN ? ELSE completed_at END,
+          error_message = CASE WHEN state = 'cancelling' THEN 'Cancelled before service restart' ELSE error_message END,
+          state = CASE WHEN state = 'running' THEN 'queued' ELSE 'failed' END,
+          updated_at = ? WHERE state IN ('running', 'cancelling')`,
       )
-      .run(Date.now(), new Date().toISOString());
+      .run(Date.now(), now, now);
     return Number(res.changes || 0);
   }
 
@@ -407,12 +425,15 @@ export class DurableJobQueue {
     this.shuttingDown = true;
     const deadline = Date.now() + drainTimeoutMs;
     while (this.activeControllers.size > 0 && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 25));
+      await delay(25);
     }
     for (const [, ctrl] of this.activeControllers) {
-      ctrl.abort();
+      ctrl.abort(shutdownInterruption);
     }
-    return { drained: this.activeControllers.size === 0, active_remaining: this.activeControllers.size };
+    // Handlers may still be flushing checkpoints or closing transport streams.
+    // The application owns the database and closes it only after this settles.
+    while (this.activeControllers.size > 0) await delay(25);
+    return { drained: true, active_remaining: 0 };
   }
 
   getQueueDepth(tenantId?: string): Record<JobState, number> & { dlq: number } {
