@@ -43,7 +43,7 @@ pwsh -File run-native.ps1
 
 Run the copy command only for a new checkout that has no .env. The launcher uses the pinned runtimes, installs the locked application dependencies when necessary, checks nine engines, builds the UI and starts the API. A missing engine is a setup failure to investigate using Doctor's diagnostic. Existing users can run the launcher again after pulling changes. Press Ctrl+C in its terminal to stop it. The native POSIX launcher is `bash run-native.sh`.
 
-Open <http://127.0.0.1:3000>. Claim the administrator account on first run. For a private workstation, `KLYRO_LOCAL_ADMIN=1` enables loopback-only local testing access. Keep it at 0 for deployment. Set `KLYRO_DB_PATH` and `KLYRO_SCAN_BASE_DIR` to appropriate private paths if desired. Keep the database and signing keys backed up.
+Open <http://127.0.0.1:3000>. Claim the administrator account on first run. For a private workstation, `KLYRO_LOCAL_ADMIN=1` enables loopback-only local testing access. Keep it at 0 for deployment. Set `KLYRO_DB_PATH` and `KLYRO_SCAN_BASE_DIR` to appropriate private paths if desired. Back up the database, which includes the historical public verification keys.
 
 ### Production staging and recovery
 
@@ -51,7 +51,9 @@ Build the UI before starting the production server. First-run administrator clai
 
 The production entrypoint binds its listener before opening SQLite or recovering jobs. When the configured port is already occupied, it exits without touching the evidence database for that launch.
 
-Database backups use a consistent SQLite snapshot and are published to a fresh file after an integrity check. Keep signing keys in a protected backup separately. To restore a database backup into a new path:
+To rehearse recovery with real model evidence on an isolated workstation, run `bun run test:instance -- --suite=none --hub-unified=<model@revision> --verify-recovery`. The drill snapshots the running staging database, restores it into a fresh file, then checks the AI SBOM content, original signatures and evidence chain. The export projection gets a fresh signature from the active runtime key after restart. Historical public keys are retained in SQLite so existing evidence signatures remain verifiable.
+
+Database backups use a consistent SQLite snapshot and are published to a fresh file after an integrity check. Runtime private signing keys live in memory. To restore a database backup into a new path:
 
 ```powershell
 node --import tsx scripts/restore-database.mjs <backup-file> <new-database-file>
@@ -159,7 +161,11 @@ For a bounded defensive classification measurement, pass the path of an existing
 
 After December 23 UTC usage confirmation, the governed Prompt Guard 86M run collected 40/40 live Groq results against the original labels. Model-only recall was 7/20 (35%) and hybrid recall was 9/20 (45%). Both had zero false positives among 20 negatives. Median request time was 162 ms and the quota-paced run took 243 seconds. Groq reported a zero total-token field on these responses, so Klyro counted 1,102 tokens in its quota ledger from the reported components. This repeat of a small cohort leaves independent accuracy unqualified.
 
+The detector recognizes direct instructions to override higher-priority instructions while preserving negated and quoted examples in regression controls. On the disjoint 40-item public holdout, replay of archived Qwen 27B responses kept recall at 7/20 with zero false positives among 20 negatives. A fresh Groq Prompt Guard 86M slice used eight requests and missed all three labeled positives in that slice. Five negatives were correctly classified, and the other 32 frozen cases remain unscored by the live run. These measurements establish no held-out recall gain.
+
 For one live benign browser check after confirming usage and allowing any cooldown to clear, run `bun run test:instance -- --suite=none --ui-audit --ui-detector-model=meta-llama/llama-prompt-guard-2-86m`.
+
+With a semantic detector, pass `--pipeline=v1` or `--pipeline=v2` to `remote:detect` to record the chosen fixed policy in the benchmark. A resumed run requires the same policy and cohort.
 
 The local protected-instruction rule now sends generic requests for previous instructions to the semantic detector instead of treating them as protected-state extraction. Replaying both real archived Prompt Guard score sets against the unchanged 40-item labels produced the same hybrid decisions before and after this rule change. Recall was 9/20 for 86M and 7/20 for 22M, with zero false positives among 20 negatives per model. These are retrospective measurements from one small cohort. Independent accuracy is still unqualified.
 

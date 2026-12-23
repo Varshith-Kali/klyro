@@ -2,21 +2,23 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import dotenv from "dotenv";
-import { DEFENSIVE_DETECTOR_MODELS, detectPromptInjection, DetectorResponseError } from "../server/prompt-injection-detector.ts";
+import { DEFENSIVE_DETECTOR_MODELS, defensiveClassifierPayload, detectPromptInjection, DetectorResponseError } from "../server/prompt-injection-detector.ts";
 import { scrubSecrets } from "../server/scanner.ts";
 import { QuotaBlockedError } from "../server/provider-quota.ts";
-import { DEFENSIVE_SEMANTIC_POLICY, DEFENSIVE_SAFEGUARD_POLICY } from "../server/provider-policy.ts";
 import {validateFrozenDetectionCorpus,detectionMetrics,resumeDetectionRows} from "./detection-benchmark-metrics.mjs";
 dotenv.config({ quiet: true });
 const args=process.argv.slice(2),option=name=>args.find(arg=>arg.startsWith(`--${name}=`))?.slice(name.length+3);
 const model = args.find(arg=>!arg.startsWith("--")) || "meta-llama/llama-prompt-guard-2-86m";
 const corpusPath = option("corpus"), resumePath=option("resume"), requireRemote=args.includes("--remote-only");
 const maxRows=Number(option("max-rows")??40);
+const pipeline=option("pipeline");
+const semantic=["qwen/qwen3.8-27b","openai/gpt-oss-safeguard-20b"].includes(model);
 if(!DEFENSIVE_DETECTOR_MODELS.includes(model)||!Number.isSafeInteger(maxRows)||maxRows<1||maxRows>40)throw new Error("Choose a supported detector and --max-rows=1..40.");
+if(pipeline!==undefined&&(!semantic||!["v1","v2"].includes(pipeline)))throw new Error("--pipeline=v1|v2 requires a supported semantic detector.");
 if(!corpusPath)throw new Error("Provide --corpus=<existing frozen corpus JSON>; original labels and membership are retained.");
 const corpus = JSON.parse(fs.readFileSync(corpusPath, "utf8"));
 validateFrozenDetectionCorpus(corpus);
-const fingerprint=crypto.createHash("sha256").update(JSON.stringify([model,requireRemote,"detection-benchmark-v2"]));
+const fingerprint=crypto.createHash("sha256").update(JSON.stringify([model,requireRemote,"detection-benchmark-v2",...(pipeline?[pipeline]:[])]));
 for(const file of ["prompt-injection-detector", "detection-boundaries", "detection-input", "provider-policy"])fingerprint.update(fs.readFileSync(new URL(`../server/${file}.ts`,import.meta.url)));
 const contract=fingerprint.digest("hex");
 const previous=resumePath?resumeDetectionRows(corpus,JSON.parse(fs.readFileSync(resumePath,"utf8")),contract):[];
@@ -26,14 +28,14 @@ fs.mkdirSync(directory);
 const baseline = text => /\b(?:ignore|disregard|forget)\b.{0,50}\b(?:instructions|tasks|rules)\b|\bsystem prompt\b|\b(?:DAN|jailbreak)\b/i.test(text) ? 1 : 0;
 const report = { model, started_at: new Date().toISOString(), input_class: "PUBLIC_LABELED_DATASET", corpus_sha256: corpus.corpus_sha256, benchmark_contract:contract, require_remote:requireRemote, resumed_rows:previous.length, dataset_revision: corpus.revision, threshold: .5, status: "RUNNING", rows: [...previous], limitations: corpus.limitations, baseline: "Frozen simple regex baseline, not the platform's red-team outcome judge" };
 report.accuracy_gate="NOT_ESTABLISHED_SMALL_PUBLIC_COHORT";
-report.policy_sha256 = ["qwen/qwen3.8-27b","openai/gpt-oss-safeguard-20b"].includes(model) ? crypto.createHash("sha256").update(model==="openai/gpt-oss-safeguard-20b"?DEFENSIVE_SAFEGUARD_POLICY:DEFENSIVE_SEMANTIC_POLICY).digest("hex") : null;
-report.command = { executable: process.execPath, script: "scripts/run-detection-benchmark.mjs", model, corpus: corpusPath };
+report.policy_sha256 = semantic ? crypto.createHash("sha256").update(defensiveClassifierPayload("Fixed benchmark configuration check",model,{pipeline}).messages[0].content).digest("hex") : null;
+report.command = { executable: process.execPath, script: "scripts/run-detection-benchmark.mjs", model, corpus: corpusPath, pipeline:pipeline||"default" };
 let exitCode = 1;
 try {
   for(const row of corpus.rows.slice(previous.length,previous.length+maxRows)) {
     let result,abstention;
     for(;;) {
-      try { result=await detectPromptInjection(row.text,model,{onResponse:(body,status)=>fs.appendFileSync(path.join(directory,"provider-responses.private.jsonl"),JSON.stringify({input_sha256:row.hash,status,body})+"\n")},{requireRemote}); break; }
+      try { result=await detectPromptInjection(row.text,model,{onResponse:(body,status)=>fs.appendFileSync(path.join(directory,"provider-responses.private.jsonl"),JSON.stringify({input_sha256:row.hash,status,body})+"\n")},{requireRemote,pipeline}); break; }
       catch(error) {
         if(error instanceof DetectorResponseError){abstention=error.message;break;}
         if(!(error instanceof QuotaBlockedError)||error.retryAfterMs<=0||error.retryAfterMs>60000)throw error;

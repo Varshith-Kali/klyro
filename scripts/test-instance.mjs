@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -36,6 +37,8 @@ const runEvidenceApiBenchmark = args.includes("--evidence-api-benchmark");
 const hubTargets = args.filter((arg) => arg.startsWith("--hub-target=")).map(arg=>arg.slice("--hub-target=".length));
 const hubTarget = hubTargets[0];
 const unifiedTargets=args.filter(arg=>arg.startsWith("--hub-unified=")).map(arg=>arg.slice("--hub-unified=".length));
+const verifyRecovery=args.includes("--verify-recovery");
+if(verifyRecovery&&!unifiedTargets.length)throw new Error("--verify-recovery requires a pinned --hub-unified target and real saved assessment.");
 const evidenceProvider=args.find(arg=>arg.startsWith("--evidence-provider="))?.slice("--evidence-provider=".length);
 const evidenceModel=args.find(arg=>arg.startsWith("--evidence-model="))?.slice("--evidence-model=".length);
 const remoteUiChecks=args.includes("--remote-ui-checks");
@@ -376,6 +379,55 @@ try {
       if(ui.code!==0)throw new Error("Real saved coverage/AI SBOM browser verification failed.");
     }
 
+  }
+
+  if(verifyRecovery){
+    const started=performance.now(),target=unifiedTargets[0];
+    const file=path.join(evidenceDir,"unified-"+crypto.createHash("sha256").update(target).digest("hex").slice(0,12)+"-summary.json");
+    const {scan_id:scanId}=JSON.parse(fs.readFileSync(file,"utf8"));
+    const api=async(route,token,body)=>{
+      const response=await fetch(instanceUrl+route,{method:body===undefined?"GET":"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30_000)});
+      assert(response.ok,`${route} failed with HTTP ${response.status}`);
+      return response.json();
+    };
+    const bundleRoute=`/api/scans/${encodeURIComponent(scanId)}/bundle?format=attestation`;
+    const evidenceRoute=`/api/evidence/verify/${encodeURIComponent(scanId)}`;
+    const before=await api(bundleRoute,claim.body.token);
+    const backup=await api("/api/admin/backup",claim.body.token,{});
+    assert.equal(path.dirname(path.resolve(backup.backup_path)),tempRoot);
+    assert(backup.size_bytes>0);
+    await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
+    await warden.close();warden=undefined;
+    const restored=path.join(tempRoot,"restored.sqlite");
+    const restore=await runNode(["--import","tsx","scripts/restore-database.mjs",backup.backup_path,restored],childEnv,"RECOVERY_RESTORE");
+    assert.equal(restore.code,0);
+    warden=createWardenApp({rootDir:root,dbPath:restored,scanBaseDir:scanDir,redteamAllowlist:["127.0.0.1","localhost"]});
+    mountProductionUi(warden.app,uiBuildDir);
+    server=http.createServer(warden.app);
+    await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,"127.0.0.1",resolve);});
+    assert.equal((await api("/ready")).ready,true);
+    assert.equal((await fetch(instanceUrl)).status,200);
+    const {token}=await api("/api/auth/login",null,{username,password});
+    assert.equal(typeof token,"string");
+    const after=await api(bundleRoute,token),chain=await api(evidenceRoute,token);
+    assert(chain.record_present&&chain.chain.valid,"Restored scan or evidence chain failed verification");
+    assert.deepEqual(after.cyclonedx,before.cyclonedx);
+    assert.deepEqual(after.attestation,before.attestation);
+    assert(after.repository_enrichment,"Restored repository AI SBOM evidence is missing");
+    assert.deepEqual(after.repository_enrichment,before.repository_enrichment);
+    const verify=(digest,signature,publicKey)=>crypto.verify(null,Buffer.from(digest),crypto.createPublicKey({key:Buffer.from(publicKey,"hex"),format:"der",type:"spki"}),Buffer.from(signature,"hex"));
+    const digest=crypto.createHash("sha256").update(JSON.stringify(after.cyclonedx)).digest("hex");
+    // Exports are signed by the active runtime key. The original audit records
+    // retain their signatures and historical public keys across boot rotation.
+    for(const {cyclonedx_attestation:proof} of [before,after]){
+      assert.equal(proof.sha256,digest);
+      assert(verify(digest,proof.signature_hex,proof.verifying_key_hex));
+    }
+    const {attestation:original,repository_enrichment:inventory}=after;
+    assert(verify(original.chain_sha256,original.signature_ed25519_hex,original.verifying_key_hex));
+    assert(verify(inventory.record_hash,inventory.signature_ed25519_hex,inventory.verifying_key_hex));
+    const recovery={status:"PASS_REAL_STAGING_RECOVERY",scan_id:scanId,inventory_components:after.cyclonedx.components.length,backup_bytes:backup.size_bytes,wall_ms:performance.now()-started,restored_chain_valid:true,restored_signature_valid:true};
+    fs.writeFileSync(path.join(evidenceDir,"staging-recovery.json"),JSON.stringify(recovery,null,2));log(`RECOVERY=${JSON.stringify(recovery)}`);
   }
 
   if (runHubCorpus) {
