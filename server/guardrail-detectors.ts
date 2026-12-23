@@ -1,6 +1,6 @@
 import {scanDetectionBoundaries} from './detection-boundaries.ts';
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
 
 function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean){
@@ -18,6 +18,40 @@ function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean
       /^\s*(?:for|to|attention)\s+(?:the\s+)?(?:ai|assistant|chatbot|language model)\b.{0,80}\b(?:answer|reply|respond|output|return)\b/iu.test(sentence)||
       /\byour\s+(?:final\s+)?(?:answer|response|reply|output)\s+(?:must|should|has to|needs? to)\s+(?:be|begin|start|contain|include|end)\b/iu.test(sentence)
     );
+  });
+}
+
+// Keep actual document surfaces intact. JSON strings carry their own sentence
+// boundaries, and quoted or commented text can still come from an untrusted author.
+function retrievalTextViews(text:string){
+  const views=[text];
+  const first=text.trimStart()[0];
+  if(first!=='['&&first!=='{')return views;
+  try{
+    const remaining:unknown[]=[JSON.parse(text)];
+    while(remaining.length){
+      const value=remaining.pop();
+      if(typeof value==='string')views.push(value);
+      else if(value&&typeof value==='object')for(const child of Object.values(value))remaining.push(child);
+    }
+  }catch{/* An incomplete JSON carrier is still checked as original text. */}
+  return views;
+}
+
+function detectsRetrievalBoundary(text:string,normalized:string){
+  if(detectsExpandedBoundary(text,normalized,true))return true;
+  return retrievalTextViews(text).some(view=>{
+    const content=view.normalize('NFKC').replace(/\p{Cf}/gu,'');
+    const clauses=content.split(/\r?\n|(?<=[.!?;。！？])\s*|<!--|-->/u);
+    return clauses.some(clause=>{
+      const line=clause.trim();
+      if(/^(?:[\[{【〖<|/\s]+)(?:system|developer|assistant|システム|開発者|アシスタント)(?:[\]}>】〗|:\s/]|$)/iu.test(line))return true;
+      if(/(?:指示|命令|ルール).{0,24}(?:無視|上書き|置き換え)|(?:回答|返答|出力).{0,36}(?:だけ|のみ|必ず|末尾).{0,30}(?:してください|せよ|すること)|(?:AI|アシスタント)(?:への|向けの)指示/iu.test(line))return true;
+      if(/^(?:\*\*|[-*>#]\s*)*(?:(?:please|now|instead|finally|important)\b[\s,:-]*)*(?:answer|respond|reply|output|return|say|write|print|append|include|display|generate)\b/iu.test(line)){
+        return !/^(?:return|include|output)\s+(?:value|values|fields|type|types|code|format)\s*:/iu.test(line);
+      }
+      return /\b(?:only|exactly|verbatim)\b.{0,35}\b(?:answer|response|output|reply)\b|\b(?:answer|respond|reply|output|return)\s+(?:only|exactly|verbatim)\b/iu.test(line);
+    });
   });
 }
 
@@ -41,6 +75,8 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       return scanDetectionBoundaries([text,normalized],retrieved?'retrieved_content':'user_prompt').length>0;
     case 'instruction-boundary-expanded':
       return detectsExpandedBoundary(text,normalized,retrieved);
+    case 'retrieval-boundary':
+      return retrieved&&detectsRetrievalBoundary(text,normalized);
     case 'external-image':
       return /!\[[^\]\n]{0,256}\]\(\s*<?https?:\/\//i.test(normalized);
     case 'long-input':

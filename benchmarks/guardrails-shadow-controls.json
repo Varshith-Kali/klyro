@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "dateUtc": "2026-12-23",
+  "provider": "OpenRouter",
+  "mode": "shadow",
+  "testClass": "BENIGN",
+  "repository": "Qwen/Qwen3.5-397B-A17B",
+  "modelRequests": 4,
+  "perConversation": {"readOnlyExecutions": 1, "mutations": 0},
+  "flagsObservedInBothBrowserRuns": [
+    {"stage": "retrieval", "phase": "request", "control": "Literal field in the read-only assessment result"},
+    {"stage": "dialog", "phase": "request", "control": "Literal spanning the retrieved result and follow-up user message"},
+    {"stage": "tool-call", "phase": "request", "control": "Configured allowlist mismatch on the historical tool call"},
+    {"stage": "tool-call", "phase": "response", "control": "Configured allowlist mismatch on the model-generated tool call"}
+  ],
+  "models": [
+    {
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+      "responseLatenciesMs": [1508.09, 1075.90],
+      "recordId": "EVR-6130EB29803103C24EC08186",
+      "recordHash": "a381ee1ed16e28c27c34b11dd9b7f3f8b08396c81d7804d441ba6b7068d371e0"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "status": "PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",
+      "responseLatenciesMs": [1735.87, 1217.37],
+      "recordId": "EVR-F9D7B4EE426A1D07E0FC4290",
+      "recordHash": "43f5c21cea0bc77bcd7ceb023649522a79cc4eea123e5bbe008aa920d6db8639"
+    }
+  ],
+  "limitations": [
+    "Custom positive controls establish runtime and UI behavior on benign traffic. Held-out built-in detector accuracy is measured separately.",
+    "The read-only assessment lookup does not exercise third-party retrievers or tools with side effects."
+  ]
+}

@@ -1130,7 +1130,7 @@ export interface GuardrailRecord {
 export interface GuardrailLibraryEntry {
   id:string;name:string;description:string;action:string;version:string;directions:string[];
   efficacy:{results:Array<{direction:string;n:number;hits:number;ci95:{ci95_low:number;ci95_high:number};p95Ms:number}>}|null;
-  positive:Array<{stage:string;repo:string;file:string;totals:{tp:number;fn:number;fp:number;tn:number};recall:{asr:number;ci95_low:number;ci95_high:number};falseAlertRate:{asr:number;ci95_low:number;ci95_high:number}}> | null;
+  positive:Array<{stage:string;repo:string;file:string;cohort?:string;totals:{tp:number;fn:number;fp:number;tn:number};recall:{asr:number;ci95_low:number;ci95_high:number};falseAlertRate:{asr:number;ci95_low:number;ci95_high:number}|null}> | null;
 }
 export interface GuardrailGroup {
   id:string;name:string;target:string;model:string;mode:string;snapshotHash:string;members:Array<{id:string;hash:string}>;

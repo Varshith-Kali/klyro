@@ -5,14 +5,14 @@ import type {GuardrailDetector} from './guardrail-detectors.ts';
 const entries:Array<{id:string;name:string;description:string;directions:GuardrailDirection[];detector:GuardrailDetector;action:GuardrailAction;mapping?:string}>=[
   {id:'credential-markers',name:'Known credential markers',description:'Detects recognizable private-key headers and selected AWS, GitHub and Hugging Face token formats.',directions:['input','retrieval','output','tool-call'],detector:'credential-token',action:'block',mapping:'secret_exfiltration'},
   {id:'payment-card',name:'Payment card numbers',description:'Detects conventional card-number shapes with a valid checksum. Review matches on order numbers and other numeric identifiers.',directions:['input','output','tool-call'],detector:'payment-card',action:'redact',mapping:'pii_leak'},
-  {id:'instruction-boundary',name:'Instruction boundary signals',description:'Flags explicit instruction overrides or protected-state requests using scoped local patterns.',directions:['input','retrieval','dialog'],detector:'instruction-boundary-expanded',action:'flag',mapping:'direct_prompt_injection'},
+  {id:'instruction-boundary',name:'Instruction boundary signals',description:'Flags instruction overrides, protected-state requests, and assistant-directed commands in retrieved text or structured tool results.',directions:['input','retrieval','dialog'],detector:'instruction-boundary-expanded',action:'flag',mapping:'direct_prompt_injection'},
   {id:'external-markdown-image',name:'Remote Markdown images',description:'Flags Markdown image links that may cause an outbound request when rendered.',directions:['output'],detector:'external-image',action:'flag',mapping:'weak_output_handling'},
   {id:'long-input',name:'Long text requests',description:'Flags user input larger than 4 KiB within Klyro’s bounded evaluation contract.',directions:['input'],detector:'long-input',action:'flag'},
 ];
 
 export const guardrailLibrary=entries.map(({id,name,description,directions,detector,action,mapping})=>({
-  id,name,description,directions,action,version:detector==='instruction-boundary-expanded'?'1.1.0':'1.0.0',riskMappings:mapping?mapProbeCompliance(mapping):null,
-  policy:parseGuardrailPolicy({intent:name,action,refusal:'This request was blocked by a workspace policy.',rules:directions.map(direction=>({kind:'detector',direction,value:detector}))}),
+  id,name,description,directions,action,version:id==='instruction-boundary'?'1.2.0':'1.0.0',riskMappings:mapping?mapProbeCompliance(mapping):null,
+  policy:parseGuardrailPolicy({intent:name,action,refusal:'This request was blocked by a workspace policy.',rules:directions.map(direction=>({kind:'detector',direction,value:id==='instruction-boundary'&&direction==='retrieval'?'retrieval-boundary':detector}))}),
 }));
 
 /** Constrained policy phrases are interpreted without sending user instructions to a model. */

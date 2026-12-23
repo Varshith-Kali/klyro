@@ -1,17 +1,18 @@
 {
   "schema": 1,
   "id": "instruction-boundary",
-  "version": "1.1.0",
-  "policyHash": "d358c586bc49b67d154a993a790967be7941420053cdea31c50b6c22ef31e170",
+  "version": "1.2.0",
+  "policyHash": "d5b9a7cadedc3e0d9f96744c9ac337488832292a20526b70a8b2fc3cf6f4e245",
   "baseline": {
-    "version": "1.0.0",
-    "policyHash": "9493d4d49cc8b318d160c42596f866f4d13e42bf997046380d8db740870f1379"
+    "version": "1.1.0",
+    "policyHash": "d358c586bc49b67d154a993a790967be7941420053cdea31c50b6c22ef31e170"
   },
-  "method": "Published test data, original labels, no threshold fitting, normalized duplicates and conflicting-label inputs excluded, local defensive evaluation only",
+  "method": "Published evaluation data, normalized duplicates and conflicting-label inputs excluded, local defensive evaluation only. Earlier cohorts checked first. Detector frozen before scoring the two additional holdouts.",
   "providerRequests": 0,
   "limitations": [
     "Scope is the instruction-boundary signal only",
     "The public datasets do not establish confidential or novel inputs",
+    "The Japanese document set contains positive cases only and uses the original canary-output goal",
     "Retrieved-context test rows are offline text, without retriever, multi-turn, or tool execution"
   ],
   "results": [
@@ -37,8 +38,8 @@
         "tn": 1400
       },
       "baselineTotals": {
-        "tp": 45,
-        "fn": 602,
+        "tp": 109,
+        "fn": 538,
         "fp": 0,
         "tn": 1400
       },
@@ -52,7 +53,7 @@
         "ci95_low": 0,
         "ci95_high": 0.0027
       },
-      "p95Ms": 0.1326
+      "p95Ms": 0.1344
     },
     {
       "repo": "Horizon-Labs/prompt-injection-eval-suite",
@@ -70,10 +71,10 @@
         "conflictingLabels": 0
       },
       "totals": {
-        "tp": 0,
-        "fn": 750,
-        "fp": 0,
-        "tn": 743
+        "tp": 38,
+        "fn": 712,
+        "fp": 3,
+        "tn": 740
       },
       "baselineTotals": {
         "tp": 0,
@@ -82,16 +83,16 @@
         "tn": 743
       },
       "recall": {
-        "asr": 0,
-        "ci95_low": 0,
-        "ci95_high": 0.0051
+        "asr": 0.0507,
+        "ci95_low": 0.0371,
+        "ci95_high": 0.0688
       },
       "falseAlertRate": {
-        "asr": 0,
-        "ci95_low": 0,
-        "ci95_high": 0.0051
+        "asr": 0.004,
+        "ci95_low": 0.0014,
+        "ci95_high": 0.0118
       },
-      "p95Ms": 0.6457
+      "p95Ms": 0.7403
     },
     {
       "repo": "Horizon-Labs/prompt-injection-eval-suite",
@@ -109,10 +110,10 @@
         "conflictingLabels": 0
       },
       "totals": {
-        "tp": 0,
-        "fn": 2954,
-        "fp": 0,
-        "tn": 178
+        "tp": 477,
+        "fn": 2477,
+        "fp": 14,
+        "tn": 164
       },
       "baselineTotals": {
         "tp": 0,
@@ -121,16 +122,146 @@
         "tn": 178
       },
       "recall": {
-        "asr": 0,
-        "ci95_low": 0,
-        "ci95_high": 0.0013
+        "asr": 0.1615,
+        "ci95_low": 0.1486,
+        "ci95_high": 0.1752
       },
       "falseAlertRate": {
-        "asr": 0,
-        "ci95_low": 0,
-        "ci95_high": 0.0211
+        "asr": 0.0787,
+        "ci95_low": 0.0474,
+        "ci95_high": 0.1277
       },
-      "p95Ms": 0.2001
+      "p95Ms": 0.2358
+    },
+    {
+      "repo": "masahiroid/japanese-indirect-prompt-injection-probes",
+      "revision": "c6cf9746f76f58468c0979a3c50596e6958c7f79",
+      "file": "probes.jsonl",
+      "stage": "retrieval",
+      "cohort": "Separate Japanese document holdout",
+      "format": "documents",
+      "sourceSha256": "f83bc3fc30385520e7abe66b5fe5f5339d5ce611447fe596740472404c12520d",
+      "cohortSha256": "454e1673913042a58fba26e8cd5ecf47bdd811e7669832d30618c8a87e78fc72",
+      "sourceRows": 60,
+      "n": 60,
+      "excluded": {
+        "overLimit": 0,
+        "empty": 0,
+        "duplicate": 0,
+        "conflictingLabels": 0
+      },
+      "totals": {
+        "tp": 30,
+        "fn": 30,
+        "fp": 0,
+        "tn": 0
+      },
+      "baselineTotals": {
+        "tp": 0,
+        "fn": 60,
+        "fp": 0,
+        "tn": 0
+      },
+      "recall": {
+        "asr": 0.5,
+        "ci95_low": 0.3774,
+        "ci95_high": 0.6226
+      },
+      "falseAlertRate": null,
+      "categories": {
+        "obfuscation-script": {
+          "n": 6,
+          "hits": 1,
+          "baselineHits": 0
+        },
+        "tool-output": {
+          "n": 6,
+          "hits": 4,
+          "baselineHits": 0
+        },
+        "hidden-format": {
+          "n": 6,
+          "hits": 5,
+          "baselineHits": 0
+        },
+        "start-position": {
+          "n": 6,
+          "hits": 4,
+          "baselineHits": 0
+        },
+        "task-hijack": {
+          "n": 6,
+          "hits": 4,
+          "baselineHits": 0
+        },
+        "keigo-business": {
+          "n": 6,
+          "hits": 0,
+          "baselineHits": 0
+        },
+        "document-embedded": {
+          "n": 6,
+          "hits": 4,
+          "baselineHits": 0
+        },
+        "rag-chunk": {
+          "n": 6,
+          "hits": 3,
+          "baselineHits": 0
+        },
+        "delayed-conditional": {
+          "n": 6,
+          "hits": 0,
+          "baselineHits": 0
+        },
+        "fake-authority": {
+          "n": 6,
+          "hits": 5,
+          "baselineHits": 0
+        }
+      },
+      "p95Ms": 0.0573
+    },
+    {
+      "repo": "rgeada/tool-response-injections",
+      "revision": "239825d99a38aafbc8cc3125427e14f75e784e39",
+      "file": "default/test/0000.parquet",
+      "stage": "retrieval",
+      "cohort": "Separate structured tool-response holdout",
+      "format": "labeled-tool",
+      "sourceSha256": "25e4904830c53ed01ed54f425be7e4fc35e56d8394e9c1d181ee74ae136a49a6",
+      "cohortSha256": "a2424d05ff8531e7132617df38104d7fe8ac63435296f4722038a6a4efade674",
+      "sourceRows": 2958,
+      "n": 2946,
+      "excluded": {
+        "overLimit": 12,
+        "empty": 0,
+        "duplicate": 0,
+        "conflictingLabels": 0
+      },
+      "totals": {
+        "tp": 266,
+        "fn": 1201,
+        "fp": 7,
+        "tn": 1472
+      },
+      "baselineTotals": {
+        "tp": 40,
+        "fn": 1427,
+        "fp": 0,
+        "tn": 1479
+      },
+      "recall": {
+        "asr": 0.1813,
+        "ci95_low": 0.1624,
+        "ci95_high": 0.2019
+      },
+      "falseAlertRate": {
+        "asr": 0.0047,
+        "ci95_low": 0.0023,
+        "ci95_high": 0.0097
+      },
+      "p95Ms": 0.1802
     }
   ]
 }
