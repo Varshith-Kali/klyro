@@ -154,9 +154,14 @@ function ladderFromFindings(findings: TieredScanFinding[], fallback: SeverityLad
 /**
  * 2.2a — SafeTensors sharded index audit (missing, extra, inconsistent shards across any count)
  */
+export interface TensorNameInventory {count:number;sha256:string;names?:ReadonlySet<string>}
+export function tensorNameInventory(names:string[],retainNames=false):TensorNameInventory{
+  return {count:names.length,sha256:crypto.createHash('sha256').update(JSON.stringify([...names].sort())).digest('hex'),...(retainNames?{names:new Set(names)}:{})};
+}
 export function auditSafeTensorsShardIndex(
   indexJsonText: string,
   presentShards: string[],
+  headerInventories?:Map<string,TensorNameInventory>,
 ): {
   valid: boolean;
   referenced_shards: string[];
@@ -164,6 +169,7 @@ export function auditSafeTensorsShardIndex(
   extra_shards: string[];
   inconsistent_paths: string[];
   findings: TieredScanFinding[];
+  tensor_mapping?:{status:'MATCHED'|'MISMATCHED'|'PARTIAL';referenced_tensors:number;checked_tensors:number;checked_shards:number;mismatched_shards:string[];unverified_shards:string[];extra_tensors:number};
 } {
   const findings: TieredScanFinding[] = [];
   let parsed: { weight_map?: Record<string, unknown> };
@@ -188,7 +194,7 @@ export function auditSafeTensorsShardIndex(
   }
 
   const weightMap = parsed?.weight_map;
-  if (!weightMap || typeof weightMap !== "object" || Array.isArray(weightMap)) {
+  if (!weightMap || typeof weightMap !== "object" || Array.isArray(weightMap)||Object.keys(weightMap).length===0) {
     findings.push({
       code: "ST-IDX-NO-WEIGHT-MAP",
       severity: "high",
@@ -208,6 +214,7 @@ export function auditSafeTensorsShardIndex(
 
   const referencedSet = new Set<string>();
   const inconsistent: string[] = [];
+  const expectedNames=new Map<string,string[]>();
   for (const [tensor, shard] of Object.entries(weightMap)) {
     if (typeof shard !== "string" || !shard.trim()) {
       inconsistent.push(tensor);
@@ -224,6 +231,7 @@ export function auditSafeTensorsShardIndex(
       });
     }
     referencedSet.add(shard);
+    const names=expectedNames.get(shard)||[];names.push(tensor);expectedNames.set(shard,names);
   }
 
   const presentSet = new Set(presentShards);
@@ -252,13 +260,33 @@ export function auditSafeTensorsShardIndex(
     });
   }
 
+  let tensorMapping:ReturnType<typeof auditSafeTensorsShardIndex>['tensor_mapping'];
+  if(headerInventories){
+    const mismatched:string[]=[],unverified:string[]=[];
+    let checkedTensors=0,checkedShards=0,extraTensors=0;
+    for(const [shard,names]of expectedNames){
+      const actual=headerInventories.get(shard);
+      if(!actual){unverified.push(shard);continue;}
+      const expected=tensorNameInventory(names);checkedTensors+=expected.count;checkedShards++;
+      if(actual.count!==expected.count||actual.sha256!==expected.sha256){
+        if(actual.names&&names.every(name=>actual.names!.has(name)))extraTensors+=actual.count-expected.count;
+        else mismatched.push(shard);
+      }
+    }
+    if(mismatched.length)findings.push({code:'ST-IDX-TENSOR-MAP-MISMATCH',severity:'medium',category:'artifact_integrity',title:`SafeTensors index tensor names differ from ${mismatched.length} validated shard header(s)`,evidence:[`shards=${mismatched.slice(0,10).join(',')}`,'Mapped tensor names could not all be matched to their declared header; review the index before loading.']});
+    if(unverified.length)findings.push({code:'ST-IDX-TENSOR-MAP-UNVERIFIED',severity:'medium',category:'coverage_gap',title:`Tensor mapping could not be checked for ${unverified.length} referenced shard(s)`,evidence:[`shards=${unverified.slice(0,10).join(',')}`]});
+    if(extraTensors>0)findings.push({code:'ST-IDX-EXTRA-TENSORS',severity:'info',category:'artifact_integrity',title:`Validated shard headers contain ${extraTensors} additional tensor names outside the index`,evidence:['All mapped tensor names in these shards exist; additional tensors may be intentionally unreferenced.']});
+    tensorMapping={status:mismatched.length?'MISMATCHED':unverified.length?'PARTIAL':'MATCHED',referenced_tensors:Object.keys(weightMap).length,checked_tensors:checkedTensors,checked_shards:checkedShards,mismatched_shards:mismatched,unverified_shards:unverified,extra_tensors:extraTensors};
+  }
+
   return {
-    valid: missing.length === 0 && inconsistent.length === 0,
+    valid: missing.length === 0 && inconsistent.length === 0 && (!tensorMapping||tensorMapping.status==='MATCHED'),
     referenced_shards: referenced,
     missing_shards: missing,
     extra_shards: extra,
     inconsistent_paths: inconsistent,
     findings,
+    ...(tensorMapping?{tensor_mapping:tensorMapping}:{}),
   };
 }
 
@@ -1138,6 +1166,9 @@ export async function scanRemoteArtifactTiered(params: {
         findings.push({code:"ST-PAYLOAD-INCOMPLETE",severity:"medium",category:"coverage_gap",title:"Full remote payload analysis did not complete; no complete digest or verdict claimed",evidence:[error instanceof Error?error.message:"Stream failed",`bytes_received=${verified}`]});
       }
     }
+    const validatedNames=st.header&&!st.findings.length&&st.total_bytes===params.totalBytes?Object.keys(st.header).filter(key=>key!=='__metadata__'):undefined;
+    const nameInventory=validatedNames?tensorNameInventory(validatedNames):undefined;
+    if(validatedNames&&nameInventory)params.options.onValidatedSafeTensorNames?.(validatedNames,nameInventory);
     return {
       file_name: params.fileName,
       format: "safetensors",
@@ -1156,7 +1187,7 @@ export async function scanRemoteArtifactTiered(params: {
       undetectable_classes: fullAnalysis?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"?["weight_level_neural_backdoors","training_data_poisoning","steganographic_meaning_in_tensor_values","numerical_interpretation_of_opaque_dtypes"]:DEFAULT_UNDETECTABLE_HEADER,
       integrity: payloadIntegrity,
       findings,
-      metadata: { tensor_count: st.header ? Object.keys(st.header).filter((k) => k !== "__metadata__").length : 0, payload_verification: payloadVerification,full_payload_analysis:{inspection_profile:"SAFETENSORS_HEADER_LAYOUT",layout_status:st.header&&!st.findings.length&&st.total_bytes===params.totalBytes?"DECLARED_REGIONS_VALIDATED":"UNRESOLVED",status:"NOT_REQUESTED",bytes_read:0,...fullAnalysis} },
+      metadata: { tensor_count: st.header ? Object.keys(st.header).filter((k) => k !== "__metadata__").length : 0,...(nameInventory?{tensor_name_set_sha256:nameInventory.sha256}:{}), payload_verification: payloadVerification,full_payload_analysis:{inspection_profile:"SAFETENSORS_HEADER_LAYOUT",layout_status:st.header&&!st.findings.length&&st.total_bytes===params.totalBytes?"DECLARED_REGIONS_VALIDATED":"UNRESOLVED",status:"NOT_REQUESTED",bytes_read:0,...fullAnalysis} },
     };
   }
 

@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { inspectGgufLayout } from "../../server/gguf-layout.ts";
 import {
   auditSafeTensorsShardIndex,
+  tensorNameInventory,
   scanRemoteArtifactTiered,
 } from "../../server/tiered-range-scanner.ts";
 import {
@@ -107,6 +108,17 @@ describe("Workstream 2 — Production Tiered Range Scanner & Zero-Disk Virtual R
     const audit=auditSafeTensorsShardIndex(JSON.stringify({weight_map:{w:"model-00001-of-00001.safetensors"}}),["model-00001-of-00001.safetensors","consolidated.safetensors"]);
     expect(audit.valid).toBe(true);expect(audit.extra_shards).toEqual(["consolidated.safetensors"]);
     expect(audit.findings[0].severity).toBe("info");
+  });
+  it('compares actual tensor name sets from validated shard headers with the pinned weight map',()=>{
+    const index=JSON.stringify({weight_map:{a:'shard.safetensors',b:'shard.safetensors'}});
+    const matched=auditSafeTensorsShardIndex(index,['shard.safetensors'],new Map([['shard.safetensors',tensorNameInventory(['b','a'])]]));
+    expect(matched).toMatchObject({valid:true,tensor_mapping:{status:'MATCHED',checked_tensors:2,referenced_tensors:2,checked_shards:1}});
+    const different=auditSafeTensorsShardIndex(index,['shard.safetensors'],new Map([['shard.safetensors',tensorNameInventory(['a','wrong'])]]));
+    expect(different).toMatchObject({valid:false,tensor_mapping:{status:'MISMATCHED',mismatched_shards:['shard.safetensors']}});
+    const unknown=auditSafeTensorsShardIndex(index,['shard.safetensors'],new Map());
+    expect(unknown).toMatchObject({valid:false,tensor_mapping:{status:'PARTIAL',unverified_shards:['shard.safetensors']}});
+    const extra=auditSafeTensorsShardIndex(index,['shard.safetensors'],new Map([['shard.safetensors',tensorNameInventory(['a','b','auxiliary'],true)]]));
+    expect(extra).toMatchObject({valid:true,tensor_mapping:{status:'MATCHED',extra_tensors:1}});expect(extra.findings[0].severity).toBe('info');
   });
 
   it("inspects 140 GB SafeTensors header with <20 KB transferred and audits sharded indexes", async () => {

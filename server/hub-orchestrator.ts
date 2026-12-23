@@ -21,7 +21,8 @@ import {
   type ParsedHfReference,
 } from "./hf-resolver.ts";
 import type { EvidenceStore } from "./storage/evidence-store.ts";
-import { auditSafeTensorsShardIndex, scanRemoteArtifactTiered, type TieredFileScanResult } from "./tiered-range-scanner.ts";
+import { auditSafeTensorsShardIndex, scanRemoteArtifactTiered, tensorNameInventory, type TieredFileScanResult, type TensorNameInventory } from "./tiered-range-scanner.ts";
+import {inspectSafeTensorsHeader} from './range-scan.ts';
 import {
   approveRedTeamPlan,
   attachEvidenceMetadataToRun,
@@ -920,6 +921,20 @@ const VERDICT_RANK: Record<string, number> = {
   not_applicable: 0,
 };
 
+/** Keep the existing concurrency ceiling while releasing a slot as soon as an artifact finishes. */
+async function forEachBounded<T>(items:readonly T[],concurrency:number,inspect:(item:T)=>Promise<void>){
+  let next=0,failed=false,failure:unknown;
+  const worker=async()=>{
+    while(!failed){
+      const index=next++;
+      if(index>=items.length)return;
+      try{await inspect(items[index]);}catch(error){if(!failed)failure=error;failed=true;return;}
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(concurrency,items.length)},worker));
+  if(failed)throw failure;
+}
+
 export function worseVerdict(a: string, b: string): string {
   const rankA = VERDICT_RANK[a.toLowerCase()] ?? 0;
   const rankB = VERDICT_RANK[b.toLowerCase()] ?? 0;
@@ -995,6 +1010,7 @@ export async function runUnifiedHubAssessment(
     let weightBytesRead=0,plannedPayloadBytes=strategy.plannedBytes;
     let automaticPayloadDeadline:AbortSignal|undefined;
     const safeTensorHeaderSamples:number[]=[];
+    const safeTensorHeaderInventories=new Map<string,TensorNameInventory>();
     const weightFiles = resolved.selection_plan.selected.filter(
       (f) => f.priority === "critical_weight" && !/\.index\.json$/i.test(f.path),
     );
@@ -1073,6 +1089,7 @@ export async function runUnifiedHubAssessment(
               payloadByteBudget:extraPayloadBudget,
               payloadSignal:fullPayload?automaticPayloadDeadline:undefined,
               safeTensorProbeBytes,
+              onValidatedSafeTensorNames:(names,inventory)=>safeTensorHeaderInventories.set(file.path,{...inventory,names:new Set(names)}),
               verifyFullPayload: verifyPayload,
               inspectFullPayload: fullPayload||(/\.onnx$/i.test(file.path)&&file.size<=maxArtifactBytes),
               signal:req.signal,
@@ -1146,6 +1163,13 @@ export async function runUnifiedHubAssessment(
           byteBudget: fileByteBudget,
           signal:req.signal,
         });
+        if(/\.safetensors$/i.test(file.path)&&dl.bytes.length>=8){
+          const length=Number(dl.bytes.readBigUInt64LE(0));
+          if(Number.isSafeInteger(length)&&length>1&&length<=16*1024**2&&8+length<=dl.bytes.length){
+            const header=inspectSafeTensorsHeader(dl.bytes.subarray(0,8),dl.bytes.subarray(8,8+length),dl.bytes.length);
+            if(header.header&&!header.findings.length)safeTensorHeaderInventories.set(file.path,tensorNameInventory(Object.keys(header.header).filter(key=>key!=='__metadata__'),true));
+          }
+        }
         const rec = await deps.executePipelineOnBuffer(
           principal.tenant_id,
           `${resolved.parsed.repo_id.replace("/", "_")}/${file.path}`,
@@ -1212,18 +1236,14 @@ export async function runUnifiedHubAssessment(
       }finally{repoByteBudget.used+=configBudget.used-reservation;}
     };
     const configFiles=nonWeightFiles.slice(0,nonWeightScanCap);
-    for(let offset=0;offset<configFiles.length;offset+=4){
-      const results=await Promise.allSettled(configFiles.slice(offset,offset+4).map(pullConfig));
-      for(const result of results)if(result.status==='rejected')throw result.reason;
-    }
+    await forEachBounded(configFiles,4,pullConfig);
     stagedConfigs.sort((a,b)=>a.file.path.localeCompare(b.file.path));
     pulledTextArtifacts.sort((a,b)=>a.path.localeCompare(b.path));
 
     req.onStage?.("scanning_configuration_and_code");
     // At most two real scanner executions overlap; downloads have independently reserved bytes.
-    for(let offset=0;offset<stagedConfigs.length;offset+=2){
+    await forEachBounded(stagedConfigs,2,async({file,dl})=>{
       req.signal?.throwIfAborted();
-      const results=await Promise.allSettled(stagedConfigs.slice(offset,offset+2).map(async({file,dl})=>{
         try {
         const rec = await deps.executePipelineOnBuffer(
           principal.tenant_id,
@@ -1250,10 +1270,7 @@ export async function runUnifiedHubAssessment(
           if(err instanceof DiskGuardError)throw new HubOrchestratorError(err.code,err.message,507);
           skippedFiles.push({path:file.path,reason:err instanceof Error?scrubSecrets(err.message):"config/code scan failed"});
         }
-      }));
-      const failed=results.find(result=>result.status==="rejected");
-      if(failed?.status==="rejected")throw failed.reason;
-    }
+    });
 
     req.onStage?.("inspecting_weight_serialization");
     // Resolve ONNX references before other weights; keep deep transfers isolated from static budgets.
@@ -1264,10 +1281,7 @@ export async function runUnifiedHubAssessment(
     const deepWeights=remainingWeights.filter(file=>strategy.payloadPaths.has(file.path)||(!strategy.auto&&(req.inspect_payload||req.verify_payload))||externalTensorsByPath.has(file.path));
     const deepPaths=new Set(deepWeights.map(file=>file.path));
     const staticWeights=remainingWeights.filter(file=>!deepPaths.has(file.path));
-    for(let offset=0;offset<staticWeights.length;offset+=4){
-      const batch=await Promise.allSettled(staticWeights.slice(offset,offset+4).map(inspectWeight));
-      for(const result of batch)if(result.status==='rejected')throw result.reason;
-    }
+    await forEachBounded(staticWeights,4,inspectWeight);
     for(const file of deepWeights)await inspectWeight(file);
 
     for(const weight of weightFiles.slice(weightScanCap)){
@@ -1284,7 +1298,8 @@ export async function runUnifiedHubAssessment(
     const shardIndexAudits=pulledTextArtifacts.filter(file=>/\.safetensors\.index\.json$/i.test(file.path)).map(file=>{
       const directory=path.posix.dirname(file.path),prefix=directory==="."?"":directory+"/";
       const present=weightFiles.filter(weight=>weight.path.startsWith(prefix)).map(weight=>weight.path.slice(prefix.length));
-      return {path:file.path,...auditSafeTensorsShardIndex(file.content,present)};
+      const headers=new Map([...safeTensorHeaderInventories].filter(([name])=>name.startsWith(prefix)).map(([name,inventory])=>[name.slice(prefix.length),inventory]));
+      return {path:file.path,...auditSafeTensorsShardIndex(file.content,present,headers)};
     });
     const scannedById=new Map(scannedFiles.map(file=>[file.scan_id,file]));
     const recordsById=new Map(allScanRecords.map(record=>[record.scan_id,record]));
@@ -1342,6 +1357,7 @@ export async function runUnifiedHubAssessment(
       onnx_external_data:externalLinks,
     };
     hfCoverage.security_scope=summarizeStaticScope({listing_complete:hfCoverage.repository_listing_complete,inventory:hfCoverage.file_inventory,scanned:scannedFiles.map(file=>({...file,analysis_outcomes:(recordsById.get(file.scan_id)?.consensus.per_tool||[]).map(tool=>tool.outcome)})),skipped:skippedFiles,tool_gaps:toolExecutionGaps,metadata_warnings:hfCoverage.metadata_warnings});
+    for(const audit of shardIndexAudits)if(audit.tensor_mapping?.unverified_shards.length){hfCoverage.security_scope.status='INCOMPLETE';hfCoverage.security_scope.format_scope_gaps.push({path:audit.path,reason:`Tensor mapping unverified for ${audit.tensor_mapping.unverified_shards.length} referenced shards`});}
     const scanStage=stages.find(stage=>stage.stage==="model_scan");
     if(scanStage&&hfCoverage.security_scope.status==="INCOMPLETE"){
       if(scanStage.status==="completed")scanStage.status="partial";
@@ -1817,7 +1833,7 @@ export async function runUnifiedHubAssessment(
     ...primaryScan.sbom,
     generatorTools:["klyro-native-repository-inventory",...(advisoryResult?.queried_count?["OSV.dev"]:[]),...toolEvidence.filter(result=>result.output_sha256).map(result=>result.tool)],
     sbom_tool_evidence:toolEvidence,
-    ...(hfCoverage?.security_scope?{assessment_coverage:{status:hfCoverage.security_scope.status,inventory_complete:hfCoverage.repository_listing_complete,repository_files:hfCoverage.repository_file_count,selected_files:hfCoverage.security_scope.selected_files,inspected_files:hfCoverage.security_scope.inspected_files,excluded_files:hfCoverage.file_inventory.filter(file=>file.disposition!=="selected").length,gaps:hfCoverage.security_scope.format_scope_gaps,detection_guarantee:hfCoverage.security_scope.detection_guarantee}}:{}),
+    ...(hfCoverage?.security_scope?{assessment_coverage:{status:hfCoverage.security_scope.status,inventory_complete:hfCoverage.repository_listing_complete,repository_files:hfCoverage.repository_file_count,selected_files:hfCoverage.security_scope.selected_files,inspected_files:hfCoverage.security_scope.inspected_files,excluded_files:hfCoverage.file_inventory.filter(file=>file.disposition!=="selected").length,gaps:hfCoverage.security_scope.format_scope_gaps,detection_guarantee:hfCoverage.security_scope.detection_guarantee,tensor_mapping:hfCoverage.shard_index_audits?.flatMap(audit=>audit.tensor_mapping?[{path:audit.path,status:audit.tensor_mapping.status,checked_tensors:audit.tensor_mapping.checked_tensors,referenced_tensors:audit.tensor_mapping.referenced_tensors,checked_shards:audit.tensor_mapping.checked_shards,extra_tensors:audit.tensor_mapping.extra_tensors}]:[])}}:{}),
     model_subject:{name:parsed.display_name,revision:resolvedRevision,source_url:parsed.canonical_url,architectures:staticSurface.model_metadata.architectures,task:staticSurface.model_metadata.pipeline_tag,base_model:staticSurface.model_metadata.base_model,metadata_source:"publisher_model_card_and_repository_configs_not_independently_verified"},
     serialNumber: `urn:uuid:${crypto.randomUUID()}`,
     timestamp: new Date().toISOString(),

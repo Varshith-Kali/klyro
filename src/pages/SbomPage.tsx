@@ -184,6 +184,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
           <h2 className="text-sm font-semibold">Automatic scan → AI SBOM coverage</h2>
           <p>{assessmentCoverage.inspected_files} / {assessmentCoverage.selected_files} selected files inspected · {assessmentCoverage.excluded_files} excluded · {assessmentCoverage.inventory_complete ? "Complete repository inventory" : "Incomplete repository inventory"}</p>
           <p>Static inspection: {assessmentCoverage.status === "SELECTED_FORMAT_SCOPE_REVIEWED" ? "Completed selected format checks" : "Incomplete — review gaps"} · {assessmentCoverage.gaps.length} inspection gaps. Coverage is preserved in the signed CycloneDX export; vulnerability detection is not guaranteed.</p>
+          {assessmentCoverage.tensor_mapping?.map(mapping=><p key={mapping.path}>Tensor mapping {mapping.status.toLowerCase()} · {mapping.checked_tensors.toLocaleString()} / {mapping.referenced_tensors.toLocaleString()} names checked across {mapping.checked_shards} shards{Boolean(mapping.extra_tensors)&&` · ${mapping.extra_tensors?.toLocaleString()} additional names`}</p>)}
           {assessmentCoverage.gaps.length > 0 && (
             <details>
               <summary className="cursor-pointer">Review coverage gaps</summary>

@@ -23,6 +23,7 @@ export interface RangeReadOptions {
   payloadByteBudget?: {limit:number;used:number};
   payloadSignal?:AbortSignal;
   safeTensorProbeBytes?:number;
+  onValidatedSafeTensorNames?:(names:string[],inventory:{count:number;sha256:string})=>void;
   timeoutMs?: number;
   allowLoopbackForTests?: boolean;
   signal?: AbortSignal;

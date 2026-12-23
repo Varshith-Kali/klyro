@@ -198,7 +198,7 @@ export interface CycloneDxAiSbom {
   generatorTools: string[];
   sbom_tool_evidence?:Array<import("./sbom-tool-evidence.ts").SbomToolEvidence>;
   model_subject?:{name:string;revision:string;source_url:string;architectures:string[];task:string|null;base_model:string|null;metadata_source:string};
-  assessment_coverage?:{status:string;inventory_complete:boolean;repository_files:number;selected_files:number;inspected_files:number;excluded_files:number;gaps:Array<{path:string;reason:string}>;detection_guarantee:string};
+  assessment_coverage?:{status:string;inventory_complete:boolean;repository_files:number;selected_files:number;inspected_files:number;excluded_files:number;gaps:Array<{path:string;reason:string}>;detection_guarantee:string;tensor_mapping?:Array<{path:string;status:string;checked_tensors:number;referenced_tensors:number;checked_shards:number;extra_tensors?:number}>};
   components: SbomComponent[];
   vulnerabilities: Array<{
     id: string;
