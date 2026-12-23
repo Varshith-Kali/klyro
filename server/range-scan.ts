@@ -20,6 +20,8 @@ export interface RangeReadOptions {
   onPayloadProgress?:(bytes:number)=>void;
   maxBytes?: number;
   byteBudget?: { limit: number; used: number };
+  payloadByteBudget?: {limit:number;used:number};
+  payloadSignal?:AbortSignal;
   timeoutMs?: number;
   allowLoopbackForTests?: boolean;
   signal?: AbortSignal;

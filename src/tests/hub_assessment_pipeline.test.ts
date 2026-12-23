@@ -19,6 +19,15 @@ import {fingerprintBuffer} from "../../server/scanner.ts";
 import {collectRepositorySbomToolEvidence} from "../../server/sbom-tool-evidence.ts";
 
 describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI Red Teaming)", () => {
+  it('routes recognized license text through applicable static checks and distinguishes image decoding from execution',()=>{
+    const license=fs.readFileSync(path.join(process.cwd(),'LICENSE'));
+    const result=inspectByTaxonomy('LICENSE',license,fingerprintBuffer('LICENSE',license));
+    expect(result.taxonomy_entry?.id).toBe('license_document');expect(result.unsupported).toBe(false);
+    const imageCode=Buffer.from('image = Image.open(io.BytesIO(base64.b64decode(raw_base64)))');
+    expect(inspectByTaxonomy('media_utils.py',imageCode,fingerprintBuffer('media_utils.py',imageCode)).findings.some(f=>f.rule_id==='AUR-SRC-001')).toBe(false);
+    const executed=Buffer.from('exec(base64.b64decode(raw_base64))');
+    expect(inspectByTaxonomy('media_utils.py',executed,fingerprintBuffer('media_utils.py',executed)).findings.some(f=>f.rule_id==='AUR-SRC-001')).toBe(true);
+  });
   it("selects tiktoken and usage-policy assets and separates passive vocabulary text from active configuration",()=>{
     const plan=selectSecurityRelevantFiles(["tiktoken.model","USAGE_POLICY"].map(path=>({path,type:"file",size:100})));
     expect(plan.selected.map(file=>file.path)).toEqual(["tiktoken.model","USAGE_POLICY"]);

@@ -89,6 +89,13 @@ describe("Workstream 2 — Production Tiered Range Scanner & Zero-Disk Virtual R
     const partial=await scanRemoteArtifactTiered({ url: reg.urlFor("full.safetensors"), fileName: "full.safetensors", totalBytes: total, options: { ...options, byteBudget: { used: 0, limit: 300 } } });
     expect(partial.metadata?.payload_verification).toMatchObject({status:"INCOMPLETE"});
     expect(partial.integrity.computed).toBeNull();
+    const staticBudget={used:0,limit:300},payloadBudget={used:0,limit:total};
+    const separated=await scanRemoteArtifactTiered({url:reg.urlFor('full.safetensors'),fileName:'full.safetensors',totalBytes:total,options:{...options,byteBudget:staticBudget,payloadByteBudget:payloadBudget}});
+    expect(separated.metadata?.full_payload_analysis).toMatchObject({status:'DIGEST_ONLY',bytes_read:total});
+    expect(staticBudget.used).toBeLessThan(300);expect(payloadBudget.used).toBe(total);
+    const failed=await scanRemoteArtifactTiered({url:reg.urlFor('full.safetensors'),fileName:'full.safetensors',totalBytes:total,options:{...options,byteBudget:{used:0,limit:300},payloadByteBudget:{used:0,limit:0}}});
+    expect(failed.coverage_class).toBe('HEADER_ONLY');expect(failed.metadata?.full_payload_analysis).toMatchObject({status:'INCOMPLETE',bytes_read:0});
+    expect(failed.bytes_inspected).toBeGreaterThan(8);
   });
 
   it("does not let a same-basename shard in another folder hide a missing file", () => {

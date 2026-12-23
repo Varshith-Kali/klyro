@@ -237,7 +237,7 @@ export interface ScanDetail {
     weight_content_coverage_complete?:boolean;
     onnx_external_data?:Array<{graph:string;location:string;resolved_path:string;status:string;reason?:string}>;
     security_scope?:{status:string;inventory_complete:boolean;selected_files:number;inspected_files:number;format_scope_gaps:Array<{path:string;reason:string}>;definition:string;detection_guarantee:string;learned_backdoor_testing:string};
-    payload_analysis_summary?:{requested:boolean;complete_files:number;eligible_files:number;total_weight_files:number;bytes_streamed:number;numerically_checked_bytes:number;opaque_dtype_bytes:number;behavioral_testing:string};
+    payload_analysis_summary?:{requested:boolean;complete_files:number;eligible_files:number;total_weight_files:number;bytes_streamed:number;numerically_checked_bytes:number;opaque_dtype_bytes:number;behavioral_testing:string;automatic?:boolean;strategy?:string;reason?:string;planned_files?:number;payload_budget_bytes?:number};
     config_and_code_coverage_complete?: boolean;
     selected_non_weight_files_not_scanned: string[];
     rejected_file_count: number;
@@ -720,9 +720,10 @@ export const api = {
   },
   supportedHubs: () =>
     request<{ hubs: SupportedHubInfo[]; redteam_allowlist: string[] }>("/api/hub/supported-hubs"),
-  hubPlan:(body:{hub_url:string;inspect_payload?:boolean;verify_payload?:boolean;payload_budget_gib?:number})=>request<ReturnType<typeof import('../../server/hub-plan.ts').buildHfAssessmentPlan>>('/api/hub/plan',{method:'POST',body:JSON.stringify(body)}),
+  hubPlan:(body:{hub_url:string;auto_scan?:boolean;inspect_payload?:boolean;verify_payload?:boolean;payload_budget_gib?:number})=>request<ReturnType<typeof import('../../server/hub-plan.ts').buildHfAssessmentPlan>>('/api/hub/plan',{method:'POST',body:JSON.stringify(body)}),
   importJudgeReviews: (jsonl: string) => request<{ status: string; reason: string }>("/api/redteam/judge/calibration", { method: "POST", body: JSON.stringify({ jsonl }) }),
   hubAssess: async (body: {
+    auto_scan?:boolean;
     verify_payload?: boolean;
     inspect_payload?:boolean;
     payload_budget_gib?:number;

@@ -715,7 +715,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     ctx.saveCheckpoint({stage:"resolving",weight_files_persisted:false});
     const result=await runUnifiedHubAssessment({rootDir,db,keyring,evidence,redteamAllowlist,executePipelineOnBuffer:repositoryPipeline(),appendAudit},{tenant_id:job.tenant_id,username:"hub-job-worker",role:"analyst"},{
       hub_url:String(payload.hub_url||""),project_id:String(payload.project_id||"remote-assessment"),policy_name:typeof payload.policy_name==="string"?payload.policy_name:undefined,
-      inspect_payload:payload.inspect_payload===true,verify_payload:payload.verify_payload===true,payload_budget_gib:payload.payload_budget_gib===undefined?undefined:Number(payload.payload_budget_gib),signal:ctx.signal,
+      auto_scan:typeof payload.auto_scan==='boolean'?payload.auto_scan:undefined,inspect_payload:typeof payload.inspect_payload==='boolean'?payload.inspect_payload:undefined,verify_payload:typeof payload.verify_payload==='boolean'?payload.verify_payload:undefined,payload_budget_gib:payload.payload_budget_gib===undefined?undefined:Number(payload.payload_budget_gib),signal:ctx.signal,
       onProgress:progress=>ctx.saveCheckpoint({stage:"streaming_payload",...progress,weight_files_persisted:false}),
       onStage:stage=>ctx.saveCheckpoint({stage,weight_files_persisted:false}),
     });
@@ -1651,7 +1651,7 @@ export function createWardenApp(opts: WardenAppOptions) {
       if(!Number.isSafeInteger(budget)||budget<1||budget>512){res.status(400).json({error:'Payload transfer budget must be an integer from 1 to 512 GiB'});return;}
       const started=performance.now();
       const resolved=await resolveHfRepository(req.body.hub_url.trim(),{token:process.env.HF_TOKEN,timeoutMs:5000,maxRetries:0,maxBytes:2*1024*1024,byteBudget:{limit:8*1024*1024,used:0}});
-      const plan=buildHfAssessmentPlan(resolved,{inspect_payload:req.body.inspect_payload===true,verify_payload:req.body.verify_payload===true,payload_budget_gib:budget});
+      const plan=buildHfAssessmentPlan(resolved,{auto_scan:typeof req.body.auto_scan==='boolean'?req.body.auto_scan:undefined,inspect_payload:typeof req.body.inspect_payload==='boolean'?req.body.inspect_payload:undefined,verify_payload:typeof req.body.verify_payload==='boolean'?req.body.verify_payload:undefined,payload_budget_gib:budget});
       plan.plan_elapsed_ms=performance.now()-started;
       res.json(plan);
     }catch(error){
@@ -1664,7 +1664,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     const principal=(req as ReqWithPrincipal).principal;
     if(typeof req.body?.hub_url!=="string"||!req.body.hub_url.trim()){res.status(400).json({error:"hub_url is required"});return;}
     if(req.body?.redteam_endpoint_url){res.status(400).json({error:"Queue artifact inspection separately from inference tests."});return;}
-    const {job}=jobQueue.enqueue({tenant_id:principal.tenant_id,kind:"hub_assessment",max_attempts:1,timeout_ms:3600000,payload:{hub_url:req.body.hub_url,project_id:req.body.project_id,policy_name:req.body.policy_name,inspect_payload:req.body.inspect_payload===true,verify_payload:req.body.verify_payload===true,payload_budget_gib:req.body.payload_budget_gib}});
+    const {job}=jobQueue.enqueue({tenant_id:principal.tenant_id,kind:"hub_assessment",max_attempts:1,timeout_ms:3600000,payload:{hub_url:req.body.hub_url,project_id:req.body.project_id,policy_name:req.body.policy_name,auto_scan:req.body.auto_scan,inspect_payload:req.body.inspect_payload,verify_payload:req.body.verify_payload,payload_budget_gib:req.body.payload_budget_gib}});
     appendAudit(principal.tenant_id,principal.username,principal.role,"HUB_ASSESSMENT_ENQUEUE",job.job_id,202);
     res.status(202).json({job_id:job.job_id,status_url:"/api/hub/assessments/"+job.job_id});
   });
@@ -1698,8 +1698,9 @@ export function createWardenApp(opts: WardenAppOptions) {
         { tenant_id: p.tenant_id, username: p.username, role: p.role },
         {
           hub_url: hubUrl,
-          verify_payload: req.body?.verify_payload === true,
-          inspect_payload:req.body?.inspect_payload===true,
+          auto_scan:typeof req.body?.auto_scan==='boolean'?req.body.auto_scan:undefined,
+          verify_payload:typeof req.body?.verify_payload==='boolean'?req.body.verify_payload:undefined,
+          inspect_payload:typeof req.body?.inspect_payload==='boolean'?req.body.inspect_payload:undefined,
           payload_budget_gib:req.body?.payload_budget_gib,
           policy_name: req.body?.policy_name ? String(req.body.policy_name) : undefined,
           project_id: req.body?.project_id ? String(req.body.project_id) : undefined,

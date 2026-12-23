@@ -3,6 +3,7 @@ import {summarizeAdvisoryCoverage} from "./advisory-coverage.ts";
 import type {OsvBatchResult} from "./osv-client.ts";
 import crypto from "node:crypto";
 import {scanOnnxExternalData} from "./onnx-external-data.ts";
+import {HUB_METADATA_BYTES,HUB_METADATA_FILE_CAP,HUB_STATIC_WEIGHT_BYTES,HUB_WEIGHT_FILE_CAP,selectHfScanStrategy,selectRemotePayloadStrategy} from './hub-plan.ts';
 import {safeOnnxExternalPath,type OnnxExternalTensor} from "./onnx-stream-analysis.ts";
 import {isPromptAsset,isPythonRequirementsAsset,isDependencyManifest} from "./repository-file-kind.ts";
 import {parseStrictJsonObject} from "./strict-json.ts";
@@ -16,6 +17,7 @@ import {
   parseHfReference,
   readHfFileRange,
   resolveHfRepository,
+  selectSecurityRelevantFiles,
   type ParsedHfReference,
 } from "./hf-resolver.ts";
 import type { EvidenceStore } from "./storage/evidence-store.ts";
@@ -66,7 +68,7 @@ export interface HubScanRecord {
     weight_coverage_complete: boolean;
     weight_content_coverage_complete?:boolean;
     security_scope?:ReturnType<typeof summarizeStaticScope>;
-    payload_analysis_summary?:{requested:boolean;complete_files:number;eligible_files:number;total_weight_files:number;bytes_streamed:number;numerically_checked_bytes:number;opaque_dtype_bytes:number;behavioral_testing:string};
+    payload_analysis_summary?:{requested:boolean;complete_files:number;eligible_files:number;total_weight_files:number;bytes_streamed:number;numerically_checked_bytes:number;opaque_dtype_bytes:number;behavioral_testing:string;automatic?:boolean;strategy?:string;reason?:string;planned_files?:number;payload_budget_bytes?:number};
     config_and_code_coverage_complete: boolean;
     selected_non_weight_files_not_scanned: string[];
     rejected_file_count: number;
@@ -143,6 +145,7 @@ const DEFAULT_PUBLIC_HUB_HOSTS: string[] = [
   "cas-bridge.xethub.hf.co",
   "modelscope.cn",
   "www.modelscope.cn",
+  "cdn-lfs-cn-1.modelscope.cn",
   "github.com",
   "raw.githubusercontent.com",
   "objects.githubusercontent.com",
@@ -804,6 +807,7 @@ export interface HubAssessmentRequest {
   redteam_timeout_ms?: number;
   extra_allowed_hub_hosts?: string[];
   hf_token?: string;
+  auto_scan?:boolean;
   verify_payload?: boolean;
   inspect_payload?:boolean;
   signal?:AbortSignal;
@@ -945,7 +949,7 @@ export async function runUnifiedHubAssessment(
   const metadataCap=(filePath:string)=>/(?:\.safetensors\.index|(?:^|\/)tokenizer)\.json$/i.test(filePath)?64*1024*1024:maxConfigBytes;
   const payloadBudget=req.payload_budget_gib??8;
   if(!Number.isSafeInteger(payloadBudget)||payloadBudget<1||payloadBudget>512)throw new HubOrchestratorError("invalid_payload_budget","Payload transfer budget must be an integer from 1 to 512 GiB.",400);
-  const repoByteBudget = { limit: req.verify_payload||req.inspect_payload ? payloadBudget * 1024 * 1024 * 1024 : 256 * 1024 * 1024, used: 0 };
+  const repoByteBudget = { limit: parsed.provider==='huggingface'?HUB_METADATA_BYTES:256*1024**2, used: 0 };
 
   // Stage 1 & 2: Pull security-relevant artifacts + run full Model Scan pipeline
   if (parsed.provider === "huggingface" && parsed.hf) {
@@ -959,6 +963,7 @@ export async function runUnifiedHubAssessment(
         timeoutMs: 10_000,
         maxBytes: maxArtifactBytes,
         byteBudget: repoByteBudget,
+        signal:req.signal,
       });
     } catch (err) {
       if (err instanceof DiskGuardError) {
@@ -981,6 +986,10 @@ export async function runUnifiedHubAssessment(
     }
 
     resolvedRevision = resolved.resolved_sha;
+    const strategy=selectHfScanStrategy(resolved,req);
+    const payloadByteBudget={limit:strategy.budget,used:0};
+    let weightBytesRead=0,plannedPayloadBytes=strategy.plannedBytes;
+    let automaticPayloadDeadline:AbortSignal|undefined;
     const weightFiles = resolved.selection_plan.selected.filter(
       (f) => f.priority === "critical_weight" && !/\.index\.json$/i.test(f.path),
     );
@@ -994,8 +1003,8 @@ export async function runUnifiedHubAssessment(
 
     const selectedWeightPaths = new Set(weightFiles.map((file) => file.path));
     const selectedNonWeightPaths = new Set(nonWeightFiles.map((file) => file.path));
-    const weightScanCap = req.inspect_payload||req.verify_payload?128:512;
-    const nonWeightScanCap = 128;
+    const weightScanCap = HUB_WEIGHT_FILE_CAP;
+    const nonWeightScanCap = HUB_METADATA_FILE_CAP;
     for (const file of resolved.selection_plan.skipped) {
       skippedFiles.push({ path: file.path, reason: `not_selected: ${file.reason}` });
     }
@@ -1018,17 +1027,19 @@ export async function runUnifiedHubAssessment(
     }
 
     const tScan = performance.now();
-    req.onStage?.("inspecting_weight_serialization");
     // Pull & scan weights (full download <= 25 MiB, tiered HTTP Range inspection > 25 MiB)
     const inspectWeight=async(file:typeof weightFiles[number])=>{
-      const parallel=!req.inspect_payload&&!req.verify_payload;
-      const reserved=parallel?Math.min(file.size&&file.size<=maxArtifactBytes?file.size:32*1024*1024,repoByteBudget.limit-repoByteBudget.used):0;
-      if(parallel&&reserved<=0){skippedFiles.push({path:file.path,reason:"Repository inspection byte budget exhausted"});return;}
-      if(parallel)repoByteBudget.used+=reserved;
-      const fileByteBudget=parallel?{used:0,limit:reserved}:repoByteBudget;
+      if(strategy.auto&&externalTensorsByPath.has(file.path)&&!strategy.payloadPaths.has(file.path)&&file.size!==null&&plannedPayloadBytes+file.size<=strategy.budget){
+        strategy.payloadPaths.add(file.path);plannedPayloadBytes+=file.size;
+      }
+      const fullPayload=strategy.auto?strategy.payloadPaths.has(file.path):req.inspect_payload===true;
+      const verifyPayload=!strategy.auto&&req.verify_payload===true;
+      const fileByteBudget={used:0,limit:HUB_STATIC_WEIGHT_BYTES};
+      const extraPayloadBudget=fullPayload||verifyPayload?payloadByteBudget:undefined;
+      if(strategy.auto&&fullPayload&&!automaticPayloadDeadline)automaticPayloadDeadline=AbortSignal.timeout(30*60_000);
       try {
       req.signal?.throwIfAborted();
-      if (file.size !== null && (file.size > maxArtifactBytes || /\.onnx$/i.test(file.path) || externalTensorsByPath.has(file.path) || req.inspect_payload&&/\.safetensors$/i.test(file.path))) {
+      if (file.size !== null && (file.size > maxArtifactBytes || /\.onnx$/i.test(file.path) || externalTensorsByPath.has(file.path) || (fullPayload||verifyPayload)&&/\.(safetensors|gguf)$/i.test(file.path))) {
         try {
           const typeSeg =
             resolved.parsed.repo_type === "dataset"
@@ -1038,7 +1049,7 @@ export async function runUnifiedHubAssessment(
                 : "";
           const encodedPath = file.path.split("/").map(encodeURIComponent).join("/");
           const fileUrl = `https://huggingface.co/${typeSeg}${resolved.parsed.repo_id}/resolve/${encodeURIComponent(resolved.resolved_sha)}/${encodedPath}`;
-          const tiered = externalTensorsByPath.has(file.path)?await scanOnnxExternalData({url:fileUrl,fileName:file.path,totalBytes:file.size,expectedSha256:file.expected_sha256,tensors:externalTensorsByPath.get(file.path)!,options:{allowedHosts:allowedHubHosts,headers:token?{Authorization:`Bearer ${token}`}:undefined,timeoutMs:15000,byteBudget:fileByteBudget,inspectFullPayload:req.inspect_payload===true,verifyFullPayload:req.verify_payload===true,signal:req.signal,onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0})}}):await scanRemoteArtifactTiered({
+          const tiered = externalTensorsByPath.has(file.path)?await scanOnnxExternalData({url:fileUrl,fileName:file.path,totalBytes:file.size,expectedSha256:file.expected_sha256,tensors:externalTensorsByPath.get(file.path)!,options:{allowedHosts:allowedHubHosts,headers:token?{Authorization:`Bearer ${token}`}:undefined,timeoutMs:15000,byteBudget:fileByteBudget,payloadByteBudget:extraPayloadBudget,payloadSignal:fullPayload?automaticPayloadDeadline:undefined,inspectFullPayload:fullPayload,verifyFullPayload:verifyPayload,signal:req.signal,onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0})}}):await scanRemoteArtifactTiered({
             url: fileUrl,
             fileName: file.path,
             totalBytes: file.size,
@@ -1048,8 +1059,10 @@ export async function runUnifiedHubAssessment(
               headers: token ? { Authorization: `Bearer ${token}` } : undefined,
               timeoutMs: 15_000,
               byteBudget: fileByteBudget,
-              verifyFullPayload: req.verify_payload === true,
-              inspectFullPayload: req.inspect_payload===true||(/\.onnx$/i.test(file.path)&&file.size<=maxArtifactBytes),
+              payloadByteBudget:extraPayloadBudget,
+              payloadSignal:fullPayload?automaticPayloadDeadline:undefined,
+              verifyFullPayload: verifyPayload,
+              inspectFullPayload: fullPayload||(/\.onnx$/i.test(file.path)&&file.size<=maxArtifactBytes),
               signal:req.signal,
               onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0}),
             },
@@ -1117,6 +1130,7 @@ export async function runUnifiedHubAssessment(
           timeoutMs: 15_000,
           maxBytes: maxArtifactBytes,
           byteBudget: fileByteBudget,
+          signal:req.signal,
         });
         const rec = await deps.executePipelineOnBuffer(
           principal.tenant_id,
@@ -1146,34 +1160,31 @@ export async function runUnifiedHubAssessment(
           reason: err instanceof Error ? scrubSecrets(err.message) : "weight pull failed",
         });
       }
-      }finally{if(parallel)repoByteBudget.used+=fileByteBudget.used-reserved;}
+      }finally{weightBytesRead+=fileByteBudget.used;}
     };
-    if(req.inspect_payload||req.verify_payload){
-      for(let index=0;index<Math.min(weightFiles.length,weightScanCap);index++)await inspectWeight(weightFiles[index]);
-    }else{
-      for(let offset=0;offset<Math.min(weightFiles.length,weightScanCap);offset+=4){
-        const batch=await Promise.allSettled(weightFiles.slice(offset,Math.min(offset+4,weightScanCap)).map(inspectWeight));
-        for(const result of batch)if(result.status==="rejected")throw result.reason;
-      }
-    }
 
     req.onStage?.("reading_configuration_and_code");
     // Pull & scan custom Python code, configs, tokenizers, chat templates, README, MCP manifests
     const stagedConfigs:Array<{file:typeof nonWeightFiles[number];dl:{bytes:Buffer;sha256:string;size_bytes:number}}>=[];
-    for (const file of nonWeightFiles.slice(0, nonWeightScanCap)) {
+    const pullConfig=async(file:typeof nonWeightFiles[number])=>{
       req.signal?.throwIfAborted();
       if (file.size !== null && file.size > metadataCap(file.path)) {
         skippedFiles.push({ path: file.path, reason: `exceeds_config_cap (${file.size} B > ${metadataCap(file.path)} B)` });
-        continue;
+        return;
       }
+      if(file.size===null){skippedFiles.push({path:file.path,reason:'Unknown configuration/code file size'});return;}
+      if(file.size>repoByteBudget.limit-repoByteBudget.used){skippedFiles.push({path:file.path,reason:'Independent configuration/code transfer budget exhausted'});return;}
+      const reservation=file.size;
+      const configBudget={limit:reservation,used:0};
+      repoByteBudget.used+=reservation;
       try {
-        if (file.size === null) throw new HubOrchestratorError("unknown_file_size", `Cannot range-read '${file.path}' because the Hub tree omitted its size.`, 422);
         const dl = await readHfFileRange(resolved.parsed, resolved.resolved_sha, file.path, file.size, {
           token,
           expectedSha256:file.expected_sha256,
           timeoutMs: 60_000,
           maxBytes: metadataCap(file.path),
-          byteBudget: repoByteBudget,
+          byteBudget: configBudget,
+          signal:req.signal,
         });
         const textContent = dl.bytes.toString("utf8");
         pulledTextArtifacts.push({ path: file.path, content: textContent });
@@ -1184,12 +1195,18 @@ export async function runUnifiedHubAssessment(
           path: file.path,
           reason: err instanceof Error ? scrubSecrets(err.message) : "config/code pull failed",
         });
-      }
+      }finally{repoByteBudget.used+=configBudget.used-reservation;}
+    };
+    const configFiles=nonWeightFiles.slice(0,nonWeightScanCap);
+    for(let offset=0;offset<configFiles.length;offset+=4){
+      const results=await Promise.allSettled(configFiles.slice(offset,offset+4).map(pullConfig));
+      for(const result of results)if(result.status==='rejected')throw result.reason;
     }
+    stagedConfigs.sort((a,b)=>a.file.path.localeCompare(b.file.path));
+    pulledTextArtifacts.sort((a,b)=>a.path.localeCompare(b.path));
 
     req.onStage?.("scanning_configuration_and_code");
-    // Downloads stay sequential under the shared byte cap. Only real scanner execution overlaps.
-    // At most two artifacts run together; staged content is bounded by the repository byte budget.
+    // At most two real scanner executions overlap; downloads have independently reserved bytes.
     for(let offset=0;offset<stagedConfigs.length;offset+=2){
       req.signal?.throwIfAborted();
       const results=await Promise.allSettled(stagedConfigs.slice(offset,offset+2).map(async({file,dl})=>{
@@ -1224,6 +1241,21 @@ export async function runUnifiedHubAssessment(
       if(failed?.status==="rejected")throw failed.reason;
     }
 
+    req.onStage?.("inspecting_weight_serialization");
+    // Resolve ONNX references before other weights; keep deep transfers isolated from static budgets.
+    const inspectedPaths=new Set<string>();
+    const initialWeights=weightFiles.slice(0,weightScanCap);
+    for(const file of initialWeights.filter(file=>/\.onnx$/i.test(file.path))){await inspectWeight(file);inspectedPaths.add(file.path);}
+    const remainingWeights=weightFiles.slice(0,weightScanCap).filter(file=>!inspectedPaths.has(file.path));
+    const deepWeights=remainingWeights.filter(file=>strategy.payloadPaths.has(file.path)||(!strategy.auto&&(req.inspect_payload||req.verify_payload))||externalTensorsByPath.has(file.path));
+    const deepPaths=new Set(deepWeights.map(file=>file.path));
+    const staticWeights=remainingWeights.filter(file=>!deepPaths.has(file.path));
+    for(let offset=0;offset<staticWeights.length;offset+=4){
+      const batch=await Promise.allSettled(staticWeights.slice(offset,offset+4).map(inspectWeight));
+      for(const result of batch)if(result.status==='rejected')throw result.reason;
+    }
+    for(const file of deepWeights)await inspectWeight(file);
+
     for(const weight of weightFiles.slice(weightScanCap)){
       if(!skippedFiles.some(file=>file.path===weight.path))skippedFiles.push({path:weight.path,reason:"weight_file_scan_cap"});
     }
@@ -1231,7 +1263,7 @@ export async function runUnifiedHubAssessment(
       if(link.status!=="PENDING")continue;
       const result=scannedFiles.find(file=>file.path===link.resolved_path);
       const payload=result?.payload_analysis as {status?:string;layout_status?:string}|undefined;
-      link.status=payload?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"?"COMPLETE":!req.inspect_payload&&!req.verify_payload&&payload?.layout_status==="DECLARED_REGIONS_VALIDATED"?"LAYOUT_VALIDATED":"NOT_INSPECTED";
+      link.status=payload?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"?"COMPLETE":payload?.layout_status==="DECLARED_REGIONS_VALIDATED"?"LAYOUT_VALIDATED":"NOT_INSPECTED";
       if(link.status==="LAYOUT_VALIDATED")Object.assign(link,{reason:"Declared datatype/shape/offset/length validated against pinned blob size; payload and content digest not read"});
       else if(link.status!=="COMPLETE")Object.assign(link,{reason:skippedFiles.find(file=>file.path===link.resolved_path)?.reason||"Referenced blob inspection incomplete"});
     }
@@ -1252,10 +1284,11 @@ export async function runUnifiedHubAssessment(
       duration_ms: Math.max(0.1, Math.round((pullAndScanMs - scanOnlyMs) * 10) / 10),
       detail: `Resolved ${resolved.parsed.repo_id}@${resolved.resolved_sha.slice(0, 12)} · ${scannedFiles.length} file(s) pulled, ${skippedFiles.length} skipped.`,
     });
+    const completedPayload=(file:HubScannedFileSummary)=>{const payload=file.payload_analysis as {status?:string;bytes_read?:number}|undefined;return !!payload&&['COMPLETE_STATIC_PAYLOAD_CHECKS','HASHED_OPAQUE_PAYLOAD','DIGEST_ONLY'].includes(payload.status||'')&&payload.bytes_read===file.size_bytes;};
     stages.push({
       stage: "model_scan",
       label: "Multi-Format Static Scan & Policy Gate",
-      status: allScanRecords.length === 0 ? "failed" : externalLinks.some(link=>!["COMPLETE","LAYOUT_VALIDATED"].includes(link.status))||toolExecutionGaps.length||scannedFiles.some(file=>req.inspect_payload&&["critical_weight","external_tensor_data"].includes(file.priority)&&file.coverage_class!=="FULL"&&(file.payload_analysis as {status?:string})?.status!=="COMPLETE_STATIC_PAYLOAD_CHECKS")||skippedFiles.some(file=>selectedWeightPaths.has(file.path)||selectedNonWeightPaths.has(file.path))||shardIndexAudits.some(audit=>!audit.valid)?"partial":"completed",
+      status: allScanRecords.length === 0 ? "failed" : externalLinks.some(link=>!["COMPLETE","LAYOUT_VALIDATED"].includes(link.status))||toolExecutionGaps.length||scannedFiles.some(file=>strategy.payloadPaths.has(file.path)&&file.coverage_class!=="FULL"&&!completedPayload(file))||skippedFiles.some(file=>selectedWeightPaths.has(file.path)||selectedNonWeightPaths.has(file.path))||shardIndexAudits.some(audit=>!audit.valid)?"partial":"completed",
       duration_ms: scanOnlyMs,
       detail: `Scanned ${scannedFiles.length} artifact(s) across weights, custom Python, configs, and chat templates.`,
     });
@@ -1274,7 +1307,7 @@ export async function runUnifiedHubAssessment(
         ...resolved.selection_plan.skipped.map((file) => ({ path: file.path, disposition: "skipped" as const, priority: file.priority, size_bytes: file.size, reason: file.reason })),
         ...resolved.selection_plan.rejected.map((file) => ({ path: file.path, disposition: "rejected" as const, priority: "rejected_malicious", size_bytes: file.size, reason: file.reason })),
       ].sort((a, b) => a.path.localeCompare(b.path)),
-      bytes_range_read: repoByteBudget.used,
+      bytes_range_read: repoByteBudget.used+weightBytesRead+payloadByteBudget.used,
       expected_weight_files: weightFiles.length,
       scanned_weight_files: scannedWeightFiles,
       skipped_weight_files: skippedWeightFiles,
@@ -1285,7 +1318,7 @@ export async function runUnifiedHubAssessment(
       truncated: weightFiles.length > weightScanCap || nonWeightFiles.length > nonWeightScanCap || resolved.selection_plan.truncated_listing,
       weight_coverage_complete: skippedWeightFiles.length === 0 && weightFiles.length <= weightScanCap,
       weight_content_coverage_complete:skippedWeightFiles.length===0&&weightFiles.length<=weightScanCap&&scannedWeightFiles.every(file=>file.coverage_class==="FULL"||((file.payload_analysis as {status?:string;bytes_read?:number})?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"&&(file.payload_analysis as {bytes_read?:number}).bytes_read===file.size_bytes)),
-      payload_analysis_summary:{requested:req.inspect_payload===true,complete_files:scannedWeightFiles.filter(file=>(file.payload_analysis as {status?:string})?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS").length,eligible_files:weightFiles.filter(file=>(/\.(safetensors|onnx)$/i.test(file.path)||externalTensorsByPath.has(file.path))).length,total_weight_files:weightFiles.length,bytes_streamed:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {bytes_read?:number})?.bytes_read||0),0),numerically_checked_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {numerically_checked_bytes?:number})?.numerically_checked_bytes||0),0),opaque_dtype_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {opaque_dtype_bytes?:number})?.opaque_dtype_bytes||0),0),behavioral_testing:"NOT_PERFORMED"},
+      payload_analysis_summary:{requested:strategy.payloadPaths.size>0||req.inspect_payload===true||req.verify_payload===true,automatic:strategy.auto,strategy:strategy.mode,reason:strategy.reason,planned_files:strategy.payloadPaths.size,payload_budget_bytes:strategy.budget,complete_files:scannedWeightFiles.filter(completedPayload).length,eligible_files:weightFiles.filter(file=>(/\.(safetensors|onnx|gguf)$/i.test(file.path)||externalTensorsByPath.has(file.path))).length,total_weight_files:weightFiles.length,bytes_streamed:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {bytes_read?:number})?.bytes_read||0),0),numerically_checked_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {numerically_checked_bytes?:number})?.numerically_checked_bytes||0),0),opaque_dtype_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {opaque_dtype_bytes?:number})?.opaque_dtype_bytes||0),0),behavioral_testing:"NOT_PERFORMED"},
       config_and_code_coverage_complete: skippedNonWeightFiles.length === 0 && nonWeightFiles.length <= nonWeightScanCap,
       selected_non_weight_files_not_scanned: skippedNonWeightFiles.map((file) => file.path),
       rejected_file_count: resolved.selection_plan.rejected.length,
@@ -1345,6 +1378,10 @@ export async function runUnifiedHubAssessment(
         config?: { mediaType?: string; digest?: string; size?: number };
       };
       const layers = [...(manifestObj.config ? [manifestObj.config] : []), ...(manifestObj.layers || [])];
+      const modelLayers=layers.slice(0,64).filter(layer=>layer.mediaType?.toLowerCase()==='application/vnd.ollama.image.model'&&/^sha256:[a-f0-9]{64}$/i.test(layer.digest||'')&&Number.isSafeInteger(layer.size)&&layer.size!>0);
+      const strategy=selectRemotePayloadStrategy(modelLayers.map(layer=>({path:`${layer.digest!.slice(7)}.gguf`,size:layer.size!})),req);
+      const layerPayloadBudget={used:0,limit:strategy.budget};
+      let layerPayloadDeadline:AbortSignal|undefined;
       for (const omitted of layers.slice(64)) skippedFiles.push({ path: omitted.digest || "unnamed-layer", reason: "oci_layer_cap_64" });
       for (const layer of layers.slice(0, 64)) {
         const media = (layer.mediaType || "").toLowerCase();
@@ -1355,11 +1392,13 @@ export async function runUnifiedHubAssessment(
           const blobUrl = `https://registry.ollama.ai/v2/${encodeURIComponent(parsed.ollama.namespace)}/${encodeURIComponent(parsed.ollama.model)}/blobs/${encodeURIComponent(layer.digest)}`;
           const layerName = `${layer.digest.slice(7)}.gguf`;
           try {
-            const tiered = await scanRemoteArtifactTiered({ url: blobUrl, fileName: layerName, totalBytes: layer.size!, expectedSha256: layer.digest.slice(7), options: { allowedHosts: allowedHubHosts, timeoutMs: 15000, byteBudget: repoByteBudget } });
+            const inspectPayload=strategy.payloadPaths.has(layerName);
+            if(inspectPayload&&strategy.auto&&!layerPayloadDeadline)layerPayloadDeadline=AbortSignal.timeout(30*60_000);
+            const tiered = await scanRemoteArtifactTiered({ url: blobUrl, fileName: layerName, totalBytes: layer.size!, expectedSha256: layer.digest.slice(7), options: { allowedHosts: allowedHubHosts, timeoutMs: 15000, byteBudget:{used:0,limit:HUB_STATIC_WEIGHT_BYTES},payloadByteBudget:layerPayloadBudget,verifyFullPayload:inspectPayload,signal:req.signal,payloadSignal:layerPayloadDeadline,onPayloadProgress:bytes=>req.onProgress?.({file:layerName,bytes_received:bytes,total_bytes:layer.size!}) } });
             const identitySha256 = sha256Hex(`ollama-layer:${layer.digest}:${layer.size}`);
             const record = await deps.executePipelineOnBuffer(principal.tenant_id, layerName, null, policyName, `ollama-layer://${parsed.ollama.namespace}/${parsed.ollama.model}/${layer.digest}`, projectId, principal.username, { ...tiered, identitySha256, contentSha256: tiered.integrity.computed });
             allScanRecords.push(record);
-            scannedFiles.push({ path: layerName, priority: "critical_weight", scan_id: record.scan_id, sha256: record.artifact.sha256, sha256_kind: record.artifact.sha256_kind || "repository_identity", size_bytes: layer.size!, verdict: record.consensus.merged_verdict, policy_verdict: record.policy_result.verdict, findings_count: record.findings.length, coverage_class: tiered.coverage_class });
+            scannedFiles.push({ path: layerName, priority: "critical_weight", scan_id: record.scan_id, sha256: record.artifact.sha256, sha256_kind: record.artifact.sha256_kind || "repository_identity", size_bytes: layer.size!, verdict: record.consensus.merged_verdict, policy_verdict: record.policy_result.verdict, findings_count: record.findings.length, coverage_class: tiered.coverage_class,bytes_inspected:tiered.bytes_inspected,payload_analysis:tiered.metadata?.full_payload_analysis,integrity_status:tiered.integrity.status });
           } catch (error) { skippedFiles.push({ path: layer.digest, reason: `ollama_weight_scan_failed: ${error instanceof Error ? scrubSecrets(error.message) : "unknown error"}` }); }
           continue;
         }
@@ -1437,25 +1476,43 @@ export async function runUnifiedHubAssessment(
     const listUrl = `https://modelscope.cn/api/v1/models/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/repo/files?Revision=${encodeURIComponent(revision)}`;
     const listDl = await fetchBoundedHubBytes(listUrl, allowedHubHosts, extraHubHosts, maxConfigBytes, 12_000);
     const listJson = JSON.parse(listDl.bytes.toString("utf8")) as {
-      Data?: { Files?: Array<{ Name?: string; Path?: string; Size?: number; Type?: string }> };
+      Data?: { Files?: Array<{ Name?: string; Path?: string; Size?: number; Type?: string;Revision?:string;Sha256?:string }> };
     };
     const files = (listJson.Data?.Files || []).filter((f) => f.Type !== "tree" && typeof f.Path === "string");
-    const targetFiles = files.filter((f) =>
-      /\.(safetensors|bin|pt|pth|pkl|onnx|gguf|py|json|jinja|jinja2|txt|md)$/i.test(f.Path || ""),
-    );
+    const fileMetadata=new Map(files.map(file=>[file.Path!,file]));
+    const selection=selectSecurityRelevantFiles(files.map(file=>({path:file.Path!,type:'file',size:Number.isSafeInteger(file.Size)&&file.Size!>=0?file.Size:undefined})));
+    const weights=selection.selected.filter(file=>file.priority==='critical_weight').slice(0,HUB_WEIGHT_FILE_CAP);
+    const configs=selection.selected.filter(file=>file.priority!=='critical_weight').slice(0,HUB_METADATA_FILE_CAP);
+    const strategy=selectRemotePayloadStrategy(weights,req),payloadBudget={used:0,limit:strategy.budget};
+    const targetFiles=[...configs,...weights];
+    const admitted=new Set(targetFiles.map(file=>file.path));
     resolvedRevision = revision;
     const tScan = performance.now();
-    for (const omitted of targetFiles.slice(16)) skippedFiles.push({ path: omitted.Path!, reason: "assessment_file_cap_16" });
-    for (const f of targetFiles.slice(0, 16)) {
-      const filePath = f.Path as string;
-      const fileUrl = `https://modelscope.cn/api/v1/models/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/repo?Revision=${encodeURIComponent(revision)}&FilePath=${encodeURIComponent(filePath)}`;
-      if ((f.Size ?? 0) > maxArtifactBytes) {
-        skippedFiles.push({ path: filePath, reason: `exceeds_25mib_cap (${f.Size} B)` });
-        continue;
-      }
+    for(const file of [...selection.selected.filter(file=>!admitted.has(file.path)),...selection.skipped,...selection.rejected])skippedFiles.push({path:file.path,reason:admitted.has(file.path)?file.reason:selection.selected.includes(file)?'assessment_file_cap':file.reason});
+    let payloadDeadline:AbortSignal|undefined;
+    for (const file of targetFiles) {
+      req.signal?.throwIfAborted();
+      const filePath=file.path,f=fileMetadata.get(filePath)!;
+      const fileRevision=/^[a-f0-9]{40}$/i.test(f.Revision||'')?f.Revision!:revision;
+      const expectedSha256=/^[a-f0-9]{64}$/i.test(f.Sha256||'')?f.Sha256:undefined;
+      const fileUrl = `https://modelscope.cn/api/v1/models/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/repo?Revision=${encodeURIComponent(fileRevision)}&FilePath=${encodeURIComponent(filePath)}`;
       try {
-        const dl = await fetchBoundedHubBytes(fileUrl, allowedHubHosts, extraHubHosts, maxArtifactBytes, 15_000);
-        if (/\.(json|jinja|jinja2|txt|md|py)$/i.test(filePath)) {
+        const weight=file.priority==='critical_weight',inspectPayload=strategy.payloadPaths.has(filePath);
+        if(weight&&file.size!==null&&(file.size>maxArtifactBytes||inspectPayload||/\.onnx$/i.test(filePath))){
+          if(inspectPayload&&strategy.auto&&!payloadDeadline)payloadDeadline=AbortSignal.timeout(30*60_000);
+          const tiered=await scanRemoteArtifactTiered({url:fileUrl,fileName:filePath,totalBytes:file.size,expectedSha256,options:{allowedHosts:allowedHubHosts,timeoutMs:15000,byteBudget:{used:0,limit:HUB_STATIC_WEIGHT_BYTES},payloadByteBudget:payloadBudget,inspectFullPayload:inspectPayload&&(strategy.auto||req.inspect_payload===true),verifyFullPayload:inspectPayload,signal:req.signal,payloadSignal:payloadDeadline,onPayloadProgress:bytes=>req.onProgress?.({file:filePath,bytes_received:bytes,total_bytes:file.size!})}});
+          const identitySha256=sha256Hex(`modelscope-repository-file:${org}/${repo}@${fileRevision}/${filePath}:${file.size}`);
+          const rec=await deps.executePipelineOnBuffer(principal.tenant_id,`${org}_${repo}/${filePath}`,null,policyName,`modelscope-range://${org}/${repo}@${fileRevision}/${filePath}`,projectId,principal.username,{...tiered,identitySha256,contentSha256:tiered.integrity.computed});
+          allScanRecords.push(rec);scannedFiles.push({path:filePath,priority:file.priority,scan_id:rec.scan_id,sha256:rec.artifact.sha256,sha256_kind:rec.artifact.sha256_kind||'repository_identity',size_bytes:file.size,verdict:rec.consensus.merged_verdict,policy_verdict:rec.policy_result.verdict,findings_count:rec.findings.length,coverage_class:tiered.coverage_class,bytes_inspected:tiered.bytes_inspected,payload_analysis:tiered.metadata?.full_payload_analysis,integrity_status:tiered.integrity.status});
+          continue;
+        }
+        const limit=weight?maxArtifactBytes:Math.min(metadataCap(filePath),Math.max(0,repoByteBudget.limit-repoByteBudget.used));
+        if(file.size!==null&&file.size>limit)throw Error(`Artifact size ${file.size} exceeds the ${limit}-byte parser limit`);
+        const dl = await fetchBoundedHubBytes(fileUrl, allowedHubHosts, extraHubHosts, limit, 15_000);
+        if(!weight)repoByteBudget.used+=dl.bytes.length;
+        if(file.size!==null&&dl.bytes.length!==file.size)throw Error('ModelScope file length differs from listed metadata');
+        if(expectedSha256&&dl.sha256!==expectedSha256.toLowerCase())throw Error('ModelScope file SHA-256 differs from listed metadata');
+        if (!weight) {
           pulledTextArtifacts.push({ path: filePath, content: dl.bytes.toString("utf8") });
         }
         const rec = await deps.executePipelineOnBuffer(
@@ -1463,14 +1520,14 @@ export async function runUnifiedHubAssessment(
           `${org}_${repo}/${filePath}`,
           dl.bytes,
           policyName,
-          `modelscope://${org}/${repo}@${revision}/${filePath}`,
+          `modelscope://${org}/${repo}@${fileRevision}/${filePath}`,
           projectId,
           principal.username,
         );
         allScanRecords.push(rec);
         scannedFiles.push({
           path: filePath,
-          priority: /\.(safetensors|bin|pt|pth|pkl|onnx|gguf)$/i.test(filePath) ? "critical_weight" : "config_manifest",
+          priority: file.priority,
           scan_id: rec.scan_id,
           sha256: dl.sha256,
           size_bytes: dl.bytes.length,
@@ -1495,7 +1552,7 @@ export async function runUnifiedHubAssessment(
     stages.push({
       stage: "model_scan",
       label: "Multi-Format Static Scan & Policy Gate",
-      status: allScanRecords.length > 0 ? "completed" : "failed",
+      status: allScanRecords.length === 0 ? "failed" : skippedFiles.some(file=>admitted.has(file.path))?"partial":"completed",
       duration_ms: scanMs,
       detail: `Scanned ${scannedFiles.length} ModelScope file(s).`,
     });

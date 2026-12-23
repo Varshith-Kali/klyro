@@ -44,9 +44,6 @@ export function ScanPage({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [localPath, setLocalPath] = useState("");
-  const [inspectPayload,setInspectPayload]=useState(false);
-  const [payloadBudget,setPayloadBudget]=useState(8);
-  const [verifyPayload, setVerifyPayload] = useState(false);
   const [hubUrl, setHubUrl] = useState("");
   const [supportedHubs, setSupportedHubs] = useState<SupportedHubInfo[]>([]);
   const [fixtures, setFixtures] = useState<
@@ -65,21 +62,21 @@ export function ScanPage({
   const [autoPreview,setAutoPreview]=useState(false);
   const previewSerial=useRef(0);
   const authRequired=useRef(onRequireAuth);authRequired.current=onRequireAuth;
-  const previewKey=JSON.stringify([hubUrl.trim(),inspectPayload,verifyPayload,payloadBudget]);
+  const previewKey=hubUrl.trim();
   const currentPreviewKey=useRef(previewKey);currentPreviewKey.current=previewKey;
   const isHfReference=/^(?:hf:\/\/|https:\/\/huggingface\.co\/)/i.test(hubUrl.trim());
   const requestPreview=useCallback(async(promptAuth=false)=>{
     const serial=++previewSerial.current,key=previewKey;
     setPreviewBusy(true);setPreviewError(null);
     try {
-      const result=await api.hubPlan({hub_url:hubUrl.trim(),inspect_payload:inspectPayload,verify_payload:verifyPayload,payload_budget_gib:payloadBudget});
+      const result=await api.hubPlan({hub_url:hubUrl.trim(),auto_scan:true});
       if(serial!==previewSerial.current||key!==currentPreviewKey.current)return null;
       setScopePlan(result);setLoadedPreviewKey(key);return result;
     }catch(error){
       if(serial===previewSerial.current&&key===currentPreviewKey.current){setPreviewError(error instanceof Error?error.message:'Preview unavailable');if(promptAuth&&error instanceof ApiError&&error.status===401)authRequired.current();}
       return null;
     }finally{if(serial===previewSerial.current&&key===currentPreviewKey.current)setPreviewBusy(false);}
-  },[previewKey,hubUrl,inspectPayload,verifyPayload,payloadBudget]);
+  },[previewKey,hubUrl]);
   useEffect(()=>{
     previewSerial.current++;setScopePlan(null);setLoadedPreviewKey('');setPreviewError(null);setPreviewBusy(false);
     return()=>{previewSerial.current++;};
@@ -138,9 +135,7 @@ export function ScanPage({
         }
         const assessed = await api.hubAssess({
           hub_url: reference,
-          verify_payload: verifyPayload,
-          inspect_payload:inspectPayload,
-          payload_budget_gib:payloadBudget,
+          auto_scan:true,
         },setAssessmentJob);
         // Repository findings are a read-only projection of every persisted file result.
         const repositoryDetail=await api.scanDetail(assessed.scan.scan_id).catch(()=>assessed.scan);
@@ -317,13 +312,7 @@ export function ScanPage({
               </div>
 
               {running&&assessmentJob&&<div role="status" className="surface-subtle rounded-xl p-3 text-xs"><strong>Assessment {assessmentJob.state}</strong><p className="break-all">Job {assessmentJob.job_id} · {String(assessmentJob.checkpoint?.stage||"queued")} · {String(assessmentJob.checkpoint?.file||"")}</p>{Boolean(assessmentJob.checkpoint?.total_bytes)&&<p>{formatBytes(Number(assessmentJob.checkpoint?.bytes_received||0))} / {formatBytes(Number(assessmentJob.checkpoint?.total_bytes))} received for this file</p>}<button type="button" onClick={()=>{void api.cancelJob(assessmentJob.job_id).catch(error=>setError(error.message));}} className="mt-2 underline">Cancel assessment</button></div>}
-              <div className="surface-subtle rounded-xl p-3 space-y-1"><strong className="text-sm">Standard static scan · recommended for most models</strong><p className="text-xs text-[var(--text-secondary)]">Checks supported model structures, security-relevant code, configurations, tokenizers, templates and manifests. Generates the AI SBOM and reports coverage gaps. For additional weight integrity and numerical checks, enable Deep scan below.</p></div>
-              <details className="rounded-xl border border-[var(--border-hairline)] p-4 space-y-4"><summary className="cursor-pointer text-sm font-medium">Customize · {inspectPayload?'Deep scan':verifyPayload?'Integrity extension':'Standard static scan'}</summary>
-              {(inspectPayload||verifyPayload)&&<p className="text-xs text-[var(--text-secondary)]">Full transfers run as persisted background jobs with status polling. Run inference tests separately from AI Red Teaming after artifact assessment completes.</p>}
-              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input disabled={running} aria-label="Deep scan" type="checkbox" checked={inspectPayload} onChange={event=>{setInspectPayload(event.target.checked);if(event.target.checked)setVerifyPayload(false);}} /><span><strong>Deep scan (advanced)</strong> — stream supported SafeTensors/ONNX payloads for complete digests and supported floating-point checks.</span></label>
-              <p className="text-xs text-[var(--text-muted)]">Weight files are not saved. Other dtypes remain opaque; ONNX runtime/shape validation and behavioral backdoor testing are not performed. Transfer/parser limits apply, with 60 minutes per assessment and 30 minutes per file. Incomplete runs retain their gaps.</p>
-              {(inspectPayload||verifyPayload)&&<label className="block text-xs space-y-1">Maximum model data transfer (GiB)<input aria-label="Payload transfer budget in GiB" type="number" min={1} max={512} step={1} value={payloadBudget} onChange={event=>setPayloadBudget(Number(event.target.value))} className="ml-2 w-24 rounded-lg p-2 border border-[var(--border-hairline)]" /><span className="block text-[var(--text-muted)]">Preview scope to check the repository size. A full payload check requires network transfer of supported weights. An insufficient budget produces incomplete coverage. Weights are streamed without saving them locally.</span>{scopePlan&&scopePlan.repository_declared.known_bytes>payloadBudget*1024**3&&<span className="block font-medium">The repository declares {formatBytes(scopePlan.repository_declared.known_bytes)}, above your selected transfer cap. Review planned files before starting.</span>}</label>}
-              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><input disabled={inspectPayload} type="checkbox" checked={verifyPayload} onChange={event => setVerifyPayload(event.target.checked)} />Integrity-only extension: verify every SafeTensors payload byte within the transfer budget. Structural coverage stays HEADER_ONLY; this adds a digest, not behavioral detection. Included when Deep scan is enabled.</label>
+              <div className="surface-subtle rounded-xl p-3 space-y-1" aria-label="Automatic scan strategy"><strong className="text-sm">Automatic security assessment</strong><p className="text-xs text-[var(--text-secondary)]">Klyro selects format-aware security checks and additional streamed payload inspection based on model size and supported formats. Code, configurations, manifests and weight structures retain dedicated inspection budgets. Weight files are streamed without permanent local storage. Coverage and limitations are recorded with the AI SBOM.</p></div>
               {supportedHubs.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   <span className="text-[var(--text-muted)] font-medium">Supported Hubs:</span>
@@ -331,7 +320,7 @@ export function ScanPage({
                     <button
                       key={hub.provider}
                       type="button"
-                      onClick={() => setHubUrl(hub.example_urls[0] || hubUrl)}
+                      onClick={() => {setHubUrl(hub.example_urls[0] || hubUrl);setAutoPreview(true);}}
                       className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--maroon-700)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                       title={hub.notes}
                     >
@@ -345,7 +334,6 @@ export function ScanPage({
                 <div className="flex items-center gap-2 text-xs font-semibold"><Crosshair className="w-4 h-4"/>AI Red Teaming uses Garak + Promptfoo</div>
                 <p className="text-xs text-[var(--text-secondary)]">Complete this artifact scan and its linked AI SBOM, then configure an authorized served-model endpoint in AI Red Teaming. Both frameworks share one campaign budget; repository access does not establish inference permission.</p>
               </div>
-              </details>
             </div>
           )}
 

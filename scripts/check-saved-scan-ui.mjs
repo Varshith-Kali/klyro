@@ -17,7 +17,7 @@ try{
   await page.getByLabel("Search saved scans",{exact:true}).fill(summary.scan_id);await page.getByRole("region",{name:"Repository scan inventory table",exact:true}).getByRole("button").click();
   await page.getByRole("tab",{name:/^Files & coverage/}).click();
   const coverage=page.getByLabel("Full payload analysis coverage",{exact:true});await coverage.waitFor();const text=await coverage.innerText(),expected=summary.payload_analysis_summary;
-  assert(expected.requested?text.includes(`${expected.complete_files} / ${expected.eligible_files}`):text.includes("not requested"));
+  assert(text.includes(`${expected.complete_files} / ${expected.eligible_files}`));
   const savedResponse=await fetch(base+"/api/scans/"+summary.scan_id,{headers:{Authorization:"Bearer "+process.env.TEST_INSTANCE_TOKEN}});assert(savedResponse.ok);
   const saved=await savedResponse.json(),scope=saved.hf_repository_scan?.security_scope;
   if(scope){const staticCoverage=await page.getByLabel("Static security inspection scope",{exact:true}).innerText();assert(staticCoverage.includes(`${scope.inspected_files} / ${scope.selected_files}`));}

@@ -34,5 +34,5 @@ export function isPlainLicenseDocument(fileName:string,bytes:Buffer):boolean{
   if(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text))return false;
   const heading=text.trimStart().split(/\r?\n/,1)[0];
   return /^(?:[a-z0-9][a-z0-9 ._()/-]{0,100}\s+)?licen[cs]e(?:\s+agreement)?$/i.test(heading)
-    && /\bcopyright\b/i.test(text)&&/\b(permission|redistribution|grant of rights)\b/i.test(text);
+    && /\b(?:copyright|licensed under)\b/i.test(text)&&/\b(?:permissions?|redistribution|grant of rights|grant of copyright license)\b/i.test(text);
 }

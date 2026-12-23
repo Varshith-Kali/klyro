@@ -14,10 +14,18 @@ it('keeps publisher sizes and unknowns separate from physical reads and actual s
 });
 it('matches static/deep file caps and keeps unplanned files in the inventory',()=>{
  const source=metadata(Array.from({length:514},(_,index)=>({path:`model-${String(index).padStart(4,'0')}.safetensors`,size:10})));
- const basic=buildHfAssessmentPlan(source),deep=buildHfAssessmentPlan(source,{inspect_payload:true,payload_budget_gib:9});
+ const basic=buildHfAssessmentPlan(source,{inspect_payload:false}),deep=buildHfAssessmentPlan(source,{inspect_payload:true,payload_budget_gib:9});
  expect(basic.selected_files).toBe(512);expect(basic.excluded_files).toBe(2);
- expect(deep.selected_files).toBe(128);expect(deep.excluded_files).toBe(386);expect(deep.files).toHaveLength(514);
- expect(deep.transfer_budget_bytes).toBe(9*1024**3);
+ expect(deep.selected_files).toBe(512);expect(deep.excluded_files).toBe(2);expect(deep.files).toHaveLength(514);
+ expect(deep.scan_strategy.payload_budget_bytes).toBe(9*1024**3);
+});
+it('automatically streams affordable complete weights while retaining every structural candidate',()=>{
+ const small=buildHfAssessmentPlan(metadata([{path:'model.safetensors',size:5*1024**3},{path:'config.json',size:64}]));
+ expect(small.analysis_mode).toBe('STATIC_WITH_NUMERICAL_EXTENSION');expect(small.scan_strategy).toMatchObject({automatic:true,payload_files:1,planned_payload_bytes:5*1024**3});
+ const giant=buildHfAssessmentPlan(metadata([...Array.from({length:96},(_,i)=>({path:`model-${i}.safetensors`,size:16*1024**3})),{path:'config.json',size:512}]));
+ expect(giant.analysis_mode).toBe('FORMAT_AWARE_STATIC');expect(giant.scan_strategy.payload_files).toBe(0);expect(giant.selected_files).toBe(97);
+ const mixed=buildHfAssessmentPlan(metadata([{path:'large.safetensors',size:16*1024**3},{path:'small.safetensors',size:64*1024**2},{path:'config.json',size:512}]));
+ expect(mixed.analysis_mode).toBe('STATIC_WITH_SELECTIVE_PAYLOAD');expect(mixed.scan_strategy.payload_files).toBe(1);expect(mixed.selected_files).toBe(3);
 });
 it('never hides truncated listing, malformed revision or impossible declared sizes',()=>{
  const source=metadata([{path:'config.json',size:20}]);source.selection_plan.truncated_listing=true;

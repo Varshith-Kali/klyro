@@ -749,6 +749,7 @@ export interface HfClientOptions {
   retryBaseMs?: number;
   allowLoopbackForTests?: boolean;
   byteBudget?: { limit: number; used: number };
+  signal?:AbortSignal;
 }
 
 const DEFAULT_HF_HOSTS = [
@@ -822,6 +823,7 @@ async function fetchWithGuardAndRetry(
 
     try {
       while (true) {
+        opts.signal?.throwIfAborted();
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
         let resp: Response;
@@ -830,7 +832,7 @@ async function fetchWithGuardAndRetry(
             method: "GET",
             headers,
             redirect: "manual",
-            signal: controller.signal,
+            signal: opts.signal?AbortSignal.any([opts.signal,controller.signal]):controller.signal,
           });
         } finally {
           clearTimeout(timer);
@@ -1054,6 +1056,11 @@ export async function readHfFileRange(
   opts: HfClientOptions & { expectedSha256?: string } = {},
 ): Promise<DownloadedHfFile> {
   const maxBytes = opts.maxBytes ?? 25 * 1024 * 1024;
+  if(fileSize===0){
+    const empty=await downloadHfFileImpl(parsed,resolvedSha,filePath,{...opts,cacheDir:undefined,maxBytes:0,rejectUnresolvedLfsPointer:true});
+    if(empty.size_bytes!==0)throw new HfResolverError('network_error','Hub reported an empty file but returned content.');
+    return empty;
+  }
   if (!Number.isSafeInteger(fileSize) || fileSize <= 0 || fileSize > maxBytes) {
     throw new HfResolverError("size_cap_exceeded", `Range-read file size ${fileSize} is outside the permitted 1..${maxBytes} byte range.`);
   }
@@ -1073,6 +1080,7 @@ export async function readHfFileRange(
       headers: opts.token ? { Authorization: `Bearer ${opts.token}` } : undefined,
       allowLoopbackForTests: opts.allowLoopbackForTests,
       byteBudget: opts.byteBudget,
+      signal:opts.signal,
     });
   } catch (error) {
     throw new HfResolverError("network_error", error instanceof Error ? scrubSecrets(error.message) : "Hub range read failed.");

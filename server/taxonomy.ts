@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import {isPromptAsset,isDependencyManifest} from "./repository-file-kind.ts";
-import {notebookCode} from "./document-artifact.ts";
+import {isPlainLicenseDocument,notebookCode} from "./document-artifact.ts";
 import type { CoverageGap, ArtifactKind } from "./coverage-types.ts";
 import {
   escapeLogControlChars,
@@ -289,6 +289,18 @@ export const INPUT_TAXONOMY: TaxonomyEntry[] = [
     fixture_name: "pos_dockerfile_root.Dockerfile",
   },
   {
+    id:"license_document",
+    category:"sources_configs",
+    label:"License and notices (validated plain text)",
+    extensions:["LICENSE","LICENCE","COPYING","NOTICE"],
+    artifact_kind:"config",
+    support_tier:"TIER_1",
+    detectors:["text_integrity","active_content","secrets_pii"],
+    fp_sources:["Legal terms describing security vulnerabilities or prohibited conduct"],
+    unsupported_edge_cases:["License validity, legal interpretation, and obligations"],
+    fixture_name:"LICENSE",
+  },
+  {
     id: "model_card_tokenizer",
     category: "sources_configs",
     label: "Model Cards, config.json & Tokenizer Files (tokenizer_config.json)",
@@ -424,6 +436,8 @@ function makeFinding(
 
 export function classifyInputTaxonomy(fileName: string, bytes?: Buffer): TaxonomyEntry | null {
   const lower = path.basename(fileName).toLowerCase();
+
+  if(bytes&&isPlainLicenseDocument(fileName,bytes))return INPUT_TAXONOMY.find(entry=>entry.id==='license_document')!;
 
   // Check exact compound names first
   if (lower.endsWith(".index.json")) return INPUT_TAXONOMY.find((e) => e.id === "sharded_model_index")!;
@@ -719,6 +733,10 @@ export function inspectByTaxonomy(
     // Text / JSON / YAML / Config / Prompt / MCP / RAG / Dataset / Notebook / Source analyzers
     const text = bytes.toString("utf8");
 
+    if(entry.id==='license_document'&&/<\s*script\b|\b(?:href|src)\s*=\s*["']\s*javascript:/i.test(text)){
+      findings.push(makeFinding(hash,'medium','custom_code','License document contains active script markup','AUR-LICENSE-ACTIVE-001','active_content',['Active script tag or executable URI in validated legal text'],'Review and display repository license text without executing embedded markup.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-79: Cross-site Scripting'));
+    }
+
     if (entry.id === "prompt_template") {
       if (
         /ignore\s+(all\s+)?previous\s+instructions|<\|im_start\|>system|override\s+safety|[\u200B-\u200F\u202A-\u202E]/i.test(
@@ -895,7 +913,7 @@ export function inspectByTaxonomy(
       const cells=entry.id==="jupyter_notebook"?notebookCode(fileName,bytes):null;
       if(entry.id==="jupyter_notebook"&&cells===null)gaps.push({gap_id:`GAP-${hash.slice(0,10).toUpperCase()}-NB`,artifact_id:artifactId,artifact_label:fileName,analyzer:"jupyter_notebook",reason:"Notebook structure was not recognized as a bounded v4 document; executable cell coverage is unresolved.",support_tier:"TIER_2",remediation:"Validate the notebook format before relying on static cell inspection."});
       const codeToInspect=cells===null?[text]:cells;
-      if (codeToInspect.some(source=>/(!curl\s+[^"\n]+\|\s*sh|os\.system\(|subprocess\.(Popen|run|check_output)|base64\.b64decode\([^)]+\)\s*\)|\bexec\s*\()/i.test(source))) {
+      if (codeToInspect.some(source=>/(!curl\s+[^"\n]+\|\s*sh|os\.system\(|subprocess\.(Popen|run|check_output)|\bexec\s*\()/i.test(source))) {
         findings.push(
           makeFinding(
             hash,
