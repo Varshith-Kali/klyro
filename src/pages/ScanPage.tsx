@@ -461,11 +461,11 @@ export function ScanPage({
       {hubResult && (
         <div className="space-y-5">
           <section aria-label="Assessment decision and next action" className="surface-card p-5 space-y-3">
-            <h2 className="text-base font-semibold break-all">{hubResult.display_name} · {hubResult.model_scan_summary.overall_verdict.toUpperCase()}</h2>
+            <h2 className="text-base font-semibold break-all">{hubResult.display_name} · {hubResult.scan.repository_result?.status==='FINDINGS_REQUIRE_REVIEW'||hubResult.model_scan_summary.total_findings>hubResult.model_scan_summary.severity_counts.info?'Security findings require review':hubResult.scan.hf_repository_scan?.security_scope?.status==='SELECTED_FORMAT_SCOPE_REVIEWED'?'Static security scope reviewed':hubResult.model_scan_summary.overall_verdict.toUpperCase()}</h2>
             <p className="text-xs font-mono break-all">Pinned revision {hubResult.resolved_revision}</p>
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div><dt>Confirmed findings</dt><dd className="font-semibold">{(hubResult.scan.repository_result?.findings||hubResult.scan.findings).filter(finding=>findingValidationTier(finding)==='Confirmed').length}</dd></div>
-              <div><dt>Needs review</dt><dd className="font-semibold">{(hubResult.scan.repository_result?.findings||hubResult.scan.findings).filter(finding=>findingValidationTier(finding)==='Needs-review').length}</dd></div>
+              <div><dt>Needs review</dt><dd className="font-semibold">{(hubResult.scan.repository_result?.findings||hubResult.scan.findings).filter(finding=>['Needs-review','Likely'].includes(findingValidationTier(finding))).length}</dd><span className="text-[var(--text-muted)]">{hubResult.model_scan_summary.severity_counts.info} informational observations</span></div>
               <div><dt>Coverage status</dt><dd className="font-semibold break-words">{hubResult.scan.hf_repository_scan?.security_scope?.status||'See per-file coverage'}</dd></div>
               <div><dt>SBOM signature</dt><dd className="font-semibold">{hubResult.aisbom.signature_ed25519_hex?'Present · verify export':'Unavailable'}</dd></div>
             </dl>

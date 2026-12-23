@@ -1082,7 +1082,7 @@ export async function scanRemoteArtifactTiered(params: {
   const low = params.fileName.toLowerCase();
 
   if (low.endsWith(".safetensors")) {
-    const st = await inspectRemoteSafeTensorsHeader(params.url, params.options);
+    const st = await inspectRemoteSafeTensorsHeader(params.url, params.options,params.totalBytes);
     const findings: TieredScanFinding[] = st.findings.map((code) => ({
       code: `ST-${code.toUpperCase()}`,
       severity: code.includes("overlap") || code.includes("out_of_bounds") || code.includes("exceeds") ? "high" : "medium",
@@ -1147,7 +1147,7 @@ export async function scanRemoteArtifactTiered(params: {
       bytes_inspected: st.bytes_inspected,
       bytes_skipped: st.bytes_skipped,
       total_bytes: st.total_bytes,
-      range_requests: 2 + (params.options.verifyFullPayload||params.options.inspectFullPayload?Math.ceil(params.totalBytes/(4*1024*1024)):0),
+      range_requests: (st.range_requests??2) + (params.options.verifyFullPayload||params.options.inspectFullPayload?Math.ceil(params.totalBytes/(4*1024*1024)):0),
       coverage_reason: fullAnalysis?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"
         ? "All bytes streamed and hashed; complete F16/BF16/F32/F64 numerical checks and format layout validation performed. Other dtypes are opaque. Neural backdoor behavior not tested."
         : payloadVerification.status === "ALL_BYTES_HASHED"

@@ -1,11 +1,14 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import {isPromptAsset,isDependencyManifest} from "./repository-file-kind.ts";
+import {isPromptAsset,isDependencyManifest,isPublisherDocumentationAsset,isEvaluationMetadataAsset,findUnsafeJinjaExpression} from "./repository-file-kind.ts";
 import {isPlainLicenseDocument,notebookCode} from "./document-artifact.ts";
+import {inspectPickleWire} from './pickle-wire.ts';
+import {load as loadYaml,JSON_SCHEMA} from 'js-yaml';
 import type { CoverageGap, ArtifactKind } from "./coverage-types.ts";
 import {
   escapeLogControlChars,
   fingerprintBuffer,
+  detectModelFormat,
   sha256Hex,
   WARDEN_VERSION,
   type Finding,
@@ -301,6 +304,15 @@ export const INPUT_TAXONOMY: TaxonomyEntry[] = [
     fixture_name:"LICENSE",
   },
   {
+    id:'standalone_jinja_template',category:'sources_configs',label:'Standalone Jinja chat templates',extensions:['.jinja','.jinja2'],artifact_kind:'config',support_tier:'TIER_1',detectors:['tokenizer_ssti','text_integrity','secrets_pii'],fp_sources:['Quoted examples and raw template blocks'],unsupported_edge_cases:['Runtime rendering behavior and dynamically constructed expressions'],fixture_name:'pos_tokenizer_ssti.tokenizer_config.json',
+  },
+  {
+    id:'publisher_documentation',category:'sources_configs',label:'Publisher model cards and deployment/tooling documentation',extensions:['README.md'],artifact_kind:'config',support_tier:'TIER_1',detectors:['text_integrity','active_content','secrets_pii'],fp_sources:['Documentation examples, code snippets and placeholder credentials'],unsupported_edge_cases:['Claims in documentation are not independently verified and code examples are not executed'],fixture_name:'README.md',
+  },
+  {
+    id:'evaluation_metadata',category:'sources_configs',label:'Publisher evaluation result metadata',extensions:['.eval_results/*.yaml','.eval_results/*.yml'],artifact_kind:'config',support_tier:'TIER_1',detectors:['text_integrity','yaml_structure','secrets_pii'],fp_sources:['Benchmark examples are descriptive rather than runtime configuration'],unsupported_edge_cases:['Benchmark validity and reported results require independent verification'],fixture_name:'',
+  },
+  {
     id: "model_card_tokenizer",
     category: "sources_configs",
     label: "Model Cards, config.json & Tokenizer Files (tokenizer_config.json)",
@@ -446,6 +458,16 @@ export function classifyInputTaxonomy(fileName: string, bytes?: Buffer): Taxonom
   }
   if (lower.endsWith(".rag.jsonl") || lower.endsWith(".rag.json")) {
     return INPUT_TAXONOMY.find((e) => e.id === "rag_corpus")!;
+  }
+  const repositoryTextType=/\.jinja2?$/i.test(lower)?'standalone_jinja_template':isEvaluationMetadataAsset(fileName)?'evaluation_metadata':isPublisherDocumentationAsset(fileName)?'publisher_documentation':null;
+  if(repositoryTextType){
+    if(bytes){
+      const detected=detectModelFormat(fileName,bytes);
+      const binaryId=({pickle:'pickle',pytorch:'pytorch_zip',safetensors:'safetensors',gguf:'gguf_ggml',keras_h5:'keras_h5',joblib:'joblib'} as Record<string,string>)[detected];
+      if(binaryId)return INPUT_TAXONOMY.find(entry=>entry.id===binaryId)!;
+      if(bytes.length<=2*1024**2&&inspectPickleWire(bytes,200000,true).valid)return INPUT_TAXONOMY.find(entry=>entry.id==='pickle')!;
+    }
+    return INPUT_TAXONOMY.find(entry=>entry.id===repositoryTextType)!;
   }
   if (isPromptAsset(lower) || lower.endsWith(".prompt") || lower.endsWith(".prompt.yaml") || lower.endsWith(".prompt.md") || lower.endsWith(".prompt.txt")) {
     return INPUT_TAXONOMY.find((e) => e.id === "prompt_template")!;
@@ -732,6 +754,26 @@ export function inspectByTaxonomy(
   } else {
     // Text / JSON / YAML / Config / Prompt / MCP / RAG / Dataset / Notebook / Source analyzers
     const text = bytes.toString("utf8");
+
+    if(['standalone_jinja_template','publisher_documentation','evaluation_metadata'].includes(entry.id)){
+      let textValid=true;
+      try{new TextDecoder('utf-8',{fatal:true}).decode(bytes);textValid=!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text);}catch{textValid=false;}
+      if(!textValid){
+        findings.push(makeFinding(hash,'medium','artifact_integrity','Repository text artifact contains invalid UTF-8 or binary control bytes','AUR-REPO-TEXT-001','text_integrity',['Expected bounded UTF-8 text'],'Review the original artifact type and encoding.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-20'));
+      }else if(entry.id==='standalone_jinja_template'){
+        const match=findUnsafeJinjaExpression(text);
+        if(match)findings.push(makeFinding(hash,'critical','template_injection','Standalone chat template contains a potentially unsafe Jinja expression','AUR-JINJA-001','tokenizer_ssti',[`Active template expression references ${match}`],'Remove unsafe object traversal or execution sinks and review the template in the intended sandbox.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-1336'));
+      }else if(entry.id==='evaluation_metadata'){
+        try{
+          if(bytes.length>2*1024**2)throw Error('metadata exceeds parser limit');
+          const parsed=loadYaml(text,{schema:JSON_SCHEMA});
+          if(!parsed||typeof parsed!=='object')throw Error('expected structured evaluation metadata');
+        }catch{findings.push(makeFinding(hash,'medium','artifact_integrity','Publisher evaluation metadata could not be parsed as bounded structured YAML','AUR-EVAL-YAML-001','yaml_structure',['YAML parsing or structured metadata validation failed'],'Review the publisher metadata before relying on its evaluation claims.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-20'));}
+      }else{
+        const withoutFences=text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g,'');
+        if(/<\s*script\b|\b(?:href|src)\s*=\s*["']\s*javascript:/i.test(withoutFences))findings.push(makeFinding(hash,'medium','custom_code','Publisher documentation contains active script markup','AUR-DOC-ACTIVE-001','active_content',['Active script markup outside fenced examples'],'Render publisher documentation as sanitized text.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-79'));
+      }
+    }
 
     if(entry.id==='license_document'&&/<\s*script\b|\b(?:href|src)\s*=\s*["']\s*javascript:/i.test(text)){
       findings.push(makeFinding(hash,'medium','custom_code','License document contains active script markup','AUR-LICENSE-ACTIVE-001','active_content',['Active script tag or executable URI in validated legal text'],'Review and display repository license text without executing embedded markup.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-79: Cross-site Scripting'));

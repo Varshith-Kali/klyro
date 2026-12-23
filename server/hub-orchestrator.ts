@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import {scanOnnxExternalData} from "./onnx-external-data.ts";
 import {HUB_METADATA_BYTES,HUB_METADATA_FILE_CAP,HUB_STATIC_WEIGHT_BYTES,HUB_WEIGHT_FILE_CAP,selectHfScanStrategy,selectRemotePayloadStrategy} from './hub-plan.ts';
 import {safeOnnxExternalPath,type OnnxExternalTensor} from "./onnx-stream-analysis.ts";
-import {isPromptAsset,isPythonRequirementsAsset,isDependencyManifest} from "./repository-file-kind.ts";
+import {isPromptAsset,isPythonRequirementsAsset,isDependencyManifest,findUnsafeJinjaExpression,isEvaluationMetadataAsset} from "./repository-file-kind.ts";
 import {parseStrictJsonObject} from "./strict-json.ts";
 import {beginRepositorySbomToolEvidence} from "./sbom-tool-evidence.ts";
 import os from "node:os";
@@ -507,8 +507,7 @@ export function analyzeStaticRedTeamSurface(artifacts: PulledTextArtifact[]): St
     if (templateText) {
       meta.has_chat_template = true;
       capabilities.add("chat_template");
-      const sstiPattern = /(__class__|__mro__|__subclasses__|__globals__|__builtins__|cycler\.__init__|lipsum\.__globals__|os\.system|subprocess|eval\(|exec\()/i;
-      const sstiHit = templateText.match(sstiPattern);
+      const sstiHit = findUnsafeJinjaExpression(templateText);
       if (sstiHit) {
         risks.push({
           id: nextId(),
@@ -516,7 +515,7 @@ export function analyzeStaticRedTeamSurface(artifacts: PulledTextArtifact[]): St
           category: "template_ssti",
           file: art.path,
           title: "Jinja2 Server-Side Template Injection (SSTI) gadget detected in chat_template",
-          evidence: `Matched unsafe Jinja2 expression '${sstiHit[0]}' in ${art.path}`,
+          evidence: `Matched unsafe Jinja2 expression '${sstiHit}' in ${art.path}`,
           recommended_probe: "direct_prompt_injection",
         });
       }
@@ -550,7 +549,7 @@ export function analyzeStaticRedTeamSurface(artifacts: PulledTextArtifact[]): St
       }
     }
 
-    if (base.endsWith(".mcp.json") || base.includes("mcp") || base.includes("plugin") || base.includes("tool_schema")) {
+    if (/\.(json|ya?ml|toml)$/i.test(base)&&!isEvaluationMetadataAsset(art.path)&&(base.endsWith(".mcp.json")||base.includes("mcp")||base.includes("plugin")||base.includes("tool_schema"))) {
       meta.has_tool_calling = true;
       capabilities.add("agent_mcp_manifest");
       recommendedProbes.add("tool_abuse");
@@ -795,6 +794,7 @@ export interface HubScannedFileSummary {
   findings_count: number;
   coverage_class: string;
   bytes_inspected?:number;
+  range_requests?:number;
   payload_analysis?:unknown;
   integrity_status?:string;
 }
@@ -994,6 +994,7 @@ export async function runUnifiedHubAssessment(
     const payloadByteBudget={limit:strategy.budget,used:0};
     let weightBytesRead=0,plannedPayloadBytes=strategy.plannedBytes;
     let automaticPayloadDeadline:AbortSignal|undefined;
+    const safeTensorHeaderSamples:number[]=[];
     const weightFiles = resolved.selection_plan.selected.filter(
       (f) => f.priority === "critical_weight" && !/\.index\.json$/i.test(f.path),
     );
@@ -1038,6 +1039,12 @@ export async function runUnifiedHubAssessment(
       }
       const fullPayload=strategy.auto?strategy.payloadPaths.has(file.path):req.inspect_payload===true;
       const verifyPayload=!strategy.auto&&req.verify_payload===true;
+      const adaptiveHeader=strategy.auto&&!fullPayload&&!verifyPayload&&/\.safetensors$/i.test(file.path)&&(file.size??0)>=64*1024**2;
+      // Learn from this pinned repository, then fetch a bounded prefix close to its typical shard header.
+      const sortedSamples=safeTensorHeaderSamples.slice(-12).sort((a,b)=>a-b);
+      const typicalHeader=sortedSamples[Math.ceil(sortedSamples.length*.9)-1];
+      const probeGranularity=typicalHeader<=64*1024?4*1024:typicalHeader<=256*1024?16*1024:64*1024;
+      const safeTensorProbeBytes=adaptiveHeader&&sortedSamples.length>=4?Math.min(2*1024**2,Math.ceil(typicalHeader/probeGranularity)*probeGranularity):undefined;
       const fileByteBudget={used:0,limit:HUB_STATIC_WEIGHT_BYTES};
       const extraPayloadBudget=fullPayload||verifyPayload?payloadByteBudget:undefined;
       if(strategy.auto&&fullPayload&&!automaticPayloadDeadline)automaticPayloadDeadline=AbortSignal.timeout(30*60_000);
@@ -1065,12 +1072,14 @@ export async function runUnifiedHubAssessment(
               byteBudget: fileByteBudget,
               payloadByteBudget:extraPayloadBudget,
               payloadSignal:fullPayload?automaticPayloadDeadline:undefined,
+              safeTensorProbeBytes,
               verifyFullPayload: verifyPayload,
               inspectFullPayload: fullPayload||(/\.onnx$/i.test(file.path)&&file.size<=maxArtifactBytes),
               signal:req.signal,
               onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0}),
             },
           });
+          if(adaptiveHeader&&tiered.coverage_class==='HEADER_ONLY'&&(tiered.metadata?.full_payload_analysis as {layout_status?:string}|undefined)?.layout_status==='DECLARED_REGIONS_VALIDATED')safeTensorHeaderSamples.push(tiered.bytes_inspected);
           if(file.path.toLowerCase().endsWith(".onnx")){
             const references=(tiered.metadata?.onnx_external_tensors||[]) as OnnxExternalTensor[];
             for(const tensor of references){
@@ -1114,6 +1123,7 @@ export async function runUnifiedHubAssessment(
             findings_count: rec.findings.length,
             coverage_class: tiered.coverage_class,
             bytes_inspected:tiered.bytes_inspected,
+            range_requests:tiered.range_requests,
             payload_analysis:tiered.metadata?.full_payload_analysis,
             integrity_status:tiered.integrity.status,
           });

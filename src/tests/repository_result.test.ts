@@ -10,7 +10,9 @@ describe('Repository read projection (generated regression controls, not scanner
   it('includes findings outside the representative file and preserves original records',()=>{
     const before=JSON.stringify(records);
     const result=repositoryResult(coverage,id=>records.find(r=>r.scan_id===id));
-    expect(result.status).toBe('FINDINGS_REQUIRE_REVIEW');
+    expect(result.status).toBe('VERDICT_UNRESOLVED');
+    expect(result.informational_findings_count).toBe(1);
+    expect(result.actionable_findings_count).toBe(0);
     expect(result.findings).toEqual(records[1].findings);
     expect(result.unresolved_files).toEqual(['LICENSE']);
     expect(result.completed_engine_runs).toBe(1);

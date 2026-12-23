@@ -350,7 +350,7 @@ export function computeCompositeCacheKey(
     .sort()
     .join("|");
   // Filename controls scanner routing. Adapter changes must not reuse earlier analysis.
-  return sha256Hex(JSON.stringify(['static-analysis-2026-12-23.2',contentSha256,toolSig,argsSpec,path.basename(artifactName)]));
+  return sha256Hex(JSON.stringify(['static-analysis-2026-12-23.3',contentSha256,toolSig,argsSpec,path.basename(artifactName)]));
 }
 
 export function measured<T>(

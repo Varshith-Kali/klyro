@@ -32,6 +32,15 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     expect(inspectByTaxonomy('config.json',arrayConfig,fingerprintBuffer('config.json',arrayConfig)).findings.some(f=>f.rule_id==='AUR-CONFIG-JSON-001')).toBe(true);
     expect(selectSecurityRelevantFiles([{path:'rust_model.ot',size:90887379}]).selected[0]).toMatchObject({priority:'critical_weight'});
   });
+  it('inspects standalone Jinja, evaluation metadata and deployment docs without treating quoted examples as model execution',()=>{
+    const inspect=(name:string,text:string)=>{const bytes=Buffer.from(text);return inspectByTaxonomy(name,bytes,fingerprintBuffer(name,bytes));};
+    expect(inspect('chat_template.jinja',"{{ messages[0].content }}{# {{ ''.__class__ }} #}{% raw %}{{ ''.__class__ }}{% endraw %}").findings).toHaveLength(0);
+    expect(inspect('chat_template.jinja',"{{ ''.__class__.__mro__ }}").findings.some(f=>f.rule_id==='AUR-JINJA-001')).toBe(true);
+    expect(inspect('.eval_results/benchmark.yaml','- name: benchmark\n  value: 42').taxonomy_entry?.id).toBe('evaluation_metadata');
+    expect(inspect('.eval_results/benchmark.yaml','- name: benchmark\n  value: 42').findings).toHaveLength(0);
+    expect(inspect('docs/deploy_guide.md','```html\n<script>example()</script>\n```').findings).toHaveLength(0);
+    expect(selectSecurityRelevantFiles([{path:'docs/tool_calling_guide.md',size:500},{path:'docs/transformers_deploy_guide.md',size:300},{path:'figures/banner.png',size:100}]).selected.map(f=>f.path)).toEqual(['docs/tool_calling_guide.md','docs/transformers_deploy_guide.md']);
+  });
   it("selects tiktoken and usage-policy assets and separates passive vocabulary text from active configuration",()=>{
     const plan=selectSecurityRelevantFiles(["tiktoken.model","USAGE_POLICY"].map(path=>({path,type:"file",size:100})));
     expect(plan.selected.map(file=>file.path)).toEqual(["tiktoken.model","USAGE_POLICY"]);

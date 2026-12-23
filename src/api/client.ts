@@ -188,7 +188,7 @@ export interface ScanDetail {
     signature_ed25519_hex: string;
     key_id: string;
   };
-  repository_result?: {status:string;findings:FindingRecord[];repository_findings_count:number;missing_files:string[];unresolved_files:string[];completed_engine_runs:number;applicable_engine_runs:number;file_count:number;scope:string};
+  repository_result?: {status:string;findings:FindingRecord[];repository_findings_count:number;informational_findings_count?:number;actionable_findings_count?:number;missing_files:string[];unresolved_files:string[];completed_engine_runs:number;applicable_engine_runs:number;file_count:number;scope:string};
   hf_repository_scan?: {
     repo_id: string;
     resolved_revision: string;
@@ -208,6 +208,7 @@ export interface ScanDetail {
       payload_analysis?:PayloadAnalysis;
       integrity_status?:string;
       bytes_inspected?: number;
+      range_requests?:number;
       bytes_skipped?: number;
       verdict?: ToolScanOutcome;
       policy_verdict?: PolicyVerdict;

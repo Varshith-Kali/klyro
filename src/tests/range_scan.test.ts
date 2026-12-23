@@ -50,6 +50,18 @@ describe("bounded remote SafeTensors header scan", () => {
     expect(server.request_count()).toBe(2);
   });
 
+  it('reuses an adaptive prefix without changing header integrity findings or overstating payload inspection',async()=>{
+    const totalBytes=140_000_000_000,header=virtualLargeSafeHeader(totalBytes);
+    const server=await startVirtualRegistry({totalBytes,header});servers.push(server);
+    const baseline=await inspectRemoteSafeTensorsHeader(server.url,loopback,totalBytes);
+    const before=server.bytes_served();
+    const fast=await inspectRemoteSafeTensorsHeader(server.url,{...loopback,safeTensorProbeBytes:65536},totalBytes);
+    expect(fast).toMatchObject({verdict:baseline.verdict,findings:baseline.findings,header_sha256:baseline.header_sha256,bytes_inspected:baseline.bytes_inspected,coverage_class:'HEADER_ONLY',range_requests:1});
+    expect(server.bytes_served()-before).toBe(65536);
+    const partialProbe=await inspectRemoteSafeTensorsHeader(server.url,{...loopback,safeTensorProbeBytes:16},totalBytes);
+    expect(partialProbe).toMatchObject({header_sha256:baseline.header_sha256,bytes_inspected:baseline.bytes_inspected,range_requests:2});
+  });
+
   it("flags lying tensor offsets without reading tensor bytes", async () => {
     const server = await startVirtualRegistry({
       totalBytes: 4096,

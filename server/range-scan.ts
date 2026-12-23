@@ -22,6 +22,7 @@ export interface RangeReadOptions {
   byteBudget?: { limit: number; used: number };
   payloadByteBudget?: {limit:number;used:number};
   payloadSignal?:AbortSignal;
+  safeTensorProbeBytes?:number;
   timeoutMs?: number;
   allowLoopbackForTests?: boolean;
   signal?: AbortSignal;
@@ -221,6 +222,7 @@ export interface SafeTensorsHeaderInspection {
   findings: string[];
   header: Record<string, unknown> | null;
   header_sha256?:string;
+  range_requests?:number;
   skipped_reason: string;
 }
 
@@ -304,15 +306,29 @@ export function inspectSafeTensorsHeader(prefix: Buffer, headerBytes: Buffer, to
   };
 }
 
-export async function inspectRemoteSafeTensorsHeader(url: string, options: RangeReadOptions): Promise<SafeTensorsHeaderInspection> {
-  const prefix = await readHttpRange(url, 0, 7, options);
-  const length = Number(prefix.bytes.readBigUInt64LE(0));
-  if (!Number.isSafeInteger(length) || length <= 1 || length > (options.maxBytes ?? 16 * 1024 * 1024) || 8 + length > prefix.total_bytes) {
-    return inspectSafeTensorsHeader(prefix.bytes, Buffer.alloc(0), prefix.total_bytes, options.maxBytes);
+export async function inspectRemoteSafeTensorsHeader(url: string, options: RangeReadOptions,declaredBytes?:number): Promise<SafeTensorsHeaderInspection> {
+  const probeBytes=declaredBytes&&Number.isSafeInteger(declaredBytes)&&declaredBytes>=8?Math.max(8,Math.min(declaredBytes,options.safeTensorProbeBytes??8,options.maxBytes??16*1024**2)):8;
+  let requests=1;
+  let probe:RangeReadResult;
+  try{probe=await readHttpRange(url,0,probeBytes-1,options);}
+  catch(error){
+    if(probeBytes===8||!(error instanceof RangeReadError)||!['RANGE_UNSUPPORTED','CONTENT_RANGE_MISMATCH'].includes(error.code))throw error;
+    probe=await readHttpRange(url,0,7,options);requests++;
   }
-  const header = await readHttpRange(url, 8, 8 + length - 1, options);
-  if (header.total_bytes !== prefix.total_bytes) {
-    return { verdict: "suspicious", coverage_class: "HEADER_ONLY", bytes_inspected: 8 + header.bytes.length, bytes_skipped: Math.max(0, header.total_bytes - 8 - header.bytes.length), total_bytes: header.total_bytes, findings: ["file_size_changed_between_range_requests"], header: null, skipped_reason: "tensor payload bytes were not fetched" };
+  const prefix=probe.bytes.subarray(0,8),length=Number(prefix.readBigUInt64LE(0));
+  if(!Number.isSafeInteger(length)||length<=1||length>(options.maxBytes??16*1024**2)||8+length>probe.total_bytes){
+    return {...inspectSafeTensorsHeader(prefix,Buffer.alloc(0),probe.total_bytes,options.maxBytes),range_requests:requests};
   }
-  return inspectSafeTensorsHeader(prefix.bytes, header.bytes, prefix.total_bytes, options.maxBytes);
+  const available=probe.bytes.subarray(8,Math.min(probe.bytes.length,8+length));
+  let header=available;
+  if(available.length<length){
+    const remainder=await readHttpRange(url,8+available.length,8+length-1,options);requests++;
+    if(remainder.total_bytes!==probe.total_bytes){
+      const inspected=8+available.length+remainder.bytes.length;
+      return {verdict:'suspicious',coverage_class:'HEADER_ONLY',bytes_inspected:inspected,bytes_skipped:Math.max(0,remainder.total_bytes-inspected),total_bytes:remainder.total_bytes,findings:['file_size_changed_between_range_requests'],header:null,skipped_reason:'Tensor payload was not analyzed.',range_requests:requests};
+    }
+    header=Buffer.concat([available,remainder.bytes],length);
+  }
+  const result=inspectSafeTensorsHeader(prefix,header,probe.total_bytes,options.maxBytes);
+  return {...result,range_requests:requests,skipped_reason:probe.bytes.length>8+length?'Only the header was analyzed. The bounded prefix also received incidental payload bytes; numerical weights and model behavior were not inspected.':result.skipped_reason};
 }

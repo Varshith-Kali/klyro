@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { platformScratchDir, reserveScratchBytes } from "./disk-guard.ts";
 import { readHttpRange } from "./range-scan.ts";
-import {isPromptAsset,isLicenseAsset,isDependencyManifest} from "./repository-file-kind.ts";
+import {isPromptAsset,isLicenseAsset,isDependencyManifest,isPublisherDocumentationAsset} from "./repository-file-kind.ts";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
 import { escapeLogControlChars, scrubSecrets, sha256Hex } from "./scanner.ts";
 
@@ -553,6 +553,7 @@ export function selectSecurityRelevantFiles(
     if (
       CONFIG_EXACT_NAMES.has(lowerBase) ||
       isPromptAsset(entry.path) || isLicenseAsset(entry.path) ||
+      isPublisherDocumentationAsset(entry.path) ||
       isAgentOrPluginManifest ||
       isDependencyManifest(lowerBase) ||
       lowerBase.endsWith(".dockerfile") ||
@@ -580,7 +581,7 @@ export function selectSecurityRelevantFiles(
         path: entry.path,
         priority: "config_manifest",
         selected: true,
-        reason: isAgentOrPluginManifest
+        reason: isPublisherDocumentationAsset(entry.path) ? 'publisher_deployment_or_tooling_documentation' : isAgentOrPluginManifest
           ? "agent_mcp_tool_or_plugin_manifest"
           : ext === ".jinja" || ext === ".jinja2"
             ? "tokenizer_jinja_template"

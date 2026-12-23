@@ -332,10 +332,10 @@ export function ScanDetailPage({
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-[var(--text-muted)]">{repository ? `Repository assessment · ${inspectedWeights} weight files inspected` : `Model scan outcome · ${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
             <div className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-              {repositoryResult ? ({COVERAGE_INCOMPLETE:'Coverage needs review',FINDINGS_REQUIRE_REVIEW:'Findings recorded',VERDICT_UNRESOLVED:'Review required',NO_FINDINGS_IN_COMPLETED_SCOPE:'No findings in completed scope'}[repositoryResult.status]||'Review required') : resultLabel(scan.consensus.merged_verdict)} <span className="text-base font-medium">{!repositoryResult&&`· Policy ${scan.policy_result.verdict}`}</span>
+              {repositoryResult ? ({COVERAGE_INCOMPLETE:'Coverage needs review',FINDINGS_REQUIRE_REVIEW:'Security findings require review',VERDICT_UNRESOLVED:repository?.security_scope?.status==='SELECTED_FORMAT_SCOPE_REVIEWED'?'Static security scope reviewed':'Further review required',NO_FINDINGS_IN_COMPLETED_SCOPE:'No security findings in completed scope'}[repositoryResult.status]||'Review required') : resultLabel(scan.consensus.merged_verdict)} <span className="text-base font-medium">{!repositoryResult&&`· Policy ${scan.policy_result.verdict}`}</span>
             </div>
             <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">{repositoryResult ? `${repositoryResult.file_count} file results combined. ${repositoryResult.unresolved_files.length} files have unresolved verdicts; ${repositoryResult.missing_files.length} stored file results missing. ${repositoryResult.scope}` : explainVerdict(scan.consensus.merged_verdict)}</p>
-            <p className="text-xs text-[var(--text-secondary)]">{repositoryResult ? "UNKNOWN means the file did not receive a reliable clean or malicious verdict. Headers/layout checks and no findings do not establish full model safety. Review each file below." : explainPolicy(scan.policy_result.verdict)}</p>
+            <p className="text-xs text-[var(--text-secondary)]">{repositoryResult ? "The static format assessment and the broader artifact verdict are reported separately. Review file-level coverage, full payload integrity and behavioral testing as applicable." : explainPolicy(scan.policy_result.verdict)}</p>
             <p className="text-xs text-[var(--text-secondary)]">Validation: {displayFindings.filter(f=>findingValidationTier(f)==="Confirmed").length} Confirmed · {displayFindings.filter(f=>["Likely","Needs-review"].includes(findingValidationTier(f))).length} need review · {displayFindings.filter(f=>findingValidationTier(f)==="Informational").length} informational. A scanner verdict is separate from independent finding confirmation.</p>
             {scan.consensus.merged_verdict === "review" && (
               <div className="text-xs text-sky-700 dark:text-sky-300">
@@ -394,7 +394,8 @@ export function ScanDetailPage({
           </div>
           <div className="surface-card p-4 min-w-0">
             <div className="text-[11px] font-medium text-[var(--text-muted)]">Findings</div>
-            <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{displayFindings.length+(repositoryResult?.repository_findings_count||0)} total</div>
+            <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{repositoryResult?.actionable_findings_count??displayFindings.filter(finding=>finding.severity!=='info').length} requiring security review</div>
+            <p className="text-[11px] text-[var(--text-muted)]">{repositoryResult?.informational_findings_count??displayFindings.filter(finding=>finding.severity==='info').length} informational observations</p>
             {!!repositoryResult?.repository_findings_count&&<p className="text-[11px]">{repositoryResult.repository_findings_count} repository consistency findings in the shard index section below; file finding severity counts follow.</p>}
             <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
               {(["critical", "high", "medium", "low", "info"] as Severity[])

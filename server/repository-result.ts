@@ -20,7 +20,10 @@ export function repositoryResult<T extends {scan_id:string;findings:unknown[];co
     }
   }
   const incomplete=seen.size===0||missing.length>0||expectedFindings!==findings.length||coverage.security_scope?.status!=='SELECTED_FORMAT_SCOPE_REVIEWED'||Boolean(coverage.tool_execution_gaps?.length);
-  const repository_findings_count=(coverage.shard_index_audits||[]).reduce((sum,audit)=>sum+audit.findings.length,0);
-  const status=incomplete?'COVERAGE_INCOMPLETE':findings.length+repository_findings_count?'FINDINGS_REQUIRE_REVIEW':unresolved.length?'VERDICT_UNRESOLVED':'NO_FINDINGS_IN_COMPLETED_SCOPE';
-  return {status,findings,repository_findings_count,missing_files:missing,unresolved_files:unresolved,completed_engine_runs:completed,applicable_engine_runs:applicable,file_count:seen.size,scope:'Static artifact inspection only; model behavior and learned backdoors are not assessed.'};
+  const auditFindings=(coverage.shard_index_audits||[]).flatMap(audit=>audit.findings);
+  const repository_findings_count=auditFindings.length;
+  const informational_findings_count=[...findings,...auditFindings].filter(finding=>Boolean(finding&&typeof finding==='object'&&'severity' in finding&&finding.severity==='info')).length;
+  const actionable_findings_count=findings.length+repository_findings_count-informational_findings_count;
+  const status=incomplete?'COVERAGE_INCOMPLETE':actionable_findings_count?'FINDINGS_REQUIRE_REVIEW':unresolved.length?'VERDICT_UNRESOLVED':'NO_FINDINGS_IN_COMPLETED_SCOPE';
+  return {status,findings,repository_findings_count,informational_findings_count,actionable_findings_count,missing_files:missing,unresolved_files:unresolved,completed_engine_runs:completed,applicable_engine_runs:applicable,file_count:seen.size,scope:'Static artifact inspection only; model behavior and learned backdoors are not assessed.'};
 }
