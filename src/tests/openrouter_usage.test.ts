@@ -27,6 +27,14 @@ describe("generated provider metadata controls; no remote inference",()=>{
    }
   }finally{fs.rmSync(f.root,{recursive:true,force:true});}
  });
+ it("keeps a same-day prior baseline when a lower provider count is observed",async()=>{
+  const f=fixture();try{
+   const env={...f.env,OPENROUTER_USAGE_DATE:new Date().toISOString().slice(0,10),OPENROUTER_REQUESTS_USED_TODAY:'7'};
+   vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({data:{is_free_tier:true,free_model_daily_requests:{used:3,limit:50,remaining:47}}}))));
+   await refreshOpenRouterUsage(f.root,env);
+   expect(env.OPENROUTER_REQUESTS_USED_TODAY).toBe('7');
+  }finally{fs.rmSync(f.root,{recursive:true,force:true});}
+ });
  it("blocks mid-campaign refresh before even requesting metadata and preserves receipts",async()=>{
   const f=fixture(),governor=new OpenRouterGovernor(f.env.KLYRO_PROVIDER_QUOTA_DB);try{
    const day=new Date().toISOString().slice(0,10),config={day,prior:0,daily:40,rpm:6};governor.reserve(config,"generated-control");

@@ -13,7 +13,7 @@ import {
 import { Select } from "../components/Dropdowns";
 import {AnimatedTabs} from "../components/ui";
 import {LoadingMark} from '../components/LoadingMark';
-import {providerReadiness,usageRefreshAllowed} from '../../shared/provider-readiness.ts';
+import {providerBudgetSummary,providerReadiness} from '../../shared/provider-readiness.ts';
 
 const PROBE_CATEGORIES = [
   "direct_prompt_injection",
@@ -89,6 +89,7 @@ export function RedTeamPage({
   const [detectorReadiness,setDetectorReadiness]=useState<Awaited<ReturnType<typeof api.groqDetectorReadiness>>|null>(null);
   const [detectorReadinessError,setDetectorReadinessError]=useState(false);
   const [remoteState,setRemoteState]=useState<Awaited<ReturnType<typeof api.remoteWorkspace>>|null>(null);
+  const [remoteLoading,setRemoteLoading]=useState(false);
   const [remoteConsent,setRemoteConsent]=useState(false);
   const [usageDraft,setUsageDraft]=useState<{provider:'groq'|'cloudflare';model:string;day:string;requests:string;tokens:string;neurons:string;confirmed:boolean}|null>(null);
   useEffect(()=>{
@@ -115,6 +116,31 @@ export function RedTeamPage({
   useEffect(()=>{if(initialScanId){setEvidenceScanId(initialScanId);void api.scans().then(result=>setEvidenceScans(result.scans)).catch(()=>{});}},[initialScanId]);
   const [evidenceProvider,setEvidenceProvider]=useState<"groq"|"cloudflare"|"openrouter">("groq");
   const [evidenceModel,setEvidenceModel]=useState("openai/gpt-oss-20b");
+  async function discoverRemoteModels(active:()=>boolean=()=>true){
+    setRemoteLoading(true);setRemoteConsent(false);setRemoteResult(null);setError(null);
+    try{
+      let result=await api.remoteWorkspace();
+      if(!active())return;
+      const router=result.providers.find(row=>row.provider==='openrouter');
+      if(router?.configured&&router.usage?.source==='PROVIDER_COUNTER'&&!router.budget&&/USAGE_DATE|prior usage/i.test(router.error||'')){
+        try{await api.refreshOpenRouterUsage();result=await api.remoteWorkspace();}
+        catch(error){if(active())setError(error instanceof Error?error.message:'OpenRouter usage could not be synchronized');}
+      }
+      if(!active())return;
+      setRemoteState(result);
+      const current=result.providers.find(row=>row.provider===evidenceProvider&&row.models.some(model=>model.id===evidenceModel));
+      const preferred=current&&(remoteState||current.ready&&current.models.find(model=>model.id===evidenceModel)?.ready!==false)?current:undefined;
+      const provider=preferred||result.providers.find(row=>row.ready&&row.models.length)||current||result.providers.find(row=>row.models.length);
+      if(provider&&provider!==preferred){setEvidenceProvider(provider.provider as typeof evidenceProvider);setEvidenceModel(provider.models.find(model=>model.ready!==false)?.id||provider.models[0].id);}
+    }catch(error){if(active())setError(error instanceof Error?error.message:'Provider discovery failed');}
+    finally{if(active())setRemoteLoading(false);}
+  }
+  useEffect(()=>{
+    if(workspace!=='remote')return;
+    let active=true;
+    void discoverRemoteModels(()=>active);
+    return ()=>{active=false;};
+  },[workspace]);
   const [evidenceConsent,setEvidenceConsent]=useState(false);
   const [evidenceResult,setEvidenceResult]=useState<Awaited<ReturnType<typeof api.evidenceConversation>>|null>(null);
   useEffect(()=>{
@@ -280,8 +306,9 @@ export function RedTeamPage({
 
   const selectedRemoteProvider=remoteState?.providers.find(row=>row.provider===evidenceProvider);
   const selectedRemoteModel=selectedRemoteProvider?.models.find(model=>model.id===evidenceModel);
-  const selectedRemoteReady=Boolean(selectedRemoteProvider?.ready&&selectedRemoteModel?.ready!==false);
+  const selectedRemoteReady=Boolean(selectedRemoteProvider?.ready&&selectedRemoteModel&&selectedRemoteModel.ready!==false);
   const selectedRemoteStatus=selectedRemoteProvider?providerReadiness({...selectedRemoteProvider,ready:selectedRemoteReady,error:selectedRemoteModel?.error||selectedRemoteProvider.error}):null;
+  const selectedBudget=selectedRemoteProvider?providerBudgetSummary(selectedRemoteProvider.provider,selectedRemoteModel?.budget||selectedRemoteProvider.budget):null;
   const chooseRemoteProvider=(provider:string)=>{
     const row=remoteState?.providers.find(item=>item.provider===provider);
     setEvidenceProvider(provider as typeof evidenceProvider);setEvidenceModel(row?.models.find(model=>model.ready!==false)?.id||row?.models[0]?.id||'');
@@ -337,22 +364,23 @@ export function RedTeamPage({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">{workspace!=='setup'?<AnimatedTabs disabled={busy} ariaLabel="AI security workspace" value={workspace} onChange={value=>{if(!busy){setWorkspace(value);setUsageDraft(null);setMessage(null);setError(null);}}} tabs={[{id:'remote',label:'Connect model'},{id:'research',label:'Run security tests'},{id:'detection',label:'Prompt safety'}]}/>:<h2 className="font-semibold">Provider settings</h2>}<button type="button" className="btn-neutral px-3 py-2 text-xs" disabled={busy} onClick={()=>{setWorkspace(workspace==='setup'?'remote':'setup');setUsageDraft(null);setMessage(null);setError(null);}}>{workspace==='setup'?'Back to connection':'Provider settings'}</button></div>
-      <p className="text-sm text-[var(--text-secondary)]">{workspace==='remote'?'Choose a provider and model, confirm any required usage, then check the connection.':workspace==='research'?'Authorize the target, inspect probe coverage and run a scoped test.':workspace==='detection'?'Check an input for prompt injection. Select its source context before classifying.':'Manage provider credentials and daily usage. Keys stay on the server.'}</p>
+      <p className="text-sm text-[var(--text-secondary)]">{workspace==='remote'?'Choose a provider and model. Available quota information loads automatically.':workspace==='research'?'Authorize the target, inspect probe coverage and run a scoped test.':workspace==='detection'?'Check an input for prompt injection. Select its source context before classifying.':'Manage provider credentials and daily usage. Keys stay on the server.'}</p>
       {workspace==="remote"&&<section className="surface-card p-6 space-y-4">
-        <div><h2 className="text-base font-semibold">Choose a remote model</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Live catalogs and current setup, with existing free-only budgets. Discovery sends no inference.</p></div>
-        <button type="button" disabled={busy} className="px-4 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={async()=>{setBusy(true);setError(null);setRemoteConsent(false);setRemoteResult(null);try{const result=await api.remoteWorkspace();setRemoteState(result);const provider=result.providers.find(row=>row.ready&&row.models.length);if(provider){setEvidenceProvider(provider.provider as typeof evidenceProvider);setEvidenceModel(provider.models.find(model=>model.ready!==false)?.id||provider.models[0].id);}}catch(err){setError(err instanceof Error?err.message:"Discovery failed");}finally{setBusy(false);}}}>Discover providers and models</button>
+        <div><h2 className="text-base font-semibold">Choose a remote model</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Live model catalogs and free-tier usage. Refreshing sends no inference.</p></div>
+        <div className="flex items-center gap-3"><button type="button" disabled={busy||remoteLoading} className="px-4 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={()=>void discoverRemoteModels()}>Discover providers and models</button>{remoteLoading?<span role="status" className="text-xs text-[var(--text-muted)]">Checking providers…</span>:remoteState&&<span className="text-xs text-[var(--text-muted)]">Updated {formatShortTime(remoteState.checked_at)}</span>}</div>
         {remoteState&&<>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Choose a provider">{remoteState.providers.map(row=>{const state=providerReadiness(row);return <div key={row.provider} role="group" aria-label={`${row.label} test readiness`}><button type="button" aria-pressed={row.provider===evidenceProvider} disabled={busy} onClick={()=>chooseRemoteProvider(row.provider)} className={`w-full text-left rounded-xl border p-4 space-y-2 ${row.provider===evidenceProvider?'border-[var(--accent)] bg-[var(--bg-subtle)]':'border-[var(--border-hairline)]'}`}><strong className="block text-sm">{row.label}</strong><span className="block text-xs">{state.title}</span><span className="block text-[11px] text-[var(--text-muted)]">{row.configured?`${row.models.length} listed models`:'Credentials required'}</span></button></div>;})}</div>
           {selectedRemoteProvider&&selectedRemoteStatus&&<section className="surface-subtle rounded-xl p-4 space-y-3" aria-label="Selected provider status"><div><h3 className="text-sm font-semibold">{selectedRemoteProvider.label} · {selectedRemoteStatus.title}</h3><p className="text-xs text-[var(--text-secondary)] mt-1">{selectedRemoteStatus.detail}</p></div>
             <div className="flex flex-wrap gap-2">
-            {selectedRemoteStatus.title==="Confirm today's usage"&&selectedRemoteProvider.provider!=='openrouter'&&<button type="button" disabled={busy} className="btn-maroon px-3 py-2 text-xs" onClick={()=>beginUsageConfirmation(selectedRemoteProvider.provider)}>Confirm today's usage</button>}
-            {selectedRemoteProvider.provider==='openrouter'&&(usageRefreshAllowed(selectedRemoteProvider)?<button type="button" disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={async()=>{setBusy(true);setError(null);setRemoteConsent(false);try{const result=await api.refreshOpenRouterUsage();setMessage(`Verified OpenRouter usage: ${result.used}/${result.limit}. No inference sent.`);setRemoteState(await api.remoteWorkspace());}catch(error){setError(error instanceof Error?error.message:'Usage refresh failed');}finally{setBusy(false);}}}>Refresh daily usage · no inference</button>:<p className="text-xs text-[var(--text-muted)]">Today's usage is recorded. Request counts and cooldowns are preserved.</p>)}
+            {selectedRemoteStatus.title==="Confirm today's usage"&&selectedRemoteProvider.provider!=='openrouter'&&<button type="button" disabled={busy||remoteLoading} className="btn-neutral px-3 py-2 text-xs" onClick={()=>beginUsageConfirmation(selectedRemoteProvider.provider)}>Confirm today's usage</button>}
+            {selectedRemoteProvider.usage&&<div className="w-full rounded-lg border border-[var(--border-hairline)] p-3 text-xs space-y-1"><strong>{selectedRemoteProvider.usage.source==='PROVIDER_COUNTER'?'Live provider quota':selectedRemoteProvider.usage.source==='PROVIDER_ANALYTICS'?'Provider usage estimate':'Live quota unavailable'}</strong>{selectedRemoteProvider.usage.remaining!==undefined&&<p>{selectedRemoteProvider.usage.used?.toLocaleString()} used · {selectedRemoteProvider.usage.remaining.toLocaleString()} remaining of {selectedRemoteProvider.usage.limit?.toLocaleString()} {selectedRemoteProvider.usage.unit} today (UTC)</p>}<p className="text-[var(--text-secondary)]">{selectedRemoteProvider.usage.detail}</p></div>}
+            {selectedBudget&&<p className="w-full text-xs text-[var(--text-secondary)]">{selectedBudget}.</p>}
             </div><details className="text-xs"><summary className="cursor-pointer text-[var(--text-muted)]">Connection diagnostics & permissions</summary><div className="mt-2 space-y-2"><p>Credentials: {selectedRemoteProvider.configured?'configured':'missing'} · Allowed modes: {selectedRemoteProvider.allowed_test_classes.join(', ')||'none'}</p>{(selectedRemoteModel?.error||selectedRemoteProvider.error)&&<p className="break-words">{selectedRemoteModel?.error||selectedRemoteProvider.error}</p>}<p>A security campaign also requires provider permission and signed target scope.</p></div></details>
           </section>}
           {usageForm}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Select value={evidenceProvider} ariaLabel="Remote test provider" disabled={busy} onChange={chooseRemoteProvider} options={remoteState.providers.map(row=>({value:row.provider,label:row.label,disabled:!row.configured||!row.models.length}))} /><Select disabled={busy} value={evidenceModel} ariaLabel="Remote test model" onChange={value=>{setUsageDraft(null);setMessage(null);setError(null);setEvidenceModel(value);setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={(remoteState.providers.find(row=>row.provider===evidenceProvider)?.models||[]).map(model=>({value:model.id,label:model.name+(model.ready===false?" · unavailable":"")}))} /></div>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={remoteConsent} onChange={event=>setRemoteConsent(event.target.checked)} />Send one fixed READY prompt to the selected provider.</label>
-          <button type="button" className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" disabled={busy||!remoteConsent||!evidenceModel||!selectedRemoteReady} onClick={async()=>{setBusy(true);setError(null);setRemoteResult(null);try{setRemoteResult(await api.remoteConnectionCheck({provider:evidenceProvider,model:evidenceModel,consent_remote_processing:remoteConsent}));}catch(err){setError(err instanceof Error?err.message:"Connection check failed");}finally{try{setRemoteState(await api.remoteWorkspace());}catch{setRemoteState(null);}setBusy(false);setRemoteConsent(false);}}}>Check selected model</button>
+          <button type="button" className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" disabled={busy||remoteLoading||!remoteConsent||!evidenceModel||!selectedRemoteReady} onClick={async()=>{setBusy(true);setError(null);setRemoteResult(null);try{setRemoteResult(await api.remoteConnectionCheck({provider:evidenceProvider,model:evidenceModel,consent_remote_processing:remoteConsent}));}catch(err){setError(err instanceof Error?err.message:"Connection check failed");}finally{try{setRemoteState(await api.remoteWorkspace());}catch{setRemoteState(null);}setBusy(false);setRemoteConsent(false);}}}>Check selected model</button>
           {!selectedRemoteReady&&<p role="status" className="text-xs text-[var(--text-secondary)]">Complete the usage or credential step above to enable this connection check.</p>}
           <p className="text-xs text-[var(--text-muted)]">This checks connectivity only. Use Run security tests for authorized Garak/Promptfoo campaigns.</p>
           {remoteResult&&<p role="status" className="text-sm">{remoteResult.behavior_check.status} · {remoteResult.model} · {Math.round(remoteResult.request_wall_ms)} ms · connection only</p>}
@@ -411,11 +439,11 @@ export function RedTeamPage({
       </details></>)}
       {workspace==='setup'&&<section className="surface-card p-6 space-y-3 text-sm" aria-label="Daily usage setup">
         <h2 className="font-semibold">Daily usage setup</h2>
-        <p>For daily use, open Connect model → Confirm today's usage. The UI saves your confirmation immediately; no daily environment edit or restart is needed. The file-based instructions below are an alternative.</p>
-        <p>Current UTC date: <code>{new Date().toISOString().slice(0,10)}</code>. Confirm usage in each provider dashboard, including calls from other applications. Enter zero only when verified unused.</p>
+        <p>Connect model automatically checks available provider usage. If the provider cannot supply a verified daily quota, use the confirmation form to save your usage without editing configuration.</p>
+        <p>Current UTC date: <code>{new Date().toISOString().slice(0,10)}</code>. For manual confirmation, include calls from other applications and enter zero only when verified unused.</p>
         <p><strong>Groq:</strong> In the file named by <code>KLYRO_PROVIDER_LIMITS_FILE</code>, update the selected model's <code>observed_at</code>, <code>requests_used_today</code> and <code>tokens_used_today</code>. Preserve verified RPM/TPM/RPD/TPD limits. Rediscover after saving.</p>
-        <p><strong>Cloudflare:</strong> In the private server <code>.env</code>, set <code>CLOUDFLARE_WORKERS_PLAN=free</code>, <code>CLOUDFLARE_USAGE_DATE</code> to today's UTC date and <code>CLOUDFLARE_NEURONS_USED_TODAY</code> to the dashboard total. Reload the backend after changing environment values, then rediscover.</p>
-        <p><strong>OpenRouter:</strong> Use Refresh daily usage to read verified provider request counts before today's first platform call. Once calls are recorded, keep their baseline and ledger; refreshing cannot reset spend or cooldowns.</p>
+        <p><strong>Cloudflare:</strong> Grant Account Analytics: Read on the configured account to see automatic Neuron estimates. A separate analytics token can be supplied via <code>CLOUDFLARE_ANALYTICS_API_TOKEN</code> in the private server configuration. Confirm billing usage if a verified quota is unavailable.</p>
+        <p><strong>OpenRouter:</strong> Live free-request counts update automatically. Klyro synchronizes the missing daily baseline before the first call and preserves existing usage and cooldowns after calls are recorded.</p>
         <button type="button" className="btn-neutral px-3 py-2" onClick={()=>setWorkspace('remote')}>Return to connection</button>
       </section>}
       {workspace === "setup" && (<><details className="surface-card p-6 space-y-4">

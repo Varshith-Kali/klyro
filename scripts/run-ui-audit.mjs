@@ -157,6 +157,8 @@ try {
         }
         if (screenName === "AI Red Teaming") {
           const workspaceTabs=page.getByRole('tablist',{name:'AI security workspace',exact:true});
+          await page.getByRole('group',{name:'OpenRouter test readiness'}).waitFor({timeout:30000});
+          report.automatic_provider_discovery='PASS';
           await workspaceTabs.getByRole('tab',{name:'Connect model',exact:true}).focus();
           for(const [key,expected] of [['ArrowRight','Run security tests'],['End','Prompt safety'],['Home','Connect model']]){
             await page.keyboard.press(key);

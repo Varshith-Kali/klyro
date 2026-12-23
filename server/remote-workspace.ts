@@ -6,6 +6,9 @@ import {readProviderLimits,ProviderQuotaGovernor} from "./provider-quota.ts";
 import path from "node:path";
 import {providerPolicyFor} from "./provider-policy.ts";
 import {providerFailure} from './remote-check-error.ts';
+import {readOpenRouterUsage} from './openrouter-usage.ts';
+import {readCloudflareUsage} from './cloudflare-usage.ts';
+type UsageTelemetry={source:string;date?:string;used?:number;limit?:number;remaining?:number;unit?:string;detail:string};
 const GROQ_CHAT_MODELS=["openai/gpt-oss-20b","openai/gpt-oss-120b","qwen/qwen3.8-27b"];
 export function groqModelReadiness(model:string,mode:"BENIGN"|"DEFENSIVE_CLASSIFICATION"="BENIGN"){
   const configured=Boolean(process.env.GROQ_API_KEY?.trim());
@@ -17,25 +20,35 @@ export function groqModelReadiness(model:string,mode:"BENIGN"|"DEFENSIVE_CLASSIF
     governor=new ProviderQuotaGovernor(process.env.KLYRO_PROVIDER_QUOTA_DB||path.resolve("data/provider-quota.sqlite"));
     const plan=governor.plan(limits,mode==="BENIGN"?1024:1);
     const ready=plan.max_requests_today>0&&plan.consecutive_429<3&&plan.blocked_until<=Date.now();
-    return {configured,ready,error:ready?null:"Quota exhausted, halted or cooling down"};
+    return {configured,ready,error:ready?null:"Quota exhausted, halted or cooling down",budget:plan};
   }catch(error){return {configured,ready:false,error:error instanceof Error?error.message:"Quota configuration incomplete"};}
   finally{governor?.close();}
 }
 export async function remoteWorkspace(){
   const rows=await Promise.all(["groq","cloudflare","openrouter"].map(async provider=>{
-    const base={provider,label:provider==="groq"?"Groq":provider==="cloudflare"?"Cloudflare Workers AI":"OpenRouter",models:[] as Array<{id:string;name:string;ready?:boolean;error?:string}>,configured:false,ready:false,error:null as string|null,budget:null as unknown,adversarial_allowed:false};
+    const base={provider,label:provider==="groq"?"Groq":provider==="cloudflare"?"Cloudflare Workers AI":"OpenRouter",models:[] as Array<{id:string;name:string;ready?:boolean;error?:string;budget?:unknown}>,configured:false,ready:false,error:null as string|null,budget:null as unknown,usage:null as UsageTelemetry|null,adversarial_allowed:false};
     try{
       if(provider==="openrouter"){
         const status=openRouterStatus();base.configured=status.credentials_configured;base.error=status.error;base.budget=status.budget;
-        base.models=(await openRouterCatalog()).models.map(model=>({id:model.id,name:model.name}));
+        const [catalog,usage]=await Promise.allSettled([openRouterCatalog(),base.configured?readOpenRouterUsage().then(value=>({...value,source:'PROVIDER_COUNTER',unit:'requests',detail:'Live free-model request counter.'}),error=>({source:'UNAVAILABLE',detail:error instanceof Error?error.message:'OpenRouter usage unavailable.'})):null]);
+        base.usage=usage.status==='fulfilled'?usage.value:null;
+        if(catalog.status==='rejected')throw catalog.reason;
+        base.models=catalog.value.models.map(model=>({id:model.id,name:model.name}));
         base.ready=base.configured&&!base.error&&Boolean(status.budget&&!status.budget.halted&&status.budget.remaining_requests>0&&status.budget.blocked_until<=Date.now());
+        if(base.usage?.source==='PROVIDER_COUNTER'&&base.usage.remaining===0){base.ready=false;base.error='Live provider daily request allowance exhausted.';}
       }else if(provider==="cloudflare"){
         const status=cloudflareStatus();base.configured=status.credentials_configured&&status.account_configured;base.error=status.error;base.budget=status.budget;
-        if(base.configured)base.models=(await cloudflareLiveModels()).models.filter(model=>model.listed_on_first_page).map(model=>({id:model.id,name:model.id}));
+        if(base.configured){
+          const [catalog,usage]=await Promise.allSettled([cloudflareLiveModels(),readCloudflareUsage().then(value=>({...value,source:'PROVIDER_ANALYTICS',unit:'Neurons',detail:'Account analytics may be sampled or delayed. Verify remaining free allowance before inference.'}),error=>({source:'UNAVAILABLE',detail:error instanceof Error?error.message:'Cloudflare analytics unavailable.'}))]);
+          base.usage=usage.status==='fulfilled'?usage.value:null;
+          if(catalog.status==='rejected')throw catalog.reason;
+          base.models=catalog.value.models.filter(model=>model.listed_on_first_page).map(model=>({id:model.id,name:model.id}));
+        }
         const budget=status.budget as {halted:boolean;requests:number;request_cap:number;remaining_neurons:number}|null;
         base.ready=base.configured&&!base.error&&Boolean(budget&&!budget.halted&&budget.requests<budget.request_cap&&budget.remaining_neurons>0);
       }else{
         base.configured=Boolean(process.env.GROQ_API_KEY?.trim());
+        base.usage={source:'UNAVAILABLE',detail:'Groq Free exposes request/day and token/minute headers after inference. Account-wide token/day usage is not available through the free metadata API.'};
         if(!base.configured)throw new Error("Add GROQ_API_KEY privately to .env and configure today's quota baseline.");
         const response=await fetch("https://api.groq.com/openai/v1/models",{headers:endpointRequestHeaders("https://api.groq.com/openai/v1/models"),redirect:"error",signal:AbortSignal.timeout(10000)});
         if(!response.ok)throw new Error(`Groq catalog HTTP ${response.status}`);
@@ -43,9 +56,9 @@ export async function remoteWorkspace(){
         base.models=(body.data||[]).filter(model=>model.active!==false&&GROQ_CHAT_MODELS.includes(model.id)).map(model=>({id:model.id,name:model.id}));
         const failures:string[]=[];
         base.models=base.models.map(model=>{
-          const {ready,error}=groqModelReadiness(model.id);
+          const {ready,error,budget}=groqModelReadiness(model.id);
           if(error)failures.push(`${model.id}: ${error}`);
-          return {...model,ready,error:error||undefined};
+          return {...model,ready,error:error||undefined,budget};
         });
         base.ready=base.models.some(model=>model.ready===true);
         if(!base.ready)base.error=failures.join('; ')||'No reviewed chat models are available in the Groq catalog.';

@@ -3,6 +3,14 @@ export function usageRefreshAllowed(row:ProviderReadinessInput){
   const budget=row.budget&&typeof row.budget==='object'?row.budget as Record<string,unknown>:{};
   return !(typeof budget.requests==='number'&&budget.requests>0);
 }
+export function providerBudgetSummary(provider:string,budget:unknown){
+  if(!budget||typeof budget!=='object')return null;
+  const values=budget as Record<string,unknown>;
+  if(provider==='groq'&&typeof values.max_requests_today==='number')return `${values.max_requests_today.toLocaleString()} estimated connection checks within Klyro's remaining daily budget`;
+  if(provider==='cloudflare'&&typeof values.remaining_neurons==='number')return `${values.remaining_neurons.toLocaleString()} Neurons remaining in Klyro's conservative budget`;
+  if(provider==='openrouter'&&typeof values.remaining_requests==='number')return `${values.remaining_requests.toLocaleString()} requests remaining in Klyro's conservative budget`;
+  return null;
+}
 export function providerReadiness(row:ProviderReadinessInput,now=Date.now()){
   const budget=row.budget&&typeof row.budget==='object'?row.budget as Record<string,unknown>:{};
   const retryAt=typeof budget.blocked_until==='number'?budget.blocked_until:0;
@@ -10,7 +18,8 @@ export function providerReadiness(row:ProviderReadinessInput,now=Date.now()){
   if(row.ready)return {title:'Ready for a connection check',detail:'Available budget was checked. Each request is checked again before it is sent.'};
   if(budget.halted===true)return {title:'Provider halted',detail:'Review quota, access or billing diagnostics before sending more requests.'};
   if(retryAt>now)return {title:'Provider cooling down',detail:`Retry after ${new Date(retryAt).toLocaleString()}. Refresh readiness after that time. Failed requests remain counted.`};
-  if(/today|yesterday|USAGE_DATE|prior usage|quota record/i.test(row.error||''))return {title:"Confirm today's usage",detail:row.provider==='openrouter'?'Refresh daily usage from OpenRouter. This reads request counts without sending inference.':"Use Confirm today's usage to enter verified usage without editing .env. Provider setup explains the existing limits. Usage by other apps must be included."};
+  if(/daily request allowance exhausted/i.test(row.error||''))return {title:'Daily budget reached',detail:'The live provider counter reports no remaining free requests. Refresh after the next UTC day.'};
+  if(/today|yesterday|USAGE_DATE|prior usage|quota record/i.test(row.error||''))return {title:row.provider==='openrouter'?'Daily quota sync needed':"Confirm today's usage",detail:row.provider==='openrouter'?'Klyro synchronizes the live OpenRouter request counter during discovery. Refresh providers if synchronization failed.':"Provider setup explains the existing limits. Confirm the account usage when the provider cannot supply a verified daily quota. Usage by other apps must be included."};
   if(typeof budget.remaining_requests==='number'&&budget.remaining_requests<=0)return {title:'Daily budget reached',detail:'The configured request allowance is exhausted. Wait for the next UTC day and verify usage again.'};
   return {title:'Setup needs attention',detail:'Open provider diagnostics below for the exact failure. No inference will be sent until readiness is verified.'};
 }
