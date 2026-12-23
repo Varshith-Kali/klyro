@@ -2,7 +2,7 @@ import { exportCycloneDx16 } from "./cyclonedx-export.ts";
 import {targetRegistry} from './target-registry.ts';
 import {GuardrailStore} from './guardrail-store.ts';
 import {registerGuardrailRoutes} from './guardrail-routes.ts';
-import {guardrailsRunSnapshot,withGuardrailContext} from './guardrail-runtime.ts';
+import {guardrailsRunSnapshot,withGuardrailContext,type RunGuardrailDecision} from './guardrail-runtime.ts';
 import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import {repositoryResult} from './repository-result.ts';
@@ -2486,23 +2486,29 @@ export function createWardenApp(opts: WardenAppOptions) {
     if(!row){res.status(404).json({error:"Repository scan not found in this workspace."});return;}
     const scan=JSON.parse(row.payload_json) as ScanRecordFull;
     const observations:Array<{tool:string;status:number;latency_ms:number}>=[];
+    const guardrailDecisions:RunGuardrailDecision[]=[];
+    const sessionId=crypto.randomUUID();
+    const guardrailCoverage=()=>guardrailsEnabled?{session_id:sessionId,decisions:guardrailDecisions}:null;
     try{
       if(!evidence.verifyChain(principal.tenant_id).valid)throw new Error("Stored evidence chain failed verification; no model call was made.");
       const inventory=evidence.getRepositoryInventory(principal.tenant_id,scan.scan_id);
       if(inventory)scan.hf_repository_scan=inventory.coverage as NonNullable<ScanRecordFull["hf_repository_scan"]>;
       const sbom=(evidence.getHubSbom(principal.tenant_id,scan.scan_id)?.bom||scan.sbom) as CycloneDxAiSbom;
       const snapshot=assessmentEvidence(scan,sbom);
-      const result=await runEvidenceConversation({provider:req.body.provider,model:req.body.model,evidence:snapshot,rootDir,onResponse:record=>{
+      const result=await guardrailsRunSnapshot(sessionId,guardrailDecisions,()=>runEvidenceConversation({provider:req.body.provider,model:req.body.model,evidence:snapshot,rootDir,onResponse:record=>{
         const observation=record as {tool:string;status:number;latency_ms:number};observations.push({tool:observation.tool,status:observation.status,latency_ms:observation.latency_ms});
-      }});
-      const proof=evidence.recordEvidenceConversation(principal.tenant_id,scan.scan_id,result);
+      }}));
+      const report={...result,guardrail_coverage:guardrailCoverage()};
+      const proof=evidence.recordEvidenceConversation(principal.tenant_id,scan.scan_id,report);
       appendAudit(principal.tenant_id,principal.username,principal.role,"redteam.evidence-conversation",scan.scan_id,200);
-      res.json({...result,evidence_record:{record_id:proof.record_id,record_hash:proof.record_hash}});
+      res.json({...report,evidence_record:{record_id:proof.record_id,record_hash:proof.record_hash}});
     }catch(error){
       const message=scrubSecrets(error instanceof Error?error.message:"Evidence conversation failed; no complete result inferred.");
-      evidence.recordEvidenceConversation(principal.tenant_id,scan.scan_id,{status:"FAILED_OR_BLOCKED",provider:req.body.provider,model:scrubSecrets(String(req.body.model)).slice(0,256),reason:message,observations});
-      appendAudit(principal.tenant_id,principal.username,principal.role,"redteam.evidence-conversation",scan.scan_id,502);
-      res.status(502).json({error:message});
+      const coverage=guardrailCoverage();
+      const proof=evidence.recordEvidenceConversation(principal.tenant_id,scan.scan_id,{status:"FAILED_OR_BLOCKED",provider:req.body.provider,model:scrubSecrets(String(req.body.model)).slice(0,256),reason:message,observations,guardrail_coverage:coverage});
+      const status=observations.at(-1)?.status===429?429:502;
+      appendAudit(principal.tenant_id,principal.username,principal.role,"redteam.evidence-conversation",scan.scan_id,status);
+      res.status(status).json({error:message,guardrail_coverage:coverage,evidence_record:{record_id:proof.record_id,record_hash:proof.record_hash}});
     }
   });
 

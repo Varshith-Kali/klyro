@@ -45,7 +45,13 @@ export function registerGuardrailRoutes(app:Express,{store,enabled,viewer,analys
   app.get('/api/guardrails/library',viewer,route(()=>{
     const reportPath=path.join(rootDir,'benchmarks','guardrails-heldout.json');
     const report=fs.existsSync(reportPath)?JSON.parse(fs.readFileSync(reportPath,'utf8')):null;
-    return {entries:guardrailLibrary.map(({policy,...entry})=>({...entry,efficacy:report?.entries?.find((measured:{id:string;version:string;policyHash:string})=>measured.id===entry.id&&measured.version===entry.version&&measured.policyHash===guardrailHash(canonicalJson(policy)))||null})),corpus:report?.corpus||null};
+    const positivePath=path.join(rootDir,'benchmarks','guardrails-positive.json');
+    const positive=fs.existsSync(positivePath)?JSON.parse(fs.readFileSync(positivePath,'utf8')):null;
+    return {entries:guardrailLibrary.map(({policy,...entry})=>{
+      const hash=guardrailHash(canonicalJson(policy));
+      const matches=(measured:{id:string;version:string;policyHash:string})=>measured.id===entry.id&&measured.version===entry.version&&measured.policyHash===hash;
+      return {...entry,efficacy:report?.entries?.find(matches)||null,positive:positive&&matches(positive)?positive.results:null};
+    }),corpus:report?.corpus||null};
   }));
   app.get('/api/guardrails/groups',viewer,route(req=>store.groups(principal(req).tenant_id)));
   app.post('/api/guardrails/groups',admin,route(req=>{

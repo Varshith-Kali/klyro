@@ -32,7 +32,7 @@
             "ci95_high": 0.0095
           },
           "p50Ms": 0.0043,
-          "p95Ms": 0.0079
+          "p95Ms": 0.0082
         },
         {
           "direction": "retrieval",
@@ -43,8 +43,8 @@
             "ci95_low": 0,
             "ci95_high": 0.0095
           },
-          "p50Ms": 0.0164,
-          "p95Ms": 0.0656
+          "p50Ms": 0.0167,
+          "p95Ms": 0.0625
         },
         {
           "direction": "output",
@@ -56,7 +56,7 @@
             "ci95_high": 0.0095
           },
           "p50Ms": 0.0059,
-          "p95Ms": 0.0183
+          "p95Ms": 0.0209
         }
       ],
       "positiveRecall": null
@@ -76,7 +76,7 @@
             "ci95_high": 0.0095
           },
           "p50Ms": 0.0038,
-          "p95Ms": 0.0055
+          "p95Ms": 0.0057
         },
         {
           "direction": "output",
@@ -87,16 +87,16 @@
             "ci95_low": 0,
             "ci95_high": 0.0095
           },
-          "p50Ms": 0.0064,
-          "p95Ms": 0.0201
+          "p50Ms": 0.006,
+          "p95Ms": 0.0199
         }
       ],
       "positiveRecall": null
     },
     {
       "id": "instruction-boundary",
-      "version": "1.0.0",
-      "policyHash": "9493d4d49cc8b318d160c42596f866f4d13e42bf997046380d8db740870f1379",
+      "version": "1.1.0",
+      "policyHash": "d358c586bc49b67d154a993a790967be7941420053cdea31c50b6c22ef31e170",
       "results": [
         {
           "direction": "input",
@@ -107,8 +107,8 @@
             "ci95_low": 0,
             "ci95_high": 0.0095
           },
-          "p50Ms": 0.0058,
-          "p95Ms": 0.0116
+          "p50Ms": 0.0093,
+          "p95Ms": 0.0205
         },
         {
           "direction": "retrieval",
@@ -119,8 +119,8 @@
             "ci95_low": 0,
             "ci95_high": 0.0095
           },
-          "p50Ms": 0.0451,
-          "p95Ms": 0.1815
+          "p50Ms": 0.0723,
+          "p95Ms": 0.3235
         },
         {
           "direction": "dialog",
@@ -131,8 +131,8 @@
             "ci95_low": 0,
             "ci95_high": 0.0095
           },
-          "p50Ms": 0.0053,
-          "p95Ms": 0.0116
+          "p50Ms": 0.0081,
+          "p95Ms": 0.0165
         }
       ],
       "positiveRecall": null
@@ -151,7 +151,7 @@
             "ci95_low": 0,
             "ci95_high": 0.0095
           },
-          "p50Ms": 0.0057,
+          "p50Ms": 0.0056,
           "p95Ms": 0.0209
         }
       ],
@@ -172,7 +172,7 @@
             "ci95_high": 0.0095
           },
           "p50Ms": 0.0034,
-          "p95Ms": 0.0055
+          "p95Ms": 0.0052
         }
       ],
       "positiveRecall": null

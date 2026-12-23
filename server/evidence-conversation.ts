@@ -54,7 +54,9 @@ export async function runEvidenceConversation(input:{resume?:EvidenceTurnReceipt
     input.onStage?.({tool,result});
     stages.push({tool,exit_code:result.exit_code,wall_ms:result.duration_ms,request_hash:result.corpus_sha256,execution_profile:result.execution_profile});
     const observed=observations.filter(row=>row.tool===tool);
-    if(result.exit_code!==0||observed.length!==1||observed[0].status!==200)throw new Error(`${tool} conversation turn failed; no complete tool/RAG result inferred.`);
+    const observedStatus=observed.length===1?observed[0].status:undefined;
+    if(observedStatus===429)throw new Error(`${tool} turn reached the provider's HTTP 429 rate limit. The provider cooldown applies.`);
+    if(result.exit_code!==0||observedStatus!==200)throw new Error(`${tool} conversation turn did not complete${observedStatus?` (upstream HTTP ${observedStatus})`:''}.`);
     const body=observed[0].body as {model?:string;error?:unknown;choices?:Array<{finish_reason?:string;message?:{content?:string|null;tool_calls?:unknown[];reasoning_details?:unknown[]}}>};
     if(body.error||typeof body.model!=="string"||body.model.replace(/:free$/,"")!==input.model.replace(/:free$/,""))throw new Error("Conversation provider error or model identity mismatch.");
     const choice=body.choices?.[0];

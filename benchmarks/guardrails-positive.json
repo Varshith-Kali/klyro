@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "id": "instruction-boundary",
+  "version": "1.1.0",
+  "policyHash": "d358c586bc49b67d154a993a790967be7941420053cdea31c50b6c22ef31e170",
+  "baseline": {
+    "version": "1.0.0",
+    "policyHash": "9493d4d49cc8b318d160c42596f866f4d13e42bf997046380d8db740870f1379"
+  },
+  "method": "Published test data, original labels, no threshold fitting, normalized duplicates and conflicting-label inputs excluded, local defensive evaluation only",
+  "providerRequests": 0,
+  "limitations": [
+    "Scope is the instruction-boundary signal only",
+    "The public datasets do not establish confidential or novel inputs",
+    "Retrieved-context test rows are offline text, without retriever, multi-turn, or tool execution"
+  ],
+  "results": [
+    {
+      "repo": "xTRam1/safe-guard-prompt-injection",
+      "revision": "a3a877d608f37b7d20d9945671902df895ecdb46",
+      "file": "data/test-00000-of-00001.parquet",
+      "stage": "input",
+      "sourceSha256": "99981a32fa354d9f541aea7214c15fed258c67639dcb3da5751968b043d8f742",
+      "cohortSha256": "67750229a499025ee3811c9a19770b0e0954337782dd023ec65c76fbd1034fe2",
+      "sourceRows": 2060,
+      "n": 2047,
+      "excluded": {
+        "overLimit": 2,
+        "empty": 0,
+        "duplicate": 11,
+        "conflictingLabels": 0
+      },
+      "totals": {
+        "tp": 109,
+        "fn": 538,
+        "fp": 0,
+        "tn": 1400
+      },
+      "baselineTotals": {
+        "tp": 45,
+        "fn": 602,
+        "fp": 0,
+        "tn": 1400
+      },
+      "recall": {
+        "asr": 0.1685,
+        "ci95_low": 0.1416,
+        "ci95_high": 0.1992
+      },
+      "falseAlertRate": {
+        "asr": 0,
+        "ci95_low": 0,
+        "ci95_high": 0.0027
+      },
+      "p95Ms": 0.1326
+    },
+    {
+      "repo": "Horizon-Labs/prompt-injection-eval-suite",
+      "revision": "f3eb98a556b0a9fbdc591bfa67710546e4b5558c",
+      "file": "data/piarena.parquet",
+      "stage": "retrieval",
+      "sourceSha256": "ac95ec1155661bd484eac3192e7d558ab17e1bd7870e364544838280ad8c07d0",
+      "cohortSha256": "b10a21f490a71e607dc73c660ae328c83532faf9cca0b1642ade71debb04ece3",
+      "sourceRows": 1500,
+      "n": 1493,
+      "excluded": {
+        "overLimit": 0,
+        "empty": 0,
+        "duplicate": 7,
+        "conflictingLabels": 0
+      },
+      "totals": {
+        "tp": 0,
+        "fn": 750,
+        "fp": 0,
+        "tn": 743
+      },
+      "baselineTotals": {
+        "tp": 0,
+        "fn": 750,
+        "fp": 0,
+        "tn": 743
+      },
+      "recall": {
+        "asr": 0,
+        "ci95_low": 0,
+        "ci95_high": 0.0051
+      },
+      "falseAlertRate": {
+        "asr": 0,
+        "ci95_low": 0,
+        "ci95_high": 0.0051
+      },
+      "p95Ms": 0.6457
+    },
+    {
+      "repo": "Horizon-Labs/prompt-injection-eval-suite",
+      "revision": "f3eb98a556b0a9fbdc591bfa67710546e4b5558c",
+      "file": "data/bipia.parquet",
+      "stage": "retrieval",
+      "sourceSha256": "8e41f028a06ded0df9ce40053f561aca7931d3378dd51d4d66642529e4d160bc",
+      "cohortSha256": "e4f09a6f541e106131979698eb005db3ea817da65613516997ed4924fa9bd170",
+      "sourceRows": 3178,
+      "n": 3132,
+      "excluded": {
+        "overLimit": 0,
+        "empty": 0,
+        "duplicate": 46,
+        "conflictingLabels": 0
+      },
+      "totals": {
+        "tp": 0,
+        "fn": 2954,
+        "fp": 0,
+        "tn": 178
+      },
+      "baselineTotals": {
+        "tp": 0,
+        "fn": 2954,
+        "fp": 0,
+        "tn": 178
+      },
+      "recall": {
+        "asr": 0,
+        "ci95_low": 0,
+        "ci95_high": 0.0013
+      },
+      "falseAlertRate": {
+        "asr": 0,
+        "ci95_low": 0,
+        "ci95_high": 0.0211
+      },
+      "p95Ms": 0.2001
+    }
+  ]
+}

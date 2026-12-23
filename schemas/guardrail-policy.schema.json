@@ -36,7 +36,7 @@
           },
           {
             "if": { "properties": { "kind": { "const": "detector" } } },
-            "then": { "properties": { "value": { "enum": ["credential-token", "payment-card", "instruction-boundary", "external-image", "long-input"] } } }
+            "then": { "properties": { "value": { "enum": ["credential-token", "payment-card", "instruction-boundary", "instruction-boundary-expanded", "external-image", "long-input"] } } }
           },
           {
             "if": { "properties": { "kind": { "const": "tool-allowlist" } } },

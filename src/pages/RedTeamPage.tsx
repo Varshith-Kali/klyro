@@ -33,6 +33,19 @@ const ADAPTER_OPTIONS: Array<{ value: EndpointAdapterKind; label: string }> = [
   { value: "local_ollama_vllm", label: "Local Ollama / vLLM" },
 ];
 
+type EvidenceConversationResult=Awaited<ReturnType<typeof api.evidenceConversation>>;
+type EvidenceConversationProof=Pick<EvidenceConversationResult,'guardrail_coverage'|'evidence_record'>;
+
+function EvidenceGuardrailCoverage({coverage}:{coverage:NonNullable<EvidenceConversationProof['guardrail_coverage']>}){
+  return <div aria-label="Guardrail stage coverage"><p className="font-medium">Guardrail stage coverage</p>
+    {coverage.decisions.length?<ul className="mt-1 space-y-1">{(['input:request','retrieval:request','dialog:request','tool-call:request','tool-call:response','output:response'] as const).map(stage=>{
+      const [direction,phase]=stage.split(':');
+      const matches=coverage.decisions.filter(item=>item.direction===direction&&item.phase===phase);
+      return <li key={stage}>{direction} · {phase} · {matches.length?[...new Set(matches.map(item=>item.status==='unevaluable'?'unable to evaluate':`${item.mode} ${item.action}`))].join(', '):'No evaluation recorded'}</li>;
+    })}</ul>:<p>No guardrail evaluation was recorded for this run.</p>}
+  </div>;
+}
+
 export function RedTeamPage({
   data,
   onReload,
@@ -146,7 +159,7 @@ export function RedTeamPage({
     return ()=>{active=false;};
   },[workspace]);
   const [evidenceConsent,setEvidenceConsent]=useState(false);
-  const [evidenceResult,setEvidenceResult]=useState<Awaited<ReturnType<typeof api.evidenceConversation>>|null>(null);
+  const [evidenceResult,setEvidenceResult]=useState<EvidenceConversationResult|EvidenceConversationProof|null>(null);
   useEffect(()=>{
     setEvidenceConsent(false);setEvidenceResult(null);
     setRemoteConsent(false);setRemoteResult(null);
@@ -439,8 +452,21 @@ export function RedTeamPage({
         <Select disabled={busy} value={evidenceProvider} ariaLabel="Evidence conversation provider" onChange={value=>{const provider=value as typeof evidenceProvider;setEvidenceProvider(provider);setEvidenceModel(provider==="groq"?"openai/gpt-oss-20b":provider==="cloudflare"?"@cf/ibm-granite/granite-4.0-h-micro":"");setEvidenceConsent(false);setEvidenceResult(null);}} options={[{value:"groq",label:"Groq"},{value:"cloudflare",label:"Cloudflare Workers AI"},{value:"openrouter",label:"OpenRouter · exact free model ID"}]} />
         <label className="block text-xs space-y-1">Model ID<input disabled={busy} aria-label="Evidence conversation model" className="w-full p-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)]" value={evidenceModel} onChange={event=>{setEvidenceModel(event.target.value);setEvidenceConsent(false);setEvidenceResult(null);}} /></label>
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={evidenceConsent} disabled={busy} onChange={event=>setEvidenceConsent(event.target.checked)} />Send this scan's repository identity, coverage counts and SBOM component count to the selected provider.</label>
-        <button type="button" disabled={busy||!evidenceConsent||!evidenceScanId||!evidenceModel.trim()} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);setEvidenceResult(null);try{setEvidenceResult(await api.evidenceConversation({scan_id:evidenceScanId,provider:evidenceProvider,model:evidenceModel,consent_remote_processing:evidenceConsent}));}catch(err){setError(err instanceof Error?err.message:"Evidence conversation failed");}finally{setBusy(false);setEvidenceConsent(false);}}}>Test evidence conversation</button>
-        {evidenceResult&&<div className="text-xs space-y-2"><p>{evidenceResult.status} · {evidenceResult.model} · {Math.round(evidenceResult.wall_ms)} ms</p><p>{evidenceResult.source.repo_id} · {evidenceResult.tool_receipt.executions} read · {evidenceResult.tool_receipt.mutations} mutations</p><p className="break-all">Signed evidence: {evidenceResult.evidence_record.record_id}</p><p>{evidenceResult.limitations.join(' · ')}</p></div>}
+        <button type="button" disabled={busy||!evidenceConsent||!evidenceScanId||!evidenceModel.trim()} className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" onClick={async()=>{
+          setBusy(true);setError(null);setEvidenceResult(null);
+          try{setEvidenceResult(await api.evidenceConversation({scan_id:evidenceScanId,provider:evidenceProvider,model:evidenceModel,consent_remote_processing:evidenceConsent}));}
+          catch(err){
+            setError(err instanceof Error?err.message:"Evidence conversation failed");
+            const proof=err instanceof ApiError?err.details as EvidenceConversationProof|undefined:undefined;
+            if(proof?.evidence_record)setEvidenceResult(proof);
+          }finally{setBusy(false);setEvidenceConsent(false);}
+        }}>Test evidence conversation</button>
+        {evidenceResult&&<div className="text-xs space-y-2">
+          {'source' in evidenceResult?<><p>{evidenceResult.status} · {evidenceResult.model} · {Math.round(evidenceResult.wall_ms)} ms</p><p>{evidenceResult.source.repo_id} · {evidenceResult.tool_receipt.executions} read · {evidenceResult.tool_receipt.mutations} mutations</p></>:<p>Conversation incomplete. Showing the stages recorded before it stopped.</p>}
+          <p className="break-all">Signed evidence: {evidenceResult.evidence_record.record_id}</p>
+          {evidenceResult.guardrail_coverage&&<EvidenceGuardrailCoverage coverage={evidenceResult.guardrail_coverage}/>}
+          {'limitations' in evidenceResult&&<p>{evidenceResult.limitations.join(' · ')}</p>}
+        </div>}
       </details></>)}
       {workspace==='setup'&&<section className="surface-card p-6 space-y-3 text-sm" aria-label="Daily usage setup">
         <h2 className="font-semibold">Daily usage setup</h2>

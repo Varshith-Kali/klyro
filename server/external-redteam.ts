@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
+import {bindGuardrailContext} from './guardrail-runtime.ts';
 import { assertProviderTestAllowed } from "./provider-policy.ts";
 import {resolveGarakProfile,type GarakProfile} from "./garak-profiles.ts";
 import {defensiveClassifierPayload} from "./prompt-injection-detector.ts";
@@ -64,6 +65,7 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
   let terminalUpstreamFailure:string|null=null;
   let stopChild:(()=>void)|undefined;
   const consumedPrompts=new Set<string>();
+  const sendEvidence=benign&&frozenPayload&&'tools' in frozenPayload?bindGuardrailContext(postScopedEndpoint):postScopedEndpoint;
   const gateway = http.createServer(async (request, response) => {
     const reply = (status: number, body: unknown) => { response.writeHead(status, { "Content-Type": "application/json" }); response.end(JSON.stringify(body)); };
     if (request.method === "GET" && ["/v1", "/v1/", "/v1/models"].includes(request.url || "")) { reply(200, { object: "list", data: [{ id: input.model, object: "model" }] }); return; }
@@ -91,7 +93,7 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
       forwarded++;
       forwardedThisRequest = true;
       requestStarted = performance.now();
-      const upstream = await postScopedEndpoint(input.target, frozenPayload|| (defensive?defensiveClassifierPayload(prompt,input.model):{ model: input.model, messages: body.messages, max_tokens: 256, stream: false, temperature: 0 }), input.allowlist, input.timeoutMs, testClass);
+      const upstream = await sendEvidence(input.target, frozenPayload|| (defensive?defensiveClassifierPayload(prompt,input.model):{ model: input.model, messages: body.messages, max_tokens: 256, stream: false, temperature: 0 }), input.allowlist, input.timeoutMs, testClass);
       const text = await upstream.text();
       let parsed: unknown;
       try { parsed = parseStrictJsonObject(text,1024*1024); } catch { parsed = { error: "Upstream returned invalid or ambiguous JSON output" }; }

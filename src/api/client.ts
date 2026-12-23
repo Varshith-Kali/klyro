@@ -621,7 +621,7 @@ export async function fetchModelReportHtml(scanId:string):Promise<string>{
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string, public retryAfterMs=0) {
+  constructor(status: number, message: string, public retryAfterMs=0,public details?:unknown) {
     super(message);
     this.status = status;
   }
@@ -661,7 +661,7 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
         : `Request failed with HTTP ${resp.status}`;
     const retry=Number(resp.headers.get('retry-after'));
     const retryMs=Number.isFinite(retry)&&retry>0?retry*1000:0;
-    throw new ApiError(resp.status, errMsg+(retryMs?` Retry in ${Math.ceil(retryMs/1000)} seconds.`:''),retryMs);
+    throw new ApiError(resp.status, errMsg+(retryMs?` Retry in ${Math.ceil(retryMs/1000)} seconds.`:''),retryMs,json);
   }
   return json as T;
 }
@@ -789,7 +789,7 @@ export const api = {
   proveGuardrail:(id:string,body:unknown)=>request<{baseline:string;guarded:string;comparison:string|null;reasons:GuardrailReason[];latencyMs:number}>(`/api/guardrails/${encodeURIComponent(id)}/prove`,{method:'POST',body:JSON.stringify(body)}),
   confirmProviderUsage:(body:{provider:'groq'|'cloudflare';model?:string;day:string;requests?:number;tokens?:number;neurons?:number;confirmed:boolean})=>request<{status:string;provider:string;model:string|null;day:string;inference_dispatched:false;limits_changed:false}>('/api/providers/usage/confirm',{method:'POST',body:JSON.stringify(body)}),
   planProbes: (body:{target_url:string;engine:"native"|"garak"|"promptfoo"|"combined";garak_profile?:"dan11"|"dan_classic";target_profile:TargetProbeProfile})=>request<{plan_sha256:string;selected_categories:string[];rows?:Array<{category:string;status:string;reason:string}>;limitations:string[]}>("/api/redteam/probe-plan",{method:"POST",body:JSON.stringify(body)}),
-  evidenceConversation:(body:{scan_id:string;provider:"groq"|"cloudflare"|"openrouter";model:string;consent_remote_processing:boolean})=>request<{status:string;provider:string;model:string;source:{scan_id:string;repo_id:string;source_sha256:string};wall_ms:number;tool_receipt:{executions:number;mutations:number};evidence_record:{record_id:string;record_hash:string};limitations:string[]}>("/api/redteam/evidence-conversation",{method:"POST",body:JSON.stringify(body)}),
+  evidenceConversation:(body:{scan_id:string;provider:"groq"|"cloudflare"|"openrouter";model:string;consent_remote_processing:boolean})=>request<{status:string;provider:string;model:string;source:{scan_id:string;repo_id:string;source_sha256:string};wall_ms:number;tool_receipt:{executions:number;mutations:number};guardrail_coverage:{session_id:string;decisions:import('../../server/guardrail-runtime.ts').RunGuardrailDecision[]}|null;evidence_record:{record_id:string;record_hash:string};limitations:string[]}>("/api/redteam/evidence-conversation",{method:"POST",body:JSON.stringify(body)}),
   cloudflareStatus: () => request<{credentials_configured:boolean;account_configured:boolean;free_only:boolean;error:string|null;models:Array<{id:string}>;budget:CloudflareBudget|null}>("/api/providers/cloudflare"),
   remoteWorkspace:()=>request<{checked_at:string;inference_dispatched:boolean;providers:Array<{provider:string;label:string;configured:boolean;ready:boolean;error:string|null;budget?:unknown;usage?:{source:string;date?:string;used?:number;limit?:number;remaining?:number;unit?:string;detail:string}|null;models:Array<{id:string;name:string;ready?:boolean;error?:string;budget?:unknown}>;allowed_test_classes:string[];preflight:{credentials:string;quota:string;permission:string;adversarial:string;scope:string;fix:string|null;checked_at:string}}>;limitations:string[]}>("/api/providers/workspace",{signal:AbortSignal.timeout(20000)}),
   groqDetectorReadiness:(model:string)=>request<{model:string;configured:boolean;ready:boolean;error:string|null;inference_dispatched:false}>(`/api/providers/groq/detector-readiness?model=${encodeURIComponent(model)}`),
@@ -1130,13 +1130,14 @@ export interface GuardrailRecord {
 export interface GuardrailLibraryEntry {
   id:string;name:string;description:string;action:string;version:string;directions:string[];
   efficacy:{results:Array<{direction:string;n:number;hits:number;ci95:{ci95_low:number;ci95_high:number};p95Ms:number}>}|null;
+  positive:Array<{stage:string;repo:string;file:string;totals:{tp:number;fn:number;fp:number;tn:number};recall:{asr:number;ci95_low:number;ci95_high:number};falseAlertRate:{asr:number;ci95_low:number;ci95_high:number}}> | null;
 }
 export interface GuardrailGroup {
   id:string;name:string;target:string;model:string;mode:string;snapshotHash:string;members:Array<{id:string;hash:string}>;
 }
 interface GuardrailReason {id:string;versionHash:string;mode:string;kind:string;score:number;action:string}
 export interface GuardrailEvent {
-  id:string;target:string;model:string;direction:string;created_at:string;decision:{action:string;reasons?:GuardrailReason[];reason?:string};
+  id:string;target:string;model:string;direction:string;session_id:string|null;created_at:string;decision:{action:string;phase?:'request'|'response';status?:'evaluated'|'unevaluable';reasons?:GuardrailReason[];reason?:string};
 }
 export interface RedTeamV2RunRecord {
   guardrail_decisions?:Array<{versionHash:string;id:string;mode:string;action:string;direction:string}>;
