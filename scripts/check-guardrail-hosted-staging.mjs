@@ -72,7 +72,9 @@ try{
   for(const row of discovered.providers){
     const modelsForProvider=models[row.provider];
     assert(modelsForProvider&&!row.adversarial_allowed);
-    const missingBaseline=row.provider==='groq'?'No verified current Groq daily usage':row.provider==='cloudflare'?'No confirmed current Cloudflare Neuron usage':'OpenRouter model, quota or capacity unavailable';
+    const missingBaseline=!row.configured?'No scoped staging credential configured':
+      row.provider==='groq'?'No verified current Groq daily usage':
+        row.provider==='cloudflare'?'No confirmed current Cloudflare Neuron usage':'OpenRouter model, quota or capacity unavailable';
     report.providers.push({provider:row.provider,configured:row.configured,liveCatalogModels:row.models.map(item=>item.id),quota:row.preflight.quota,adversarial:'DENIED',
       checks:modelsForProvider.ids.map(model=>({model,status:'SKIPPED',reason:missingBaseline}))});
     if(row.provider!=='openrouter')assert.equal(row.ready,false);
@@ -160,11 +162,11 @@ try{
   report.customGuardrail={generatedFrom:'operator-supplied benign marker',replay:'block',benign:'allow',enforcementGated:true,providerRequests:0};
   await tab('Connect model');
   clockStage='quota-ui';
-  for(const row of report.providers.filter(item=>item.provider!=='openrouter')){
+  for(const row of report.providers.filter(item=>item.quota!=='AVAILABLE_AT_CHECK')){
     await page.getByRole('group',{name:models[row.provider].label+' test readiness'}).getByRole('button').click();
     await page.getByRole('checkbox',{name:'Send one fixed READY prompt to the selected provider.'}).check();
     assert(await button('Check selected model').isDisabled());
-    row.browserBlockedUnverifiedInference=true;
+    row.browserBlockedUnavailableInference=true;
   }
   for(const model of candidates){
     clockStage='shadow-activation';
