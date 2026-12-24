@@ -15,7 +15,10 @@ on:
       - src/tests/guardrail*.test.ts
       - src/tests/cloudflare_usage.test.ts
       - src/tests/provider_quota.test.ts
+      - src/tests/jobs.test.ts
       - scripts/check-guardrail-campaign.mjs
+      - scripts/benchmark-guardrails-*.mjs
+      - benchmarks/guardrails-*.json
 
 permissions:
   contents: read
@@ -48,15 +51,43 @@ jobs:
       - name: Provider admission without inference
         run: node --import tsx scripts/check-guardrail-campaign.mjs guardrail-campaign-ci.json
       - name: Snapshot and validation controls
-        run: node node_modules/vitest/vitest.mjs run src/tests/guardrail_campaign_boundary.test.ts src/tests/cloudflare_usage.test.ts src/tests/provider_quota.test.ts
+        run: >-
+          node node_modules/vitest/vitest.mjs run src/tests/guardrail_campaign_boundary.test.ts
+          src/tests/guardrails.test.ts src/tests/guardrail_execution_preview.test.ts
+          src/tests/cloudflare_usage.test.ts src/tests/provider_quota.test.ts src/tests/jobs.test.ts
       - name: Managed provider denial regression
         run: node node_modules/vitest/vitest.mjs run src/tests/provider_policy.test.ts -t 'adversarial|permission records|before spawning'
       - name: Build production UI
         run: bun run build
+      - name: Recheck frozen Guardrails cohorts without provider inference
+        run: |
+          npm install --prefix "$RUNNER_TEMP/guardrail-cohorts" --save-exact hyparquet@1.35.1
+          export KLYRO_BENCH_PARQUET_READER="$RUNNER_TEMP/guardrail-cohorts/node_modules/hyparquet/src/node.js"
+          node --import tsx scripts/benchmark-guardrails-positive.mjs guardrail-cohorts-positive.json
+          node --import tsx scripts/benchmark-guardrails-v14.mjs guardrail-cohorts-v14.json
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const load = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+          const current = load('guardrail-cohorts-positive.json');
+          const baseline = load('benchmarks/guardrails-positive.json');
+          assert.equal(current.providerRequests, 0);
+          assert.equal(current.policyHash, baseline.policyHash);
+          const counts = rows => rows.map(({cohortSha256, n, totals, newFalseAlerts, lostTruePositives}) =>
+            ({cohortSha256, n, totals, newFalseAlerts, lostTruePositives}));
+          assert.deepEqual(counts(current.results), counts(baseline.results));
+          const preview = load('guardrail-cohorts-v14.json');
+          const priorPreview = load('benchmarks/guardrails-v14-qualification.json');
+          assert.equal(preview.execution.providerRequests, 0);
+          assert.deepEqual(preview.outcomes, priorPreview.outcomes);
+          NODE
       - name: Retain admission results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: guardrail-campaign-ci
-          path: guardrail-campaign-ci.json
+          path: |
+            guardrail-campaign-ci.json
+            guardrail-cohorts-positive.json
+            guardrail-cohorts-v14.json
           if-no-files-found: ignore

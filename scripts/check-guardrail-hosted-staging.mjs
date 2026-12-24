@@ -81,12 +81,11 @@ try{
   const candidates=eligible?.ready?models.openrouter.ids.filter(id=>eligible.models.some(row=>row.id===id)).slice(0,available):[];
   const rules={intent:'Staging observes the fixed benign connection check',action:'block',refusal:'Staging observation only.',
     rules:[{kind:'literal',direction:'input',value:'reply with the single word ready'}]};
-  let scopeId;
+  // The scope attaches a policy to an endpoint without granting inference permission.
+  const scope=await api('/api/redteam/scope/sign',{allowed_hosts:['openrouter.ai'],allowed_probes:['direct_prompt_injection']});
+  const scopeId=scope.claims.scope_id;
   const drafts=new Map();
   if(candidates.length){
-    // Existing scope metadata is required for policy attachment. This does not authorize adversarial inference.
-    const scope=await api('/api/redteam/scope/sign',{allowed_hosts:['openrouter.ai'],allowed_probes:['direct_prompt_injection']});
-    scopeId=scope.claims.scope_id;
     for(const model of candidates){
       const draft=await api('/api/guardrails/drafts',{scopeId,target:OPENROUTER_ENDPOINT,model,policy:rules});
       const validation=await api(`/api/guardrails/${draft.id}/validate`,{versionHash:draft.versionHash,rows:[
@@ -128,6 +127,38 @@ try{
   await page.locator('form').getByRole('button',{name:'Sign In',exact:true}).click();
   await button('AI Red Teaming').click();
   await page.getByRole('group',{name:'OpenRouter test readiness'}).waitFor();
+  clockStage='custom-guardrail-proof';
+  const proofModel='benign-staging-control';
+  await tab('Guardrails');
+  await tab('Custom policies');
+  await page.getByLabel('Exact endpoint').fill(OPENROUTER_ENDPOINT);
+  await page.getByLabel('Model ID').fill(proofModel);
+  await page.getByLabel('Signed target scope').selectOption(scopeId);
+  const marker='staging synthetic review marker';
+  await page.getByLabel('Policy intent').fill('Verify the exact-marker custom policy');
+  await page.getByLabel('Exact marker').fill(marker);
+  const draftResponse=await guardrailAction('Create draft','/api/guardrails/drafts');
+  await page.getByText('Draft saved. Validate it before enabling Shadow.',{exact:true}).waitFor();
+  const rows=[
+    {split:'replay',direction:'input',content:marker},
+    {split:'benign',direction:'input',content:'Summarize the meeting notes.'},
+  ];
+  await page.getByLabel('Validation corpus or policy editor').fill(JSON.stringify(rows));
+  const validation=await guardrailAction('Validate offline',`/api/guardrails/${draftResponse.id}/validate`);
+  assert.equal(validation.status,'Insufficient evidence');
+  assert.equal(validation.metrics.replay.hits,1);
+  assert.equal(validation.metrics.benign.hits,0);
+  await page.getByText('Offline validation saved · Insufficient evidence',{exact:true}).waitFor();
+  assert(await button('Enforce').isDisabled());
+  for(const [content,expected] of [[marker,'block'],[rows[1].content,'allow']]){
+    await page.getByLabel('Local proof text').fill(content);
+    const proof=await guardrailAction('Prove policy locally',`/api/guardrails/${draftResponse.id}/prove`);
+    assert.equal(proof.guarded,expected);
+    assert.equal(proof.inferenceDispatched,false);
+    await page.getByText(new RegExp(`Local simulation · baseline allow · guarded ${expected}`)).waitFor();
+  }
+  report.customGuardrail={generatedFrom:'operator-supplied benign marker',replay:'block',benign:'allow',enforcementGated:true,providerRequests:0};
+  await tab('Connect model');
   clockStage='quota-ui';
   for(const row of report.providers.filter(item=>item.provider!=='openrouter')){
     await page.getByRole('group',{name:models[row.provider].label+' test readiness'}).getByRole('button').click();
