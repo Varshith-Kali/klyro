@@ -11,7 +11,7 @@ export interface ProviderLimits {
   host: string; model: string; rpm: number; tpm: number; rpd: number; tpd: number;
   observed_at: string; requests_used_today: number; tokens_used_today: number;
 }
-interface Usage { day: string; requests: number; tokens: number; request_balance: number; token_balance: number; updated: number; blocked_until: number; consecutive_429: number; daily_remaining?: number; daily_reset?: number; minute_tokens_remaining?: number; minute_reset?: number }
+interface Usage { day: string; requests: number; tokens: number; request_balance: number; token_balance: number; updated: number; blocked_until: number; consecutive_429: number; daily_remaining?: number; daily_reset?: number; minute_tokens_remaining?: number; minute_reset?: number; verified_requests_floor?:number; verified_tokens_floor?:number }
 export interface QuotaReservation { id: string; key: string; day: string; tokens: number; timestamp: number }
 export class QuotaBlockedError extends Error {
   constructor(message: string, public retryAfterMs = 0) { super(message); this.name = "QuotaBlockedError"; }
@@ -53,7 +53,15 @@ export class ProviderQuotaGovernor {
     const row = this.db.prepare("SELECT payload FROM provider_quota_state WHERE quota_key=?").get(key) as { payload: string } | undefined;
     const prior = row ? JSON.parse(row.payload) as Usage : null;
     const day = dayOf(now);
-    const state: Usage = prior?.day === day ? prior : { day, requests: dayOf(Date.parse(limits.observed_at)) === day ? limits.requests_used_today : 0, tokens: dayOf(Date.parse(limits.observed_at)) === day ? limits.tokens_used_today : 0, request_balance: Math.floor(limits.rpm * .8), token_balance: Math.floor(limits.tpm * .8), updated: now, blocked_until: 0, consecutive_429: 0 };
+    const state: Usage = prior?.day === day ? prior : { day, requests: 0, tokens: 0, request_balance: Math.floor(limits.rpm * .8), token_balance: Math.floor(limits.tpm * .8), updated: now, blocked_until: 0, consecutive_429: 0 };
+    // A newly verified account observation can tighten an existing ledger. Max
+    // avoids charging usage twice when the observation includes Klyro traffic.
+    if(dayOf(Date.parse(limits.observed_at))===day){
+      state.verified_requests_floor=Math.max(state.verified_requests_floor??0,limits.requests_used_today);
+      state.verified_tokens_floor=Math.max(state.verified_tokens_floor??0,limits.tokens_used_today);
+      state.requests=Math.max(state.requests,state.verified_requests_floor);
+      state.tokens=Math.max(state.tokens,state.verified_tokens_floor);
+    }
     if (prior && prior.day !== day) {
       state.blocked_until = prior.blocked_until;
       if (prior.daily_reset && now < prior.daily_reset) { state.daily_remaining = prior.daily_remaining; state.daily_reset = prior.daily_reset; }
@@ -134,7 +142,7 @@ export class ProviderQuotaGovernor {
         this.db.prepare('INSERT INTO provider_access_incidents VALUES (?,?,?,?) ON CONFLICT(host,day) DO NOTHING').run(limits.host,dayOf(now),status,now);
       }
       const actual = Number.isSafeInteger(actualTokens) && actualTokens! >= 0 ? actualTokens! : receipt.tokens;
-      if (state.day === receipt.day) state.tokens = Math.max(0, state.tokens + actual - receipt.tokens);
+      if (state.day === receipt.day) state.tokens = Math.max(state.verified_tokens_floor??0, state.tokens + actual - receipt.tokens);
       else state.tokens += actual; // Cross-midnight work is conservatively charged again.
       state.token_balance = Math.min(Math.floor(limits.tpm * .8), state.token_balance + (now - receipt.timestamp < 60_000 ? receipt.tokens : 0) - actual);
       if (status === 429) {

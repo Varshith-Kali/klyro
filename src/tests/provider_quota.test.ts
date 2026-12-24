@@ -72,6 +72,22 @@ describe("quota arithmetic controls; not remote performance benchmarks", () => {
       expect(() => g.reserve(other, 1, now + 8000)).not.toThrow();
     } finally { g.close(); }
   });
+  it("honors a refreshed daily usage floor during an in-flight request and after reopen",()=>{
+    const directory=fs.mkdtempSync(path.join(os.tmpdir(),"quota-refresh-"));
+    const file=path.join(directory,"quota.sqlite");
+    let governor=new ProviderQuotaGovernor(file);
+    try {
+      const reservation=governor.reserve(limits,100,now);
+      const fresh={...limits,observed_at:new Date(now+1000).toISOString(),requests_used_today:50,tokens_used_today:5000};
+      expect(governor.plan(fresh,1,now+1000)).toMatchObject({max_requests_today:0,requests_used:50,tokens_used:5000});
+      expect(()=>governor.reserve(fresh,1,now+1000)).toThrow("Daily 50%");
+      governor.settle(fresh,reservation,200,new Headers(),10,now+1001);
+      governor.close();
+      governor=new ProviderQuotaGovernor(file);
+      expect(governor.plan(limits,1,now+2000)).toMatchObject({max_requests_today:0,requests_used:50,tokens_used:5000});
+      expect(()=>governor.reserve(limits,1,now+2000)).toThrow("Daily 50%");
+    }finally{governor.close();fs.rmSync(directory,{recursive:true,force:true});}
+  });
   it("persists cooldown, halts after three 429s and resumes a fresh UTC day", () => {
     const g = new ProviderQuotaGovernor(":memory:");
     try {
