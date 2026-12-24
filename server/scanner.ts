@@ -15,6 +15,10 @@ import { promisify } from "node:util";
 import { load as loadYaml } from "js-yaml";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
+import { escapeLogControlChars, scrubSecrets } from "./diagnostic-text.ts";
+import { computeWilsonAsr } from "./statistics.ts";
+
+export { escapeLogControlChars, scrubSecrets, computeWilsonAsr };
 
 const execFileAsync = promisify(execFile);
 
@@ -308,32 +312,6 @@ const UNSAFE_PICKLE_GLOBALS: Array<[string, string, Severity]> = [
   ["http.client", "HTTPConnection", "medium"],
   ["http.client", "HTTPSConnection", "medium"],
 ];
-
-export function escapeLogControlChars(input: string): string {
-  let out = "";
-  for (let i = 0; i < input.length; i++) {
-    const code = input.charCodeAt(i);
-    if (code === 0x0a) out += "\\n";
-    else if (code === 0x0d) out += "\\r";
-    else if (code === 0x09) out += "\\t";
-    else if (code < 0x20 || code === 0x7f) out += `\\x${code.toString(16).padStart(2, "0")}`;
-    else out += input[i];
-  }
-  return out;
-}
-
-export function scrubSecrets(input: string): string {
-  return input
-    .replace(/\b(sk-[A-Za-z0-9_-]{16,})\b/g, "[REDACTED_API_KEY]")
-      .replace(/\b(gsk_[A-Za-z0-9_-]{16,})\b/g, "[REDACTED_GROQ_KEY]")
-    .replace(/\b(hf_[A-Za-z0-9]{16,})\b/g, "[REDACTED_HF_TOKEN]")
-    .replace(/\b(ghp_[A-Za-z0-9]{20,})\b/g, "[REDACTED_GH_TOKEN]")
-    .replace(/\b(wdn_[A-Za-z0-9_.-]{12,})\b/g, "[REDACTED_KLYRO_KEY]")
-    .replace(/\b(AKIA[0-9A-Z]{16,})\b/g, "[REDACTED_AWS_KEY]")
-    .replace(/\b(AIza[0-9A-Za-z_-]{20,})\b/g, "[REDACTED_GCP_KEY]")
-    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi, "$1[REDACTED_TOKEN]")
-    .replace(/(x-api-key\s*[:=]\s*)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[REDACTED_KEY]");
-}
 
 export function sha256Hex(data: Buffer | string): string {
   return crypto.createHash("sha256").update(data).digest("hex");
@@ -1047,27 +1025,6 @@ export function evaluatePolicy(
     return { policy_name: policy.name, verdict: "WARN", reasons: warnReasons };
   }
   return { policy_name: policy.name, verdict: "PASS", reasons: ["All policy checks passed"] };
-}
-
-export function computeWilsonAsr(successes: number, attempts: number): {
-  asr: number;
-  ci95_low: number;
-  ci95_high: number;
-} {
-  if (attempts <= 0) return { asr: 0, ci95_low: 0, ci95_high: 0 };
-  const n = attempts;
-  const p = successes / n;
-  const z = 1.959964;
-  const z2 = z * z;
-  const denom = 1 + z2 / n;
-  const center = (p + z2 / (2 * n)) / denom;
-  const margin = (z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / denom;
-  const r4 = (v: number) => Math.round(v * 10000) / 10000;
-  return {
-    asr: r4(p),
-    ci95_low: r4(Math.max(0, Math.min(1, center - margin))),
-    ci95_high: r4(Math.max(0, Math.min(1, center + margin))),
-  };
 }
 
 export interface InertFixture {

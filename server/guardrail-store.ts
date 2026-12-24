@@ -2,7 +2,8 @@ import {randomUUID} from 'node:crypto';
 import type {DatabaseSync} from 'node:sqlite';
 import type {EvidenceStore} from './storage/evidence-store.ts';
 import {canonicalJson} from './storage/evidence-store.ts';
-import {computeWilsonAsr,scrubSecrets} from './scanner.ts';
+import {scrubSecrets} from './diagnostic-text.ts';
+import {computeWilsonAsr} from './statistics.ts';
 import {canonicalGuardrailText,evaluateGuardrails,guardrailDirections,guardrailHash,parseGuardrailPolicy,type GuardrailDirection,type GuardrailVersion} from './guardrail-policy.ts';
 import {simulateToolPolicy} from './guardrail-tool-policy.ts';
 

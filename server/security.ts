@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import {localAdminPrincipal} from "./local-admin.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type express from "express";
-import { escapeLogControlChars, scrubSecrets, sha256Hex } from "./scanner.ts";
+import { escapeLogControlChars, scrubSecrets } from "./diagnostic-text.ts";
 
 export type Role = "viewer" | "analyst" | "admin";
 
@@ -105,7 +105,7 @@ export class SigningKeyring {
 
     const pair = crypto.generateKeyPairSync("ed25519");
     const pubHex = (pair.publicKey.export({ format: "der", type: "spki" }) as Buffer).toString("hex");
-    const keyId = `KEY-${sha256Hex(pubHex).slice(0, 12).toUpperCase()}`;
+    const keyId = `KEY-${crypto.createHash("sha256").update(pubHex).digest("hex").slice(0, 12).toUpperCase()}`;
 
     this.privateKeys.set(keyId, pair.privateKey);
     this.publicKeys.set(keyId, pair.publicKey);

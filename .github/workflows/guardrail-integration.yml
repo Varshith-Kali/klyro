@@ -6,6 +6,10 @@ on:
     paths:
       - .github/workflows/guardrail-integration.yml
       - server/guardrail*.ts
+      - server/diagnostic-text.ts
+      - server/scanner.ts
+      - server/security.ts
+      - server/statistics.ts
       - server/provider-policy.ts
       - server/provider-quota.ts
       - server/provider-access-incident.ts
@@ -48,6 +52,8 @@ jobs:
           bun-version: '1.4.5'
       - run: bun install --frozen-lockfile
       - run: bun run lint
+      - name: Check backend import boundaries
+        run: bun run check:quality
       - name: Provider admission without inference
         run: node --import tsx scripts/check-guardrail-campaign.mjs guardrail-campaign-ci.json
       - name: Snapshot and validation controls
