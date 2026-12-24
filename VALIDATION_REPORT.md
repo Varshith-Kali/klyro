@@ -41,3 +41,19 @@ Automatic guardrail suggestion qualification and its UI handoff, the full chaos 
 - [Groq header definitions](https://console.groq.com/docs/rate-limits)
 - [Cloudflare adaptive sampling](https://developers.cloudflare.com/analytics/graphql-api/sampling/)
 - [Workers AI Neuron allocation](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
+## Hosted follow-up
+
+- Hosted Chromium signed in, generated an exact-match draft from an operator-supplied benign marker, and validated it with the real API. The matching input changed from Allow to Block in Test Lab. The benign comparison stayed Allow. The scorecard remained Insufficient evidence, Enforce stayed disabled, and no model calls were sent. Finding-driven suggestions still lack a qualified evidence handoff. [Browser result](https://github.com/Varshith-Kali/klyro/actions/runs/51521046462)
+- The hosted frozen rerun compared actual case counts, outcomes and cohort digests for eight v1.3 cohorts with the checked-in reports. Across 10,453 evaluated cases there were zero lost detections and zero added alerts. v1.4 matched the sealed report as well. The RAG document and tool-output subsets contained 20 and 67 evaluated cases. The agentic RAG selection was empty and the 30 recorded multi-turn cases remain inventory only. [Frozen-cohort evidence](https://github.com/Varshith-Kali/klyro/actions/runs/51521046369)
+- The expanded CI lane covers SQLite queue checkpoint recovery, cancellation, retry, idempotency, provider cooldown, signed snapshots and the workspace kill switch. Remote provider recovery and the full campaign interruption matrix remain unqualified.
+- Free-tier usage was reported unused. The restricted hosted environment has no short-lived provider credentials, and this run made zero remote inference requests. OpenRouter catalog discovery ran without authentication. The earlier two-model OpenRouter Shadow result remains the latest live inference evidence.
+
+### Python dependency release blockers
+
+| Advisory | Status |
+|---|---|
+| Pillow CVE-2026-137940 | The fix is for 13.1.0, which is unreleased. PyPI currently serves 13.0.0. No released upgrade can clear the audit. [Pillow advisory](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9) · [PyPI release](https://pypi.org/project/pillow/) |
+| Transformers CVE-2026-145808 | The audit lists 5.25.0 as fixed. Official Garak 0.18.0 requires Transformers below 5.20.0. Its upstream prerelease still carries that cap. Forcing 5.25.0 would violate the dependency contract and fail the environment consistency check. [Garak release](https://pypi.org/project/garak/0.18.0/) · [Transformers advisory](https://github.com/huggingface/transformers/security/advisories/GHSA-p9cj-vqc4-6qf6) |
+
+The dependency pins and advisory gates remain active. This follow-up does not qualify production enforcement.

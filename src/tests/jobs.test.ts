@@ -17,6 +17,7 @@ function makeTempDb(name: string) {
   const db = initDatabase(dbPath);
   return {
     db,
+    dbPath,
     cleanup: () => {
       try {
         db.close();
@@ -223,10 +224,12 @@ describe("B2: Durable SQLite Job Queue & State Machine Property Tests", () => {
   });
 
   it("persists checkpoints, recovers stalled running jobs on restart, and drains gracefully on shutdown", async () => {
-    const { db, cleanup } = makeTempDb("recover");
+    const { db, dbPath, cleanup } = makeTempDb("recover");
+    let reopened:ReturnType<typeof initDatabase>|undefined;
     try {
       const q = new DurableJobQueue(db);
-      const { job } = q.enqueue({ tenant_id: "t1", kind: "work", payload: {} });
+      const input={tenant_id:"t1",kind:"work",payload:{},idempotency_key:"recovery-control"};
+      const { job } = q.enqueue(input);
       const running = q.dequeueNext();
       expect(running?.state).toBe("running");
 
@@ -234,15 +237,19 @@ describe("B2: Durable SQLite Job Queue & State Machine Property Tests", () => {
       const loaded = q.getJob(job.job_id, "t1");
       expect(loaded?.checkpoint).toEqual({ stage: "verdict", offset: 4096 });
 
-      // Simulate crash recovery
-      const recovered = q.recoverStalledJobs();
-      expect(recovered).toBe(1);
-      expect(q.getJob(job.job_id, "t1")?.state).toBe("queued");
+      db.close();
+      reopened=initDatabase(dbPath);
+      const recoveredQueue=new DurableJobQueue(reopened);
+      expect(recoveredQueue.recoverStalledJobs()).toBe(1);
+      expect(recoveredQueue.recoverStalledJobs()).toBe(0);
+      expect(recoveredQueue.getJob(job.job_id,"t1")).toMatchObject({state:"queued",checkpoint:{stage:"verdict",offset:4096}});
+      expect(recoveredQueue.enqueue(input)).toMatchObject({deduplicated:true,job:{job_id:job.job_id}});
 
-      const shut = await q.shutdown(500);
+      const shut = await recoveredQueue.shutdown(500);
       expect(shut.drained).toBe(true);
-      expect(q.dequeueNext()).toBeNull();
+      expect(recoveredQueue.dequeueNext()).toBeNull();
     } finally {
+      reopened?.close();
       cleanup();
     }
   });
