@@ -63,3 +63,17 @@ The dependency pins and advisory gates remain active. This follow-up does not qu
 The hosted browser initially hit the Guardrails rate limit during the kill-switch check. Test Lab refreshed snapshots after unrelated actions, and the test made redundant API reads. The UI now refreshes on policy changes and notifies other open Test Lab tabs. The browser test verifies the actual API responses received by the second tab and checks its displayed policy mode and snapshot.
 
 The second tab displayed the Shadow mode and active hash 9 ms after the enable response. It displayed Disabled and the empty-policy hash 7 ms after the kill-switch response. These are two same-browser observations, each below the five-second target. The rerun had zero browser errors and zero provider inference requests. [Hosted two-tab result](https://github.com/Varshith-Kali/klyro/actions/runs/51522964908)
+
+## Backend import fix and launch retest
+
+The code-quality check found zero circular imports after authentication and Guardrails switched to dependency-free redaction and statistics modules. Existing scanner helper exports and signing-key IDs keep their behavior. Hosted CI now checks the import graph. It passed 58 focused tests and reproduced the frozen Guardrails cohorts. [Hosted integration](https://github.com/Varshith-Kali/klyro/actions/runs/51528626301)
+
+| Area | Verified result |
+|---|---|
+| UI and API | Type checking, production build, contrast and bundle budgets passed. The Chromium audit passed 66 screen checks with no page errors, horizontal overflow or axe violations. The API audit found zero orphan routes across 86 client routes and verified 69 fields on 18 endpoints. |
+| Model scanning | A revision-pinned Google BERT assessment inspected six artifacts, represented all seven repository files, and streamed all 17,739,144 bytes of its one eligible SafeTensors payload. Model weights were not saved. The static verdict was Review. |
+| AI SBOM | The same assessment generated a signed seven-component CycloneDX 1.6 AI SBOM. The browser opened the saved coverage and report and verified the signed export. OWASP AIBOM completed. cdxgen had no applicable manifest on this repository. |
+| Evidence and recovery | A fresh API instance reopened the SQLite backup and verified the saved evidence chain and export signature. The controlled restore check took 1.38 seconds. |
+| Red Teaming and Guardrails | Provider permission controls and defensive classification passed in the UI. The hosted custom-policy proof, two-tab Shadow update and kill switch passed. Hosted staging sent zero inference requests and did not enable enforcement. [Hosted browser run](https://github.com/Varshith-Kali/klyro/actions/runs/51528626328) |
+
+General production launch remains NO-GO. The two Python advisories listed above still lack compatible released upgrades. Independent corpus and run-bound runtime evidence are still required. The hosted staging environment had no scoped provider credentials for fresh benign model calls. Finding-driven policy suggestions and live endpoint campaigns were not release-qualified by this retest.

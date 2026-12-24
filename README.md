@@ -2,7 +2,7 @@
 
 Remote-first AI security assurance for model artifacts, AI SBOMs, and scoped endpoint evaluation. Klyro is a native Node.js/React application with bounded Python scanner processes, local evidence storage and signed exports.
 
-**Release status (2026-12-23): NO-GO for general production launch.** The current source preview is usable for controlled assessments. Independent detection accuracy, adversarial RAG/tool outcomes, dependency clearance and production deployment qualification remain open.
+**Release status (2026-12-24): NO-GO for general production launch.** The source preview is usable for controlled assessments. Python dependency clearance, independent accuracy evidence and production deployment qualification remain open. Production Guardrail enforcement stays gated. See [validation status](VALIDATION_REPORT.md).
 
 ## Architecture
 
