@@ -123,12 +123,15 @@ try{
       await new Promise(resolve=>setTimeout(resolve,(retryAfter+1)*1000));
     }
   }
-  await button('Sign In').click();
-  await page.locator('form input[type=text]').fill(username);
-  await page.locator('form input[type=password]').fill(password);
-  await page.locator('form').getByRole('button',{name:'Sign In',exact:true}).click();
-  await button('AI Red Teaming').click();
-  await page.getByRole('group',{name:'OpenRouter test readiness'}).waitFor();
+  async function openRedTeam(targetPage){
+    await targetPage.getByRole('button',{name:'Sign In',exact:true}).click();
+    await targetPage.locator('form input[type=text]').fill(username);
+    await targetPage.locator('form input[type=password]').fill(password);
+    await targetPage.locator('form').getByRole('button',{name:'Sign In',exact:true}).click();
+    await targetPage.getByRole('button',{name:'AI Red Teaming',exact:true}).click();
+    await targetPage.getByRole('group',{name:'OpenRouter test readiness'}).waitFor();
+  }
+  await openRedTeam(page);
   clockStage='custom-guardrail-proof';
   const proofModel='benign-staging-control';
   await tab('Guardrails');
@@ -160,6 +163,35 @@ try{
     await page.getByText(new RegExp(`Local simulation · baseline allow · guarded ${expected}`)).waitFor();
   }
   report.customGuardrail={generatedFrom:'operator-supplied benign marker',replay:'block',benign:'allow',enforcementGated:true,providerRequests:0};
+
+  clockStage='shadow-two-tab-sync';
+  const peer=await page.context().newPage();
+  peer.on('pageerror',()=>pageErrors.push('pageerror'));
+  await peer.goto(base);
+  await openRedTeam(peer);
+  await peer.getByRole('tab',{name:'Guardrails',exact:true}).click();
+  await peer.getByRole('tab',{name:'Test Lab',exact:true}).click();
+  await peer.getByLabel('Guardrail version').selectOption(draftResponse.id+':'+draftResponse.versionHash);
+  const peerSnapshot=peer.getByLabel('Active configuration snapshot');
+  const snapshot=()=>api('/api/guardrails/snapshot',{target:OPENROUTER_ENDPOINT,model:proofModel});
+  const before=await snapshot();
+  await peerSnapshot.filter({hasText:before.hash}).waitFor();
+  await page.getByLabel('Shadow approval reason').fill('Observe the staged custom policy without forwarding inference.');
+  await guardrailAction('Enable Shadow',`/api/guardrails/${draftResponse.id}/mode`);
+  let started=performance.now();
+  const active=await snapshot();
+  assert.equal(active.config.versions[0]?.mode,'shadow');
+  await peerSnapshot.filter({hasText:active.hash}).waitFor({timeout:5000});
+  const enablePropagationMs=Math.round(performance.now()-started);
+  await tab('Activity');
+  await guardrailAction('Disable all guardrails','/api/guardrails/disable-all');
+  started=performance.now();
+  const disabled=await snapshot();
+  assert.equal(disabled.config.versions.length,0);
+  assert.equal(disabled.hash,before.hash);
+  await peerSnapshot.filter({hasText:disabled.hash}).waitFor({timeout:5000});
+  report.twoTabSnapshot={enablePropagationMs,disablePropagationMs:Math.round(performance.now()-started),limitMs:5000};
+  await peer.close();
   await tab('Connect model');
   clockStage='quota-ui';
   for(const row of report.providers.filter(item=>item.quota!=='AVAILABLE_AT_CHECK')){

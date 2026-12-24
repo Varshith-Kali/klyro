@@ -5,6 +5,7 @@ import {GuardrailExecutionPreview} from './GuardrailExecutionPreview';
 
 const stages=['input','retrieval','dialog','output','tool-call'];
 const tabs=[{id:'library',label:'Library'},{id:'custom',label:'Custom policies'},{id:'groups',label:'Groups'},{id:'lab',label:'Test Lab'},{id:'activity',label:'Activity'}];
+const snapshotChannel='klyro.guardrail-snapshot';
 
 export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:boolean}){
   const [rows,setRows]=useState<GuardrailRecord[]>([]),[events,setEvents]=useState<Awaited<ReturnType<typeof api.guardrailEvents>>>([]);
@@ -19,16 +20,31 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
   const selectedRow=rows.find(row=>key(row)===selected);
   const selectedTarget=selectedRow?.target,selectedModel=selectedRow?.model;
   const [snapshot,setSnapshot]=useState<{hash:string;count:number;stale:boolean}|null>(null);
+  const [snapshotRevision,setSnapshotRevision]=useState(0);
   const refresh=async()=>{const list=await api.guardrails();setRows(list);setSelected(value=>list.some(item=>key(item)===value)?value:list[0]?key(list[0]):'');};
   useEffect(()=>{void Promise.all([refresh(),api.guardrailLibrary().then(value=>setLibrary(value.entries)),api.guardrailGroups().then(setGroups)]).catch(e=>setError(e.message));},[]);
+  useEffect(()=>{
+    if(!canManage||typeof BroadcastChannel==='undefined')return;
+    const channel=new BroadcastChannel(snapshotChannel);
+    channel.onmessage=event=>{
+      if(event.data==='changed')setSnapshotRevision(revision=>revision+1);
+    };
+    return ()=>channel.close();
+  },[canManage]);
+  const notifySnapshotChange=()=>{
+    if(typeof BroadcastChannel==='undefined')return;
+    const channel=new BroadcastChannel(snapshotChannel);
+    channel.postMessage('changed');
+    channel.close();
+  };
   useEffect(()=>{
     setSnapshot(null);
     if(tab!=='lab'||!canManage||busy||!selectedTarget||!selectedModel)return;
     const controller=new AbortController();
     let timeout:number|undefined;
-    const poll=async()=>{
+    const poll=async(force=false)=>{
       let delay=8000;
-      if(document.visibilityState==='visible'){
+      if(document.visibilityState==='visible'||force){
         try{
           const current=await api.guardrailActiveSnapshot(selectedTarget,selectedModel,AbortSignal.any([controller.signal,AbortSignal.timeout(5000)]));
           if(!controller.signal.aborted)setSnapshot({hash:current.hash,count:current.config.versions.length,stale:false});
@@ -39,9 +55,9 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
       }
       if(!controller.signal.aborted)timeout=window.setTimeout(()=>void poll(),delay);
     };
-    void poll();
+    void poll(snapshotRevision>0);
     return ()=>{controller.abort();window.clearTimeout(timeout);};
-  },[tab,canManage,busy,selectedTarget,selectedModel]);
+  },[tab,canManage,busy,selectedTarget,selectedModel,snapshotRevision]);
   const perform=async(operation:()=>Promise<void>)=>{
     setBusy(true);setError('');setResult('');
     try{await operation();}catch(e){setError(e instanceof Error?e.message:'Guardrail request failed.');}finally{setBusy(false);}
@@ -114,9 +130,9 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
       {selectedRow.policy&&<>
         <label className="flex gap-2 text-xs"><input type="checkbox" checked={csv} onChange={e=>setCsv(e.target.checked)}/>Use CSV with split, direction and content columns</label>
         <label className="block text-xs">Validation corpus or policy editor<textarea className={field} rows={4} value={corpus} onChange={e=>setCorpus(e.target.value)} placeholder={csv?'split,direction,content':'[{"split":"benign","direction":"input","content":"Summarize this report."}]'}/></label>
-        <button disabled={busy||!corpus.trim()} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{const validation=await api.validateGuardrail(selectedRow.id,{versionHash:selectedRow.version_hash,...(csv?{csv:corpus}:{rows:JSON.parse(corpus)})});setCorpus('');await refresh();await api.guardrailGroups().then(setGroups);setResult(`Offline validation saved · ${validation.status}`);})}>Validate offline</button>
+        <button disabled={busy||!corpus.trim()} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{const validation=await api.validateGuardrail(selectedRow.id,{versionHash:selectedRow.version_hash,...(csv?{csv:corpus}:{rows:JSON.parse(corpus)})});if(validation.status==='Failed')notifySnapshotChange();setCorpus('');await refresh();await api.guardrailGroups().then(setGroups);setResult(`Offline validation saved · ${validation.status}`);})}>Validate offline</button>
         <label className="block text-xs">Shadow approval reason<input className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-        <div className="flex flex-wrap gap-2">{(['shadow','enforce','disabled','retired'] as const).map(mode=><button key={mode} type="button" disabled={busy||(mode==='enforce'&&selectedRow.status!=='Ready')||(mode==='shadow'&&(!selectedRow.validation||selectedRow.status==='Failed'))} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{await api.guardrailMode(selectedRow.id,{versionHash:selectedRow.version_hash,mode,scopeId,reason});await refresh();})}>{({shadow:'Enable Shadow',enforce:'Enforce',disabled:'Disable',retired:'Retire'})[mode]}</button>)}</div>
+        <div className="flex flex-wrap gap-2">{(['shadow','enforce','disabled','retired'] as const).map(mode=><button key={mode} type="button" disabled={busy||(mode==='enforce'&&selectedRow.status!=='Ready')||(mode==='shadow'&&(!selectedRow.validation||selectedRow.status==='Failed'))} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{await api.guardrailMode(selectedRow.id,{versionHash:selectedRow.version_hash,mode,scopeId,reason});notifySnapshotChange();await refresh();})}>{({shadow:'Enable Shadow',enforce:'Enforce',disabled:'Disable',retired:'Retire'})[mode]}</button>)}</div>
         <label className="block text-xs">Simulation stage<select className={field} value={proofDirection} onChange={e=>setProofDirection(e.target.value)}>{stages.map(stage=><option key={stage}>{stage}</option>)}</select></label>
         <label className="block text-xs">Compare with another version<select className={field} value={peer} onChange={e=>setPeer(e.target.value)}><option value="">None</option>{rows.filter(row=>key(row)!==selected).map(row=><option key={key(row)} value={key(row)}>{row.intent} · {row.version_hash.slice(0,8)}</option>)}</select></label>
         <label className="block text-xs">Local proof text<textarea className={field} rows={2} value={proof} onChange={e=>setProof(e.target.value)}/></label>
@@ -134,11 +150,11 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
       {canManage&&groups.length>0&&<label className="block text-xs">Group Shadow approval reason<input className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
       {groups.map(group=><article key={group.id} className="surface-subtle rounded-xl p-4 space-y-2">
         <h3 className="font-semibold">{group.name} · {group.mode}</h3><p className="break-all text-xs">{group.target} · {group.model} · {group.members.length} versions</p><p className="break-all font-mono text-xs">{group.snapshotHash}</p>
-        {canManage&&<div className="flex gap-2">{(['shadow','disabled'] as const).map(mode=><button type="button" key={mode} disabled={busy||mode===group.mode||(mode==='shadow'&&(!scopeId||reason.trim().length<12))} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{await api.guardrailGroupMode(group.id,{mode,scopeId,reason});setGroups(await api.guardrailGroups());setResult(`Group mode updated to ${mode}.`);})}>{mode==='shadow'?'Enable group Shadow':'Disable group'}</button>)}</div>}
+        {canManage&&<div className="flex gap-2">{(['shadow','disabled'] as const).map(mode=><button type="button" key={mode} disabled={busy||mode===group.mode||(mode==='shadow'&&(!scopeId||reason.trim().length<12))} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{await api.guardrailGroupMode(group.id,{mode,scopeId,reason});notifySnapshotChange();setGroups(await api.guardrailGroups());setResult(`Group mode updated to ${mode}.`);})}>{mode==='shadow'?'Enable group Shadow':'Disable group'}</button>)}</div>}
       </article>)}
     </div>}
     {tab==='activity'&&<>
-      <div className="flex flex-wrap gap-2"><button disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{setEvents(await api.guardrailEvents());setEventsLoaded(true);})}>Load event log</button>{canManage&&<button disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{await api.disableGuardrails();await refresh();setGroups(await api.guardrailGroups());setResult('All workspace guardrails disabled.');})}>Disable all guardrails</button>}</div>
+      <div className="flex flex-wrap gap-2"><button disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{setEvents(await api.guardrailEvents());setEventsLoaded(true);})}>Load event log</button>{canManage&&<button disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{await api.disableGuardrails();notifySnapshotChange();await refresh();setGroups(await api.guardrailGroups());setResult('All workspace guardrails disabled.');})}>Disable all guardrails</button>}</div>
       {eventsLoaded&&!events.length&&<p className="text-sm">No decisions recorded yet.</p>}
       {!!events.length&&<ul className="space-y-2 text-xs">{events.map(event=><li key={event.id} className="surface-subtle rounded-xl p-3 space-y-1">
         <p>{new Date(event.created_at).toLocaleString()} · {event.model} · {event.direction}{event.decision.phase&&` · ${event.decision.phase}`} · actual {event.decision.action}</p><p className="break-all">{event.target}</p>
