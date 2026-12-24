@@ -102,7 +102,8 @@ try{
   clockStage='browser-sign-in';
   const {chromium}=await import(pathToFileURL(path.join(process.env.RUNNER_TEMP,'staging-browser/node_modules/playwright/index.mjs')).href);
   browser=await chromium.launch({headless:true});
-  const page=await browser.newPage();
+  const browserContext=await browser.newContext();
+  const page=await browserContext.newPage();
   const pageErrors=[];
   page.on('pageerror',()=>pageErrors.push('pageerror'));
   await page.goto(base);
@@ -168,7 +169,7 @@ try{
   report.customGuardrail={generatedFrom:'operator-supplied benign marker',replay:'block',benign:'allow',enforcementGated:true,providerRequests:0};
 
   clockStage='shadow-peer-new-page';
-  const peer=await page.context().newPage();
+  const peer=await browserContext.newPage();
   peer.on('pageerror',()=>pageErrors.push('pageerror'));
   await peer.goto(base);
   await openRedTeam(peer,'shadow-peer');
