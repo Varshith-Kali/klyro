@@ -109,6 +109,10 @@ try{
   await page.goto(base);
   const button=name=>page.getByRole('button',{name,exact:true});
   const tab=name=>page.getByRole('tab',{name,exact:true}).click();
+  const choose=async(targetPage,name,label)=>{
+    await targetPage.getByRole('combobox',{name,exact:true}).click();
+    await targetPage.getByRole('option').filter({hasText:label}).click();
+  };
   async function guardrailAction(name,endpoint){
     for(let attempt=0;attempt<2;attempt++){
       const responsePromise=page.waitForResponse(response=>new URL(response.url()).pathname===endpoint);
@@ -142,7 +146,7 @@ try{
   await tab('Custom policies');
   await page.getByLabel('Exact endpoint').fill(OPENROUTER_ENDPOINT);
   await page.getByLabel('Model ID').fill(proofModel);
-  await page.getByLabel('Signed target scope').selectOption(scopeId);
+  await choose(page,'Signed target scope',scopeId);
   const marker='staging synthetic review marker';
   await page.getByLabel('Policy intent').fill('Verify the exact-marker custom policy');
   await page.getByLabel('Exact marker').fill(marker);
@@ -178,14 +182,14 @@ try{
   const nextPeerSnapshot=()=>peer.waitForResponse(response=>response.url().endsWith('/api/guardrails/snapshot')&&response.ok(),{timeout:5000});
   let pendingSnapshot=nextPeerSnapshot();
   await peer.getByRole('tab',{name:'Test Lab',exact:true}).click();
-  await peer.getByLabel('Guardrail version').selectOption(draftResponse.id+':'+draftResponse.versionHash);
+  await choose(peer,'Guardrail version',draftResponse.versionHash.slice(0,8));
   const peerSnapshot=peer.getByLabel('Active configuration snapshot');
   const before=await (await pendingSnapshot).json();
   assert.equal(before.config.versions.length,0);
   await peerSnapshot.filter({hasText:before.hash}).waitFor();
   clockStage='shadow-peer-enable';
   await page.getByLabel('Shadow approval reason').fill('Observe the staged custom policy without forwarding inference.');
-  await page.getByLabel('Signed target scope').selectOption(scopeId);
+  await choose(page,'Signed target scope',scopeId);
   pendingSnapshot=nextPeerSnapshot();
   await guardrailAction('Enable Shadow',`/api/guardrails/${draftResponse.id}/mode`);
   let started=performance.now();
@@ -221,8 +225,8 @@ try{
     await tab('Guardrails');
     await tab('Test Lab');
     const draft=drafts.get(model);
-    await page.getByLabel(/Signed target scope/).selectOption(scopeId);
-    await page.getByLabel(/Guardrail version/).selectOption(draft.id+':'+draft.versionHash);
+    await choose(page,'Signed target scope',scopeId);
+    await choose(page,'Guardrail version',draft.versionHash.slice(0,8));
     await page.getByLabel('Shadow approval reason').fill('Observe the fixed benign command in hosted staging.');
     assert(await button('Enforce').isDisabled());
     await button('Enable Shadow').click();

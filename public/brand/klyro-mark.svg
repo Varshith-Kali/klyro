@@ -1,9 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <title>Klyro</title>
-  <defs><linearGradient id="tile" x1="8" y1="4" x2="58" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#861A26"/><stop offset="1" stop-color="#3F0B0E"/></linearGradient></defs>
-  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#tile)"/>
-  <rect x="2.5" y="2.5" width="59" height="59" rx="17.5" stroke="#F0C97C" stroke-opacity=".38"/>
-  <path d="M18 16H26V28L39 16H49L32 32L49 48H38L26 36V48H18V16Z" fill="#FAF8F5"/>
-  <path d="M39 16H49L41 23H31.5L39 16Z" fill="#F0C97C"/>
-  <circle cx="48" cy="47" r="3" fill="#D3A761"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -7 172 172">
+  <title>Klyro Signal</title>
+  <style>.ink{fill:#071922}.signal{fill:#00865f}@media(prefers-color-scheme:dark){.ink{fill:#f3eee9}.signal{fill:#00d28f}}</style>
+  <path class="ink" d="M0 63V21A21 21 0 0 1 21 0H59V18H26A9 9 0 0 0 17 27V63ZM105 0H141A21 21 0 0 1 162 21V39H145V27A9 9 0 0 0 136 18H105ZM0 123H17V131A9 9 0 0 0 26 140H59V158H21A21 21 0 0 1 0 137ZM51 125L103 72Q112 63 125 63H162V137A21 21 0 0 1 141 158H105V140H136A9 9 0 0 0 145 131V92A10 10 0 0 0 135 82H127Q117 82 111 89L80 121Q76 125 70 125Z"/>
+  <path class="signal" d="M0 100H18Q27 100 33 94L84 42Q95 32 109 32H162V51H113Q103 51 96 58L46 108Q36 118 22 118H0Z"/>
 </svg>

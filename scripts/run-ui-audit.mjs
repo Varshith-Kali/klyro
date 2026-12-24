@@ -66,6 +66,12 @@ try {
     page.on("pageerror", (error) => report.page_errors.push({ viewport: viewport.name, message: error.message }));
     const response = await page.goto(report.url, { waitUntil: "domcontentloaded", timeout: 120000 });
     if (!response?.ok()) throw new Error(`UI returned HTTP ${response?.status() ?? "no response"}`);
+    const favicon = await page.locator('link[rel="icon"]').getAttribute("href");
+    if (favicon !== "/brand/klyro-favicon.svg") throw new Error("Klyro Signal favicon is missing");
+    const faviconResponse = await page.request.get(new URL(favicon, report.url).href);
+    if (!faviconResponse.ok() || !faviconResponse.headers()["content-type"]?.includes("image/svg+xml")) {
+      throw new Error("Favicon is unavailable from the production UI");
+    }
     await page.addScriptTag({ path: axePath });
     // Private overview data intentionally stays unavailable before sign-in.
     await page.getByRole("button", { name: "Sign In", exact: true }).waitFor();
@@ -74,6 +80,8 @@ try {
     }
     await page.getByRole("button", { name: "Sign In", exact: true }).click();
     await page.getByRole("heading",{name:"Authenticate for Write Access",exact:true}).waitFor();
+    const authMark = page.getByRole("dialog").getByRole("img", { name: "Klyro", exact: true });
+    await authMark.evaluate(mark => mark.decode());
     await page.locator('input[type="text"]').fill(process.env.TEST_INSTANCE_USERNAME);
     await page.locator('input[type="password"]').fill(process.env.TEST_INSTANCE_PASSWORD);
     let releaseOverview;
@@ -130,6 +138,17 @@ try {
     }
     for (const theme of ["light", "dark"]) {
       if (theme === "dark") await page.getByRole("button", { name: "Toggle color appearance" }).click();
+      const shellMark = viewport.width >= 768
+        ? page.getByRole("complementary", {name:"Sidebar navigation"}).locator(".brand-mark")
+        : page.locator(".workspace-topbar .brand-mark");
+      const identity = await shellMark.evaluate(async mark => {
+        await mark.decode();
+        const {width,height} = mark.getBoundingClientRect();
+        return {width,height,scheme:getComputedStyle(mark).colorScheme};
+      });
+      if (identity.scheme !== theme || identity.width < 24 || identity.height < 20) {
+        throw new Error(`Brand dimensions or color scheme incorrect on ${viewport.name} in ${theme}`);
+      }
       for (let i = 0; i < screenNames.length; i++) {
         const screenName = screenNames[i].trim();
         if (await nav.nth(i).isVisible()) await nav.nth(i).click();

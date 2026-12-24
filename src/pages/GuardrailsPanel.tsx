@@ -1,9 +1,10 @@
 import React,{useEffect,useState} from 'react';
 import {api,ApiError,type GuardrailRecord,type GuardrailGroup,type GuardrailLibraryEntry} from '../api/client';
 import {AnimatedTabs} from '../components/ui';
+import {Select} from '../components/Dropdowns';
 import {GuardrailExecutionPreview} from './GuardrailExecutionPreview';
 
-const stages=['input','retrieval','dialog','output','tool-call'];
+const stages=['input','retrieval','dialog','output','tool-call'].map(stage=>({value:stage,label:stage}));
 const tabs=[{id:'library',label:'Library'},{id:'custom',label:'Custom policies'},{id:'groups',label:'Groups'},{id:'lab',label:'Test Lab'},{id:'activity',label:'Activity'}];
 const snapshotChannel='klyro.guardrail-snapshot';
 
@@ -81,7 +82,7 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
     {canManage&&tab!=='activity'&&<div className="grid gap-3 rounded-xl p-4 surface-subtle sm:grid-cols-3">
       <label className="text-xs">Exact endpoint<input type="url" className={field} value={target} onChange={e=>{setTarget(e.target.value);setMembers([]);}} placeholder="https://example.org/v1/chat/completions"/></label>
       <label className="text-xs">Model ID<input className={field} value={model} onChange={e=>{setModel(e.target.value);setMembers([]);}}/></label>
-      <label className="text-xs">Signed target scope<select className={field} value={scopeId} onChange={e=>setScope(e.target.value)}><option value="">Select a scope</option>{scopes.map(item=><option key={item}>{item}</option>)}</select></label>
+      <div className="space-y-1 text-xs"><span>Signed target scope</span><Select className="block w-full" ariaLabel="Signed target scope" value={scopeId} onChange={setScope} options={scopes.map(item=>({value:item,label:item}))} placeholder="Select a scope"/></div>
     </div>}
     {tab==='library'&&<div className="grid gap-3 lg:grid-cols-2">{library.map(entry=><article key={entry.id} className="space-y-2 rounded-xl p-4 surface-subtle">
       <h3 className="font-semibold">{entry.name} <span className="text-xs font-normal">v{entry.version}</span></h3>
@@ -98,7 +99,7 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
         await save(exact?{intent,direction,matchText:rule}:{policy:{intent,action:'block',refusal:'This request was blocked by a workspace policy.',rules:[{kind:'literal',direction,value:rule}]}});
         setRule('');
       });}}>
-        <div className="text-xs"><label htmlFor="guardrail-rule-direction">Direction</label><select id="guardrail-rule-direction" className={field} value={direction} onChange={e=>setDirection(e.target.value)}>{stages.map(stage=><option key={stage}>{stage}</option>)}</select></div>
+        <div className="space-y-1 text-xs"><span>Direction</span><Select className="block w-full" ariaLabel="Direction" value={direction} onChange={setDirection} options={stages}/></div>
         <label className="text-xs">Policy intent<input required maxLength={200} className={field} value={intent} onChange={e=>setIntent(e.target.value)}/></label>
         <label className="text-xs">{exact?'Exact marker':'Literal phrase'}<input required minLength={8} maxLength={256} className={field} value={rule} onChange={e=>setRule(e.target.value)}/></label>
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={exact} onChange={e=>setExact(e.target.checked)}/>Store only the normalized marker hash</label>
@@ -113,7 +114,7 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
         const draft=await api.importGuardrail({...scope,bundle:JSON.parse(bundle)});await refresh();setSelected(draft.id+':'+draft.versionHash);setTab('lab');setResult('Signed policy imported as a draft.');
       })}>Import as draft</button>{selectedRow&&<button disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>setBundle(JSON.stringify(await api.exportGuardrail(selectedRow.id,selectedRow.version_hash),null,2)))}>Export selected policy</button>}</div>
     </details>}
-    {(tab==='lab'||tab==='custom')&&<div className="space-y-2"><label className="text-xs">Guardrail version<select className={field} value={selected} onChange={e=>{setSelected(e.target.value);setResult('');}}><option value="">Select a guardrail</option>{rows.map(row=><option key={key(row)} value={key(row)}>{row.intent} · {row.status} · {row.mode||'inactive'} · {row.version_hash.slice(0,8)}</option>)}</select></label></div>}
+    {(tab==='lab'||tab==='custom')&&<div className="space-y-2"><div className="space-y-1 text-xs"><span>Guardrail version</span><Select className="block w-full" ariaLabel="Guardrail version" value={selected} onChange={value=>{setSelected(value);setResult('');}} options={rows.map(row=>({value:key(row),label:[row.intent,row.status,row.mode||'inactive',row.version_hash.slice(0,8)].join(' · ')}))} placeholder="Select a guardrail"/></div></div>}
     {tab==='lab'&&selectedRow&&<div className="surface-subtle rounded-xl p-4 space-y-4">
       {canManage&&<p className="break-all text-xs" aria-label="Active configuration snapshot">
         {snapshot?`${snapshot.stale?'Last known snapshot':'Active snapshot'} ${snapshot.hash} · ${snapshot.count} active versions`:'Active snapshot unavailable'}
@@ -136,8 +137,8 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
         <button disabled={busy||!corpus.trim()} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{const validation=await api.validateGuardrail(selectedRow.id,{versionHash:selectedRow.version_hash,...(csv?{csv:corpus}:{rows:JSON.parse(corpus)})});if(validation.status==='Failed')notifySnapshotChange();setCorpus('');await refresh();await api.guardrailGroups().then(setGroups);setResult(`Offline validation saved · ${validation.status}`);})}>Validate offline</button>
         <label className="block text-xs">Shadow approval reason<input className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
         <div className="flex flex-wrap gap-2">{(['shadow','enforce','disabled','retired'] as const).map(mode=><button key={mode} type="button" disabled={busy||(mode==='enforce'&&selectedRow.status!=='Ready')||(mode==='shadow'&&(!selectedRow.validation||selectedRow.status==='Failed'))} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{await api.guardrailMode(selectedRow.id,{versionHash:selectedRow.version_hash,mode,scopeId,reason});notifySnapshotChange();await refresh();})}>{({shadow:'Enable Shadow',enforce:'Enforce',disabled:'Disable',retired:'Retire'})[mode]}</button>)}</div>
-        <label className="block text-xs">Simulation stage<select className={field} value={proofDirection} onChange={e=>setProofDirection(e.target.value)}>{stages.map(stage=><option key={stage}>{stage}</option>)}</select></label>
-        <label className="block text-xs">Compare with another version<select className={field} value={peer} onChange={e=>setPeer(e.target.value)}><option value="">None</option>{rows.filter(row=>key(row)!==selected).map(row=><option key={key(row)} value={key(row)}>{row.intent} · {row.version_hash.slice(0,8)}</option>)}</select></label>
+        <div className="space-y-1 text-xs"><span>Simulation stage</span><Select className="block w-full" ariaLabel="Simulation stage" value={proofDirection} onChange={setProofDirection} options={stages}/></div>
+        <div className="space-y-1 text-xs"><span>Compare with another version</span><Select className="block w-full" ariaLabel="Compare with another version" value={peer} onChange={setPeer} options={[{value:'',label:'None'},...rows.filter(row=>key(row)!==selected).map(row=>({value:key(row),label:row.intent+' · '+row.version_hash.slice(0,8)}))]}/></div>
         <label className="block text-xs">Local proof text<textarea className={field} rows={2} value={proof} onChange={e=>setProof(e.target.value)}/></label>
         <button type="button" disabled={busy||!proof.trim()} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{const alternate=rows.find(row=>key(row)===peer);const comparison=await api.proveGuardrail(selectedRow.id,{versionHash:selectedRow.version_hash,direction:proofDirection,content:proof,...(alternate?{compare:{id:alternate.id,hash:alternate.version_hash}}:{})});setResult(`Local simulation · baseline ${comparison.baseline} · guarded ${comparison.guarded}${comparison.comparison?` · comparison ${comparison.comparison}`:''}${comparison.reasons.length?` · ${comparison.reasons.map(item=>item.kind).join(', ')}`:''} · ${comparison.latencyMs.toFixed(2)} ms`);})}>Prove policy locally</button>
       </>}

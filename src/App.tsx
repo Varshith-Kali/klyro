@@ -44,7 +44,7 @@ import { CommandPalette, type CommandItem } from "./components/CommandPalette";
 import { NotificationsDrawer } from "./components/NotificationsDrawer";
 import { ShortcutsModal } from "./components/ShortcutsModal";
 import { ToastProvider, useToast } from "./components/ui";
-import {BrandMark} from "./components/BrandMark";
+import {BrandMark, BrandWordmark} from "./components/BrandMark";
 import {WorkspaceLoading} from "./components/WorkspaceLoading";
 import { BRAND } from "./config/brand";
 
@@ -342,18 +342,8 @@ function KlyroConsoleShell() {
           }`}
         >
           {/* Brand Header & Pin Toggle */}
-          <div className="h-14 px-3 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] overflow-hidden">
-            <div className={`${railExpanded ? "flex" : "hidden"} items-center gap-2.5 min-w-0`}>
-              <BrandMark className="h-9 w-9"/>
-              {railExpanded && (
-                <div className="leading-tight min-w-0">
-                  <div className="text-[13px] font-bold tracking-tight text-[var(--text-primary)] truncate">
-                    {BRAND.name}
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)] truncate" title={BRAND.subtitle}>{BRAND.subtitle}</div>
-                </div>
-              )}
-            </div>
+          <div className={`h-14 flex items-center border-b border-[var(--border-hairline)] overflow-hidden ${railExpanded?"px-4 justify-between gap-2":"flex-col justify-center"}`}>
+            {railExpanded ? <div className="min-w-0"><BrandWordmark/></div> : <BrandMark className="h-6 w-6"/>}
             { (
               <button
                 type="button"
@@ -456,7 +446,7 @@ function KlyroConsoleShell() {
               >
                 <Menu className="w-4 h-4" />
               </button>
-              <span className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] truncate"><span className="md:hidden"><BrandMark className="h-7 w-7"/></span>
+              <span className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)] truncate"><span className="md:hidden"><BrandMark className="h-7 w-7" decorative/></span>
                 {currentNav.label}
               </span>
 
@@ -742,7 +732,7 @@ function KlyroConsoleShell() {
               className="relative w-72 max-w-[85vw] h-full bg-[var(--bg-surface)] border-r border-[var(--border-hairline)] flex flex-col shadow-[var(--shadow-elevated)] animate-fade-in"
             >
               <div className="h-14 px-4 flex items-center justify-between border-b border-[var(--border-hairline)]">
-                <div className="flex items-center gap-2.5"><BrandMark className="h-8 w-8"/><span className="text-sm font-bold text-[var(--text-primary)]">{BRAND.name}</span></div>
+                <BrandWordmark/>
                 <button
                   type="button"
                   onClick={() => setMobileDrawerOpen(false)}

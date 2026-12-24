@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Klyro Signal</title>
+  <style>.ink{fill:#071922}.signal{fill:#00865f}@media(prefers-color-scheme:dark){.ink{fill:#f3eee9}.signal{fill:#00d28f}}</style>
+  <path class="ink" d="M2 7Q2 2 7 2H12V6H7Q6 6 6 7V13H2ZM20 2H25Q30 2 30 7V10H26V7Q26 6 25 6H20ZM2 24H6V25Q6 26 7 26H12V30H7Q2 30 2 25ZM11 24L22 13H30V25Q30 30 25 30H20V26H25Q26 26 26 25V17H24L17 24Z"/><path class="signal" d="M2 19H7L19 7H30V11H21L9 23H2Z"/>
+</svg>

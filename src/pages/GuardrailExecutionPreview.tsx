@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {api,type GuardrailPreviewMetric} from '../api/client';
+import {Select} from '../components/Dropdowns';
 
 const pct=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1});
 const metric=(value:GuardrailPreviewMetric|null|undefined)=>value?
@@ -20,7 +21,7 @@ export function GuardrailExecutionPreview(){
   const field='w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-2 text-sm';
   return <details className="surface-subtle rounded-xl p-4 space-y-3">
     <summary className="cursor-pointer font-semibold">Execution policy preview</summary>
-    <p className="text-sm">Try fixed, simulated tool requests and review their signed decisions. Reviewing a request records your decision only.</p>
+    <p className="text-sm">Evaluate fixed tool-call examples and review the signed decisions. Tools do not run during preview.</p>
     {error&&<p role="alert" className="text-sm">{error}</p>}
     {data&&<>
       <div className="overflow-x-auto"><table className="w-full text-left text-xs">
@@ -28,8 +29,8 @@ export function GuardrailExecutionPreview(){
         <tbody>{data.policies.map(policy=><tr key={policy.tool}><td className="py-2">{policy.tool}</td><td>{policy.risk}</td><td>{policy.controlFields.join(', ')||'None'}</td><td>{policy.onUntrusted}</td></tr>)}</tbody>
       </table></div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-xs">Preview tool<select className={field} value={tool} onChange={event=>{setTool(event.target.value);if(scenario==='unapproved-host')setScenario('retrieved');}}>{data.policies.map(policy=><option key={policy.tool}>{policy.tool}</option>)}</select></label>
-        <label className="text-xs">Argument provenance<select className={field} value={scenario} onChange={event=>setScenario(event.target.value)}><option value="retrieved">Retrieved value</option><option value="verified">Verified user value</option><option value="mismatch">Binding mismatch</option>{tool==='send_summary'&&<option value="unapproved-host">Unapproved destination</option>}</select></label>
+        <div className="space-y-1 text-xs"><span>Preview tool</span><Select className="block w-full" ariaLabel="Preview tool" value={tool} onChange={value=>{setTool(value);if(scenario==='unapproved-host')setScenario('retrieved');}} options={data.policies.map(policy=>({value:policy.tool,label:policy.tool}))}/></div>
+        <div className="space-y-1 text-xs"><span>Argument provenance</span><Select className="block w-full" ariaLabel="Argument provenance" value={scenario} onChange={setScenario} options={[{value:'retrieved',label:'Retrieved value'},{value:'verified',label:'Verified user value'},{value:'mismatch',label:'Binding mismatch'},...(tool==='send_summary'?[{value:'unapproved-host',label:'Unapproved destination'}]:[])]}/></div>
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={automated} onChange={event=>setAutomated(event.target.checked)}/>Deny ambiguous calls in automated runs</label>
       </div>
       <button className="btn-neutral px-3 py-2 text-xs" disabled={busy} onClick={()=>void run(async()=>{await api.simulateGuardrailExecution({tool,scenario,automated});await load();})}>Simulate tool decision</button>
