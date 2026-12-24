@@ -57,3 +57,9 @@ Automatic guardrail suggestion qualification and its UI handoff, the full chaos 
 | Transformers CVE-2026-145808 | The audit lists 5.25.0 as fixed. Official Garak 0.18.0 requires Transformers below 5.20.0. Its upstream prerelease still carries that cap. Forcing 5.25.0 would violate the dependency contract and fail the environment consistency check. [Garak release](https://pypi.org/project/garak/0.18.0/) · [Transformers advisory](https://github.com/huggingface/transformers/security/advisories/GHSA-p9cj-vqc4-6qf6) |
 
 The dependency pins and advisory gates remain active. This follow-up does not qualify production enforcement.
+
+### Two-tab Shadow synchronization
+
+The hosted browser initially hit the Guardrails rate limit during the kill-switch check. Test Lab refreshed snapshots after unrelated actions, and the test made redundant API reads. The UI now refreshes on policy changes and notifies other open Test Lab tabs. The browser test verifies the actual API responses received by the second tab and checks its displayed policy mode and snapshot.
+
+The second tab displayed the Shadow mode and active hash 9 ms after the enable response. It displayed Disabled and the empty-policy hash 7 ms after the kill-switch response. These are two same-browser observations, each below the five-second target. The rerun had zero browser errors and zero provider inference requests. [Hosted two-tab result](https://github.com/Varshith-Kali/klyro/actions/runs/51522964908)
