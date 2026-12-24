@@ -94,3 +94,14 @@ Groq and Cloudflare catalog reads succeeded. Their verified daily usage baseline
 A second December 24 browser run used the configured Groq and Cloudflare credentials for readiness. Groq returned three reviewed models and Cloudflare returned four. Groq did not provide today's account-level token usage, and the Cloudflare token was denied Account Analytics access. Both dashboards required sign-in. The browser verified that both inference controls stayed disabled and that the usage forms linked to the provider dashboards without accepting blank totals. OpenRouter confirmed 38 free requests remaining before the run. Two fixed `READY` calls passed again at $0 reported cost, in 1,180 ms and 524 ms, with matching Shadow observations and cleared configurations.
 
 PyPI still lists Pillow 13.0.0 as the latest release and Garak 0.18.0 as requiring Transformers below 5.20.0. The dependency lock remains unchanged because no compatible published fix clears both advisories.
+
+## Groq and Cloudflare Shadow browser retest
+
+The December 24 run used the operator's zero-usage confirmation in the normal UI. It retained the shared quota ledger and submitted one fixed benign request per provider. Both returned HTTP 200 and the expected `READY` answer. For each model, the browser showed actual Allow and predicted Block against the active snapshot. **Disable all** cleared the corresponding policy and Enforce stayed disabled.
+
+| Provider and model | Provider round trip | Quota evidence |
+|---|---:|---|
+| Groq `openai/gpt-oss-20b` | 475 ms | One request and 114 tokens recorded in the ledger |
+| Cloudflare `@cf/ibm-granite/granite-4.0-h-micro` | 1,333 ms | One request, four Neurons reserved and 0.076 Neurons reported |
+
+Guardrails now accepts the Workers AI `@cf/` prefix used by the configured provider. The browser also verified Shadow enable and disable across two tabs. These results verify benign connectivity, quota handling and Shadow for the named models. Live adversarial efficacy and production enforcement remain unqualified.

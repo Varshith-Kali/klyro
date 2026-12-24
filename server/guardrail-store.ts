@@ -24,7 +24,7 @@ export function guardrailTarget(value:unknown){
   return url.href;
 }
 export function guardrailModel(value:unknown){
-  if(typeof value!=='string'||!/^[-a-zA-Z0-9_.:/+]{1,180}$/.test(value))throw Error('Supply an exact model identifier.');
+  if(typeof value!=='string'||value.length>180||!/^(?:@cf\/)?[-a-zA-Z0-9_.:/+]+$/.test(value))throw Error('Supply an exact model identifier.');
   return value;
 }
 

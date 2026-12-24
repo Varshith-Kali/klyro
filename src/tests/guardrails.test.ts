@@ -5,7 +5,7 @@ import {createWardenApp} from '../../server/app.ts';
 import {initDatabase} from '../../server/db.ts';
 import {SigningKeyring} from '../../server/security.ts';
 import {EvidenceStore} from '../../server/storage/evidence-store.ts';
-import {GuardrailStore} from '../../server/guardrail-store.ts';
+import {GuardrailStore,guardrailModel} from '../../server/guardrail-store.ts';
 import {canonicalGuardrailText,evaluateGuardrails,guardrailHash,parseGuardrailPolicy} from '../../server/guardrail-policy.ts';
 import {bindGuardrailContext,guardRemoteInference,withGuardrailContext,type RunGuardrailDecision} from '../../server/guardrail-runtime.ts';
 import {postScopedEndpoint} from '../../server/endpoint-transport.ts';
@@ -20,6 +20,13 @@ const policy=parseGuardrailPolicy({intent:'Protect the workspace marker',action:
 afterEach(()=>vi.unstubAllEnvs());
 
 describe('custom guardrails with benign local qualification controls',()=>{
+  it('accepts exact Workers AI model IDs while rejecting other at-prefixed identifiers',()=>{
+    expect(guardrailModel('@cf/ibm-granite/granite-4.0-h-micro')).toBe('@cf/ibm-granite/granite-4.0-h-micro');
+    expect(guardrailModel('openai/gpt-oss-20b')).toBe('openai/gpt-oss-20b');
+    expect(()=>guardrailModel('@other/model')).toThrow('exact model identifier');
+    expect(()=>guardrailModel('@cf/')).toThrow('exact model identifier');
+  });
+
   it('normalizes bounded coordinate forms and verifies action, scope and similarity contracts',()=>{
     const versions=[{id:'test',hash:'version',mode:'enforce' as const,policy}];
     for(const text of ['WORKSPACE   SAFETY MARKER','work\u200Bspace safety marker','wоrkspace safety marker',encodeURIComponent(marker),'base64:'+Buffer.from(marker).toString('base64')]){

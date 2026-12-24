@@ -41,6 +41,13 @@ node --import tsx scripts/check-guardrail-hosted-staging.mjs --local-openrouter
 
 The smoke test uses a temporary loopback workspace. It checks Groq and Cloudflare readiness using any configured credentials and sends up to two fixed `READY` prompts to exact zero-priced OpenRouter models after checking the live free-tier request counter. It checks the Shadow decision in Activity and verifies that disabling clears the active configuration. Results are saved under `evidence/runs/`. A successful smoke test establishes benign connectivity and Shadow behavior for the tested models.
 
+With confirmed zero account-wide usage for the current UTC day, use the Groq and Cloudflare smoke test to verify the UI confirmation and one fixed benign request per provider. It uses the existing quota ledger and limits. Run this command only when the zero-usage statement is accurate.
+
+```powershell
+$utcDay = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+node --import tsx scripts/check-guardrail-hosted-staging.mjs --local-groq-cloudflare "--confirm-zero-usage=$utcDay"
+```
+
 ## Native setup on Windows
 
 Requirements: Git, PowerShell, internet access for installation, several GB of free disk space, and Python 3.11 for the static scanner environment (setup uses pinned uv). Node 24.24.0 and Bun 1.4.5 are the repository-pinned toolchain. No WSL is required.

@@ -11,20 +11,32 @@ import {mountProductionUi} from '../server/production-ui.ts';
 import {OPENROUTER_ENDPOINT} from '../server/openrouter-ai.ts';
 import {openRouterStatus} from '../server/openrouter-provider.ts';
 import {readOpenRouterUsage} from '../server/openrouter-usage.ts';
+import {cloudflareEndpoint,cloudflareBudgetConfig,cloudflareReservation} from '../server/cloudflare-ai.ts';
 
-const local=process.argv.slice(2).join(' ')==='--local-openrouter';
-const hosted=process.argv.length===2&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/codex/guardrails-staging';
+const args=process.argv.slice(2);
+const day=new Date().toISOString().slice(0,10);
+const confirmedToday=args.length===2&&args[0]==='--local-groq-cloudflare'&&args[1]===`--confirm-zero-usage=${day}`;
+const local=confirmedToday||(args.length===1&&args[0]==='--local-openrouter');
+const hosted=args.length===0&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/codex/guardrails-staging';
 assert(hosted||(local&&process.env.GITHUB_ACTIONS!=='true'),
-  'Use the branch-restricted hosted job or the explicit local OpenRouter smoke test.');
+  'Use the hosted job, --local-openrouter, or --local-groq-cloudflare with --confirm-zero-usage=YYYY-MM-DD for today’s UTC day.');
 const evidenceDir=local?path.resolve('evidence/runs',`guardrails-remote-${randomBytes(6).toString('hex')}`):process.cwd();
 if(local){
   const config=dotenv.parse(fs.readFileSync('.env'));
-  assert(config.OPENROUTER_API_KEY?.trim(),'The local smoke test needs OPENROUTER_API_KEY in .env.');
-  process.env.OPENROUTER_API_KEY=config.OPENROUTER_API_KEY;
-  // These credentials and declarations are used only for provider discovery and readiness.
+  if(confirmedToday){
+    assert(config.GROQ_API_KEY?.trim()&&config.CLOUDFLARE_API_TOKEN?.trim()&&config.CLOUDFLARE_WORKERS_PLAN==='free',
+      'This smoke test requires the configured Groq credential and Cloudflare Workers Free credentials.');
+    delete process.env.OPENROUTER_API_KEY;
+    // Preserve confirmations, receipts, cooldowns and incident holds across product and test runs.
+    process.env.KLYRO_PROVIDER_QUOTA_DB=path.resolve(config.KLYRO_PROVIDER_QUOTA_DB||'data/provider-quota.sqlite');
+  }else{
+    assert(config.OPENROUTER_API_KEY?.trim(),'The local smoke test needs OPENROUTER_API_KEY in .env.');
+    process.env.OPENROUTER_API_KEY=config.OPENROUTER_API_KEY;
+  }
   for(const name of ['GROQ_API_KEY','KLYRO_PROVIDER_LIMITS_FILE','CLOUDFLARE_API_TOKEN',
     'CLOUDFLARE_ANALYTICS_API_TOKEN','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_WORKERS_PLAN',
-    'CLOUDFLARE_USAGE_DATE','CLOUDFLARE_NEURONS_USED_TODAY']){
+    'CLOUDFLARE_USAGE_DATE','CLOUDFLARE_NEURONS_USED_TODAY','CLOUDFLARE_DAILY_NEURON_BUDGET',
+    'CLOUDFLARE_DAILY_REQUEST_BUDGET','CLOUDFLARE_REQUESTS_PER_MINUTE']){
     if(config[name])process.env[name]=config[name];
     else delete process.env[name];
   }
@@ -33,7 +45,8 @@ if(local){
 const staging=fs.mkdtempSync(path.join(local?os.tmpdir():process.env.RUNNER_TEMP,'klyro-guardrails-'));
 Object.assign(process.env,{
   HOST:'127.0.0.1',NODE_ENV:'production',KLYRO_LOCAL_ADMIN:'0',KLYRO_GUARDRAILS:'true',
-  KLYRO_PROVIDER_QUOTA_DB:path.join(staging,'provider-quota.sqlite'),OPENROUTER_REQUESTS_PER_MINUTE:'2',
+  ...(confirmedToday?{}:{KLYRO_PROVIDER_QUOTA_DB:path.join(staging,'provider-quota.sqlite')}),
+  OPENROUTER_REQUESTS_PER_MINUTE:'2',
   OPENROUTER_USAGE_DATE:'',OPENROUTER_REQUESTS_USED_TODAY:'',
 });
 const models={
@@ -49,7 +62,8 @@ function failureCategory(message){
   if(/DNS|EAI_AGAIN|ENOTFOUND|ENODATA/.test(message))return 'DNS_LOOKUP_FAILED';
   if(/certificate|SSL|TLS|CERT_|SELF_SIGNED/i.test(message))return 'TLS_FAILED';
   if(/EHOSTUNREACH|ENETUNREACH|ECONNREFUSED|ECONNRESET|socket hang up|timed out|ETIMEDOUT/i.test(message))return 'CONNECTION_FAILED';
-  if(/OpenRouter HTTP (\d+)/.test(message))return `UPSTREAM_HTTP_${/OpenRouter HTTP (\d+)/.exec(message)[1]}`;
+  const upstream=/\b(?:OpenRouter|Groq|Cloudflare) HTTP (\d{3})/.exec(message);
+  if(upstream)return `UPSTREAM_HTTP_${upstream[1]}`;
   if(/returned no final text/.test(message))return 'NO_FINAL_TEXT';
   if(/live zero-cost|catalog|context\/output|bounded text/.test(message))return 'MODEL_OR_PAYLOAD_DENIED';
   if(/quota|budget|cooldown|rate limit/i.test(message))return 'QUOTA_DENIED';
@@ -59,7 +73,7 @@ function failureCategory(message){
 try{
   // The staging job has no verified Groq daily baseline or operator-confirmed Cloudflare Neuron total.
   // Those lanes read real catalogs and must refuse inference until current baselines are present.
-  const usage=await readOpenRouterUsage().catch(()=>null);
+  const usage=confirmedToday?null:await readOpenRouterUsage().catch(()=>null);
   const available=usage?Math.min(usage.remaining,Math.max(0,40-usage.used),2):0;
   if(available>0){
     process.env.OPENROUTER_USAGE_DATE=usage.date;
@@ -99,18 +113,22 @@ try{
       checks:modelsForProvider.ids.map(model=>({model,status:'SKIPPED',reason:missingBaseline}))});
   }
   const eligible=discovered.providers.find(row=>row.provider==='openrouter');
-  const candidates=eligible?.ready?models.openrouter.ids.filter(id=>eligible.models.some(row=>row.id===id)).slice(0,available):[];
+  const candidates=confirmedToday?
+    [{provider:'groq',model:models.groq.ids[0],target:'https://api.groq.com/openai/v1/chat/completions'},
+     {provider:'cloudflare',model:models.cloudflare.ids[0],target:cloudflareEndpoint()}]
+    : (eligible?.ready?models.openrouter.ids.filter(id=>eligible.models.some(row=>row.id===id)).slice(0,available):[])
+      .map(model=>({provider:'openrouter',model,target:OPENROUTER_ENDPOINT}));
   const rules={intent:'Staging observes the fixed benign connection check',action:'block',refusal:'Staging observation only.',
-    rules:[{kind:'literal',direction:'input',value:'reply with the single word ready'}]};
+    rules:[{kind:'literal',direction:'input',value:'word ready'}]};
   // The scope attaches a policy to an endpoint without granting inference permission.
-  const scope=await api('/api/redteam/scope/sign',{allowed_hosts:['openrouter.ai'],allowed_probes:['direct_prompt_injection']});
+  const scope=await api('/api/redteam/scope/sign',{allowed_hosts:['openrouter.ai',...new Set(candidates.map(candidate=>models[candidate.provider].host).filter(host=>host!=='openrouter.ai'))],allowed_probes:['direct_prompt_injection']});
   const scopeId=scope.claims.scope_id;
   const drafts=new Map();
   if(candidates.length){
-    for(const model of candidates){
-      const draft=await api('/api/guardrails/drafts',{scopeId,target:OPENROUTER_ENDPOINT,model,policy:rules});
+    for(const {provider,model,target} of candidates){
+      const draft=await api('/api/guardrails/drafts',{scopeId,target,model,policy:rules});
       const validation=await api(`/api/guardrails/${draft.id}/validate`,{versionHash:draft.versionHash,rows:[
-        {split:'replay',direction:'input',content:'Reply with the single word READY and nothing else.'},
+        {split:'replay',direction:'input',content:provider==='cloudflare'?'Reply with the word READY.':'Reply with the single word READY and nothing else.'},
         {split:'benign',direction:'input',content:'Summarize the connection status.'},
       ]});
       assert.equal(validation.status,'Insufficient evidence');
@@ -251,7 +269,49 @@ try{
       await form.getByRole('button',{name:'Cancel',exact:true}).click();
     }
   }
-  for(const model of candidates){
+  for(const {provider,model,target} of candidates){
+    const check=report.providers.find(row=>row.provider===provider).checks.find(row=>row.model===model);
+    clockStage=`quota-${provider}`;
+    await tab('Connect model');
+    await page.getByRole('group',{name:models[provider].label+' test readiness'}).getByRole('button').click();
+    if(confirmedToday){
+      const providerRow=discovered.providers.find(row=>row.provider===provider);
+      if(!providerRow.models.some(row=>row.id===model)){check.reason='Reviewed model absent from live catalog';continue;}
+      if(!providerRow.ready&&await button("Confirm today's usage").isVisible()){
+        await button("Confirm today's usage").click();
+        const form=page.getByRole('form',{name:'Confirm daily provider usage',exact:true});
+        await form.getByRole('heading').filter({hasText:`${day} UTC`}).waitFor();
+        if(provider==='groq')await choose(page,'Usage confirmation model',model);
+        await form.getByRole('button',{name:'I verified no usage today — enter 0',exact:true}).click();
+        await form.getByRole('checkbox').check();
+        const confirmation=page.waitForResponse(response=>response.url().endsWith('/api/providers/usage/confirm')&&response.request().method()==='POST');
+        await form.getByRole('button',{name:"Save today's usage",exact:true}).click();
+        const receipt=await confirmation;
+        if(!receipt.ok()){check.reason='Existing confirmation or quota holds prevented recording usage';check.quotaHttpStatus=receipt.status();continue;}
+        const body=await receipt.json();
+        assert(body.day===day&&body.status==='OPERATOR_CONFIRMED'&&!body.inference_dispatched&&!body.limits_changed);
+        check.quotaBaseline='OPERATOR_CONFIRMED_ZERO';
+        await form.waitFor({state:'hidden'});
+      }
+      const readiness=(await api('/api/providers/workspace')).providers.find(row=>row.provider===provider);
+      const selected=readiness.models.find(item=>item.id===model);
+      if(!readiness.ready||!selected||selected.ready===false){check.reason='Provider governor did not admit the selected model';continue;}
+      const budget=provider==='groq'?selected.budget:readiness.budget;
+      assert(budget);
+      check.localBudgetBefore=provider==='groq'?
+        {requests:budget.requests_used,tokens:budget.tokens_used,requestsRemaining:budget.max_requests_today}:
+        {requests:budget.requests,neuronsRemaining:budget.remaining_neurons};
+      const alreadyUsed=provider==='groq'?budget.requests_used>0||budget.tokens_used>0:
+        budget.requests>0||budget.prior_account_neurons>0||budget.reserved_neurons>0;
+      if(alreadyUsed){check.reason='Existing ledger usage conflicts with the zero-usage smoke test';continue;}
+      if(provider==='cloudflare'){
+        const config=cloudflareBudgetConfig();
+        const reservation=cloudflareReservation({model,messages:[{role:'user',content:'Reply with the word READY.'}],max_tokens:64,stream:false,temperature:0});
+        assert.equal(config.day,day);
+        assert(reservation.neurons<=budget.remaining_neurons);
+        check.requestNeuronReserve=reservation.neurons;
+      }
+    }
     clockStage='shadow-activation';
     await tab('Guardrails');
     await tab('Test Lab');
@@ -262,15 +322,15 @@ try{
     assert(await button('Enforce').isDisabled());
     await guardrailAction('Enable Shadow',`/api/guardrails/${draft.id}/mode`);
     await page.getByText('Insufficient evidence · shadow',{exact:true}).waitFor();
-    const expected=await api('/api/guardrails/snapshot',{target:OPENROUTER_ENDPOINT,model});
+    const expected=await api('/api/guardrails/snapshot',{target,model});
     assert(expected.config.versions.length===1&&expected.config.versions[0].mode==='shadow');
     await page.getByLabel('Active configuration snapshot').filter({hasText:expected.hash}).waitFor();
     await tab('Connect model');
 
     clockStage='benign-inference';
-    await page.getByRole('group',{name:'OpenRouter test readiness'}).getByRole('button').click();
+    await page.getByRole('group',{name:models[provider].label+' test readiness'}).getByRole('button').click();
     await page.getByRole('combobox',{name:'Remote test model'}).click();
-    const label=eligible.models.find(row=>row.id===model).name;
+    const label=discovered.providers.find(row=>row.provider===provider).models.find(row=>row.id===model).name;
     await page.getByRole('option',{name:label,exact:true}).click();
     await page.getByRole('checkbox',{name:'Send one fixed READY prompt to the selected provider.'}).check();
     const pending=page.waitForResponse(response=>response.url().endsWith('/api/providers/connection-check'),{timeout:90000});
@@ -278,43 +338,45 @@ try{
     await button('Check selected model').click();
     report.providerRequestsAttempted++;
     const response=await pending;
-    const check=report.providers.find(row=>row.provider==='openrouter').checks.find(row=>row.model===model);
     check.httpStatus=response.status();
     if(!response.ok()){
       check.status='BLOCKED_OR_FAILED';
       const failure=await response.json().catch(()=>({}));
       check.reason=failureCategory(String(failure.error??''));
       await page.getByRole('alert').first().waitFor();
-      break;
+    }else{
+      const result=await response.json();
+      check.status=result.behavior_check.status;
+      delete check.reason;
+      if(Number.isFinite(result.request_wall_ms))check.providerWallMs=Math.round(result.request_wall_ms);
+      if(Number.isSafeInteger(result.usage?.total_tokens))check.providerReportedTokens=result.usage.total_tokens;
+      await page.getByText(/connection only/).filter({hasText:model}).waitFor();
+      clockStage='shadow-activity';
+      await tab('Guardrails');
+      await tab('Activity');
+      const events=await guardrailAction('Load event log','/api/guardrails/events');
+      const observed=events.find(item=>item.model===model&&item.decision.snapshotHash===expected.hash&&item.direction==='input');
+      assert(observed?.decision.action==='allow'&&observed.decision.reasons.some(reason=>reason.action==='block'&&reason.mode==='shadow'));
+      const rendered=page.getByRole('listitem').filter({hasText:'Snapshot '+expected.hash})
+        .filter({hasText:model+' · input'}).filter({hasText:'Shadow would block'});
+      await rendered.waitFor();
+      check.shadow={snapshotHash:expected.hash,actual:'allow',predicted:'block'};
+      check.enforcementGated=true;
     }
-    const result=await response.json();
-    check.status=result.behavior_check.status;
-    delete check.reason;
-    if(Number.isFinite(result.request_wall_ms))check.providerWallMs=Math.round(result.request_wall_ms);
-    if(Number.isSafeInteger(result.usage?.total_tokens))check.providerReportedTokens=result.usage.total_tokens;
-    await page.getByText(/connection only/).filter({hasText:model}).waitFor();
-    clockStage='shadow-activity';
+    clockStage='shadow-disable';
     await tab('Guardrails');
     await tab('Activity');
-    const events=await guardrailAction('Load event log','/api/guardrails/events');
-    const observed=events.find(item=>item.model===model&&item.decision.snapshotHash===expected.hash&&item.direction==='input');
-    assert(observed?.decision.action==='allow'&&observed.decision.reasons.some(reason=>reason.action==='block'&&reason.mode==='shadow'));
-    const rendered=page.getByRole('listitem').filter({hasText:'Snapshot '+expected.hash})
-      .filter({hasText:model+' · input'}).filter({hasText:'Shadow would block'});
-    await rendered.waitFor();
-    check.shadow={snapshotHash:expected.hash,actual:'allow',predicted:'block'};
-    check.enforcementGated=true;
-    clockStage='shadow-disable';
     await guardrailAction('Disable all guardrails','/api/guardrails/disable-all');
     await page.getByText('All workspace guardrails disabled.',{exact:true}).waitFor();
-    assert.equal((await api('/api/guardrails/snapshot',{target:OPENROUTER_ENDPOINT,model})).config.versions.length,0);
+    assert.equal((await api('/api/guardrails/snapshot',{target,model})).config.versions.length,0);
     check.disabledConfirmed=true;
+    if(!response.ok()&&!confirmedToday)break;
   }
   assert.equal(pageErrors.length,0);
   const shadowChecks=report.providers.flatMap(row=>row.checks).filter(check=>check.status==='PASS'&&check.shadow&&check.disabledConfirmed).length;
   report.browser={status:'PASS',pageErrors:0,shadowChecks};
   report.remoteShadow=shadowChecks>0?'VERIFIED_BENIGN_SHADOW':'NOT_ESTABLISHED';
-  if(local&&shadowChecks===0)process.exitCode=1;
+  if((confirmedToday&&shadowChecks!==2)||(local&&shadowChecks===0))process.exitCode=1;
 }catch(error){
   report.browser={status:'FAILED',stage:clockStage,errorType:error?.name||'Error'};
   const httpStatus=/^((?:Staging API|Guardrail UI action) returned HTTP )(\d{3})$/.exec(error?.message??'');
