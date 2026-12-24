@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {DatabaseSync} from "node:sqlite";
+import {isProviderAccessIncident} from './provider-access-incident.ts';
 import {validateEvidenceToolPayload} from "./evidence-tool-contract.ts";
 
 export const OPENROUTER_ENDPOINT="https://openrouter.ai/api/v1/chat/completions";
@@ -127,7 +128,7 @@ export class OpenRouterGovernor{
           const recent=this.db.prepare("SELECT status FROM or_receipts WHERE day=? AND settled=1 ORDER BY at DESC LIMIT 3").all(row.day) as Array<{status:number}>;
           if(recent.length===3&&recent.every(receipt=>receipt.status===429))this.db.prepare("UPDATE or_budget SET halted=1 WHERE day=?").run(row.day);
         }
-        if([401,402,403].includes(status)||(meter!==null&&meter>0))this.db.prepare("UPDATE or_budget SET halted=1 WHERE day=?").run(row.day);
+        if(isProviderAccessIncident(status)||(meter!==null&&meter>0))this.db.prepare("UPDATE or_budget SET halted=1 WHERE day=?").run(row.day);
       }
       this.db.exec("COMMIT");
     }catch(error){this.db.exec("ROLLBACK");throw error;}
@@ -136,7 +137,7 @@ export class OpenRouterGovernor{
   reviewLegacyRateHalt(config:OpenRouterBudget,providerRemaining:number,now=Date.now()){
     this.db.exec("BEGIN IMMEDIATE");try{
       const rows=this.db.prepare("SELECT status,cost,at,settled FROM or_receipts WHERE day=?").all(config.day) as Array<{status:number|null;cost:number|null;at:number;settled:number}>;
-      if(!Number.isSafeInteger(providerRemaining)||providerRemaining<1||!rows.length||rows.filter(row=>row.status===429).length!==1||rows.some(row=>!row.settled||[401,402,403].includes(row.status||0)||(row.cost||0)>0)||now-Math.max(...rows.map(row=>row.at))<60000)throw new Error("Legacy 429 review requires verified remaining quota, one isolated 429, no pending/access/billing failures and at least one minute of backoff.");
+      if(!Number.isSafeInteger(providerRemaining)||providerRemaining<1||!rows.length||rows.filter(row=>row.status===429).length!==1||rows.some(row=>!row.settled||isProviderAccessIncident(row.status||0)||(row.cost||0)>0)||now-Math.max(...rows.map(row=>row.at))<60000)throw new Error("Legacy 429 review requires verified remaining quota, one isolated 429, no pending/access/billing failures and at least one minute of backoff.");
       this.db.prepare("UPDATE or_budget SET halted=0 WHERE day=?").run(config.day);
       this.db.prepare("INSERT INTO or_reviews VALUES(?,?,?,?)").run(now,config.day,providerRemaining,"Provider metadata verified; old first-429 halt changed to bounded cooldown; original spend/caps retained");
       this.db.exec("COMMIT");

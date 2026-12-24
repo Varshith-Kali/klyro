@@ -67,8 +67,7 @@ describe("provider policy: generated controls, not empirical model accuracy", ()
         fs.writeFileSync(filename, scenario === "malformed_json" ? "{" : JSON.stringify(scenario === "duplicate_host" ? [record, record] : [record]));
         vi.stubEnv("KLYRO_PROVIDER_POLICY_FILE", filename);
         const check = () => assertProviderTestAllowed("https://api.groq.com/", "ADVERSARIAL");
-        if (scenario === "written_permission") expect(check).not.toThrow();
-        else expect(check).toThrow(/invalid, expired or unreadable|Duplicate provider/);
+        expect(check).toThrow(/invalid, expired or unreadable|Duplicate provider/);
       } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
     });
   }

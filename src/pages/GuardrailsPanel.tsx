@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {api,type GuardrailRecord,type GuardrailGroup,type GuardrailLibraryEntry} from '../api/client';
+import {api,ApiError,type GuardrailRecord,type GuardrailGroup,type GuardrailLibraryEntry} from '../api/client';
 import {AnimatedTabs} from '../components/ui';
 import {GuardrailExecutionPreview} from './GuardrailExecutionPreview';
 
@@ -17,8 +17,31 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
   const [proofDirection,setProofDirection]=useState('input'),[peer,setPeer]=useState(''),[csv,setCsv]=useState(false),[eventsLoaded,setEventsLoaded]=useState(false);
   const key=(row:GuardrailRecord)=>row.id+':'+row.version_hash;
   const selectedRow=rows.find(row=>key(row)===selected);
+  const selectedTarget=selectedRow?.target,selectedModel=selectedRow?.model;
+  const [snapshot,setSnapshot]=useState<{hash:string;count:number;stale:boolean}|null>(null);
   const refresh=async()=>{const list=await api.guardrails();setRows(list);setSelected(value=>list.some(item=>key(item)===value)?value:list[0]?key(list[0]):'');};
   useEffect(()=>{void Promise.all([refresh(),api.guardrailLibrary().then(value=>setLibrary(value.entries)),api.guardrailGroups().then(setGroups)]).catch(e=>setError(e.message));},[]);
+  useEffect(()=>{
+    setSnapshot(null);
+    if(tab!=='lab'||!canManage||busy||!selectedTarget||!selectedModel)return;
+    const controller=new AbortController();
+    let timeout:number|undefined;
+    const poll=async()=>{
+      let delay=8000;
+      if(document.visibilityState==='visible'){
+        try{
+          const current=await api.guardrailActiveSnapshot(selectedTarget,selectedModel,AbortSignal.any([controller.signal,AbortSignal.timeout(5000)]));
+          if(!controller.signal.aborted)setSnapshot({hash:current.hash,count:current.config.versions.length,stale:false});
+        }catch(error){
+          if(!controller.signal.aborted)setSnapshot(previous=>previous?{...previous,stale:true}:null);
+          if(error instanceof ApiError)delay=Math.max(delay,error.retryAfterMs);
+        }
+      }
+      if(!controller.signal.aborted)timeout=window.setTimeout(()=>void poll(),delay);
+    };
+    void poll();
+    return ()=>{controller.abort();window.clearTimeout(timeout);};
+  },[tab,canManage,busy,selectedTarget,selectedModel]);
   const perform=async(operation:()=>Promise<void>)=>{
     setBusy(true);setError('');setResult('');
     try{await operation();}catch(e){setError(e instanceof Error?e.message:'Guardrail request failed.');}finally{setBusy(false);}
@@ -73,6 +96,9 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
     </details>}
     {(tab==='lab'||tab==='custom')&&<div className="space-y-2"><label className="text-xs">Guardrail version<select className={field} value={selected} onChange={e=>{setSelected(e.target.value);setResult('');}}><option value="">Select a guardrail</option>{rows.map(row=><option key={key(row)} value={key(row)}>{row.intent} · {row.status} · {row.mode||'inactive'} · {row.version_hash.slice(0,8)}</option>)}</select></label></div>}
     {tab==='lab'&&selectedRow&&<div className="surface-subtle rounded-xl p-4 space-y-4">
+      {canManage&&<p className="break-all text-xs" aria-label="Active configuration snapshot">
+        {snapshot?`${snapshot.stale?'Last known snapshot':'Active snapshot'} ${snapshot.hash} · ${snapshot.count} active versions`:'Active snapshot unavailable'}
+      </p>}
       <div><h3 className="font-semibold">{selectedRow.intent}</h3><p className="break-all text-xs">{selectedRow.target} · {selectedRow.model}</p><p className="mt-1 text-xs">{selectedRow.status} · {selectedRow.mode||'inactive'}</p></div>
       {selectedRow.policy&&<details className="text-xs"><summary className="cursor-pointer font-medium">Rules and version</summary><p className="mt-2 break-all font-mono">{selectedRow.version_hash}</p><ul className="mt-2 space-y-1">{selectedRow.policy.rules.map((item,i)=><li key={i}>{item.direction} · {item.kind} · <code className="break-all">{item.value}</code></li>)}</ul><button type="button" className="btn-neutral mt-2 px-3 py-1" onClick={()=>setCorpus(JSON.stringify(selectedRow.policy,null,2))}>Load policy into editor</button><button type="button" disabled={busy||!corpus.trim()} className="btn-neutral mt-2 px-3 py-1" onClick={()=>void perform(async()=>{
         const policy=JSON.parse(corpus);const edited=await api.draftGuardrail({id:selectedRow.id,target:selectedRow.target,model:selectedRow.model,scopeId,policy});await refresh();setSelected(edited.id+':'+edited.versionHash);setCorpus('');
@@ -117,6 +143,7 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
       {!!events.length&&<ul className="space-y-2 text-xs">{events.map(event=><li key={event.id} className="surface-subtle rounded-xl p-3 space-y-1">
         <p>{new Date(event.created_at).toLocaleString()} · {event.model} · {event.direction}{event.decision.phase&&` · ${event.decision.phase}`} · actual {event.decision.action}</p><p className="break-all">{event.target}</p>
         {event.decision.reason&&<p>{event.decision.reason}</p>}
+        {event.decision.snapshotHash&&<p className="break-all">Snapshot {event.decision.snapshotHash}</p>}
         {event.decision.reasons?.map((item,index)=><p key={index}>{item.mode==='shadow'?'Shadow would':'Policy did'} {item.action} · {item.kind} · {item.versionHash.slice(0,8)}</p>)}
         <div className="flex gap-2">{(['false-positive','missed-signal'] as const).map(classification=><button type="button" key={classification} disabled={busy} className="btn-neutral px-2 py-1" onClick={()=>void perform(async()=>{await api.guardrailFeedback({eventId:event.id,classification});setResult('Feedback recorded for review.');})}>{classification==='false-positive'?'Report false alert':'Report missed signal'}</button>)}</div>
       </li>)}</ul>}

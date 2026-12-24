@@ -11,6 +11,7 @@ import {canonicalJson} from './storage/evidence-store.ts';
 import {readGuardrailCsv} from './guardrail-csv.ts';
 import {executionPreviewPolicies} from './guardrail-tool-policy.ts';
 import {wrapUntrustedContext} from './guardrail-context.ts';
+import {guardrailSnapshot} from './guardrail-snapshot.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -93,9 +94,8 @@ export function registerGuardrailRoutes(app:Express,{store,enabled,viewer,analys
   }));
   app.post('/api/guardrails/snapshot',admin,route(req=>{
     const p=principal(req),target=guardrailTarget(req.body?.target),model=guardrailModel(req.body?.model);
-    const config={contract:'klyro.guardrails.snapshot.v1',tenant:p.tenant_id,target,model,versions:store.active(p.tenant_id,target,model)};
-    const canonical=canonicalJson(config),hash=guardrailHash(canonical);
-    return {config,hash,signature:keyring.sign(hash)};
+    const snapshot=guardrailSnapshot(p.tenant_id,target,model,store.active(p.tenant_id,target,model));
+    return {...snapshot,signature:keyring.sign(snapshot.hash)};
   }));
   app.post('/api/guardrails/drafts',admin,route(req=>{
     const target=guardrailTarget(req.body?.target),model=guardrailModel(req.body?.model);
@@ -150,10 +150,12 @@ export function registerGuardrailRoutes(app:Express,{store,enabled,viewer,analys
     const p=principal(req),target=guardrailTarget(req.body?.target),model=guardrailModel(req.body?.model);
     const direction=req.body?.direction as GuardrailDirection,content=req.body?.content;
     if(!guardrailDirections.includes(direction)||typeof content!=='string')throw Error('Supply direction and bounded text content.');
-    const decision=evaluateGuardrails({direction,content},store.active(p.tenant_id,target,model));
+    const versions=store.active(p.tenant_id,target,model);
+    const {hash:snapshotHash}=guardrailSnapshot(p.tenant_id,target,model,versions);
+    const decision=evaluateGuardrails({direction,content},versions);
     const {refusal,...receipt}=decision;
-    store.event({tenant:p.tenant_id,target,model},direction,receipt);
-    return {...receipt,...(refusal?{refusal}:{}),inferenceDispatched:false};
+    store.event({tenant:p.tenant_id,target,model},direction,{...receipt,snapshotHash});
+    return {...receipt,snapshotHash,...(refusal?{refusal}:{}),inferenceDispatched:false};
   }));
   app.post('/api/guardrails/:id/prove',admin,route(req=>{
     const {id,hash}=select(req);

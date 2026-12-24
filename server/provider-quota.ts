@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { reserveCloudflareQuota } from "./cloudflare-ai.ts";
 import {reserveOpenRouterQuota} from "./openrouter-ai.ts";
 import {readDailyUsage,groqLimitsHash} from './daily-usage.ts';
+import {isProviderAccessIncident} from './provider-access-incident.ts';
 
 export interface ProviderLimits {
   host: string; model: string; rpm: number; tpm: number; rpd: number; tpd: number;
@@ -45,6 +46,7 @@ export class ProviderQuotaGovernor {
     this.db = new DatabaseSync(filename);
     this.db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS provider_quota_state (quota_key TEXT PRIMARY KEY, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS provider_quota_receipts (id TEXT PRIMARY KEY, quota_key TEXT NOT NULL, payload TEXT NOT NULL, settled INTEGER NOT NULL DEFAULT 0);");
     this.db.exec("CREATE INDEX IF NOT EXISTS quota_receipt_window ON provider_quota_receipts(quota_key,json_extract(payload,'$.timestamp'));");
+    this.db.exec("CREATE TABLE IF NOT EXISTS provider_access_incidents (host TEXT NOT NULL, day TEXT NOT NULL, status INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(host,day));");
   }
   close() { this.db.close(); }
   private read(key: string, limits: ProviderLimits, now: number): Usage {
@@ -64,6 +66,9 @@ export class ProviderQuotaGovernor {
     return state;
   }
   private save(key: string, state: Usage) { this.db.prepare("INSERT INTO provider_quota_state VALUES(?,?) ON CONFLICT(quota_key) DO UPDATE SET payload=excluded.payload").run(key, JSON.stringify(state)); }
+  private accessIncident(host:string,now:number){
+    return this.db.prepare('SELECT status FROM provider_access_incidents WHERE host=? AND day=?').get(host,dayOf(now)) as {status:number}|undefined;
+  }
   private transaction<T>(fn: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");
     try { const result = fn(); this.db.exec("COMMIT"); return result; }
@@ -77,7 +82,7 @@ export class ProviderQuotaGovernor {
       Math.floor((Math.floor(limits.tpd * .5) - state.tokens) / tokens),
       state.daily_remaining ?? Infinity,
     ));
-    const maxRequestsToday = state.consecutive_429 >= 3 || tokens > Math.floor(limits.tpm * .8) || Math.floor(limits.rpm * .8) < 1 ? 0 : dailyRemaining;
+    const maxRequestsToday = this.accessIncident(limits.host,now) || state.consecutive_429 >= 3 || tokens > Math.floor(limits.tpm * .8) || Math.floor(limits.rpm * .8) < 1 ? 0 : dailyRemaining;
     return { model: limits.model, max_requests_today: maxRequestsToday, requests_used: state.requests, tokens_used: state.tokens, estimated_tokens_per_request: tokens, minute_request_capacity: Math.floor(limits.rpm * .8), minute_token_capacity: Math.floor(limits.tpm * .8), blocked_until: state.blocked_until, consecutive_429: state.consecutive_429 };
   }
   /** Advisory only. Actual dispatch still reserves atomically; provider headers can tighten a batch. */
@@ -85,7 +90,7 @@ export class ProviderQuotaGovernor {
     if(!reservations.length||reservations.some(tokens=>!Number.isSafeInteger(tokens)||tokens<1))throw new Error("Batch requires positive integer token reservations.");
     const state=this.read(`${limits.host}/${limits.model}`,limits,now),count=reservations.length,total=reservations.reduce((a,b)=>a+b,0),rpm=Math.floor(limits.rpm*.8),tpm=Math.floor(limits.tpm*.8);
     if(count>rpm||total>tpm)throw new QuotaBlockedError("Whole batch exceeds the existing 80% minute budget; reduce the batch, never raise ceilings.");
-    if(state.consecutive_429>=3||state.requests+count>Math.floor(limits.rpd*.5)||state.tokens+total>Math.floor(limits.tpd*.5)||(state.daily_remaining!==undefined&&state.daily_remaining<count))throw new QuotaBlockedError("Whole batch exceeds remaining daily/provider quota or account is halted.");
+    if(this.accessIncident(limits.host,now)||state.consecutive_429>=3||state.requests+count>Math.floor(limits.rpd*.5)||state.tokens+total>Math.floor(limits.tpd*.5)||(state.daily_remaining!==undefined&&state.daily_remaining<count))throw new QuotaBlockedError("Whole batch exceeds remaining daily/provider quota or account is halted.");
     let wait=Math.max(0,state.blocked_until-now,(count-state.request_balance)/(limits.rpm*.8)*60000,(total-state.token_balance)/(limits.tpm*.8)*60000);
     const recent=this.db.prepare("SELECT json_extract(payload,'$.timestamp') AS at,json_extract(payload,'$.tokens') AS tokens FROM provider_quota_receipts WHERE quota_key=? AND json_extract(payload,'$.timestamp')>? ORDER BY at").all(`${limits.host}/${limits.model}`,now-60000) as Array<{at:number;tokens:number}>;
     let rollingCount=recent.length,rollingTokens=recent.reduce((sum,row)=>sum+row.tokens,0);
@@ -98,6 +103,8 @@ export class ProviderQuotaGovernor {
     return this.transaction(() => {
       const key = `${limits.host}/${limits.model}`;
       const state = this.read(key, limits, now);
+      const incident=this.accessIncident(limits.host,now);
+      if(incident)throw new QuotaBlockedError(`Provider halted after HTTP ${incident.status}; review provider access.`);
       if (state.consecutive_429 >= 3) throw new QuotaBlockedError("Provider halted after three consecutive 429 responses; resume next UTC day.");
       if (state.blocked_until > now) throw new QuotaBlockedError("Provider retry-after cooldown active.", state.blocked_until - now);
       if (state.requests + 1 > Math.floor(limits.rpd * .5) || state.tokens + tokens > Math.floor(limits.tpd * .5) || (state.daily_remaining !== undefined && state.daily_remaining < 1)) throw new QuotaBlockedError("Daily 50% quota budget exhausted; resume next UTC day.");
@@ -123,6 +130,9 @@ export class ProviderQuotaGovernor {
       if (!row || row.settled) return;
       const receipt = JSON.parse(row.payload) as QuotaReservation;
       const state = this.read(reservation.key, limits, now);
+      if(isProviderAccessIncident(status)){
+        this.db.prepare('INSERT INTO provider_access_incidents VALUES (?,?,?,?) ON CONFLICT(host,day) DO NOTHING').run(limits.host,dayOf(now),status,now);
+      }
       const actual = Number.isSafeInteger(actualTokens) && actualTokens! >= 0 ? actualTokens! : receipt.tokens;
       if (state.day === receipt.day) state.tokens = Math.max(0, state.tokens + actual - receipt.tokens);
       else state.tokens += actual; // Cross-midnight work is conservatively charged again.

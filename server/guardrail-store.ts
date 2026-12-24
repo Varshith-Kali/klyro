@@ -183,6 +183,19 @@ export class GuardrailStore {
   }
 
   active(tenant:string,target:string,model:string):GuardrailVersion[]{
+    this.db.exec('SAVEPOINT guardrail_snapshot_read');
+    try{
+      const observed=this.readActive(tenant,target,model);
+      this.db.exec('RELEASE guardrail_snapshot_read');
+      return observed;
+    }catch(error){
+      this.db.exec('ROLLBACK TO guardrail_snapshot_read');
+      this.db.exec('RELEASE guardrail_snapshot_read');
+      throw error;
+    }
+  }
+
+  private readActive(tenant:string,target:string,model:string):GuardrailVersion[]{
     const versions:GuardrailVersion[]=(this.db.prepare(policyRows+" WHERE g.tenant_id=? AND g.target=? AND g.model=? AND a.mode IN ('shadow','enforce') ORDER BY g.id").all(tenant,target,model) as unknown as PolicyRow[]).map(row=>({
       id:row.id,hash:row.version_hash,mode:row.mode as 'shadow'|'enforce',policy:parseGuardrailPolicy(JSON.parse(row.policy_json)),
     }));

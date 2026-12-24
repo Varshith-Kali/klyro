@@ -774,6 +774,7 @@ export const api = {
   redteam: () => request<RedTeamData>("/api/redteam"),
   guardrailsStatus:()=>request<{enabled:boolean;canManage:boolean}>('/api/guardrails/status'),
   guardrails:()=>request<GuardrailRecord[]>('/api/guardrails'),
+  guardrailActiveSnapshot:(target:string,model:string,signal?:AbortSignal)=>request<{hash:string;config:{versions:unknown[]}}>('/api/guardrails/snapshot',{method:'POST',body:JSON.stringify({target,model}),signal}),
   guardrailEvents:()=>request<GuardrailEvent[]>('/api/guardrails/events'),
   guardrailLibrary:()=>request<{entries:GuardrailLibraryEntry[]}>('/api/guardrails/library'),
   guardrailExecutionPreview:()=>request<{
@@ -1152,7 +1153,7 @@ export interface GuardrailGroup {
 }
 interface GuardrailReason {id:string;versionHash:string;mode:string;kind:string;score:number;action:string}
 export interface GuardrailEvent {
-  id:string;target:string;model:string;direction:string;session_id:string|null;created_at:string;decision:{action:string;phase?:'request'|'response';status?:'evaluated'|'unevaluable';reasons?:GuardrailReason[];reason?:string};
+  id:string;target:string;model:string;direction:string;session_id:string|null;created_at:string;decision:{action:string;phase?:'request'|'response';status?:'evaluated'|'unevaluable';snapshotHash?:string;reasons?:GuardrailReason[];reason?:string};
 }
 export interface RedTeamV2RunRecord {
   guardrail_decisions?:Array<{versionHash:string;id:string;mode:string;action:string;direction:string}>;

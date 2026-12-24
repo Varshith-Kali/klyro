@@ -1,0 +1,46 @@
+name: Guardrails Integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, codex/guardrails-integration]
+    paths:
+      - .github/workflows/guardrail-integration.yml
+      - server/guardrail*.ts
+      - server/provider-policy.ts
+      - server/provider-quota.ts
+      - server/provider-access-incident.ts
+      - server/cloudflare-ai.ts
+      - server/openrouter-ai.ts
+      - src/tests/guardrail*.test.ts
+      - scripts/check-guardrail-campaign.mjs
+
+permissions:
+  contents: read
+
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - name: Provider admission without inference
+        run: node --import tsx scripts/check-guardrail-campaign.mjs guardrail-campaign-ci.json
+      - name: Snapshot and validation controls
+        run: node node_modules/vitest/vitest.mjs run src/tests/guardrail_campaign_boundary.test.ts
+      - name: Managed provider denial regression
+        run: node node_modules/vitest/vitest.mjs run src/tests/provider_policy.test.ts -t 'adversarial|permission records|before spawning'
+      - name: Retain admission results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardrail-campaign-ci
+          path: guardrail-campaign-ci.json
+          if-no-files-found: ignore

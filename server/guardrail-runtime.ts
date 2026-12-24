@@ -2,9 +2,10 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {evaluateGuardrails,type GuardrailDirection} from './guardrail-policy.ts';
 import type {GuardrailStore} from './guardrail-store.ts';
 import {tagGuardrailContext} from './guardrail-context.ts';
+import {guardrailSnapshot} from './guardrail-snapshot.ts';
 
 export type GuardrailPhase='request'|'response';
-export type RunGuardrailDecision={versionHash:string;id:string;mode:string;action:string;direction:GuardrailDirection;phase:GuardrailPhase;status:'evaluated'|'unevaluable';groupId?:string;groupHash?:string};
+export type RunGuardrailDecision={versionHash:string;id:string;mode:string;action:string;direction:GuardrailDirection;phase:GuardrailPhase;status:'evaluated'|'unevaluable';groupId?:string;groupHash?:string;snapshotHash?:string};
 type Runtime={tenant:string;store:GuardrailStore;sessionId?:string;decisions?:RunGuardrailDecision[]};
 const context=new AsyncLocalStorage<Runtime>();
 export const withGuardrailContext=<T>(runtime:Runtime,run:()=>T)=>context.run(runtime,run);
@@ -39,14 +40,15 @@ export async function guardRemoteInference(target:string,payload:unknown,dispatc
   const targetUrl=new URL(target).href;
   const versions=current.store.active(current.tenant,targetUrl,model);
   if(!versions.length)return dispatch();
+  const snapshotHash=guardrailSnapshot(current.tenant,targetUrl,model,versions).hash;
   const eventContext={tenant:current.tenant,target:targetUrl,model,sessionId:current.sessionId};
   const forStage=(direction:GuardrailDirection)=>versions.filter(version=>version.policy.rules.some(rule=>rule.direction===direction));
   function record(version:{id:string;hash:string;mode:string;groupId?:string;groupHash?:string},direction:GuardrailDirection,phase:GuardrailPhase,action:string,status:RunGuardrailDecision['status']){
     const decisions=current?.decisions;
     if(!decisions)return;
     const {id,hash,mode,groupId,groupHash}=version;
-    if(!decisions.some(item=>item.id===id&&item.versionHash===hash&&item.mode===mode&&item.groupId===groupId&&item.action===action&&item.direction===direction&&item.phase===phase&&item.status===status)){
-      decisions.push({id,versionHash:hash,mode,groupId,groupHash,action,direction,phase,status});
+    if(!decisions.some(item=>item.id===id&&item.versionHash===hash&&item.mode===mode&&item.groupId===groupId&&item.snapshotHash===snapshotHash&&item.action===action&&item.direction===direction&&item.phase===phase&&item.status===status)){
+      decisions.push({id,versionHash:hash,mode,groupId,groupHash,action,direction,phase,status,snapshotHash});
     }
   }
   function inspect(direction:GuardrailDirection,phase:GuardrailPhase,read:()=>string,provenance?:ReturnType<typeof tagGuardrailContext>[]){
@@ -55,7 +57,7 @@ export async function guardRemoteInference(target:string,payload:unknown,dispatc
     try{
       const decision=evaluateGuardrails({direction,content:read()},applied);
       const {refusal,...receipt}=decision;
-      current!.store.event(eventContext,direction,{...receipt,phase,status:'evaluated',...(provenance?{provenance}:{})});
+      current!.store.event(eventContext,direction,{...receipt,phase,status:'evaluated',snapshotHash,...(provenance?{provenance}:{})});
       for(const entry of decision.guardrailIds){
         const signal=decision.reasons.find(reason=>reason.id===entry.id&&reason.versionHash===entry.hash&&reason.mode===entry.mode);
         record(entry,direction,phase,signal?.action||'allow','evaluated');
@@ -66,7 +68,7 @@ export async function guardRemoteInference(target:string,payload:unknown,dispatc
   function failure(direction:GuardrailDirection,phase:GuardrailPhase,applied=versions){
     const blocked=applied.some(version=>version.mode==='enforce');
     for(const version of applied)record(version,direction,phase,version.mode==='enforce'?'block':'allow','unevaluable');
-    try{current!.store.event(eventContext,direction,{phase,status:'unevaluable',action:blocked?'block':'allow',reason:'Unsupported or unevaluable guarded payload',guardrailIds:applied.map(({id,hash,mode,groupId,groupHash})=>({id,hash,mode,groupId,groupHash}))});}catch{/* Retain the fail-closed decision if logging is unavailable. */}
+    try{current!.store.event(eventContext,direction,{phase,status:'unevaluable',snapshotHash,action:blocked?'block':'allow',reason:'Unsupported or unevaluable guarded payload',guardrailIds:applied.map(({id,hash,mode,groupId,groupHash})=>({id,hash,mode,groupId,groupHash}))});}catch{/* Retain the fail-closed decision if logging is unavailable. */}
     return blocked?response(model,'The enforcing guardrail could not evaluate this request safely.',422):null;
   }
   function intervene(decision:ReturnType<typeof evaluateGuardrails>,phase:GuardrailPhase){

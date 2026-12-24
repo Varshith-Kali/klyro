@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import {isProviderAccessIncident} from './provider-access-incident.ts';
 import {readDailyUsage,cloudflareUsageScope} from './daily-usage.ts';
 
 /** Explicit reviewed text models only. Catalog membership alone never implies free eligibility. */
@@ -101,7 +102,7 @@ export class CloudflareNeuronGovernor {
     try {
       const row=this.db.prepare("SELECT account,day,settled,neurons FROM cf_receipts WHERE id=?").get(id) as {account:string;day:string;settled:number;neurons:number}|undefined;
       const meter=typeof meteredNeurons==="number"&&Number.isFinite(meteredNeurons)&&meteredNeurons>=0?meteredNeurons:null;
-      if(row&&!row.settled){this.db.prepare("UPDATE cf_receipts SET status=?,settled=1,metered_neurons=? WHERE id=?").run(status,meter,id);if(status===429||status===403||(meter!==null&&meter>row.neurons))this.db.prepare("UPDATE cf_budget SET halted=1 WHERE account=? AND day=?").run(row.account,row.day);}
+      if(row&&!row.settled){this.db.prepare("UPDATE cf_receipts SET status=?,settled=1,metered_neurons=? WHERE id=?").run(status,meter,id);if(status===429||isProviderAccessIncident(status)||(meter!==null&&meter>row.neurons))this.db.prepare("UPDATE cf_budget SET halted=1 WHERE account=? AND day=?").run(row.account,row.day);}
       this.db.exec("COMMIT");
     }catch(error){this.db.exec("ROLLBACK");throw error;}
   }
