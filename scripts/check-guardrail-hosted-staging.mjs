@@ -123,15 +123,18 @@ try{
       await new Promise(resolve=>setTimeout(resolve,(retryAfter+1)*1000));
     }
   }
-  async function openRedTeam(targetPage){
+  async function openRedTeam(targetPage,stage){
+    clockStage=stage+'-open-sign-in';
     await targetPage.getByRole('button',{name:'Sign In',exact:true}).click();
+    clockStage=stage+'-fill-sign-in';
     await targetPage.locator('form input[type=text]').fill(username);
     await targetPage.locator('form input[type=password]').fill(password);
     await targetPage.locator('form').getByRole('button',{name:'Sign In',exact:true}).click();
+    clockStage=stage+'-open-red-team';
     await targetPage.getByRole('button',{name:'AI Red Teaming',exact:true}).click();
     await targetPage.getByRole('group',{name:'OpenRouter test readiness'}).waitFor();
   }
-  await openRedTeam(page);
+  await openRedTeam(page,'primary');
   clockStage='custom-guardrail-proof';
   const proofModel='benign-staging-control';
   await tab('Guardrails');
@@ -164,11 +167,11 @@ try{
   }
   report.customGuardrail={generatedFrom:'operator-supplied benign marker',replay:'block',benign:'allow',enforcementGated:true,providerRequests:0};
 
-  clockStage='shadow-peer-sign-in';
+  clockStage='shadow-peer-new-page';
   const peer=await page.context().newPage();
   peer.on('pageerror',()=>pageErrors.push('pageerror'));
   await peer.goto(base);
-  await openRedTeam(peer);
+  await openRedTeam(peer,'shadow-peer');
   clockStage='shadow-peer-initial-snapshot';
   await peer.getByRole('tab',{name:'Guardrails',exact:true}).click();
   await peer.getByRole('tab',{name:'Test Lab',exact:true}).click();
@@ -275,6 +278,9 @@ try{
   report.browser={status:'FAILED',stage:clockStage,errorType:error?.name||'Error'};
   const httpStatus=/^((?:Staging API|Guardrail UI action) returned HTTP )(\d{3})$/.exec(error?.message??'');
   if(httpStatus)report.browser.httpStatus=Number(httpStatus[2]);
+  const message=error?.message??'';
+  if(/strict mode violation/.test(message))report.browser.failure='AMBIGUOUS_LOCATOR';
+  else if(/net::ERR_/.test(message))report.browser.failure='PAGE_NAVIGATION';
   // Browser failures can include private targets or credentials in their details.
   process.exitCode=1;
 }finally{
