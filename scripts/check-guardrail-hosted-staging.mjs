@@ -21,9 +21,13 @@ if(local){
   const config=dotenv.parse(fs.readFileSync('.env'));
   assert(config.OPENROUTER_API_KEY?.trim(),'The local smoke test needs OPENROUTER_API_KEY in .env.');
   process.env.OPENROUTER_API_KEY=config.OPENROUTER_API_KEY;
-  delete process.env.GROQ_API_KEY;
-  delete process.env.CLOUDFLARE_API_TOKEN;
-  delete process.env.CLOUDFLARE_ANALYTICS_API_TOKEN;
+  // These credentials and declarations are used only for provider discovery and readiness.
+  for(const name of ['GROQ_API_KEY','KLYRO_PROVIDER_LIMITS_FILE','CLOUDFLARE_API_TOKEN',
+    'CLOUDFLARE_ANALYTICS_API_TOKEN','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_WORKERS_PLAN',
+    'CLOUDFLARE_USAGE_DATE','CLOUDFLARE_NEURONS_USED_TODAY']){
+    if(config[name])process.env[name]=config[name];
+    else delete process.env[name];
+  }
   fs.mkdirSync(evidenceDir,{recursive:true});
 }
 const staging=fs.mkdtempSync(path.join(local?os.tmpdir():process.env.RUNNER_TEMP,'klyro-guardrails-'));
@@ -86,12 +90,13 @@ try{
   for(const row of discovered.providers){
     const modelsForProvider=models[row.provider];
     assert(modelsForProvider&&!row.adversarial_allowed);
-    const missingBaseline=!row.configured?'No scoped staging credential configured':
-      row.provider==='groq'?'No verified current Groq daily usage':
-        row.provider==='cloudflare'?'No confirmed current Cloudflare Neuron usage':'OpenRouter model, quota or capacity unavailable';
+    const missingBaseline=!row.configured?'No provider credential configured':
+      row.ready&&row.provider!=='openrouter'?'Metadata-only provider in this smoke test':
+        row.provider==='groq'?'No verified current Groq daily usage':
+          row.provider==='cloudflare'?'No confirmed current Cloudflare Neuron usage':'OpenRouter model, quota or capacity unavailable';
     report.providers.push({provider:row.provider,configured:row.configured,liveCatalogModels:row.models.map(item=>item.id),quota:row.preflight.quota,adversarial:'DENIED',
+      quotaSource:row.usage?.source,
       checks:modelsForProvider.ids.map(model=>({model,status:'SKIPPED',reason:missingBaseline}))});
-    if(row.provider!=='openrouter')assert.equal(row.ready,false);
   }
   const eligible=discovered.providers.find(row=>row.provider==='openrouter');
   const candidates=eligible?.ready?models.openrouter.ids.filter(id=>eligible.models.some(row=>row.id===id)).slice(0,available):[];
@@ -235,6 +240,16 @@ try{
     await page.getByRole('checkbox',{name:'Send one fixed READY prompt to the selected provider.'}).check();
     assert(await button('Check selected model').isDisabled());
     row.browserBlockedUnavailableInference=true;
+    const confirmation=button("Confirm today's usage");
+    if(row.provider!=='openrouter'&&await confirmation.isVisible()){
+      await confirmation.click();
+      const form=page.getByRole('form',{name:'Confirm daily provider usage',exact:true});
+      const link=row.provider==='groq'?'Open Groq usage dashboard':'Open Cloudflare dashboard to check Workers AI usage';
+      assert(await form.getByRole('link',{name:link,exact:true}).isVisible());
+      assert(await form.getByRole('button',{name:"Save today's usage",exact:true}).isDisabled());
+      row.browserVerificationLink=true;
+      await form.getByRole('button',{name:'Cancel',exact:true}).click();
+    }
   }
   for(const model of candidates){
     clockStage='shadow-activation';

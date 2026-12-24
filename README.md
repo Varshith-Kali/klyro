@@ -39,7 +39,7 @@ bun run build
 node --import tsx scripts/check-guardrail-hosted-staging.mjs --local-openrouter
 ```
 
-The smoke test uses a temporary loopback workspace and a live free-tier quota check. It sends up to two fixed `READY` prompts to exact zero-priced models, checks the Shadow decision in Activity and verifies that disabling clears the active configuration. Results are saved under `evidence/runs/`. A successful smoke test establishes benign connectivity and Shadow behavior for the tested models.
+The smoke test uses a temporary loopback workspace. It checks Groq and Cloudflare readiness using any configured credentials and sends up to two fixed `READY` prompts to exact zero-priced OpenRouter models after checking the live free-tier request counter. It checks the Shadow decision in Activity and verifies that disabling clears the active configuration. Results are saved under `evidence/runs/`. A successful smoke test establishes benign connectivity and Shadow behavior for the tested models.
 
 ## Native setup on Windows
 

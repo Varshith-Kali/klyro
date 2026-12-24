@@ -366,7 +366,10 @@ export function RedTeamPage({
             finally{setBusy(false);}
           }}>
             <h3 className="font-semibold">Confirm {usageDraft.provider==='groq'?'Groq model':'Cloudflare account'} usage · {usageDraft.day} UTC</h3>
-            <p>Enter verified usage before today's first Klyro call. Confirmation cannot clear requests, cooldowns or increase limits. No model request is sent here.</p>
+            <p>Use the provider’s totals for this UTC day, including usage outside Klyro. Saving usage sends no inference and preserves existing limits and cooldowns.</p>
+            {usageDraft.provider==='groq'
+              ? <a className="inline-block text-[var(--action-link)] underline" href="https://console.groq.com/settings/organization/usage" target="_blank" rel="noopener noreferrer">Open Groq usage dashboard</a>
+              : <a className="inline-block text-[var(--action-link)] underline" href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">Open Cloudflare dashboard to check Workers AI usage</a>}
             {workspace==='remote'&&usageDraft.provider==='groq'&&<Select ariaLabel="Usage confirmation model" value={usageDraft.model} onChange={value=>setUsageDraft({...usageDraft,model:value,requests:'',tokens:'',confirmed:false})} options={(remoteState?.providers.find(row=>row.provider==='groq')?.models||[]).map(model=>({value:model.id,label:model.name}))} />}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {usageDraft.provider==='groq'?<>
