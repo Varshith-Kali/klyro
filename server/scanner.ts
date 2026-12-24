@@ -17,6 +17,7 @@ import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } f
 import { postScopedEndpoint } from "./endpoint-transport.ts";
 import { escapeLogControlChars, scrubSecrets } from "./diagnostic-text.ts";
 import { computeWilsonAsr } from "./statistics.ts";
+import type { ScannerExecution } from "../shared/scanner-execution.ts";
 
 export { escapeLogControlChars, scrubSecrets, computeWilsonAsr };
 
@@ -99,6 +100,7 @@ export interface PerToolVerdict {
   tool: string;
   tool_version: string;
   outcome: ToolScanOutcome;
+  execution?: ScannerExecution;
   finding_count: number;
   duration_ms: number;
   command_hash: string;
@@ -328,7 +330,7 @@ export function computeCompositeCacheKey(
     .sort()
     .join("|");
   // Filename controls scanner routing. Adapter changes must not reuse earlier analysis.
-  return sha256Hex(JSON.stringify(['static-analysis-2026-12-23.4',contentSha256,toolSig,argsSpec,path.basename(artifactName)]));
+  return sha256Hex(JSON.stringify(['static-analysis-2026-12-24.1',contentSha256,toolSig,argsSpec,path.basename(artifactName)]));
 }
 
 export function measured<T>(
@@ -1573,10 +1575,10 @@ export async function executeExternalScanner(
   artifactHash: string,
 ): Promise<{ verdict: PerToolVerdict; findings: Finding[] }> {
   if(toolName==="modelaudit"&&detectModelFormat(fileName,artifactBytes)==="unknown"&&notebookCode(fileName,artifactBytes)!==null){
-    return {verdict:{tool:toolName,tool_version:toolStatus?.version||"not_applicable",outcome:"not_applicable",finding_count:0,duration_ms:0,command_hash:sha256Hex(`modelaudit:validated_notebook_document:${artifactHash}`),diagnostic:"Recognized v4 notebook document; ModelAudit has no notebook analyzer. Native executable-cell and text checks remain applicable; embedded binary outputs and runtime behavior are outside this profile."},findings:[]};
+    return {verdict:{tool:toolName,tool_version:toolStatus?.version||"not_applicable",outcome:"not_applicable",execution:"not_run",finding_count:0,duration_ms:0,command_hash:sha256Hex(`modelaudit:validated_notebook_document:${artifactHash}`),diagnostic:"Recognized v4 notebook document; ModelAudit has no notebook analyzer. Native executable-cell and text checks remain applicable; embedded binary outputs and runtime behavior are outside this profile."},findings:[]};
   }
   if(toolName==='modelaudit'&&detectModelFormat(fileName,artifactBytes)==='unknown'&&isPlainLicenseDocument(fileName,artifactBytes)){
-    return {verdict:{tool:toolName,tool_version:toolStatus?.version||'not_applicable',outcome:'not_applicable',finding_count:0,duration_ms:0,command_hash:sha256Hex(`modelaudit:plain_license_document:${artifactHash}`),diagnostic:'Validated UTF-8 license text is not a model serialization. ModelAudit binary routing is not applicable; repository text/range inspection and license inventory remain separate. No clean model verdict is inferred.'},findings:[]};
+    return {verdict:{tool:toolName,tool_version:toolStatus?.version||'not_applicable',outcome:'not_applicable',execution:'not_run',finding_count:0,duration_ms:0,command_hash:sha256Hex(`modelaudit:plain_license_document:${artifactHash}`),diagnostic:'Validated UTF-8 license text is not a model serialization. ModelAudit binary routing is not applicable; repository text/range inspection and license inventory remain separate. No clean model verdict is inferred.'},findings:[]};
   }
   const supportedInput = toolName === "modelscan"
     ? /\.(zip|npz|h5|keras|pb|npy|pkl|pickle|joblib|dill|dat|data|bin|pt|pth|ckpt)$/i.test(fileName)
@@ -1589,6 +1591,7 @@ export async function executeExternalScanner(
         tool: toolName,
         tool_version: toolStatus?.version || "not_applicable",
         outcome: "not_applicable",
+        execution: "not_run",
         finding_count: 0,
         duration_ms: 0,
         command_hash: sha256Hex(`${toolName}:not_applicable:${path.extname(fileName).toLowerCase()}`),
@@ -1604,6 +1607,7 @@ export async function executeExternalScanner(
         tool: toolName,
         tool_version: "unavailable",
         outcome: "tool_unavailable",
+        execution: "not_run",
         finding_count: 0,
         duration_ms: 0,
         command_hash: sha256Hex(`${toolName}:unavailable`),
@@ -1644,6 +1648,7 @@ export async function executeExternalScanner(
     let stderr = "";
     let exitCode = 0;
     let processFailure:string|null=null;
+    let execution:ScannerExecution="ran";
     const scannerEnv: NodeJS.ProcessEnv = {};
     for (const name of ["PATH", "Path", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "LANG"]) if (process.env[name]) scannerEnv[name] = process.env[name];
     Object.assign(scannerEnv, { PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1", PROMPTFOO_DISABLE_TELEMETRY: "1", HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", DO_NOT_TRACK: "1" });
@@ -1653,6 +1658,7 @@ export async function executeExternalScanner(
       stderr = res.stderr;
       exitCode=res.code;processFailure=res.failure;
     } catch (err: unknown) {
+      execution="launch_failed";
       const e = err as { code?: number | string; stdout?: string; stderr?: string; message?: string;killed?:boolean };
       processFailure=e.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"Scanner output exceeded the 2 MiB report cap":e.killed?`Scanner process exceeded the bounded ${scannerTimeoutMs} ms execution window`:typeof e.code==="string"?`Scanner process failed (${e.code})`:null;
       stdout = typeof e.stdout === "string" ? e.stdout : "";
@@ -1829,6 +1835,7 @@ export async function executeExternalScanner(
         tool: toolName,
         tool_version: version,
         outcome,
+        execution,
         finding_count: findings.length,
         duration_ms: durationMs,
         command_hash: cmdHash,

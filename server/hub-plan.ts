@@ -8,8 +8,12 @@ const AUTO_FULL_PAYLOAD_BYTES=8*1024**3;
 const AUTO_SELECTIVE_PAYLOAD_BYTES=256*1024**2;
 export type HubScanOptions={auto_scan?:boolean;inspect_payload?:boolean;verify_payload?:boolean;payload_budget_gib?:number};
 
+export function isHfWeightFile(file:SelectedHfFile){
+  return file.priority==="critical_weight"&&!/\.index\.json$/i.test(file.path);
+}
+
 export function selectHfScanStrategy(resolved:ResolvedHfRepo,options:HubScanOptions={}){
-  const weights=resolved.selection_plan.selected.filter(file=>file.priority==='critical_weight'&&!/\.index\.json$/i.test(file.path)).sort((a,b)=>Number(b.path.toLowerCase().endsWith('.onnx'))-Number(a.path.toLowerCase().endsWith('.onnx'))||a.path.localeCompare(b.path)).slice(0,HUB_WEIGHT_FILE_CAP);
+  const weights=resolved.selection_plan.selected.filter(isHfWeightFile).sort((a,b)=>Number(b.path.toLowerCase().endsWith('.onnx'))-Number(a.path.toLowerCase().endsWith('.onnx'))||a.path.localeCompare(b.path)).slice(0,HUB_WEIGHT_FILE_CAP);
   return selectRemotePayloadStrategy(weights,options);
 }
 
@@ -43,11 +47,17 @@ export function buildHfAssessmentPlan(resolved:ResolvedHfRepo,options:HubScanOpt
   const strategy=selectHfScanStrategy(resolved,options);
   const plan=resolved.selection_plan;
   let weights=0,metadata=0;
-  const selected=[...plan.selected.filter(file=>file.priority==='critical_weight').sort((a,b)=>Number(b.path.toLowerCase().endsWith('.onnx'))-Number(a.path.toLowerCase().endsWith('.onnx'))||a.path.localeCompare(b.path)),...plan.selected.filter(file=>file.priority!=='critical_weight')];
+  const selected=[...plan.selected.filter(isHfWeightFile).sort((a,b)=>Number(b.path.toLowerCase().endsWith('.onnx'))-Number(a.path.toLowerCase().endsWith('.onnx'))||a.path.localeCompare(b.path)),...plan.selected.filter(file=>!isHfWeightFile(file))];
   const planned=selected.map(file=>{
-    const weight=file.priority==='critical_weight';
+    const weight=isHfWeightFile(file);
     const admitted=weight?++weights<=HUB_WEIGHT_FILE_CAP:++metadata<=HUB_METADATA_FILE_CAP;
-    return {...file,planned:admitted,plan_reason:admitted?strategy.payloadPaths.has(file.path)?'Format-aware inspection plus streamed payload checks':'Format-aware static inspection; actual coverage is determined during the run':weight?'Weight file count exceeds run cap':'Configuration/code file count exceeds run cap'};
+    const supplemental=admitted&&strategy.payloadPaths.has(file.path);
+    let reason=weight?'Weight file count exceeds run cap':'Configuration/code file count exceeds run cap';
+    if(supplemental)reason='Format-aware inspection plus streamed payload checks';
+    else if(admitted)reason=weight&&strategy.auto&&/\.(safetensors|onnx|gguf)$/i.test(file.path)
+      ?file.size===null?'Format-aware inspection planned; unknown size prevents automatic full-payload selection':'Format-aware inspection planned; full payload falls outside the automatic selection'
+      :'Format-aware static inspection; actual coverage is determined during the run';
+    return {...file,planned:admitted,plan_reason:reason};
   });
   const bytes=(files:SelectedHfFile[])=>{
     const total=files.reduce((sum,file)=>sum+(Number.isSafeInteger(file.size)&&Number(file.size)>=0?BigInt(Number(file.size)):0n),0n);
@@ -65,7 +75,7 @@ export function buildHfAssessmentPlan(resolved:ResolvedHfRepo,options:HubScanOpt
     scan_strategy:{automatic:strategy.auto,reason:strategy.reason,payload_files:admitted.filter(file=>strategy.payloadPaths.has(file.path)).length,eligible_payload_files:strategy.eligibleCount,planned_payload_bytes:strategy.plannedBytes,payload_budget_bytes:strategy.budget},
     files:[...planned,...plan.skipped.map(file=>({...file,planned:false,plan_reason:file.reason})),...plan.rejected.map(file=>({...file,planned:false,plan_reason:file.reason}))],
     limitations:[...plan.metadata_warnings,...(plan.truncated_listing?['Publisher listing is incomplete']:[]),
-      'File sizes are publisher declarations, not bytes read; numerical analysis covers supported SafeTensors/ONNX types only',
+      'File sizes are publisher declarations; numerical analysis covers supported SafeTensors and ONNX types. Supplemental GGUF inspection hashes the payload.',
       'File/transfer/parser limits and external tensor discovery can change actual coverage during inspection',
       'No model execution, loader-equivalence verification or behavioral backdoor testing',
       'Duration is not estimated without a measured host/network baseline; excluded assets remain listed'],

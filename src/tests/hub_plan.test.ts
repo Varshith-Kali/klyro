@@ -27,6 +27,17 @@ it('automatically streams affordable complete weights while retaining every stru
  const mixed=buildHfAssessmentPlan(metadata([{path:'large.safetensors',size:16*1024**3},{path:'small.safetensors',size:64*1024**2},{path:'config.json',size:512}]));
  expect(mixed.analysis_mode).toBe('STATIC_WITH_SELECTIVE_PAYLOAD');expect(mixed.scan_strategy.payload_files).toBe(1);expect(mixed.selected_files).toBe(3);
 });
+it('keeps a small checkpoint shard eligible for streaming without selecting oversized or unknown payloads',()=>{
+ const plan=buildHfAssessmentPlan(metadata([
+   {path:'model-1.safetensors',size:148030088},
+   {path:'model-2.safetensors',size:1323837624},
+   {path:'model-3.safetensors',size:15*1024**3},
+   {path:'model-4.safetensors'},
+ ]));
+ expect(plan.scan_strategy).toMatchObject({payload_files:1,eligible_payload_files:4,planned_payload_bytes:148030088,payload_budget_bytes:256*1024**2});
+ expect(plan.files.every(file=>file.planned)).toBe(true);
+ expect(plan.files.find(file=>file.path==='model-4.safetensors')?.plan_reason).toContain('unknown size');
+});
 it('never hides truncated listing, malformed revision or impossible declared sizes',()=>{
  const source=metadata([{path:'config.json',size:20}]);source.selection_plan.truncated_listing=true;
  expect(buildHfAssessmentPlan(source).inventory_complete).toBe(false);

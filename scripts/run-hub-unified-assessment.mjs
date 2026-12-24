@@ -11,7 +11,18 @@ require(path.resolve(".venvs/npm-tools/node_modules/ajv-formats/dist/index.js"))
 for(const schema of ["spdx.schema.json","jsf-0.82.schema.json"])ajv.addSchema(JSON.parse(fs.readFileSync(path.join(schemaDir,schema),"utf8")));
 const validate=ajv.compile(JSON.parse(fs.readFileSync(path.join(schemaDir,"bom-1.6.schema.json"),"utf8")));
 async function assessTarget(target){
- const started=performance.now(),full=process.env.TEST_FULL_REMOTE_PAYLOAD==="1",payload={hub_url:"hf://"+target,project_id:"real-unified-assessment",inspect_payload:full};
+ const started=performance.now(),full=process.env.TEST_FULL_REMOTE_PAYLOAD==="1",adaptive=process.env.TEST_ADAPTIVE_REMOTE_PAYLOAD==="1";
+ assert(!(full&&adaptive),"Choose either adaptive or explicit full payload coverage");
+ const payload={hub_url:"hf://"+target,project_id:"real-unified-assessment",...(adaptive?{auto_scan:true}:{inspect_payload:full})};
+ let preview;
+ if(adaptive){
+   const planned=await fetch(base+"/api/hub/plan",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(30000)});
+   assert(planned.ok,"Adaptive scope preview failed");
+   preview=await planned.json();
+   assert.equal(preview.scanned_files,0);
+   assert.equal(preview.weights_downloaded,false);
+   console.log(JSON.stringify({adaptivePlan:preview.scan_strategy,mode:preview.analysis_mode,files:preview.repository_file_count}));
+ }
  let response,body,jobId=null;
  {
    const queued=await fetch(base+"/api/hub/assessments",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(30000)});
@@ -39,6 +50,15 @@ async function assessTarget(target){
  const detailResponse=await fetch(base+"/api/scans/"+encodeURIComponent(scan.scan_id),{headers,signal:AbortSignal.timeout(30000)}),detail=await detailResponse.json();
  if(!detailResponse.ok||detail.hf_repository_scan?.resolved_revision!==scan.hf_repository_scan?.resolved_revision||!detail.repository_inventory_evidence?.record_hash)throw new Error("Saved scan detail lost its signed repository inventory.");
  const repo=scan.hf_repository_scan;
+ if(preview){
+   assert.equal(repo.resolved_revision,preview.revision);
+   assert.equal(repo.payload_analysis_summary.automatic,true);
+   assert.equal(repo.payload_analysis_summary.strategy,preview.analysis_mode);
+   const selected=[...repo.scanned_weight_files,...repo.scanned_non_weight_files];
+   assert(selected.every(file=>Number.isSafeInteger(file.bytes_read)&&file.bytes_read>=0&&file.scanner_results?.length));
+   assert(repo.skipped_files.every(file=>file.reason&&Number.isSafeInteger(file.bytes_read)&&file.bytes_read>=0));
+   assert.equal([...selected,...repo.skipped_files].reduce((total,file)=>total+file.bytes_read,0),repo.bytes_range_read);
+ }
  if(repo?.security_scope){
   const coverage=exported.cyclonedx.properties?.find(property=>property.name==="klyro:assessment_coverage");
   if(!coverage)throw new Error("Automatic AI SBOM lost repository assessment coverage");
@@ -66,7 +86,8 @@ async function assessTarget(target){
    const artifactResponse=await fetch(base+"/api/scans/"+encodeURIComponent(file.scan_id),{headers,signal:AbortSignal.timeout(30000)});
    if(!artifactResponse.ok)throw new Error("Persisted per-file scan unavailable.");
    const artifact=await artifactResponse.json();
-   artifacts.push({path:file.path,size_bytes:file.size_bytes,coverage:file.coverage_class,verdict:artifact.consensus?.merged_verdict,integrity:artifact.remote_range_scan?.integrity||null,payload_analysis:artifact.remote_range_scan?.metadata?.full_payload_analysis||null,payload_verification:artifact.remote_range_scan?.metadata?.payload_verification||null,findings:(artifact.findings||[]).map(finding=>({code:finding.code,category:finding.category,severity:finding.severity,title:finding.title})),tools:(artifact.consensus?.per_tool||[]).map(tool=>({tool:tool.tool,version:tool.tool_version,outcome:tool.outcome}))});
+   if(adaptive)assert.deepEqual(file.scanner_results,artifact.consensus.per_tool.map(({tool,outcome,execution})=>({tool,outcome,...(execution?{execution}:{})})));
+   artifacts.push({path:file.path,size_bytes:file.size_bytes,bytes_read:file.bytes_read,bytes_inspected:file.bytes_inspected,payload_selection:file.payload_selection,coverage:file.coverage_class,verdict:artifact.consensus?.merged_verdict,integrity:artifact.remote_range_scan?.integrity||null,payload_analysis:artifact.remote_range_scan?.metadata?.full_payload_analysis||null,payload_verification:artifact.remote_range_scan?.metadata?.payload_verification||null,findings:(artifact.findings||[]).map(finding=>({code:finding.code,category:finding.category,severity:finding.severity,title:finding.title})),tools:(artifact.consensus?.per_tool||[]).map(tool=>({tool:tool.tool,version:tool.tool_version,outcome:tool.outcome,execution:tool.execution}))});
  }
  const summary={target,status:"PASS_REAL_UNIFIED_ARTIFACT_AND_AISBOM",scan_id:scan.scan_id,wall_ms:performance.now()-started,stages:body.stages,inventory_complete:repo?.repository_listing_complete,file_count:repo?.repository_file_count,bytes_read:repo?.bytes_range_read,weight_coverage_complete:repo?.weight_coverage_complete,config_coverage_complete:repo?.config_and_code_coverage_complete,scanned_weights:repo?.scanned_weight_files?.length,skipped_weights:repo?.skipped_weight_files,aisbom_components:body.aisbom?.components_count,dependency_count:body.aisbom?.dependencies_extracted,schema_valid:true,schema_validation_scope:"OFFICIAL_CYCLONEDX_SCHEMA_WITH_AJV_FORMATS",unchecked_schema_formats:["iri-reference","idn-email"],signature_valid:true,endpoint_deployment_identity:"NOT_ATTESTED",live_adversarial_testing:"NOT_RUN_NO_PERMITTED_ENDPOINT"};
  Object.assign(summary,{assessment_wall_ms:assessmentMs,independent_inventory_match:true,total_repository_bytes:tree.reduce((sum,file)=>sum+file.size,0),total_weight_bytes:tree.filter(file=>/\.(safetensors|bin|gguf|pt|pth|onnx|onnx_data)$/i.test(file.path)).reduce((sum,file)=>sum+file.size,0),weight_content_coverage_complete:repo?.weight_content_coverage_complete,full_payload_requested:process.env.TEST_FULL_REMOTE_PAYLOAD==="1",job_id:jobId,payload_analysis_summary:repo?.payload_analysis_summary,skipped_files:repo?.skipped_files,artifacts,overall_verdict:body.model_scan_summary?.overall_verdict,aisbom_osv_status:body.aisbom?.osv_status,aisbom_vulnerabilities:body.aisbom?.vulnerabilities_count,aisbom_license:body.aisbom?.license,shard_index_audits:repo?.shard_index_audits||[],model_weights_saved_locally:false,tool_execution_gaps:repo?.tool_execution_gaps||[]});

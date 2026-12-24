@@ -313,6 +313,7 @@ try {
     TEST_UI_DETECTOR_MODEL:uiDetectorModel||"",
     TEST_UI_CONTEXT_AWARE:uiContextAware?"1":"0",
     TEST_FULL_REMOTE_PAYLOAD:args.includes("--hub-full-payload")?"1":"0",
+    TEST_ADAPTIVE_REMOTE_PAYLOAD:args.includes("--hub-adaptive")?"1":"0",
     TEST_PARALLEL_HUB:args.includes("--hub-parallel")?"1":"0",
     TEST_EVIDENCE_CONVERSATION_PROVIDER:evidenceProvider||"",
     TEST_EVIDENCE_CONVERSATION_MODEL:evidenceModel||"",

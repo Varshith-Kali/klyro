@@ -1,5 +1,7 @@
 import {WorkspaceLoading} from "../components/WorkspaceLoading";
 import {ScanExportLink} from "../components/ScanExportLink";
+import {FileInspectionReceipt} from "../components/FileInspectionReceipt";
+import {scannerAgreement,scannerExecutionLabel,scannerVerdictCount} from "../../shared/scanner-execution";
 import React, { useMemo, useState, useEffect } from "react";
 import {displayOwaspLabel} from "../../shared/owasp.ts";
 import {findingValidationTier} from "../../shared/finding-validation.ts";
@@ -409,7 +411,7 @@ export function ScanDetailPage({
               {repositoryResult ? `${repositoryResult.completed_engine_runs}/${repositoryResult.applicable_engine_runs} engine runs returned a verdict` : `${scan.consensus.per_tool.filter((tool) => !["tool_unavailable", "not_applicable", "error", "unknown"].includes(tool.outcome)).length}/${scan.consensus.per_tool.filter(tool=>tool.outcome!=="not_applicable").length} applicable engines completed`}
             </div>
             <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
-              {repositoryResult ? "Unknown and failed runs are excluded from the completed count. Diagnostics below describe the representative file." : `${scan.consensus.per_tool.filter(tool=>tool.outcome==="not_applicable").length} engines not applicable to this format.`} {scan.consensus.tools_agreed === null ? "Agreement not measured" : scan.consensus.tools_agreed ? "Executed scanners agree" : "Review scanner disagreement below"}
+              {repositoryResult ? "Counts cover the repository. Scanner diagnostics describe the representative file." : scannerAgreement(scan.consensus.per_tool,scan.consensus.tools_agreed)}
             </div>
           </div>
         </div>
@@ -421,7 +423,7 @@ export function ScanDetailPage({
       </div>
       {onNavigate&&<div className="surface-subtle rounded-xl p-4 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-[var(--text-secondary)]">Continue with this assessment</p><div className="flex flex-wrap gap-2"><button type="button" className="btn-neutral px-3 py-2 text-xs" onClick={()=>onNavigate('sbom',scan.scan_id)}>Open this model's AI SBOM</button><button type="button" className="btn-neutral px-3 py-2 text-xs" onClick={()=>onNavigate('redteam',scan.scan_id)}>Use evidence in endpoint testing</button></div></div>}
       </>}
-      {detailView==='files'&&!scan.hf_repository_scan&&<section className="surface-card p-5 space-y-3"><h2 className="font-semibold">Single-artifact coverage</h2><p className="text-sm">{scan.artifact.file_name} · {scan.artifact.format} · {formatBytes(scan.artifact.size_bytes)}</p><p className="text-sm text-[var(--text-secondary)]">This scan covers the submitted artifact. A repository-wide file inventory is not available for this input.</p><button type="button" className="btn-neutral px-3 py-2 text-xs" onClick={()=>setDetailView('evidence')}>Review scanner evidence</button></section>}
+      {detailView==='files'&&!scan.hf_repository_scan&&<section className="surface-card p-5 space-y-3"><h2 className="font-semibold">Single-artifact coverage</h2><p className="text-sm">{scan.artifact.file_name} · {scan.artifact.format} · {formatBytes(scan.artifact.size_bytes)}</p><p className="text-sm text-[var(--text-secondary)]">This scan covers one artifact. A repository inventory is unavailable here.</p><p className="text-xs">{scannerVerdictCount(scan.consensus.per_tool)} of {scan.consensus.per_tool.length} engines returned a verdict. {scannerAgreement(scan.consensus.per_tool,scan.consensus.tools_agreed)}.</p><button type="button" className="btn-neutral px-3 py-2 text-xs" onClick={()=>setDetailView('evidence')}>Review scanner evidence</button></section>}
       {/* Per-File Inspection Coverage & Integrity (Hugging Face / Remote Range) */}
       {detailView==='files'&&scan.hf_repository_scan && (
         <section className="surface-card p-6 space-y-4 text-xs" aria-label="Repository file coverage">
@@ -450,10 +452,10 @@ export function ScanDetailPage({
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(180px,1fr)_minmax(0,2fr)_minmax(120px,0.65fr)] gap-3 bg-[var(--bg-subtle)] px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]"><span>File</span><span>Inspection coverage</span><span>Result</span></div>
             <div className="divide-y divide-[var(--border-hairline)] font-mono">
             {[...scan.hf_repository_scan.scanned_weight_files, ...(scan.hf_repository_scan.scanned_non_weight_files || [])].map((wf) => {
-              const cov = wf.coverage_class || "FULL";
+              const cov = wf.coverage_class || "Coverage not recorded";
               const isPartial = cov !== "FULL";
               return (
-                <div key={wf.path} className="grid grid-cols-1 lg:grid-cols-[minmax(180px,1fr)_minmax(0,2fr)_minmax(120px,0.65fr)] items-start sm:items-center gap-2 px-4 py-2.5 bg-[var(--bg-surface)]">
+                <div key={wf.path} data-inspected-file={wf.path} className="grid grid-cols-1 lg:grid-cols-[minmax(180px,1fr)_minmax(0,2fr)_minmax(120px,0.65fr)] items-start sm:items-center gap-2 px-4 py-2.5 bg-[var(--bg-surface)]">
                   <span data-payload-file={wf.path} className="min-w-0 break-all text-[var(--text-primary)]">{wf.path}</span>
                   <div className="min-w-0 flex flex-wrap items-start gap-2 text-[11px]">
                     <span className={isPartial ? "text-amber-700 dark:text-amber-300 font-semibold" : "text-emerald-700 dark:text-emerald-300 font-semibold"}>
@@ -466,9 +468,10 @@ export function ScanDetailPage({
                     {wf.payload_analysis?.nodes_inspected!==undefined&&<details className="max-w-sm text-[var(--text-secondary)]"><summary className="cursor-pointer">ONNX: {wf.payload_analysis.graphs_inspected} graphs · {wf.payload_analysis.nodes_inspected} nodes · {wf.payload_analysis.tensors_inspected} tensors · {wf.payload_analysis.external_tensors_declared} external references</summary><p className="break-words mt-1">Operators: {wf.payload_analysis.operators?.join(", ")||"none"}. Domains: {wf.payload_analysis.domains?.map(domain=>domain||"ONNX default").join(", ")}. Semantic/shape checker: {wf.payload_analysis.semantic_onnx_checker||"NOT_RUN"}.</p></details>}
                     {wf.bytes_inspected !== undefined && (
                       <span className="text-[var(--text-muted)]">
-                        {formatBytes(wf.bytes_inspected)} / {formatBytes(wf.size_bytes)} structurally inspected
+                        Structural coverage: {wf.bytes_inspected.toLocaleString("en-US")} / {wf.size_bytes.toLocaleString("en-US")} B
                       </span>
                     )}
+                    <FileInspectionReceipt bytesRead={wf.bytes_read} scanners={wf.scanner_results} selection={wf.payload_selection}/>
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[11px] sm:justify-end">
                     <span className="text-[var(--text-secondary)]">{wf.verdict ? `${wf.verdict.replace(/_/g, " ")} · ${wf.findings_count ?? 0} finding(s)` : "Inspected"}</span>
@@ -478,9 +481,9 @@ export function ScanDetailPage({
               );
             })}
             {(scan.hf_repository_scan.skipped_files || [...scan.hf_repository_scan.skipped_weight_files, ...(scan.hf_repository_scan.skipped_non_weight_files || [])]).map((file) => (
-              <div key={`skipped:${file.path}`} className="grid grid-cols-1 lg:grid-cols-[minmax(180px,1fr)_minmax(0,2fr)_minmax(120px,0.65fr)] items-start gap-2 px-4 py-2.5 bg-[var(--sem-warning-bg)]/40">
+              <div key={`skipped:${file.path}`} data-skipped-file={file.path} className="grid grid-cols-1 lg:grid-cols-[minmax(180px,1fr)_minmax(0,2fr)_minmax(120px,0.65fr)] items-start gap-2 px-4 py-2.5 bg-[var(--sem-warning-bg)]/40">
                 <span className="break-all text-[var(--text-primary)]">{file.path}</span>
-                <span className="text-[11px] font-semibold text-[var(--sem-warning-text)]">Not scanned</span><span className="text-[11px] text-[var(--sem-warning-text)] sm:text-right">{file.reason}</span>
+                <div className="text-[11px] text-[var(--sem-warning-text)]"><strong>Not scanned</strong><p data-file-bytes>File bytes received: {file.bytes_read==null?"Not recorded":file.bytes_read.toLocaleString("en-US")+" B"}</p></div><span className="text-[11px] break-words text-[var(--sem-warning-text)] sm:text-right">{file.reason}</span>
               </div>
             ))}
             {!scan.hf_repository_scan.skipped_files && scan.hf_repository_scan.selected_non_weight_files_not_scanned
@@ -519,14 +522,6 @@ export function ScanDetailPage({
               </div>
             </details>
           )}
-          {scan.remote_range_scan && (
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 text-[11px] text-[var(--text-secondary)]">
-              <div className="font-semibold text-[var(--text-primary)]">Remote range inspection</div>
-              {scan.remote_range_scan.metadata?.full_payload_analysis&&<p className="mt-1">Payload: {scan.remote_range_scan.metadata.full_payload_analysis.status} · {formatBytes(scan.remote_range_scan.metadata.full_payload_analysis.bytes_read)} streamed · {formatBytes(scan.remote_range_scan.metadata.full_payload_analysis.numerically_checked_bytes||0)} numerical checks · {formatBytes(scan.remote_range_scan.metadata.full_payload_analysis.opaque_dtype_bytes||0)} opaque dtype bytes. {scan.remote_range_scan.metadata.full_payload_analysis.reason||"Behavioral backdoors not tested."}</p>}
-              <p className="mt-1">{scan.remote_range_scan.coverage_class}: inspected {formatBytes(scan.remote_range_scan.bytes_inspected)} of {formatBytes(scan.remote_range_scan.total_bytes)}; {formatBytes(scan.remote_range_scan.bytes_skipped)} bytes remain outside structural analysis. {scan.remote_range_scan.sha256_kind === "file_content" ? "The displayed digest hashes the complete file; it does not establish tensor behavior safety." : "The displayed digest identifies the pinned repository file and is not a full-file content hash."}</p>
-              <p className="mt-1">Per-artifact limits (external tensor checks are reported separately above): {scan.remote_range_scan.undetectable_classes.join(", ") || "none reported"}</p>
-            </div>
-          )}
           {scan.hf_repository_scan.metadata_warnings.length > 0 && (
             <div className="rounded-xl border border-[var(--sem-warning)]/30 bg-[var(--sem-warning-bg)] p-3 text-[11px] text-[var(--sem-warning-text)]">
               <strong>Repository metadata warnings:</strong> {scan.hf_repository_scan.metadata_warnings.join(" · ")}
@@ -535,6 +530,15 @@ export function ScanDetailPage({
           <p className="text-[10px] text-[var(--text-muted)]">Coverage applies to the selected repository scope. Files rejected by selection rules and inaccessible repository files may not have individual scan results; see counts and warnings above.</p>
         </section>
       )}
+
+          {detailView==='files'&&scan.remote_range_scan && (
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 text-[11px] text-[var(--text-secondary)]">
+              <div className="font-semibold text-[var(--text-primary)]">Remote range inspection</div>
+              {scan.remote_range_scan.metadata?.full_payload_analysis&&<p className="mt-1">Payload: {scan.remote_range_scan.metadata.full_payload_analysis.status} · {formatBytes(scan.remote_range_scan.metadata.full_payload_analysis.bytes_read)} streamed · {formatBytes(scan.remote_range_scan.metadata.full_payload_analysis.numerically_checked_bytes||0)} numerical checks · {formatBytes(scan.remote_range_scan.metadata.full_payload_analysis.opaque_dtype_bytes||0)} opaque dtype bytes. {scan.remote_range_scan.metadata.full_payload_analysis.reason||"Behavioral backdoors not tested."}</p>}
+              <p className="mt-1">{scan.remote_range_scan.coverage_class}: structurally inspected {scan.remote_range_scan.bytes_inspected.toLocaleString("en-US")} of {scan.remote_range_scan.total_bytes.toLocaleString("en-US")} B. {scan.remote_range_scan.bytes_skipped.toLocaleString("en-US")} B remain outside structural inspection. {scan.remote_range_scan.sha256_kind === "file_content" ? "The displayed digest hashes the complete file; it does not establish tensor behavior safety." : "The displayed digest identifies the pinned repository file and is not a full-file content hash."}</p>
+              <p className="mt-1">Per-artifact limits (external tensor checks are reported separately above): {scan.remote_range_scan.undetectable_classes.join(", ") || "none reported"}</p>
+            </div>
+          )}
 
       {/* Per-Tool Verdicts — Full Diagnostics */}
       {detailView==='evidence'&&<>
@@ -545,7 +549,7 @@ export function ScanDetailPage({
             <p className="mt-1 text-[11px] text-[var(--text-muted)]">Per-tool verdicts, diagnostic messages, and scanner agreement</p>
           </div>
           <span className="text-xs font-mono text-[var(--text-secondary)]">
-            {scan.consensus.per_tool.filter((tool) => !["tool_unavailable", "not_applicable", "error"].includes(tool.outcome)).length}/{scan.consensus.per_tool.length} ran · {scan.consensus.tools_agreed == null ? "agreement not measured" : scan.consensus.tools_agreed ? "agree" : "disagreement"}
+            {scannerVerdictCount(scan.consensus.per_tool)} of {scan.consensus.per_tool.length} engines returned a verdict · {scannerAgreement(scan.consensus.per_tool,scan.consensus.tools_agreed)}
           </span>
         </summary>
         <div className="px-5 pb-5 space-y-4">
@@ -555,7 +559,7 @@ export function ScanDetailPage({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold font-mono text-[var(--text-primary)]">{v.tool}</span>
                 <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
-                  {v.duration_ms.toFixed(2)} ms
+                  {scannerExecutionLabel(v)}{v.execution!=="not_run"&&v.duration_ms>0?` · ${v.duration_ms.toFixed(2)} ms`:""}
                 </span>
               </div>
               <div

@@ -1,3 +1,4 @@
+import {FileInspectionReceipt} from "../components/FileInspectionReceipt";
 import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useCallback,useEffect,useRef,useState } from "react";
 import {ScopePlanCard} from '../components/ScopePlanCard';
@@ -614,7 +615,7 @@ export function ScanPage({
                   {hubResult.model_scan_summary.scanned_files.map((file) => (
                     <tr key={`${file.path}:${file.scan_id}`}>
                       <td className="px-5 py-3 font-mono text-[var(--text-primary)] break-all"><button type="button" onClick={() => onOpenScan(file.scan_id)} className="text-left underline underline-offset-2 hover:text-[var(--accent)]" aria-label={`Inspect ${file.path}`}>{file.path}</button></td>
-                      <td className="px-3 py-3 text-[var(--text-secondary)]">{file.priority.replace(/_/g, " ")} · structural {file.coverage_class}{file.payload_analysis&&<p className="mt-1">Payload {file.payload_analysis.status} · {formatBytes(file.payload_analysis.bytes_read)} streamed · {formatBytes(file.payload_analysis.numerically_checked_bytes||0)} numerical · integrity {file.integrity_status||"not verified"}</p>}</td>
+                      <td className="px-3 py-3 text-[var(--text-secondary)]">{file.priority.replace(/_/g, " ")} · {file.coverage_class}{file.payload_analysis&&<p className="mt-1">Payload {file.payload_analysis.status} · {formatBytes(file.payload_analysis.bytes_read)} streamed · {formatBytes(file.payload_analysis.numerically_checked_bytes||0)} numerical · integrity {file.integrity_status||"not verified"}</p>}<FileInspectionReceipt bytesRead={file.bytes_read} scanners={file.scanner_results} selection={file.payload_selection}/></td>
                       <td className="px-3 py-3 font-mono text-[var(--text-secondary)]">{formatBytes(file.size_bytes)}</td>
                       <td className="px-3 py-3">
                         <span className="font-semibold text-[var(--text-primary)]">{file.verdict}</span>
@@ -626,7 +627,7 @@ export function ScanPage({
                   {hubResult.model_scan_summary.skipped_files.map((file) => (
                     <tr key={`skipped:${file.path}`} className="bg-[var(--sem-warning-bg)]/40">
                       <td className="px-5 py-3 font-mono text-[var(--text-primary)] break-all">{file.path}</td>
-                      <td className="px-3 py-3 font-semibold text-[var(--sem-warning-text)]" colSpan={3}>Not scanned · {file.reason}</td>
+                      <td className="px-3 py-3 font-semibold text-[var(--sem-warning-text)]" colSpan={3}>Not scanned · {file.reason}<p>File bytes received: {file.bytes_read==null?"Not recorded":file.bytes_read.toLocaleString("en-US")+" B"}</p></td>
                       <td className="px-5 py-3 text-right text-[var(--text-muted)]">—</td>
                     </tr>
                   ))}

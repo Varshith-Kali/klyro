@@ -1,9 +1,10 @@
 import {summarizeStaticScope} from "./static-security-scope.ts";
+import type {ScannerResult} from "../shared/scanner-execution.ts";
 import {summarizeAdvisoryCoverage} from "./advisory-coverage.ts";
 import type {OsvBatchResult} from "./osv-client.ts";
 import crypto from "node:crypto";
 import {scanOnnxExternalData} from "./onnx-external-data.ts";
-import {HUB_METADATA_BYTES,HUB_METADATA_FILE_CAP,HUB_STATIC_WEIGHT_BYTES,HUB_WEIGHT_FILE_CAP,selectHfScanStrategy,selectRemotePayloadStrategy} from './hub-plan.ts';
+import {HUB_METADATA_BYTES,HUB_METADATA_FILE_CAP,HUB_STATIC_WEIGHT_BYTES,HUB_WEIGHT_FILE_CAP,isHfWeightFile,selectHfScanStrategy,selectRemotePayloadStrategy} from './hub-plan.ts';
 import {safeOnnxExternalPath,type OnnxExternalTensor} from "./onnx-stream-analysis.ts";
 import {isPromptAsset,isPythonRequirementsAsset,isDependencyManifest,inspectJinjaTemplate,isEvaluationMetadataAsset} from "./repository-file-kind.ts";
 import {parseStrictJsonObject} from "./strict-json.ts";
@@ -45,7 +46,7 @@ import {
 export interface HubScanRecord {
   scan_id: string;
   artifact: { sha256: string; file_name: string; sha256_kind?: "file_content" | "repository_identity" };
-  consensus: { merged_verdict: string;per_tool?:Array<{tool:string;outcome:string;diagnostic?:string}> };
+  consensus: { merged_verdict: string;per_tool?:ScannerResult[] };
   policy_result: { verdict: string };
   findings: Array<{ severity: Severity }>;
   sbom: CycloneDxAiSbom;
@@ -60,11 +61,11 @@ export interface HubScanRecord {
     bytes_range_read: number;
     expected_weight_files: number;
     scanned_weight_files: Array<HubScannedFileSummary & { checksum_status?: string }>;
-    skipped_weight_files: Array<{ path: string; reason: string }>;
+    skipped_weight_files: HubSkippedFile[];
     expected_non_weight_files: number;
     scanned_non_weight_files: Array<HubScannedFileSummary & { checksum_status?: string }>;
-    skipped_non_weight_files: Array<{ path: string; reason: string }>;
-    skipped_files: Array<{ path: string; reason: string }>;
+    skipped_non_weight_files: HubSkippedFile[];
+    skipped_files: HubSkippedFile[];
     truncated: boolean;
     weight_coverage_complete: boolean;
     weight_content_coverage_complete?:boolean;
@@ -795,10 +796,15 @@ export interface HubScannedFileSummary {
   findings_count: number;
   coverage_class: string;
   bytes_inspected?:number;
+  bytes_read?:number;
+  scanner_results?:ScannerResult[];
+  payload_selection?:string;
   range_requests?:number;
   payload_analysis?:unknown;
   integrity_status?:string;
 }
+
+interface HubSkippedFile {path:string;reason:string;bytes_read?:number}
 
 export interface HubAssessmentRequest {
   hub_url: string;
@@ -955,7 +961,7 @@ export async function runUnifiedHubAssessment(
 
   const stages: HubPipelineStage[] = [];
   const scannedFiles: HubScannedFileSummary[] = [];
-  const skippedFiles: Array<{ path: string; reason: string }> = [];
+  const skippedFiles: HubSkippedFile[] = [];
   let hfCoverage: NonNullable<HubScanRecord["hf_repository_scan"]> | undefined;
   const pulledTextArtifacts: PulledTextArtifact[] = [];
   const allScanRecords: HubScanRecord[] = [];
@@ -1007,19 +1013,19 @@ export async function runUnifiedHubAssessment(
     resolvedRevision = resolved.resolved_sha;
     const strategy=selectHfScanStrategy(resolved,req);
     const payloadByteBudget={limit:strategy.budget,used:0};
+    const transferByPath=new Map((resolved.selection_file_reads??[]).map(file=>[file.path,file.bytes_read]));
+    const recordFileTransfer=(filePath:string,bytes:number)=>transferByPath.set(filePath,(transferByPath.get(filePath)??0)+bytes);
     let weightBytesRead=0,plannedPayloadBytes=strategy.plannedBytes;
     let automaticPayloadDeadline:AbortSignal|undefined;
     const safeTensorHeaderSamples:number[]=[];
     const safeTensorHeaderInventories=new Map<string,TensorNameInventory>();
-    const weightFiles = resolved.selection_plan.selected.filter(
-      (f) => f.priority === "critical_weight" && !/\.index\.json$/i.test(f.path),
-    );
+    const weightFiles = resolved.selection_plan.selected.filter(isHfWeightFile);
     weightFiles.sort((a,b)=>Number(b.path.toLowerCase().endsWith(".onnx"))-Number(a.path.toLowerCase().endsWith(".onnx"))||a.path.localeCompare(b.path));
     const externalTensorsByPath=new Map<string,OnnxExternalTensor[]>();
     const externalLinks:NonNullable<HubScanRecord["hf_repository_scan"]>["onnx_external_data"]=[];
     const repositoryFiles=new Map([...resolved.selection_plan.selected,...resolved.selection_plan.skipped].map(file=>[file.path,file]));
     const nonWeightFiles = resolved.selection_plan.selected.filter(
-      (f) => f.priority === "custom_code" || f.priority === "config_manifest",
+      (f) => !isHfWeightFile(f),
     );
 
     const selectedWeightPaths = new Set(weightFiles.map((file) => file.path));
@@ -1063,6 +1069,7 @@ export async function runUnifiedHubAssessment(
       const safeTensorProbeBytes=adaptiveHeader&&sortedSamples.length>=4?Math.min(2*1024**2,Math.ceil(typicalHeader/probeGranularity)*probeGranularity):undefined;
       const fileByteBudget={used:0,limit:HUB_STATIC_WEIGHT_BYTES};
       const extraPayloadBudget=fullPayload||verifyPayload?payloadByteBudget:undefined;
+      const payloadStart=extraPayloadBudget?.used??0;
       if(strategy.auto&&fullPayload&&!automaticPayloadDeadline)automaticPayloadDeadline=AbortSignal.timeout(30*60_000);
       try {
       req.signal?.throwIfAborted();
@@ -1091,7 +1098,7 @@ export async function runUnifiedHubAssessment(
               safeTensorProbeBytes,
               onValidatedSafeTensorNames:(names,inventory)=>safeTensorHeaderInventories.set(file.path,{...inventory,names:new Set(names)}),
               verifyFullPayload: verifyPayload,
-              inspectFullPayload: fullPayload||(/\.onnx$/i.test(file.path)&&file.size<=maxArtifactBytes),
+              inspectFullPayload: fullPayload||(!strategy.auto&&/\.onnx$/i.test(file.path)&&file.size<=maxArtifactBytes),
               signal:req.signal,
               onPayloadProgress:bytes=>req.onProgress?.({file:file.path,bytes_received:bytes,total_bytes:file.size||0}),
             },
@@ -1198,7 +1205,10 @@ export async function runUnifiedHubAssessment(
           reason: err instanceof Error ? scrubSecrets(err.message) : "weight pull failed",
         });
       }
-      }finally{weightBytesRead+=fileByteBudget.used;}
+      }finally{
+        weightBytesRead+=fileByteBudget.used;
+        recordFileTransfer(file.path,fileByteBudget.used+(extraPayloadBudget?extraPayloadBudget.used-payloadStart:0));
+      }
     };
 
     req.onStage?.("reading_configuration_and_code");
@@ -1233,7 +1243,10 @@ export async function runUnifiedHubAssessment(
           path: file.path,
           reason: err instanceof Error ? scrubSecrets(err.message) : "config/code pull failed",
         });
-      }finally{repoByteBudget.used+=configBudget.used-reservation;}
+      }finally{
+        repoByteBudget.used+=configBudget.used-reservation;
+        recordFileTransfer(file.path,configBudget.used);
+      }
     };
     const configFiles=nonWeightFiles.slice(0,nonWeightScanCap);
     await forEachBounded(configFiles,4,pullConfig);
@@ -1303,6 +1316,15 @@ export async function runUnifiedHubAssessment(
     });
     const scannedById=new Map(scannedFiles.map(file=>[file.scan_id,file]));
     const recordsById=new Map(allScanRecords.map(record=>[record.scan_id,record]));
+    for(const file of scannedFiles){
+      file.bytes_read=transferByPath.get(file.path);
+      if(strategy.payloadPaths.has(file.path))file.payload_selection=strategy.auto?"Selected within the automatic supplemental budget":"Supplemental payload inspection requested";
+      else if(/\.(safetensors|onnx|gguf)$/i.test(file.path)||externalTensorsByPath.has(file.path)){
+        const streamed=(file.payload_analysis as {bytes_read?:number}|undefined)?.bytes_read??0;
+        file.payload_selection=streamed>0?"Payload read during format-aware inspection":strategy.auto?"Full payload not selected within the automatic budget":"Supplemental payload inspection not requested";
+      }
+    }
+    for(const file of skippedFiles)file.bytes_read=transferByPath.get(file.path)??0;
     const toolExecutionGaps=allScanRecords.flatMap(record=>(record.consensus.per_tool||[]).filter(tool=>["error","tool_unavailable"].includes(tool.outcome)).map(tool=>({path:scannedById.get(record.scan_id)?.path||record.artifact.file_name,tool:tool.tool,outcome:tool.outcome,diagnostic:scrubSecrets(tool.diagnostic||"No diagnostic returned")})));
     const pullAndScanMs = Math.round((performance.now() - tPull) * 10) / 10;
     const scanOnlyMs = Math.round((performance.now() - tScan) * 10) / 10;
@@ -1684,6 +1706,10 @@ export async function runUnifiedHubAssessment(
       "No security-relevant artifacts could be pulled and scanned from the supplied hub link.",
       422,
     );
+  }
+  const scannersById=new Map(allScanRecords.map(record=>[record.scan_id,record.consensus.per_tool]));
+  for(const file of scannedFiles){
+    file.scanner_results=scannersById.get(file.scan_id)?.map(({tool,outcome,execution})=>({tool,outcome,execution}));
   }
 
   // Pick primary scan (prefer worst verdict / highest findings, fallback to first)

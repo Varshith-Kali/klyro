@@ -54,6 +54,7 @@ export interface PerToolVerdict {
   tool: string;
   tool_version: string;
   outcome: ToolScanOutcome;
+  execution?: import("../../shared/scanner-execution").ScannerExecution;
   finding_count: number;
   duration_ms: number;
   command_hash: string;
@@ -208,13 +209,16 @@ export interface ScanDetail {
       payload_analysis?:PayloadAnalysis;
       integrity_status?:string;
       bytes_inspected?: number;
+      bytes_read?: number;
+      scanner_results?: import("../../shared/scanner-execution").ScannerResult[];
+      payload_selection?: string;
       range_requests?:number;
       bytes_skipped?: number;
       verdict?: ToolScanOutcome;
       policy_verdict?: PolicyVerdict;
       findings_count?: number;
     }>;
-    skipped_weight_files: Array<{ path: string; reason: string }>;
+    skipped_weight_files: Array<{ path: string; reason: string; bytes_read?: number }>;
     expected_non_weight_files?: number;
     scanned_non_weight_files?: Array<{
       path: string;
@@ -226,13 +230,16 @@ export interface ScanDetail {
       payload_analysis?:PayloadAnalysis;
       integrity_status?:string;
       bytes_inspected?: number;
+      bytes_read?: number;
+      scanner_results?: import("../../shared/scanner-execution").ScannerResult[];
+      payload_selection?: string;
       bytes_skipped?: number;
       verdict?: ToolScanOutcome;
       policy_verdict?: PolicyVerdict;
       findings_count?: number;
     }>;
-    skipped_non_weight_files?: Array<{ path: string; reason: string }>;
-    skipped_files?: Array<{ path: string; reason: string }>;
+    skipped_non_weight_files?: Array<{ path: string; reason: string; bytes_read?: number }>;
+    skipped_files?: Array<{ path: string; reason: string; bytes_read?: number }>;
     truncated: boolean;
     weight_coverage_complete: boolean;
     weight_content_coverage_complete?:boolean;
@@ -298,10 +305,14 @@ export interface HubAssessmentResult {
       policy_verdict: string;
       findings_count: number;
       coverage_class: string;
+      bytes_inspected?: number;
+      bytes_read?: number;
+      scanner_results?: import("../../shared/scanner-execution").ScannerResult[];
+      payload_selection?: string;
       payload_analysis?:PayloadAnalysis;
       integrity_status?:string;
     }>;
-    skipped_files: Array<{ path: string; reason: string }>;
+    skipped_files: Array<{ path: string; reason: string; bytes_read?: number }>;
     evidence_record_hash: string;
   };
   aisbom: {

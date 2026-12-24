@@ -917,6 +917,7 @@ export interface ResolvedHfRepo {
   gated: boolean | string;
   private_repo: boolean;
   selection_plan: HfFileSelectionPlan;
+  selection_file_reads?: Array<{path:string;bytes_read:number}>;
   from_cache: boolean;
 }
 
@@ -934,7 +935,7 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
   if (opts.offlineMode) {
     if (cacheMetaPath && fs.existsSync(cacheMetaPath)) {
       const cached = JSON.parse(fs.readFileSync(cacheMetaPath, "utf8")) as ResolvedHfRepo;
-      return { ...cached, resolved_sha:verifiedRevision(parsed.revision,cached.resolved_sha), from_cache: true };
+      return { ...cached, resolved_sha:verifiedRevision(parsed.revision,cached.resolved_sha), selection_file_reads:[], from_cache: true };
     }
     throw new HfResolverError("offline_cache_miss", `Offline mode enabled and no cached metadata for ${parsed.repo_id}@${parsed.revision}.`);
   }
@@ -993,12 +994,16 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
   // Fetch config.json if present to resolve auto_map custom Python files
   let configJson: Record<string, unknown> | null = null;
   let configResolutionWarning:string|null=null;
+  const selectionFileReads:NonNullable<ResolvedHfRepo["selection_file_reads"]>=[];
   const configEntry = entries.find((e) => e.path === "config.json" && inspectRepoPathSafety(e).safe);
   if (configEntry && Number.isSafeInteger(configEntry.size) && Number(configEntry.size) > 0) {
+    const budget=opts.byteBudget??{limit:1024*1024,used:0};
+    const before=budget.used;
     try {
       const lfsSha = configEntry.lfs?.oid?.replace(/^sha256:/, "").match(/^[a-f0-9]{64}$/i)?.[0];
       const cfg = await readHfFileRange(parsed, resolvedSha, "config.json", Number(configEntry.size), {
         ...opts,
+        byteBudget: budget,
         maxBytes: 1024 * 1024,
         expectedSha256: lfsSha,
       });
@@ -1006,6 +1011,8 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
     } catch {
       configJson = null;
       configResolutionWarning="auto_map_not_resolved: root config could not be verified or parsed; declared runtime references may be incomplete";
+    } finally {
+      selectionFileReads.push({path:configEntry.path,bytes_read:budget.used-before});
     }
   }
 
@@ -1025,6 +1032,7 @@ export async function resolveHfRepository(refInput: string, opts: HfClientOption
     gated: meta.gated ?? false,
     private_repo: Boolean(meta.private),
     selection_plan: selectionPlan,
+    selection_file_reads: selectionFileReads,
     from_cache: false,
   };
 

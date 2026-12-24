@@ -3,6 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import assert from "node:assert/strict";
 import {chromium} from "../.tools/ui-qa/node_modules/playwright/index.mjs";
+import {scannerAgreement,scannerVerdictCount} from "../shared/scanner-execution.ts";
 const base=process.env.TEST_INSTANCE_URL,dir=process.env.EVIDENCE_RUN_DIR;
 if(!base||!/^http:\/\/127\.0\.0\.1:\d+$/.test(base)||!dir)throw Error("Use the isolated test harness");
 const summaries=process.argv.slice(2).map(file=>JSON.parse(fs.readFileSync(file,"utf8")));
@@ -21,6 +22,23 @@ try{
   const savedResponse=await fetch(base+"/api/scans/"+summary.scan_id,{headers:{Authorization:"Bearer "+process.env.TEST_INSTANCE_TOKEN}});assert(savedResponse.ok);
   const saved=await savedResponse.json(),scope=saved.hf_repository_scan?.security_scope;
   if(scope){const staticCoverage=await page.getByLabel("Static security inspection scope",{exact:true}).innerText();assert(staticCoverage.includes(`${scope.inspected_files} / ${scope.selected_files}`));}
+  if(summary.payload_analysis_summary?.automatic){
+   for(const file of [...saved.hf_repository_scan.scanned_weight_files,...saved.hf_repository_scan.scanned_non_weight_files]){
+    const row=page.locator("[data-inspected-file]").filter({has:page.getByText(file.path,{exact:true})});
+    assert.match(await row.locator("[data-file-bytes]").innerText(),new RegExp(file.bytes_read.toLocaleString("en-US")+" B"));
+    const scannerText=await row.locator("[data-file-scanners]").innerText();
+    for(const engine of file.scanner_results)assert(scannerText.includes(engine.tool+":"));
+   }
+   for(const file of saved.hf_repository_scan.skipped_files){
+    const row=page.locator("[data-skipped-file]").filter({has:page.getByText(file.path,{exact:true})});
+    assert((await row.innerText()).includes(file.reason));
+   }
+   await page.getByRole("tab",{name:"Technical evidence",exact:true}).click();
+   const scanners=saved.consensus.per_tool;
+   const text=`${scannerVerdictCount(scanners)} of ${scanners.length} engines returned a verdict · ${scannerAgreement(scanners,saved.consensus.tools_agreed)}`;
+   await page.getByText(text,{exact:true}).waitFor();
+   await page.getByRole("tab",{name:/^Files & coverage/}).click();
+  }
 
   if(summary.artifacts.some(artifact=>artifact.path.endsWith(".onnx_data"))){const external=page.getByLabel("ONNX external tensor coverage",{exact:true});await external.waitFor();await external.locator("summary").click();assert(!await external.innerText().then(text=>text.includes("NOT_INSPECTED")));}
   for(const artifact of summary.artifacts.filter(artifact=>artifact.payload_analysis?.nodes_inspected!==undefined))assert(await page.getByText(new RegExp(`ONNX:.*${artifact.payload_analysis.nodes_inspected} nodes`)).count()>0,"ONNX graph counters missing from UI");
