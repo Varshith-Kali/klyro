@@ -107,6 +107,21 @@ try{
   await page.goto(base);
   const button=name=>page.getByRole('button',{name,exact:true});
   const tab=name=>page.getByRole('tab',{name,exact:true}).click();
+  async function guardrailAction(name,endpoint){
+    for(let attempt=0;attempt<2;attempt++){
+      const responsePromise=page.waitForResponse(response=>new URL(response.url()).pathname===endpoint);
+      await button(name).click();
+      const response=await responsePromise;
+      if(response.status()!==429||attempt>0){
+        assert(response.ok(),`Guardrail UI action returned HTTP ${response.status()}`);
+        return response.json();
+      }
+      const retryAfter=Number(response.headers()['retry-after']);
+      assert(Number.isFinite(retryAfter)&&retryAfter>0&&retryAfter<=60);
+      report.guardrailRateLimitWaits=(report.guardrailRateLimitWaits??0)+1;
+      await new Promise(resolve=>setTimeout(resolve,(retryAfter+1)*1000));
+    }
+  }
   await button('Sign In').click();
   await page.locator('form input[type=text]').fill(username);
   await page.locator('form input[type=password]').fill(password);
@@ -165,14 +180,16 @@ try{
     clockStage='shadow-activity';
     await tab('Guardrails');
     await tab('Activity');
-    await button('Load event log').click();
-    await page.getByText('Snapshot '+expected.hash,{exact:true}).waitFor();
-    const events=await api('/api/guardrails/events');
+    const events=await guardrailAction('Load event log','/api/guardrails/events');
     const observed=events.find(item=>item.model===model&&item.decision.snapshotHash===expected.hash&&item.direction==='input');
     assert(observed?.decision.action==='allow'&&observed.decision.reasons.some(reason=>reason.action==='block'&&reason.mode==='shadow'));
+    const rendered=page.getByRole('listitem').filter({hasText:'Snapshot '+expected.hash})
+      .filter({hasText:model+' · input'}).filter({hasText:'Shadow would block'});
+    await rendered.waitFor();
     check.shadow={snapshotHash:expected.hash,actual:'allow',predicted:'block'};
     check.enforcementGated=true;
-    await button('Disable all guardrails').click();
+    clockStage='shadow-disable';
+    await guardrailAction('Disable all guardrails','/api/guardrails/disable-all');
     await page.getByText('All workspace guardrails disabled.',{exact:true}).waitFor();
     assert.equal((await api('/api/guardrails/snapshot',{target:OPENROUTER_ENDPOINT,model})).config.versions.length,0);
     check.disabledConfirmed=true;
