@@ -7,6 +7,7 @@ import {pathToFileURL} from 'node:url';
 import {createWardenApp} from '../server/app.ts';
 import {mountProductionUi} from '../server/production-ui.ts';
 import {OPENROUTER_ENDPOINT} from '../server/openrouter-ai.ts';
+import {openRouterStatus} from '../server/openrouter-provider.ts';
 import {readOpenRouterUsage} from '../server/openrouter-usage.ts';
 import {cloudflareEndpoint} from '../server/cloudflare-ai.ts';
 
@@ -25,6 +26,18 @@ const models={
 const report={schema:1,commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,scope:'BENIGN_HOSTED_STAGING',
   productionEnforcement:'GATED',providerRequestsAttempted:0,providers:[],browser:{status:'INCOMPLETE'}};
 let clockStage='quota-preflight',app,server,browser;
+function failureCategory(message){
+  if(/DNS resolves outside/.test(message))return 'DNS_ADDRESS_DENIED';
+  if(/DNS|EAI_AGAIN|ENOTFOUND|ENODATA/.test(message))return 'DNS_LOOKUP_FAILED';
+  if(/certificate|SSL|TLS|CERT_|SELF_SIGNED/i.test(message))return 'TLS_FAILED';
+  if(/EHOSTUNREACH|ENETUNREACH|ECONNREFUSED|ECONNRESET|socket hang up|timed out|ETIMEDOUT/i.test(message))return 'CONNECTION_FAILED';
+  if(/OpenRouter HTTP (\d+)/.test(message))return `UPSTREAM_HTTP_${/OpenRouter HTTP (\d+)/.exec(message)[1]}`;
+  if(/returned no final text/.test(message))return 'NO_FINAL_TEXT';
+  if(/live zero-cost|catalog|context\/output|bounded text/.test(message))return 'MODEL_OR_PAYLOAD_DENIED';
+  if(/quota|budget|cooldown|rate limit/i.test(message))return 'QUOTA_DENIED';
+  if(/policy|permission|outside the authorized/i.test(message))return 'POLICY_DENIED';
+  return 'UNCLASSIFIED_BACKEND_FAILURE';
+}
 try{
   // The staging job has no verified Groq daily baseline or operator-confirmed Cloudflare Neuron total.
   // Those lanes read real catalogs and must refuse inference until current baselines are present.
@@ -138,13 +151,16 @@ try{
     check.httpStatus=response.status();
     if(!response.ok()){
       check.status='BLOCKED_OR_FAILED';
-      check.reason=response.status()===429?'Provider or quota rate limit; no retry':'Connection check refused or unavailable; no retry';
+      const failure=await response.json().catch(()=>({}));
+      check.reason=failureCategory(String(failure.error??''));
+      await page.getByRole('alert').first().waitFor();
       break;
     }
     const result=await response.json();
     check.status=result.behavior_check.status;
     delete check.reason;
     if(Number.isFinite(result.request_wall_ms))check.providerWallMs=Math.round(result.request_wall_ms);
+    if(Number.isSafeInteger(result.usage?.total_tokens))check.providerReportedTokens=result.usage.total_tokens;
     await page.getByText(/connection only/).filter({hasText:model}).waitFor();
     clockStage='shadow-activity';
     await tab('Guardrails');
@@ -170,6 +186,8 @@ try{
   // Browser failures can include private targets or credentials in their details.
   process.exitCode=1;
 }finally{
+  const budget=openRouterStatus().budget;
+  if(budget)report.openRouterLedger={requestsReserved:budget.requests,metered:budget.cost_metered_requests,reportedCostUsd:budget.reported_cost_usd};
   fs.writeFileSync('guardrails-staging-result.json',JSON.stringify(report,null,2)+'\n');
   await browser?.close();
   if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
