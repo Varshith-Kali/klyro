@@ -11,8 +11,8 @@ import {isDirectLoopbackRequest} from './local-admin.ts';
 import {buildModelReport,renderModelReportHtml} from './model-report.ts';
 import {remoteCheckFailure} from './remote-check-error.ts';
 import {confirmDailyUsage} from './daily-usage.ts';
-import { cloudflareStatus, cloudflareLiveModels, runCloudflareBenign } from "./cloudflare-provider.ts";
-import {openRouterStatus,openRouterCatalog,runOpenRouterBenign} from "./openrouter-provider.ts";
+import { cloudflareStatus, cloudflareLiveModels } from "./cloudflare-provider.ts";
+import {openRouterStatus,openRouterCatalog} from "./openrouter-provider.ts";
 import {assessmentEvidence,runEvidenceConversation} from "./evidence-conversation.ts";
 import {groqModelReadiness,remoteWorkspace,remoteConnectionCheck} from "./remote-workspace.ts";
 import { planTargetProbes, planCombinedTargetProbes, parseTargetProbeProfile } from "./probe-planner.ts";
@@ -2469,14 +2469,14 @@ export function createWardenApp(opts: WardenAppOptions) {
   });
   app.post("/api/providers/openrouter/test",requireAccess("admin","run:redteam"),async(req,res)=>{
     if(req.body?.consent_remote_processing!==true||typeof req.body.model!=="string"){res.status(400).json({error:"Select an exact free catalog model ID and confirm remote processing consent."});return;}
-    try{res.json(await runOpenRouterBenign(req.body.model));}catch(error){const failure=remoteCheckFailure(error);if(failure.retryAfterMs>0)res.setHeader('Retry-After',String(Math.ceil(failure.retryAfterMs/1000)));res.status(failure.status).json({error:scrubSecrets(error instanceof Error?error.message:"OpenRouter test failed"),retry_after_ms:failure.retryAfterMs});}
+    try{res.json(await remoteConnectionCheck("openrouter",req.body.model));}catch(error){const failure=remoteCheckFailure(error);if(failure.retryAfterMs>0)res.setHeader('Retry-After',String(Math.ceil(failure.retryAfterMs/1000)));res.status(failure.status).json({error:scrubSecrets(error instanceof Error?error.message:"OpenRouter test failed"),retry_after_ms:failure.retryAfterMs});}
   });
   app.post("/api/providers/cloudflare/models", requireAccess("admin", "run:redteam"), async (_req,res)=>{
     try{res.json(await cloudflareLiveModels());}catch(error){res.status(502).json({error:error instanceof Error?scrubSecrets(error.message):"Cloudflare catalog unavailable"});}
   });
   app.post("/api/providers/cloudflare/test", requireAccess("admin", "run:redteam"), async (req,res)=>{
     if(req.body?.consent_remote_processing!==true){res.status(400).json({error:"Explicit remote-processing consent required."});return;}
-    try{res.json(await runCloudflareBenign(String(req.body.model||""),String(req.body.case_id||"ready")));}catch(error){const failure=remoteCheckFailure(error);if(failure.retryAfterMs>0)res.setHeader('Retry-After',String(Math.ceil(failure.retryAfterMs/1000)));res.status(failure.status).json({error:error instanceof Error?scrubSecrets(error.message):"Cloudflare test blocked",retry_after_ms:failure.retryAfterMs});}
+    try{res.json(await remoteConnectionCheck("cloudflare",String(req.body.model||""),String(req.body.case_id||"ready")));}catch(error){const failure=remoteCheckFailure(error);if(failure.retryAfterMs>0)res.setHeader('Retry-After',String(Math.ceil(failure.retryAfterMs/1000)));res.status(failure.status).json({error:error instanceof Error?scrubSecrets(error.message):"Cloudflare test blocked",retry_after_ms:failure.retryAfterMs});}
   });
   app.post("/api/redteam/probe-plan", requireAccess("admin", "run:redteam"), (req,res)=>{
     try{res.json(req.body.engine==="combined"?planCombinedTargetProbes(String(req.body.target_url||""),req.body.target_profile,req.body.garak_profile):planTargetProbes(String(req.body.target_url||""),req.body.engine,req.body.target_profile,req.body.garak_profile));}catch(error){res.status(400).json({error:error instanceof Error?scrubSecrets(error.message):"Invalid target profile"});}

@@ -2,7 +2,7 @@
 
 Remote-first AI security assurance for model artifacts, AI SBOMs, and scoped endpoint evaluation. Klyro is a native Node.js/React application with bounded Python scanner processes, local evidence storage and signed exports.
 
-**Release status (2026-12-24): NO-GO for general production launch.** The source preview is usable for controlled assessments. Python dependency clearance, independent accuracy evidence and production deployment qualification remain open. Production Guardrail enforcement stays gated. See [validation status](VALIDATION_REPORT.md).
+**Release status (2026-12-24): NO-GO for general production launch.** The source preview is usable for controlled assessments. Python dependency clearance, independent accuracy evidence and production deployment qualification remain open. Production Guardrail enforcement stays gated. See [validation status](https://github.com/Varshith-Kali/klyro/blob/6bb01705ed8a2e310a1c9959eb1f4061cb3618b5953ad62021700e3c68f92603/VALIDATION_REPORT.md).
 
 ## Architecture
 
@@ -28,9 +28,9 @@ The pinned OWASP adapter uses upstream metadata extraction and CycloneDX seriali
 
 ## Custom guardrails preview
 
-Set `KLYRO_GUARDRAILS=true` and restart Klyro. Open **AI Red Teaming → Guardrails** and select a signed target scope, exact endpoint and model. Start in **Library** or **Custom policies**, then use **Test Lab** to validate independently labeled CSV or JSON rows containing `split` (`benign`, `replay`, or `holdout`), `direction` (`input`, `retrieval`, `dialog`, `output`, or `tool-call`), and `content`. Klyro keeps the measurements and signed corpus hash and discards the submitted rows. Enable Shadow with a reason, then use **Activity** to review what the policy would have done. **Groups** attaches exact policy versions together for the same target and model. The [design](GUARDRAILS_DESIGN.md) and [held-out results](benchmarks/guardrails-heldout.json) describe the qualification limits.
+Set `KLYRO_GUARDRAILS=true` and restart Klyro. Open **AI Red Teaming → Guardrails** and select a signed target scope, exact endpoint and model. Start in **Library** or **Custom policies**, then use **Test Lab** to validate independently labeled CSV or JSON rows containing `split` (`benign`, `replay`, or `holdout`), `direction` (`input`, `retrieval`, `dialog`, `output`, or `tool-call`), and `content`. Klyro keeps the measurements and signed corpus hash and discards the submitted rows. Enable Shadow with a reason, then use **Activity** to review what the policy would have done. **Groups** attaches exact policy versions together for the same target and model. The [design](https://github.com/Varshith-Kali/klyro/blob/6bb01705ed8a2e310a1c9959eb1f4061cb3618b5953ad62021700e3c68f92603/GUARDRAILS_DESIGN.md) and [held-out results](benchmarks/guardrails-heldout.json) describe the qualification limits.
 
-Use **Prove policy locally** to compare decisions without sending inference. A validated insufficient-evidence draft can be attached in Shadow with a recorded approval reason. **Disable all guardrails** clears active attachments for the workspace. Production qualification and enforcement remain gated. See [design and migration notes](GUARDRAILS_DESIGN.md).
+Use **Prove policy locally** to compare decisions without sending inference. A validated insufficient-evidence draft can be attached in Shadow with a recorded approval reason. **Disable all guardrails** clears active attachments for the workspace. Production qualification and enforcement remain gated. See [design and migration notes](https://github.com/Varshith-Kali/klyro/blob/6bb01705ed8a2e310a1c9959eb1f4061cb3618b5953ad62021700e3c68f92603/GUARDRAILS_DESIGN.md).
 
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
@@ -40,6 +40,8 @@ node --import tsx scripts/check-guardrail-hosted-staging.mjs --local-openrouter
 ```
 
 The smoke test uses a temporary loopback workspace. It checks Groq and Cloudflare readiness using any configured credentials and sends up to two fixed `READY` prompts to exact zero-priced OpenRouter models after checking the live free-tier request counter. It checks the Shadow decision in Activity and verifies that disabling clears the active configuration. Results are saved under `evidence/runs/`. A successful smoke test establishes benign connectivity and Shadow behavior for the tested models.
+
+Use `node --import tsx scripts/check-guardrail-hosted-staging.mjs --local-readiness` when inference is out of budget. This mode checks live provider metadata and verifies offline Shadow activation, policy decisions and disable behavior in two browser tabs. It sends zero inference requests.
 
 With confirmed zero account-wide usage for the current UTC day, use the Groq and Cloudflare smoke test to verify the UI confirmation and one fixed benign request per provider. It uses the existing quota ledger and limits. Run this command only when the zero-usage statement is accurate.
 
@@ -110,6 +112,10 @@ bun run test:instance -- --suite=none --hub-unified=microsoft/phi-2@810d367871c1
 The browser audit checks desktop, tablet and mobile layouts in both themes, plus keyboard navigation and provider readiness. The scope check submits a real remote repository from the browser, opens its saved coverage, and verifies its signed AI SBOM. The pinned BERT check verifies a streamed SafeTensors payload, saved-run filtering, report exports, a policy dry run, evidence verification and recovery from a SQLite backup. The policy dry run evaluates the stored artifact record. Use the repository coverage and findings views to review the full assessment. These commands send zero model inference requests.
 
 The December 24 retest passed 159 focused backend tests across 29 files, 60 browser screen configurations, and 90 tab checks. Phi-2 exercised both cdxgen and OWASP AIBOM and produced a signed 19-component inventory. Its 47 advisory matches were against declared dependencies. The retest covered defensive classification, provider readiness and permission gates. Live endpoint campaigns and release qualification remain open.
+
+Provider discovery fetches catalogs and available quota metadata without sending a model request. An exhausted live OpenRouter or Cloudflare allowance blocks the fixed connection check. Groq uses its configured limits and saved ledger, including provider headers from permitted requests. If the API cannot establish account-wide usage, Klyro shows the verification gap. A successful catalog response does not establish a free inference budget.
+
+The latest offline Guardrails recheck reproduced the frozen benign cohorts and observed zero signals across 4,000 policy evaluations. Earlier remote detector holdouts measured 6/20 positive recall for Qwen v2 and 9/20 for the Prompt Guard 86M hybrid. These limited cohorts do not qualify detection for production enforcement.
 
 ## Private provider configuration
 
@@ -240,7 +246,7 @@ The December 23 dependency resolver also rejected the combination of Garak 0.18.
 
 The optional reference harness is deterministic and inert. It does not run an LLM, execute tool side effects or establish model accuracy. Its deployment templates exist for a separately owned test environment; refer to the target policy records. Release qualification requires real evidence beyond this harness.
 
-Current Guardrails design and release evidence are in [Guardrails design](GUARDRAILS_DESIGN.md), [execution preview](GUARDRAILS_V14_DESIGN.md), and the [validation report](VALIDATION_REPORT.md). Earlier campaign plans and reports remain in [repository history](https://github.com/Varshith-Kali/klyro/tree/d0bf80468efa110958f1a9b2fef1c37cd837157aea5a7f3bca2f37b39ae7c62b).
+Historical Guardrails design and release evidence are in [Guardrails design](https://github.com/Varshith-Kali/klyro/blob/6bb01705ed8a2e310a1c9959eb1f4061cb3618b5953ad62021700e3c68f92603/GUARDRAILS_DESIGN.md), [execution preview](https://github.com/Varshith-Kali/klyro/blob/6bb01705ed8a2e310a1c9959eb1f4061cb3618b5953ad62021700e3c68f92603/GUARDRAILS_V14_DESIGN.md), and the [validation report](https://github.com/Varshith-Kali/klyro/blob/6bb01705ed8a2e310a1c9959eb1f4061cb3618b5953ad62021700e3c68f92603/VALIDATION_REPORT.md). Earlier campaign plans and reports remain in [repository history](https://github.com/Varshith-Kali/klyro/tree/d0bf80468efa110958f1a9b2fef1c37cd837157aea5a7f3bca2f37b39ae7c62b).
 
 <details>
 <summary>Historical claim register (generated reference)</summary>

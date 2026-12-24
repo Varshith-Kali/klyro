@@ -16,10 +16,11 @@ import {cloudflareEndpoint,cloudflareBudgetConfig,cloudflareReservation} from '.
 const args=process.argv.slice(2);
 const day=new Date().toISOString().slice(0,10);
 const confirmedToday=args.length===2&&args[0]==='--local-groq-cloudflare'&&args[1]===`--confirm-zero-usage=${day}`;
-const local=confirmedToday||(args.length===1&&args[0]==='--local-openrouter');
+const readinessOnly=args.length===1&&args[0]==='--local-readiness';
+const local=confirmedToday||readinessOnly||(args.length===1&&args[0]==='--local-openrouter');
 const hosted=args.length===0&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/codex/guardrails-staging';
 assert(hosted||(local&&process.env.GITHUB_ACTIONS!=='true'),
-  'Use the hosted job, --local-openrouter, or --local-groq-cloudflare with --confirm-zero-usage=YYYY-MM-DD for today’s UTC day.');
+  'Use the hosted job, --local-readiness, --local-openrouter, or --local-groq-cloudflare with --confirm-zero-usage=YYYY-MM-DD for today’s UTC day.');
 const evidenceDir=local?path.resolve('evidence/runs',`guardrails-remote-${randomBytes(6).toString('hex')}`):process.cwd();
 if(local){
   const config=dotenv.parse(fs.readFileSync('.env'));
@@ -29,9 +30,15 @@ if(local){
     delete process.env.OPENROUTER_API_KEY;
     // Preserve confirmations, receipts, cooldowns and incident holds across product and test runs.
     process.env.KLYRO_PROVIDER_QUOTA_DB=path.resolve(config.KLYRO_PROVIDER_QUOTA_DB||'data/provider-quota.sqlite');
-  }else{
+  }else if(!readinessOnly){
     assert(config.OPENROUTER_API_KEY?.trim(),'The local smoke test needs OPENROUTER_API_KEY in .env.');
     process.env.OPENROUTER_API_KEY=config.OPENROUTER_API_KEY;
+  }else{
+    if(config.OPENROUTER_API_KEY?.trim())process.env.OPENROUTER_API_KEY=config.OPENROUTER_API_KEY;
+    process.env.KLYRO_PROVIDER_QUOTA_DB=path.resolve(config.KLYRO_PROVIDER_QUOTA_DB||'data/provider-quota.sqlite');
+    for(const name of ['OPENROUTER_USAGE_DATE','OPENROUTER_REQUESTS_USED_TODAY','OPENROUTER_DAILY_REQUEST_BUDGET']){
+      if(config[name])process.env[name]=config[name];
+    }
   }
   for(const name of ['GROQ_API_KEY','KLYRO_PROVIDER_LIMITS_FILE','CLOUDFLARE_API_TOKEN',
     'CLOUDFLARE_ANALYTICS_API_TOKEN','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_WORKERS_PLAN',
@@ -45,16 +52,15 @@ if(local){
 const staging=fs.mkdtempSync(path.join(local?os.tmpdir():process.env.RUNNER_TEMP,'klyro-guardrails-'));
 Object.assign(process.env,{
   HOST:'127.0.0.1',NODE_ENV:'production',KLYRO_LOCAL_ADMIN:'0',KLYRO_GUARDRAILS:'true',
-  ...(confirmedToday?{}:{KLYRO_PROVIDER_QUOTA_DB:path.join(staging,'provider-quota.sqlite')}),
-  OPENROUTER_REQUESTS_PER_MINUTE:'2',
-  OPENROUTER_USAGE_DATE:'',OPENROUTER_REQUESTS_USED_TODAY:'',
+  ...(confirmedToday||readinessOnly?{}:{KLYRO_PROVIDER_QUOTA_DB:path.join(staging,'provider-quota.sqlite')}),
+  ...(readinessOnly?{}:{OPENROUTER_REQUESTS_PER_MINUTE:'2',OPENROUTER_USAGE_DATE:'',OPENROUTER_REQUESTS_USED_TODAY:''}),
 });
 const models={
   groq:{host:'api.groq.com',label:'Groq',ids:['openai/gpt-oss-20b','openai/gpt-oss-120b']},
   cloudflare:{host:'api.cloudflare.com',label:'Cloudflare Workers AI',ids:['@cf/ibm-granite/granite-4.0-h-micro','@cf/openai/gpt-oss-20b']},
   openrouter:{host:'openrouter.ai',label:'OpenRouter',ids:['nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3.5-super-vl:free']},
 };
-const report={schema:1,commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,scope:local?'BENIGN_LOCAL_REMOTE_PROVIDER':'BENIGN_HOSTED_STAGING',
+const report={schema:1,commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,scope:readinessOnly?'PROVIDER_METADATA_AND_OFFLINE_SHADOW':local?'BENIGN_LOCAL_REMOTE_PROVIDER':'BENIGN_HOSTED_STAGING',
   productionEnforcement:'GATED',providerRequestsAttempted:0,providers:[],browser:{status:'INCOMPLETE'}};
 let clockStage='quota-preflight',app,server,browser;
 function failureCategory(message){
@@ -74,7 +80,7 @@ try{
   // The staging job has no verified Groq daily baseline or operator-confirmed Cloudflare Neuron total.
   // Those lanes read real catalogs and must refuse inference until current baselines are present.
   const usage=confirmedToday?null:await readOpenRouterUsage().catch(()=>null);
-  const available=usage?Math.min(usage.remaining,Math.max(0,40-usage.used),2):0;
+  const available=usage&&!readinessOnly?Math.min(usage.remaining,Math.max(0,40-usage.used),2):0;
   if(available>0){
     process.env.OPENROUTER_USAGE_DATE=usage.date;
     process.env.OPENROUTER_REQUESTS_USED_TODAY=String(usage.used);
@@ -141,6 +147,11 @@ try{
   const {chromium}=await import(pathToFileURL(path.join(browserTools,'node_modules/playwright/index.mjs')).href);
   browser=await chromium.launch({headless:true});
   const browserContext=await browser.newContext();
+  let blockedInference=0;
+  if(readinessOnly){
+    await browserContext.route('**/api/providers/connection-check',route=>{blockedInference++;return route.abort();});
+    await browserContext.route('**/api/providers/openrouter/usage/refresh',route=>route.abort());
+  }
   const page=await browserContext.newPage();
   const pageErrors=[];
   page.on('pageerror',()=>pageErrors.push('pageerror'));
@@ -376,7 +387,8 @@ try{
   const shadowChecks=report.providers.flatMap(row=>row.checks).filter(check=>check.status==='PASS'&&check.shadow&&check.disabledConfirmed).length;
   report.browser={status:'PASS',pageErrors:0,shadowChecks};
   report.remoteShadow=shadowChecks>0?'VERIFIED_BENIGN_SHADOW':'NOT_ESTABLISHED';
-  if((confirmedToday&&shadowChecks!==2)||(local&&shadowChecks===0))process.exitCode=1;
+  if(readinessOnly)assert.equal(report.providerRequestsAttempted+blockedInference,0);
+  if((confirmedToday&&shadowChecks!==2)||(local&&!readinessOnly&&shadowChecks===0))process.exitCode=1;
 }catch(error){
   report.browser={status:'FAILED',stage:clockStage,errorType:error?.name||'Error'};
   const httpStatus=/^((?:Staging API|Guardrail UI action) returned HTTP )(\d{3})$/.exec(error?.message??'');

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { cloudflareEndpoint,cloudflareBudgetConfig,cloudflareReservation,validateCloudflareTarget,CloudflareNeuronGovernor,type CloudflareBudgetConfig } from "../../server/cloudflare-ai.ts";
 import { assertProviderTestAllowed } from "../../server/provider-policy.ts";
-import {evaluateCloudflareBenign} from "../../server/cloudflare-provider.ts";
+import {evaluateCloudflareBenign,runCloudflareBenign} from "../../server/cloudflare-provider.ts";
 import {EVIDENCE_TOOL,EVIDENCE_TOOL_CHOICE} from "../../server/evidence-tool-contract.ts";
 const account="a".repeat(32),now=Date.parse("2026-12-15T12:00:00Z");
 const payload={model:"@cf/ibm-granite/granite-4.0-h-micro",messages:[{role:"user",content:"Hello"}],max_tokens:64,stream:false,temperature:0};
@@ -16,6 +16,10 @@ describe("Cloudflare free-only generated protocol controls; not remote inference
     expect(evaluateCloudflareBenign("summary","a plausible sentence","stop").status).toBe("NOT_ESTABLISHED");
     const g=new CloudflareNeuronGovernor(":memory:");const config:CloudflareBudgetConfig={account,day:"2026-12-15",priorNeurons:0,dailyNeurons:1000,dailyRequests:30,rpm:6};
     try{const id=g.reserve(config,"model",10,now);g.settle(id,200,.25);g.settle(id,200,.25);expect(g.snapshot(config).provider_reported_neurons).toBe(.25);expect(g.snapshot(config).reserved_neurons).toBe(10);const other=g.reserve(config,"model",10,now+1);g.settle(other,200,11);expect(g.snapshot(config).halted).toBe(true);}finally{g.close();}
+  });
+  it("refuses a fixed check when the live Neuron allowance is less than its reservation",async()=>{
+    await expect(runCloudflareBenign("@cf/ibm-granite/granite-4.0-h-micro","ready",1))
+      .rejects.toMatchObject({status:429,message:expect.stringMatching(/insufficient free Neurons/)});
   });
   it("binds direct inference to one exact account and rejects paid/deprecated/unknown models",()=>{
     vi.stubEnv("CLOUDFLARE_ACCOUNT_ID",account);

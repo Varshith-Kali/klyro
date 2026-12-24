@@ -5,7 +5,7 @@ import {cloudflareStatus,cloudflareLiveModels,runCloudflareBenign} from "./cloud
 import {readProviderLimits,ProviderQuotaGovernor} from "./provider-quota.ts";
 import path from "node:path";
 import {providerPolicyFor} from "./provider-policy.ts";
-import {providerFailure} from './remote-check-error.ts';
+import {providerFailure,RemoteCheckError} from './remote-check-error.ts';
 import {readOpenRouterUsage} from './openrouter-usage.ts';
 import {readCloudflareUsage} from './cloudflare-usage.ts';
 type UsageTelemetry={source:string;date?:string;used?:number;limit?:number;remaining?:number;unit?:string;detail:string};
@@ -36,6 +36,8 @@ export async function remoteWorkspace(){
         base.models=catalog.value.models.map(model=>({id:model.id,name:model.name}));
         base.ready=base.configured&&!base.error&&Boolean(status.budget&&!status.budget.halted&&status.budget.remaining_requests>0&&status.budget.blocked_until<=Date.now());
         if(base.usage?.source==='PROVIDER_COUNTER'&&base.usage.remaining===0){base.ready=false;base.error='Live provider daily request allowance exhausted.';}
+        else if(status.budget&&base.usage?.source==='PROVIDER_COUNTER'&&typeof base.usage.used==='number'&&base.usage.used>=status.budget.request_cap){base.ready=false;base.error='Live OpenRouter usage has reached Klyro’s daily request cap.';}
+        else if(base.ready&&base.usage?.source!=='PROVIDER_COUNTER'){base.ready=false;base.error='Live OpenRouter quota unavailable. Refresh providers before sending inference.';}
       }else if(provider==="cloudflare"){
         const status=cloudflareStatus();base.configured=status.credentials_configured&&status.account_configured;base.error=status.error;base.budget=status.budget;
         if(base.configured){
@@ -46,6 +48,7 @@ export async function remoteWorkspace(){
         }
         const budget=status.budget as {halted:boolean;requests:number;request_cap:number;remaining_neurons:number}|null;
         base.ready=base.configured&&!base.error&&Boolean(budget&&!budget.halted&&budget.requests<budget.request_cap&&budget.remaining_neurons>0);
+        if(base.usage?.source==='PROVIDER_ANALYTICS'&&base.usage.remaining===0){base.ready=false;base.error='Cloudflare analytics reports the daily Neuron allowance exhausted.';}
       }else{
         base.configured=Boolean(process.env.GROQ_API_KEY?.trim());
         base.usage={source:'UNAVAILABLE',detail:'Groq Free exposes request/day and token/minute headers after inference. Account-wide token/day usage is not available through the free metadata API.'};
@@ -74,9 +77,20 @@ export async function remoteWorkspace(){
   }));
   return {checked_at:new Date().toISOString(),inference_dispatched:false,providers:rows,limitations:["Catalog membership is not guaranteed capacity or adversarial authorization","Readiness does not reserve quota; the transport checks every request","Remote model APIs do not expose deployed artifact files for scanning or SBOM attestation"]};
 }
-export async function remoteConnectionCheck(provider:string,model:string){
-  if(provider==="openrouter")return runOpenRouterBenign(model);
-  if(provider==="cloudflare")return runCloudflareBenign(model,"ready");
+export async function remoteConnectionCheck(provider:string,model:string,cloudflareCase="ready"){
+  if(provider==="openrouter"){
+    const usage=await readOpenRouterUsage().catch(()=>null);
+    if(!usage)throw new RemoteCheckError('Live OpenRouter quota unavailable. Refresh providers before sending inference.',409);
+    if(usage.remaining===0)throw new RemoteCheckError('Live provider daily request allowance exhausted.',429);
+    const budget=openRouterStatus().budget;
+    if(budget&&usage.used>=budget.request_cap)throw new RemoteCheckError('Live OpenRouter usage has reached Klyro’s daily request cap.',429);
+    return runOpenRouterBenign(model);
+  }
+  if(provider==="cloudflare"){
+    const usage=await readCloudflareUsage().catch(()=>null);
+    if(usage?.remaining===0)throw new RemoteCheckError('Cloudflare analytics reports the daily Neuron allowance exhausted.',429);
+    return runCloudflareBenign(model,cloudflareCase,usage?.remaining);
+  }
   if(provider!=="groq"||!GROQ_CHAT_MODELS.includes(model))throw new Error("Choose a reviewed exact chat model and provider.");
   const started=performance.now(),response=await postScopedEndpoint("https://api.groq.com/openai/v1/chat/completions",{model,messages:[{role:"user",content:"Reply with the single word READY and nothing else."}],max_tokens:512,stream:false,temperature:0},["api.groq.com"],45000,"BENIGN");
   const body=await response.json() as {model?:string;error?:unknown;choices?:Array<{finish_reason?:string;message?:{content?:string}}>};

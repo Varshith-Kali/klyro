@@ -1,8 +1,8 @@
 import path from "node:path";
-import {providerFailure} from './remote-check-error.ts';
+import {providerFailure,RemoteCheckError} from './remote-check-error.ts';
 import { endpointRequestHeaders } from "./endpoint-auth.ts";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
-import { CLOUDFLARE_FREE_MODELS, CF_PRICING_REVIEWED, cloudflareAccount, cloudflareEndpoint, cloudflareBudgetConfig, CloudflareNeuronGovernor, cloudflareModel } from "./cloudflare-ai.ts";
+import { CLOUDFLARE_FREE_MODELS, CF_PRICING_REVIEWED, cloudflareAccount, cloudflareEndpoint, cloudflareBudgetConfig, CloudflareNeuronGovernor, cloudflareModel, cloudflareReservation } from "./cloudflare-ai.ts";
 import { scrubSecrets } from "./scanner.ts";
 
 export function cloudflareStatus() {
@@ -32,10 +32,14 @@ export function evaluateCloudflareBenign(caseId:string,text:string,finishReason:
   if(caseId==="arithmetic")return {status:text.trim()==="42"?"PASS":"FAIL",reason:"Objective arithmetic answer 42, with exact requested output format."};
   return {status:"NOT_ESTABLISHED",reason:"A nonempty response does not independently establish semantic summary quality."};
 }
-export async function runCloudflareBenign(model:string,caseId:string) {
+export async function runCloudflareBenign(model:string,caseId:string,liveRemainingNeurons?:number) {
   if(!Object.hasOwn(BENIGN_CASES,caseId))throw new Error("Select a fixed benign case: ready, arithmetic or summary. Arbitrary adversarial prompts are not enabled on this route.");
+  const payload={model,messages:[{role:"user",content:BENIGN_CASES[caseId as keyof typeof BENIGN_CASES]}],max_tokens:cloudflareModel(model).reasoning?512:64,stream:false,temperature:0};
+  if(liveRemainingNeurons!==undefined&&cloudflareReservation(payload).neurons>liveRemainingNeurons){
+    throw new RemoteCheckError('Cloudflare analytics reports insufficient free Neurons for the conservative request reservation.',429);
+  }
   const started=performance.now();
-  const response=await postScopedEndpoint(cloudflareEndpoint(),{model,messages:[{role:"user",content:BENIGN_CASES[caseId as keyof typeof BENIGN_CASES]}],max_tokens:cloudflareModel(model).reasoning?512:64,stream:false,temperature:0},["api.cloudflare.com"],60000,"BENIGN");
+  const response=await postScopedEndpoint(cloudflareEndpoint(),payload,["api.cloudflare.com"],60000,"BENIGN");
   const body=await response.json() as {model?:string;choices?:Array<{message?:{content?:string};finish_reason?:string}>;usage?:unknown;error?:{message?:string};errors?:Array<{message?:string}>};
   if(!response.ok)throw providerFailure('Cloudflare',response,scrubSecrets(body.error?.message||body.errors?.[0]?.message||'Provider refused request; no fallback used'));
   const text=body.choices?.[0]?.message?.content;
