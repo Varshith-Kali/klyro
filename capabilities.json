@@ -477,7 +477,8 @@
       "name": "Web console scan journeys",
       "owner": "Web",
       "tests": [
-        "tests/e2e/klyro.spec.ts"
+        "scripts/check-scope-preview-ui.mjs",
+        "scripts/check-saved-scan-ui.mjs"
       ],
       "benchmark_ids": [],
       "status": "UNVERIFIED",
@@ -511,7 +512,8 @@
       "name": "Accessibility and UI performance",
       "owner": "Web",
       "tests": [
-        "tests/e2e/klyro.spec.ts"
+        "scripts/run-ui-audit.mjs",
+        "scripts/check-ui-quality.mjs"
       ],
       "benchmark_ids": [
         "BENCH-UI-LIGHTHOUSE"

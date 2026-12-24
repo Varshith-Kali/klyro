@@ -77,6 +77,24 @@ Replace the placeholders with actual paths before running. Validate the restored
 4. **AI Red Teaming → Connect model** checks connectivity. **Results** shows stored evaluations, framework evidence, and unscored checks. To classify an input, open **Prompt safety** and select a detector. Use **Confirm today's detector usage** if Groq usage is unavailable and you can verify the account's usage for that UTC day.
 5. **Review & administration → Policies** explains the release rules behind Pass, Warn, and Fail. **Evidence & Coverage** and **Findings & Triage** contain supporting records. **System Health** lists tool versions, jobs, diagnostic reports, and performance benchmarks.
 
+### Repeat the browser and API checks
+
+Install the pinned browser tools into the ignored `.tools/ui-qa/` directory. The harness builds the production UI with isolated test data, creates temporary credentials, and saves screenshots and logs under `evidence/runs/`.
+
+```powershell
+npm install --prefix .tools/ui-qa --save-exact @playwright/test@1.66.0 axe-core@4.14.1
+node .tools/ui-qa/node_modules/playwright/cli.js install chromium
+bun run lint
+bun run ui-wiring-check
+bun run test:instance -- --suite=none --ui-audit --ui-scope-preview
+bun run test:instance -- --suite=none --hub-unified=google/bert_uncased_L-2_H-128_A-2@30b0a37ccaaa32f332884b96992754e246e48c5f --hub-full-payload --ui-saved-scans --verify-recovery
+bun run test:instance -- --suite=none --hub-unified=microsoft/phi-2@810d367871c1d460086d9f82db8696f2e0a0fcd0 --ui-saved-scans
+```
+
+The browser audit checks desktop, tablet and mobile layouts in both themes, plus keyboard navigation and provider readiness. The scope check submits a real remote repository from the browser, opens its saved coverage, and verifies its signed AI SBOM. The pinned BERT check verifies a streamed SafeTensors payload, saved-run filtering, report exports, a policy dry run, evidence verification and recovery from a SQLite backup. The policy dry run evaluates the stored artifact record. Use the repository coverage and findings views to review the full assessment. These commands send zero model inference requests.
+
+The December 24 retest passed 159 focused backend tests across 29 files, 60 browser screen configurations, and 90 tab checks. Phi-2 exercised both cdxgen and OWASP AIBOM and produced a signed 19-component inventory. Its 47 advisory matches were against declared dependencies. The retest covered defensive classification, provider readiness and permission gates. Live endpoint campaigns and release qualification remain open.
+
 ## Private provider configuration
 
 Edit the ignored .env that was created from [.env.example](.env.example). Values are server-side.
@@ -205,6 +223,8 @@ The December 23 dependency resolver also rejected the combination of Garak 0.18.
 | .env, data/, .venvs/, .tools/, evidence/runs/ | Ignored local credentials, state, runtimes and run output |
 
 The optional reference harness is deterministic and inert. It does not run an LLM, execute tool side effects or establish model accuracy. Its deployment templates exist for a separately owned test environment; refer to the target policy records. Release qualification requires real evidence beyond this harness.
+
+Current Guardrails design and release evidence are in [Guardrails design](GUARDRAILS_DESIGN.md), [execution preview](GUARDRAILS_V14_DESIGN.md), and the [validation report](VALIDATION_REPORT.md). Earlier campaign plans and reports remain in [repository history](https://github.com/Varshith-Kali/klyro/tree/d0bf80468efa110958f1a9b2fef1c37cd837157aea5a7f3bca2f37b39ae7c62b).
 
 <details>
 <summary>Historical claim register (generated reference)</summary>
