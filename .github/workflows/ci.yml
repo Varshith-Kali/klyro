@@ -14,7 +14,21 @@ jobs:
     name: Functional and conformance checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        name: Checkout and verify the exact event revision
+        id: source
+        shell: bash
+        run: |
+          trap 'echo "::error title=Infrastructure failure::Unable to checkout and verify the event revision."' ERR
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) echo "::error title=Infrastructure failure::Unsupported Git object format."; exit 1 ;;
+          esac
+          git init --quiet --object-format="$format"
+          git fetch --no-tags --depth=1 "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" "$GITHUB_REF"
+          [[ "$(git rev-parse FETCH_HEAD)" == "$GITHUB_SHA" ]]
+          git checkout --quiet --detach FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: "24.24.0"
@@ -90,7 +104,11 @@ jobs:
     name: Independent accuracy qualification (currently NO-GO)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
+      - name: Classify checkout failure
+        if: failure() && steps.source.outcome == 'failure'
+        run: |
+          echo 'Infrastructure failure: source checkout failed. Accuracy and runtime qualification did not run.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v4
         with:
           node-version: "24.24.0"
@@ -101,10 +119,10 @@ jobs:
       - name: Strict accuracy qualification (must not infer qualification from functional CI)
         run: bun run accuracy:qualify
       - name: Strict runtime capability qualification
-        if: always()
+        if: '!cancelled() && steps.source.outcome == ''success'''
         run: node scripts/check-capabilities.mjs
       - name: Retain failed accuracy qualification evidence
-        if: always()
+        if: '!cancelled() && steps.source.outcome == ''success'''
         uses: actions/upload-artifact@v4
         with:
           name: independent-accuracy-qualification
@@ -121,7 +139,7 @@ jobs:
       attestations: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
       - uses: actions/setup-node@v4
         with:
           node-version: "24.24.0"

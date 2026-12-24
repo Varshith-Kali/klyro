@@ -1,4 +1,5 @@
 import {expect,it,vi} from 'vitest';
+import {createPublicKey,verify} from 'node:crypto';
 import {initDatabase} from '../../server/db.ts';
 import {SigningKeyring} from '../../server/security.ts';
 import {EvidenceStore} from '../../server/storage/evidence-store.ts';
@@ -8,6 +9,21 @@ import {guardrailsRunSnapshot,guardRemoteInference,withGuardrailContext,type Run
 import {ProviderQuotaGovernor} from '../../server/provider-quota.ts';
 import {CloudflareNeuronGovernor} from '../../server/cloudflare-ai.ts';
 import {OpenRouterGovernor} from '../../server/openrouter-ai.ts';
+
+it('verifies snapshot signatures with the public key and rejects a one-byte change',()=>{
+  const db=initDatabase(':memory:');
+  try{
+    const signer=new SigningKeyring(db);
+    const snapshot=guardrailSnapshot('test','https://example.invalid/chat','ci-control',[]);
+    const receipt=signer.sign(snapshot.hash);
+    const key=createPublicKey({key:Buffer.from(receipt.verifying_key_hex,'hex'),format:'der',type:'spki'});
+    const hash=Buffer.from(snapshot.hash,'utf8');
+    const signature=Buffer.from(receipt.signature_hex,'hex');
+    expect(verify(null,hash,key,signature)).toBe(true);
+    hash[0]^=1;
+    expect(verify(null,hash,key,signature)).toBe(false);
+  }finally{db.close();}
+});
 
 it('halts provider admission after an access denial without forwarding another model request',()=>{
   const groq=new ProviderQuotaGovernor(':memory:'),cloudflare=new CloudflareNeuronGovernor(':memory:'),openRouter=new OpenRouterGovernor(':memory:');

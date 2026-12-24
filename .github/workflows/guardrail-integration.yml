@@ -10,8 +10,10 @@ on:
       - server/provider-quota.ts
       - server/provider-access-incident.ts
       - server/cloudflare-ai.ts
+      - server/cloudflare-usage.ts
       - server/openrouter-ai.ts
       - src/tests/guardrail*.test.ts
+      - src/tests/cloudflare_usage.test.ts
       - scripts/check-guardrail-campaign.mjs
 
 permissions:
@@ -45,7 +47,7 @@ jobs:
       - name: Provider admission without inference
         run: node --import tsx scripts/check-guardrail-campaign.mjs guardrail-campaign-ci.json
       - name: Snapshot and validation controls
-        run: node node_modules/vitest/vitest.mjs run src/tests/guardrail_campaign_boundary.test.ts
+        run: node node_modules/vitest/vitest.mjs run src/tests/guardrail_campaign_boundary.test.ts src/tests/cloudflare_usage.test.ts
       - name: Managed provider denial regression
         run: node node_modules/vitest/vitest.mjs run src/tests/provider_policy.test.ts -t 'adversarial|permission records|before spawning'
       - name: Build production UI

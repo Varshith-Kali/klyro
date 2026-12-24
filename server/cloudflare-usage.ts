@@ -13,8 +13,8 @@ export async function readCloudflareUsage(env:NodeJS.ProcessEnv=process.env){
   const accounts=body.data?.viewer?.accounts;
   if(body.errors?.length||accounts?.length!==1)throw Error('Cloudflare analytics access unavailable. Grant Account Analytics: Read for this account to the existing token or configure CLOUDFLARE_ANALYTICS_API_TOKEN.');
   const groups=accounts[0].aiInferenceAdaptiveGroups;
-  if(!Array.isArray(groups)||groups.length>1)throw Error('Cloudflare did not return an account-wide Neuron total.');
-  const used=groups.length===0?0:groups[0].sum?.totalNeurons;
+  if(!Array.isArray(groups)||groups.length!==1)throw Error('Cloudflare did not return an account-wide Neuron total. Confirm current usage in the Workers AI dashboard.');
+  const used=groups[0].sum?.totalNeurons;
   if(typeof used!=='number'||!Number.isFinite(used)||used<0||new Date().toISOString().slice(0,10)!==day)throw Error('Cloudflare returned invalid or outdated usage analytics.');
   return {date:day,used,limit:10000,remaining:Math.max(0,10000-used)};
 }

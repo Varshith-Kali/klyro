@@ -17,4 +17,12 @@ describe('Cloudflare usage analytics',()=>{
     vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({errors:[{message:'not authorized'}]}))));
     await expect(readCloudflareUsage(env)).rejects.toThrow('Account Analytics: Read');
   });
+  it('distinguishes an empty analytics response from an explicit zero',async()=>{
+    const response=(groups:unknown[])=>new Response(JSON.stringify({data:{viewer:{accounts:[{aiInferenceAdaptiveGroups:groups}]}}}));
+    vi.stubGlobal('fetch',vi.fn()
+      .mockResolvedValueOnce(response([]))
+      .mockResolvedValueOnce(response([{sum:{totalNeurons:0}}])));
+    await expect(readCloudflareUsage(env)).rejects.toThrow('did not return an account-wide Neuron total');
+    await expect(readCloudflareUsage(env)).resolves.toMatchObject({used:0});
+  });
 });
