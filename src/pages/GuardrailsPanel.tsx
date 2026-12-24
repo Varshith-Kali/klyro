@@ -34,6 +34,7 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
     return ()=>channel.close();
   },[canManage]);
   const notifySnapshotChange=()=>{
+    setSnapshotRevision(revision=>revision+1);
     if(typeof BroadcastChannel==='undefined')return;
     const channel=new BroadcastChannel(snapshotChannel);
     channel.postMessage('changed');
@@ -41,7 +42,7 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
   };
   useEffect(()=>{
     setSnapshot(null);
-    if(tab!=='lab'||!canManage||busy||!selectedTarget||!selectedModel)return;
+    if(tab!=='lab'||!canManage||!selectedTarget||!selectedModel)return;
     const controller=new AbortController();
     let timeout:number|undefined;
     const poll=async(force=false)=>{
@@ -59,7 +60,7 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
     };
     void poll(snapshotRevision>0);
     return ()=>{controller.abort();window.clearTimeout(timeout);};
-  },[tab,canManage,busy,selectedTarget,selectedModel,snapshotRevision]);
+  },[tab,canManage,selectedTarget,selectedModel,snapshotRevision]);
   const perform=async(operation:()=>Promise<void>)=>{
     setBusy(true);setError('');setResult('');
     try{await operation();}catch(e){setError(e instanceof Error?e.message:'Guardrail request failed.');}finally{setBusy(false);}
