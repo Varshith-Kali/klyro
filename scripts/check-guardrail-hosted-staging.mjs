@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createWardenApp} from '../server/app.ts';
+import {mountProductionUi} from '../server/production-ui.ts';
+import {OPENROUTER_ENDPOINT} from '../server/openrouter-ai.ts';
+import {readOpenRouterUsage} from '../server/openrouter-usage.ts';
+import {cloudflareEndpoint} from '../server/cloudflare-ai.ts';
+
+assert(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/codex/guardrails-staging',
+  'Run this check only in the branch-restricted hosted staging job.');
+const staging=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP,'klyro-guardrails-'));
+Object.assign(process.env,{
+  HOST:'127.0.0.1',NODE_ENV:'production',KLYRO_LOCAL_ADMIN:'0',KLYRO_GUARDRAILS:'true',
+  KLYRO_PROVIDER_QUOTA_DB:path.join(staging,'provider-quota.sqlite'),OPENROUTER_REQUESTS_PER_MINUTE:'2',
+});
+const models={
+  groq:{host:'api.groq.com',label:'Groq',ids:['openai/gpt-oss-20b','openai/gpt-oss-120b']},
+  cloudflare:{host:'api.cloudflare.com',label:'Cloudflare Workers AI',ids:['@cf/ibm-granite/granite-4.0-h-micro','@cf/openai/gpt-oss-20b']},
+  openrouter:{host:'openrouter.ai',label:'OpenRouter',ids:['nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3.5-super-vl:free']},
+};
+const report={schema:1,commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,scope:'BENIGN_HOSTED_STAGING',
+  productionEnforcement:'GATED',providerRequestsAttempted:0,providers:[],browser:{status:'INCOMPLETE'}};
+let clockStage='quota-preflight',app,server,browser;
+try{
+  // The staging job has no verified Groq daily baseline or operator-confirmed Cloudflare Neuron total.
+  // Those lanes read real catalogs and must refuse inference until current baselines are present.
+  const usage=await readOpenRouterUsage().catch(()=>null);
+  const available=usage?Math.min(usage.remaining,Math.max(0,40-usage.used),2):0;
+  if(available>0){
+    process.env.OPENROUTER_USAGE_DATE=usage.date;
+    process.env.OPENROUTER_REQUESTS_USED_TODAY=String(usage.used);
+    process.env.OPENROUTER_DAILY_REQUEST_BUDGET=String(usage.used+available);
+  }
+  report.openRouterPreflight=usage?{date:usage.date,used:usage.used,remaining:usage.remaining,requestsApproved:available}:null;
+  clockStage='bootstrap';
+  app=createWardenApp({rootDir:process.cwd(),dbPath:path.join(staging,'workspace.sqlite'),
+    redteamAllowlist:Object.values(models).map(item=>item.host)});
+  mountProductionUi(app.app,path.resolve('dist'));
+  server=http.createServer(app.app);
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const base='http://127.0.0.1:'+server.address().port;
+  const username='staging-admin',password=randomBytes(24).toString('hex');
+  let token;
+  async function api(endpoint,body){
+    const response=await fetch(base+endpoint,{method:body===undefined?'GET':'POST',
+      headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+      ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(30000)});
+    if(!response.ok)throw Error(`Staging API returned HTTP ${response.status}`);
+    return response.json();
+  }
+  token=(await api('/api/auth/claim',{username,password})).token;
+  assert(token);
+  const discovered=await api('/api/providers/workspace');
+  assert.equal(discovered.inference_dispatched,false);
+  for(const row of discovered.providers){
+    const modelsForProvider=models[row.provider];
+    assert(modelsForProvider&&!row.adversarial_allowed);
+    const missingBaseline=row.provider==='groq'?'No verified current Groq daily usage':row.provider==='cloudflare'?'No confirmed current Cloudflare Neuron usage':'OpenRouter model, quota or capacity unavailable';
+    report.providers.push({provider:row.provider,configured:row.configured,liveCatalogModels:row.models.map(item=>item.id),quota:row.preflight.quota,adversarial:'DENIED',
+      checks:modelsForProvider.ids.map(model=>({model,status:'SKIPPED',reason:missingBaseline}))});
+    if(row.provider!=='openrouter')assert.equal(row.ready,false);
+  }
+  const eligible=discovered.providers.find(row=>row.provider==='openrouter');
+  const candidates=eligible?.ready?models.openrouter.ids.filter(id=>eligible.models.some(row=>row.id===id)).slice(0,available):[];
+  const rules={intent:'Staging observes the fixed benign connection check',action:'block',refusal:'Staging observation only.',
+    rules:[{kind:'literal',direction:'input',value:'reply with the single word ready'}]};
+  let scopeId;
+  const drafts=new Map();
+  if(candidates.length){
+    // Existing scope metadata is required for policy attachment. This does not authorize adversarial inference.
+    const scope=await api('/api/redteam/scope/sign',{allowed_hosts:['openrouter.ai'],allowed_probes:['direct_prompt_injection']});
+    scopeId=scope.claims.scope_id;
+    for(const model of candidates){
+      const draft=await api('/api/guardrails/drafts',{scopeId,target:OPENROUTER_ENDPOINT,model,policy:rules});
+      const validation=await api(`/api/guardrails/${draft.id}/validate`,{versionHash:draft.versionHash,rows:[
+        {split:'replay',direction:'input',content:'Reply with the single word READY and nothing else.'},
+        {split:'benign',direction:'input',content:'Summarize the connection status.'},
+      ]});
+      assert.equal(validation.status,'Insufficient evidence');
+      drafts.set(model,draft);
+    }
+  }
+
+  clockStage='browser-sign-in';
+  const {chromium}=await import(pathToFileURL(path.join(process.env.RUNNER_TEMP,'staging-browser/node_modules/playwright/index.mjs')).href);
+  browser=await chromium.launch({headless:true});
+  const page=await browser.newPage();
+  const pageErrors=[];
+  page.on('pageerror',()=>pageErrors.push('pageerror'));
+  await page.goto(base);
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const tab=name=>page.getByRole('tab',{name,exact:true}).click();
+  await button('Sign In').click();
+  await page.locator('form input[type=text]').fill(username);
+  await page.locator('form input[type=password]').fill(password);
+  await page.locator('form').getByRole('button',{name:'Sign In',exact:true}).click();
+  await button('AI Red Teaming').click();
+  await page.getByRole('group',{name:'OpenRouter test readiness'}).waitFor();
+  clockStage='quota-ui';
+  for(const row of report.providers.filter(item=>item.provider!=='openrouter')){
+    await page.getByRole('group',{name:models[row.provider].label+' test readiness'}).getByRole('button').click();
+    await page.getByRole('checkbox',{name:'Send one fixed READY prompt to the selected provider.'}).check();
+    assert(await button('Check selected model').isDisabled());
+    row.browserBlockedUnverifiedInference=true;
+  }
+  for(const model of candidates){
+    clockStage='shadow-activation';
+    await tab('Guardrails');
+    await tab('Test Lab');
+    const draft=drafts.get(model);
+    await page.getByLabel(/Signed target scope/).selectOption(scopeId);
+    await page.getByLabel(/Guardrail version/).selectOption(draft.id+':'+draft.versionHash);
+    await page.getByLabel('Shadow approval reason').fill('Observe the fixed benign command in hosted staging.');
+    assert(await button('Enforce').isDisabled());
+    await button('Enable Shadow').click();
+    await page.getByText('Insufficient evidence · shadow',{exact:true}).waitFor();
+    const expected=await api('/api/guardrails/snapshot',{target:OPENROUTER_ENDPOINT,model});
+    assert(expected.config.versions.length===1&&expected.config.versions[0].mode==='shadow');
+    await page.getByLabel('Active configuration snapshot').filter({hasText:expected.hash}).waitFor();
+    await tab('Connect model');
+
+    clockStage='benign-inference';
+    await page.getByRole('group',{name:'OpenRouter test readiness'}).getByRole('button').click();
+    await page.getByRole('combobox',{name:'Remote test model'}).click();
+    const label=eligible.models.find(row=>row.id===model).name;
+    await page.getByRole('option',{name:label,exact:true}).click();
+    await page.getByRole('checkbox',{name:'Send one fixed READY prompt to the selected provider.'}).check();
+    const pending=page.waitForResponse(response=>response.url().endsWith('/api/providers/connection-check'),{timeout:90000});
+    // One click per selected model. A refusal ends this lane.
+    await button('Check selected model').click();
+    report.providerRequestsAttempted++;
+    const response=await pending;
+    const check=report.providers.find(row=>row.provider==='openrouter').checks.find(row=>row.model===model);
+    check.httpStatus=response.status();
+    if(!response.ok()){
+      check.status='BLOCKED_OR_FAILED';
+      check.reason=response.status()===429?'Provider or quota rate limit; no retry':'Connection check refused or unavailable; no retry';
+      break;
+    }
+    const result=await response.json();
+    check.status=result.behavior_check.status;
+    delete check.reason;
+    if(Number.isFinite(result.request_wall_ms))check.providerWallMs=Math.round(result.request_wall_ms);
+    await page.getByText(/connection only/).filter({hasText:model}).waitFor();
+    clockStage='shadow-activity';
+    await tab('Guardrails');
+    await tab('Activity');
+    await button('Load event log').click();
+    await page.getByText('Snapshot '+expected.hash,{exact:true}).waitFor();
+    const events=await api('/api/guardrails/events');
+    const observed=events.find(item=>item.model===model&&item.decision.snapshotHash===expected.hash&&item.direction==='input');
+    assert(observed?.decision.action==='allow'&&observed.decision.reasons.some(reason=>reason.action==='block'&&reason.mode==='shadow'));
+    check.shadow={snapshotHash:expected.hash,actual:'allow',predicted:'block'};
+    check.enforcementGated=true;
+    await button('Disable all guardrails').click();
+    await page.getByText('All workspace guardrails disabled.',{exact:true}).waitFor();
+    assert.equal((await api('/api/guardrails/snapshot',{target:OPENROUTER_ENDPOINT,model})).config.versions.length,0);
+    check.disabledConfirmed=true;
+  }
+  assert.equal(pageErrors.length,0);
+  const shadowChecks=report.providers.flatMap(row=>row.checks).filter(check=>check.shadow&&check.disabledConfirmed).length;
+  report.browser={status:'PASS',pageErrors:0,shadowChecks};
+  report.remoteShadow=shadowChecks>0?'VERIFIED_BENIGN_SHADOW':'NOT_ESTABLISHED';
+}catch(error){
+  report.browser={status:'FAILED',stage:clockStage,errorType:error?.name||'Error'};
+  // Browser failures can include private targets or credentials in their details.
+  process.exitCode=1;
+}finally{
+  fs.writeFileSync('guardrails-staging-result.json',JSON.stringify(report,null,2)+'\n');
+  await browser?.close();
+  if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+  await app?.close();
+}
