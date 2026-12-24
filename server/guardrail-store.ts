@@ -47,7 +47,7 @@ export class GuardrailStore {
     return row;
   }
 
-  private hasQualifiedValidation(tenant:string,row:PolicyRow){
+  private hasQualifiedValidation(tenant:string,row:Pick<PolicyRow,'status'|'id'|'version_hash'|'evidence_ref'>){
     if(row.status!=='Ready'||!row.evidence_ref)return false;
     const stored=this.db.prepare(`SELECT v.result_json,e.canonical_json,e.record_hash,e.signature_ed25519_hex
       FROM guardrail_validation_runs v JOIN evidence_records e ON e.tenant_id=v.tenant_id

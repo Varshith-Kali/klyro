@@ -48,6 +48,8 @@ jobs:
         run: node node_modules/vitest/vitest.mjs run src/tests/guardrail_campaign_boundary.test.ts
       - name: Managed provider denial regression
         run: node node_modules/vitest/vitest.mjs run src/tests/provider_policy.test.ts -t 'adversarial|permission records|before spawning'
+      - name: Build production UI
+        run: bun run build
       - name: Retain admission results
         if: always()
         uses: actions/upload-artifact@v4
