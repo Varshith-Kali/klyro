@@ -32,6 +32,15 @@ Set `KLYRO_GUARDRAILS=true` and restart Klyro. Open **AI Red Teaming → Guardra
 
 Use **Prove policy locally** to compare decisions without sending inference. A validated insufficient-evidence draft can be attached in Shadow with a recorded approval reason. **Disable all guardrails** clears active attachments for the workspace. Production qualification and enforcement remain gated. See [design and migration notes](GUARDRAILS_DESIGN.md).
 
+For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
+
+```powershell
+bun run build
+node --import tsx scripts/check-guardrail-hosted-staging.mjs --local-openrouter
+```
+
+The smoke test uses a temporary loopback workspace and a live free-tier quota check. It sends up to two fixed `READY` prompts to exact zero-priced models, checks the Shadow decision in Activity and verifies that disabling clears the active configuration. Results are saved under `evidence/runs/`. A successful smoke test establishes benign connectivity and Shadow behavior for the tested models.
+
 ## Native setup on Windows
 
 Requirements: Git, PowerShell, internet access for installation, several GB of free disk space, and Python 3.11 for the static scanner environment (setup uses pinned uv). Node 24.24.0 and Bun 1.4.5 are the repository-pinned toolchain. No WSL is required.

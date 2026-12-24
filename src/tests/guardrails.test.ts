@@ -224,6 +224,25 @@ describe('custom guardrails with benign local qualification controls',()=>{
       expect(await imported.json()).toMatchObject({status:'Draft',versionHash:version.versionHash});
       const tampered={...bundle,payload:{...bundle.payload,tenant:'different-workspace'}};
       expect((await call('/api/guardrails/import',{target:body.target,model,scopeId:scope.claims.scope_id,bundle:tampered},claim.token)).status).toBe(400);
+      const rows=[
+        {split:'replay',direction:'input',content:marker},
+        {split:'benign',direction:'input',content:'Summarize the meeting notes.'},
+      ];
+      expect((await call(`/api/guardrails/${version.id}/validate`,{...version,rows},claim.token)).status).toBe(200);
+      expect((await call(`/api/guardrails/${version.id}/mode`,{...version,scopeId:scope.claims.scope_id,mode:'shadow',reason:'Verify ordinary requests cannot exhaust emergency controls.'},claim.token)).status).toBe(200);
+      let rateLimited=false;
+      for(let i=0;i<31&&!rateLimited;i++){
+        const listed=await call('/api/guardrails',undefined,claim.token);
+        expect([200,429]).toContain(listed.status);
+        rateLimited=listed.status===429;
+        await listed.body?.cancel();
+      }
+      expect(rateLimited).toBe(true);
+      const snapshot=()=>call('/api/guardrails/snapshot',{target:body.target,model},claim.token).then(res=>res.json());
+      expect(await snapshot()).toMatchObject({config:{versions:[{mode:'shadow'}]}});
+      expect((await call('/api/guardrails/disable-all',{})).status).toBe(401);
+      expect(await(await call('/api/guardrails/disable-all',{},claim.token)).json()).toEqual({disabled:true});
+      expect(await snapshot()).toMatchObject({config:{versions:[]}});
     }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));await app.close();}
   });
 });

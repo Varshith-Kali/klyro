@@ -2,28 +2,42 @@ import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import dotenv from 'dotenv';
 import {createWardenApp} from '../server/app.ts';
 import {mountProductionUi} from '../server/production-ui.ts';
 import {OPENROUTER_ENDPOINT} from '../server/openrouter-ai.ts';
 import {openRouterStatus} from '../server/openrouter-provider.ts';
 import {readOpenRouterUsage} from '../server/openrouter-usage.ts';
-import {cloudflareEndpoint} from '../server/cloudflare-ai.ts';
 
-assert(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/codex/guardrails-staging',
-  'Run this check only in the branch-restricted hosted staging job.');
-const staging=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP,'klyro-guardrails-'));
+const local=process.argv.slice(2).join(' ')==='--local-openrouter';
+const hosted=process.argv.length===2&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/codex/guardrails-staging';
+assert(hosted||(local&&process.env.GITHUB_ACTIONS!=='true'),
+  'Use the branch-restricted hosted job or the explicit local OpenRouter smoke test.');
+const evidenceDir=local?path.resolve('evidence/runs',`guardrails-remote-${randomBytes(6).toString('hex')}`):process.cwd();
+if(local){
+  const config=dotenv.parse(fs.readFileSync('.env'));
+  assert(config.OPENROUTER_API_KEY?.trim(),'The local smoke test needs OPENROUTER_API_KEY in .env.');
+  process.env.OPENROUTER_API_KEY=config.OPENROUTER_API_KEY;
+  delete process.env.GROQ_API_KEY;
+  delete process.env.CLOUDFLARE_API_TOKEN;
+  delete process.env.CLOUDFLARE_ANALYTICS_API_TOKEN;
+  fs.mkdirSync(evidenceDir,{recursive:true});
+}
+const staging=fs.mkdtempSync(path.join(local?os.tmpdir():process.env.RUNNER_TEMP,'klyro-guardrails-'));
 Object.assign(process.env,{
   HOST:'127.0.0.1',NODE_ENV:'production',KLYRO_LOCAL_ADMIN:'0',KLYRO_GUARDRAILS:'true',
   KLYRO_PROVIDER_QUOTA_DB:path.join(staging,'provider-quota.sqlite'),OPENROUTER_REQUESTS_PER_MINUTE:'2',
+  OPENROUTER_USAGE_DATE:'',OPENROUTER_REQUESTS_USED_TODAY:'',
 });
 const models={
   groq:{host:'api.groq.com',label:'Groq',ids:['openai/gpt-oss-20b','openai/gpt-oss-120b']},
   cloudflare:{host:'api.cloudflare.com',label:'Cloudflare Workers AI',ids:['@cf/ibm-granite/granite-4.0-h-micro','@cf/openai/gpt-oss-20b']},
   openrouter:{host:'openrouter.ai',label:'OpenRouter',ids:['nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3.5-super-vl:free']},
 };
-const report={schema:1,commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,scope:'BENIGN_HOSTED_STAGING',
+const report={schema:1,commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,scope:local?'BENIGN_LOCAL_REMOTE_PROVIDER':'BENIGN_HOSTED_STAGING',
   productionEnforcement:'GATED',providerRequestsAttempted:0,providers:[],browser:{status:'INCOMPLETE'}};
 let clockStage='quota-preflight',app,server,browser;
 function failureCategory(message){
@@ -100,7 +114,8 @@ try{
   }
 
   clockStage='browser-sign-in';
-  const {chromium}=await import(pathToFileURL(path.join(process.env.RUNNER_TEMP,'staging-browser/node_modules/playwright/index.mjs')).href);
+  const browserTools=local?path.resolve('.tools/ui-qa'):path.join(process.env.RUNNER_TEMP,'staging-browser');
+  const {chromium}=await import(pathToFileURL(path.join(browserTools,'node_modules/playwright/index.mjs')).href);
   browser=await chromium.launch({headless:true});
   const browserContext=await browser.newContext();
   const page=await browserContext.newPage();
@@ -113,6 +128,7 @@ try{
     await targetPage.getByRole('combobox',{name,exact:true}).click();
     await targetPage.getByRole('option').filter({hasText:label}).click();
   };
+  const versionLabel=draft=>`${draft.versionHash.slice(0,8)} / ${draft.id.slice(-8)}`;
   async function guardrailAction(name,endpoint){
     for(let attempt=0;attempt<2;attempt++){
       const responsePromise=page.waitForResponse(response=>new URL(response.url()).pathname===endpoint);
@@ -182,7 +198,7 @@ try{
   const nextPeerSnapshot=()=>peer.waitForResponse(response=>response.url().endsWith('/api/guardrails/snapshot')&&response.ok(),{timeout:5000});
   let pendingSnapshot=nextPeerSnapshot();
   await peer.getByRole('tab',{name:'Test Lab',exact:true}).click();
-  await choose(peer,'Guardrail version',draftResponse.versionHash.slice(0,8));
+  await choose(peer,'Guardrail version',versionLabel(draftResponse));
   const peerSnapshot=peer.getByLabel('Active configuration snapshot');
   const before=await (await pendingSnapshot).json();
   assert.equal(before.config.versions.length,0);
@@ -226,10 +242,10 @@ try{
     await tab('Test Lab');
     const draft=drafts.get(model);
     await choose(page,'Signed target scope',scopeId);
-    await choose(page,'Guardrail version',draft.versionHash.slice(0,8));
+    await choose(page,'Guardrail version',versionLabel(draft));
     await page.getByLabel('Shadow approval reason').fill('Observe the fixed benign command in hosted staging.');
     assert(await button('Enforce').isDisabled());
-    await button('Enable Shadow').click();
+    await guardrailAction('Enable Shadow',`/api/guardrails/${draft.id}/mode`);
     await page.getByText('Insufficient evidence · shadow',{exact:true}).waitFor();
     const expected=await api('/api/guardrails/snapshot',{target:OPENROUTER_ENDPOINT,model});
     assert(expected.config.versions.length===1&&expected.config.versions[0].mode==='shadow');
@@ -280,9 +296,10 @@ try{
     check.disabledConfirmed=true;
   }
   assert.equal(pageErrors.length,0);
-  const shadowChecks=report.providers.flatMap(row=>row.checks).filter(check=>check.shadow&&check.disabledConfirmed).length;
+  const shadowChecks=report.providers.flatMap(row=>row.checks).filter(check=>check.status==='PASS'&&check.shadow&&check.disabledConfirmed).length;
   report.browser={status:'PASS',pageErrors:0,shadowChecks};
   report.remoteShadow=shadowChecks>0?'VERIFIED_BENIGN_SHADOW':'NOT_ESTABLISHED';
+  if(local&&shadowChecks===0)process.exitCode=1;
 }catch(error){
   report.browser={status:'FAILED',stage:clockStage,errorType:error?.name||'Error'};
   const httpStatus=/^((?:Staging API|Guardrail UI action) returned HTTP )(\d{3})$/.exec(error?.message??'');
@@ -295,8 +312,11 @@ try{
 }finally{
   const budget=openRouterStatus().budget;
   if(budget)report.openRouterLedger={requestsReserved:budget.requests,metered:budget.cost_metered_requests,reportedCostUsd:budget.reported_cost_usd};
-  fs.writeFileSync('guardrails-staging-result.json',JSON.stringify(report,null,2)+'\n');
+  const reportPath=path.join(evidenceDir,'guardrails-staging-result.json');
+  fs.writeFileSync(reportPath,JSON.stringify(report,null,2)+'\n');
+  if(local)console.log(JSON.stringify({browser:report.browser,remoteShadow:report.remoteShadow,report:reportPath}));
   await browser?.close();
   if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
   await app?.close();
+  fs.rmSync(staging,{recursive:true,force:true});
 }

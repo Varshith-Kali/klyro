@@ -114,7 +114,7 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
         const draft=await api.importGuardrail({...scope,bundle:JSON.parse(bundle)});await refresh();setSelected(draft.id+':'+draft.versionHash);setTab('lab');setResult('Signed policy imported as a draft.');
       })}>Import as draft</button>{selectedRow&&<button disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>setBundle(JSON.stringify(await api.exportGuardrail(selectedRow.id,selectedRow.version_hash),null,2)))}>Export selected policy</button>}</div>
     </details>}
-    {(tab==='lab'||tab==='custom')&&<div className="space-y-2"><div className="space-y-1 text-xs"><span>Guardrail version</span><Select className="block w-full" ariaLabel="Guardrail version" value={selected} onChange={value=>{setSelected(value);setResult('');}} options={rows.map(row=>({value:key(row),label:[row.intent,row.status,row.mode||'inactive',row.version_hash.slice(0,8)].join(' · ')}))} placeholder="Select a guardrail"/></div></div>}
+    {(tab==='lab'||tab==='custom')&&<div className="space-y-2"><div className="space-y-1 text-xs"><span>Guardrail version</span><Select className="block w-full" ariaLabel="Guardrail version" value={selected} onChange={value=>{setSelected(value);setResult('');}} options={rows.map(row=>({value:key(row),label:[row.model,row.intent,row.status,row.mode||'inactive',`${row.version_hash.slice(0,8)} / ${row.id.slice(-8)}`].join(' · ')}))} placeholder="Select a guardrail"/></div></div>}
     {tab==='lab'&&selectedRow&&<div className="surface-subtle rounded-xl p-4 space-y-4">
       {canManage&&<p className="break-all text-xs" aria-label="Active configuration snapshot">
         {snapshot?`${snapshot.stale?'Last known snapshot':'Active snapshot'} ${snapshot.hash} · ${snapshot.count} active versions`:'Active snapshot unavailable'}
@@ -158,7 +158,13 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
       </article>)}
     </div>}
     {tab==='activity'&&<>
-      <div className="flex flex-wrap gap-2"><button disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{setEvents(await api.guardrailEvents());setEventsLoaded(true);})}>Load event log</button>{canManage&&<button disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{await api.disableGuardrails();notifySnapshotChange();await refresh();setGroups(await api.guardrailGroups());setResult('All workspace guardrails disabled.');})}>Disable all guardrails</button>}</div>
+      <div className="flex flex-wrap gap-2"><button disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{setEvents(await api.guardrailEvents());setEventsLoaded(true);})}>Load event log</button>{canManage&&<button disabled={busy} className="btn-neutral px-3 py-2 text-xs" onClick={()=>void perform(async()=>{
+        await api.disableGuardrails();
+        setResult('All workspace guardrails disabled.');
+        notifySnapshotChange();
+        const updates=await Promise.allSettled([refresh(),api.guardrailGroups().then(setGroups)]);
+        if(updates.some(update=>update.status==='rejected'))setError('Guardrails were disabled. Some status details could not refresh.');
+      })}>Disable all guardrails</button>}</div>
       {eventsLoaded&&!events.length&&<p className="text-sm">No decisions recorded yet.</p>}
       {!!events.length&&<ul className="space-y-2 text-xs">{events.map(event=><li key={event.id} className="surface-subtle rounded-xl p-3 space-y-1">
         <p>{new Date(event.created_at).toLocaleString()} · {event.model} · {event.direction}{event.decision.phase&&` · ${event.decision.phase}`} · actual {event.decision.action}</p><p className="break-all">{event.target}</p>

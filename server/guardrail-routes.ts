@@ -21,7 +21,6 @@ export function registerGuardrailRoutes(app:Express,{store,enabled,viewer,analys
 }){
   app.get('/api/guardrails/status',viewer,(req,res)=>res.json({enabled,canManage:principal(req).role==='admin'}));
   if(!enabled)return;
-  app.use('/api/guardrails',createApiRateLimit({limit:30}));
   const route=(handler:(req:Request)=>unknown):RequestHandler=>(req,res)=>{
     res.setHeader('Cache-Control','no-store');
     try{res.json(handler(req));}catch(error){
@@ -29,6 +28,17 @@ export function registerGuardrailRoutes(app:Express,{store,enabled,viewer,analys
       res.status(400).json({error:/SQLITE_|constraint failed|database is locked|no such table/i.test(message)?'Guardrail storage could not complete the request.':message});
     }
   };
+  // Snapshot polling and emergency disable each have an independent admission budget.
+  app.post('/api/guardrails/snapshot',admin,createApiRateLimit({limit:30}),route(req=>{
+    const p=principal(req),target=guardrailTarget(req.body?.target),model=guardrailModel(req.body?.model);
+    const snapshot=guardrailSnapshot(p.tenant_id,target,model,store.active(p.tenant_id,target,model));
+    return {...snapshot,signature:keyring.sign(snapshot.hash)};
+  }));
+  app.post('/api/guardrails/disable-all',admin,createApiRateLimit({limit:6}),route(req=>{
+    store.disableAll(principal(req));
+    return {disabled:true};
+  }));
+  app.use('/api/guardrails',createApiRateLimit({limit:30}));
   const select=(req:Request)=>{
     const id=String(req.params.id),hash=req.body?.versionHash;
     if(!/^[a-f0-9-]{36}$/.test(id)||typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('Supply a guardrail ID and exact version hash.');
@@ -92,11 +102,6 @@ export function registerGuardrailRoutes(app:Express,{store,enabled,viewer,analys
     store.feedback(principal(req),String(req.body?.eventId),String(req.body?.classification));
     return {recorded:true};
   }));
-  app.post('/api/guardrails/snapshot',admin,route(req=>{
-    const p=principal(req),target=guardrailTarget(req.body?.target),model=guardrailModel(req.body?.model);
-    const snapshot=guardrailSnapshot(p.tenant_id,target,model,store.active(p.tenant_id,target,model));
-    return {...snapshot,signature:keyring.sign(snapshot.hash)};
-  }));
   app.post('/api/guardrails/drafts',admin,route(req=>{
     const target=guardrailTarget(req.body?.target),model=guardrailModel(req.body?.model);
     authorize(req,target);
@@ -145,7 +150,6 @@ export function registerGuardrailRoutes(app:Express,{store,enabled,viewer,analys
     store.attach(p,id,hash,mode,reason);
     return {id,versionHash:hash,mode};
   }));
-  app.post('/api/guardrails/disable-all',admin,route(req=>{store.disableAll(principal(req));return {disabled:true};}));
   app.post('/api/guardrails/evaluate',analyst,route(req=>{
     const p=principal(req),target=guardrailTarget(req.body?.target),model=guardrailModel(req.body?.model);
     const direction=req.body?.direction as GuardrailDirection,content=req.body?.content;

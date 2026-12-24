@@ -77,3 +77,16 @@ The code-quality check found zero circular imports after authentication and Guar
 | Red Teaming and Guardrails | Provider permission controls and defensive classification passed in the UI. The hosted custom-policy proof, two-tab Shadow update and kill switch passed. Hosted staging sent zero inference requests and did not enable enforcement. [Hosted browser run](https://github.com/Varshith-Kali/klyro/actions/runs/51528626328) |
 
 General production launch remains NO-GO. The two Python advisories listed above still lack compatible released upgrades. Independent corpus and run-bound runtime evidence are still required. The hosted staging environment had no scoped provider credentials for fresh benign model calls. Finding-driven policy suggestions and live endpoint campaigns were not release-qualified by this retest.
+
+## OpenRouter Shadow browser retest
+
+The local production build used a temporary workspace and the live OpenRouter request counter. The browser submitted two fixed `READY` prompts after it confirmed 40 remaining free requests. Both responses matched the requested model and expected answer. Shadow recorded actual Allow and predicted Block with the active snapshot hash. The browser then verified that Disable all cleared both models' active configurations.
+
+| Exact free model | HTTP | Provider round trip | Reported tokens |
+|---|---:|---:|---:|
+| `nvidia/nemotron-3.5-lightning:free` | 200 | 1,733 ms | 30 |
+| `nvidia/nemotron-3.5-super-vl:free` | 200 | 460 ms | 30 |
+
+The ledger reserved and metered two requests at $0 reported cost. The two-tab check observed the updated Shadow and disabled snapshots in 19 ms each. Model names and policy identifiers now distinguish versions that share the same rule hash. Signed snapshot reads and emergency disable have separate bounded rate limits. The API regression exhausted the ordinary Guardrails rate limit and verified that an administrator could still disable Shadow, while an unauthenticated request was denied.
+
+Groq and Cloudflare catalog reads succeeded. Their verified daily usage baselines were unavailable, so inference was gated. This retest measured benign connectivity and Shadow behavior. Production enforcement and general release remain gated, and live adversarial efficacy remains unqualified.
