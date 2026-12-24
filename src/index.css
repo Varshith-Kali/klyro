@@ -454,3 +454,41 @@
 @keyframes brand-breathe { 0%,100% {transform:scale(1);opacity:.9} 50% {transform:scale(.95);opacity:1} }
 @keyframes brand-travel { 0% {transform:translateX(-105%)} 100% {transform:translateX(420%)} }
 @media (prefers-reduced-motion:reduce) { .brand-loading,.loading-track > span {animation:none} .loading-track > span {transform:none;width:100%;opacity:.6} .workflow-icon,.workflow-action > svg {transition:none;transform:none!important} }
+
+.workflow-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  padding-block: .25rem 1.25rem;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.workflow-header h1 {
+  color: var(--text-primary);
+  font-size: clamp(1.65rem, 3.4vw, 2.25rem);
+  font-weight: 650;
+  letter-spacing: -.045em;
+  line-height: 1.15;
+}
+.workflow-header p {
+  max-width: 65ch;
+  margin-top: .5rem;
+  color: var(--text-secondary);
+  font-size: .875rem;
+  line-height: 1.55;
+}
+.workflow-header-action { flex: 0 0 auto; }
+.workflow-badge {
+  display: inline-block;
+  padding: .25rem .55rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: .5rem;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: .75rem;
+  font-weight: 600;
+}
+.workflow-badge[data-tone="review"] { background: var(--sem-warning-bg); color: var(--sem-warning-text); }
+.workflow-badge[data-tone="finding"] { background: var(--sem-danger-bg); color: var(--sem-danger-text); }
+.workflow-badge[data-tone="clear"] { background: var(--sem-success-bg); color: var(--sem-success-text); }

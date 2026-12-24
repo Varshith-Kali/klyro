@@ -29,7 +29,23 @@ export function ModelAssessmentReport({scanId}:{scanId:string}){
       <p className="text-xs text-[var(--text-secondary)]">{report.coverage.header_only} header/layout inspections. Structural checks do not establish numerical tensor or behavioral safety. {report.coverage.unresolved_files.length} unresolved file verdicts.</p>
       {[{title:'Confirmed findings',rows:report.confirmed},{title:'Findings requiring review',rows:report.review}].map(group=><div key={group.title}><h3 className="text-sm font-semibold">{group.title}</h3>{group.rows.length?group.rows.map((row,index)=><article key={index} className="mt-3 rounded-xl border border-[var(--border-hairline)] p-3 text-xs space-y-1"><p className="font-semibold">{row.title}</p><p className="text-[var(--text-secondary)] break-words">{row.file} · {row.severity} · {row.tool}</p><p>{row.basis}</p><p>Action: {row.remediation}</p></article>):<p className="text-xs text-[var(--text-secondary)] mt-2">No items recorded. This is not a guarantee of absence.</p>}</div>)}
       {report.coverage.gaps.length>0&&<div><h3 className="text-sm font-semibold">Unsupported or incomplete coverage</h3><ul className="mt-2 space-y-2 text-xs text-[var(--text-secondary)]">{report.coverage.gaps.map((gap,index)=><li key={index} className="break-words">{gap.path}: {gap.reason}</li>)}</ul></div>}
-      <p className="text-xs text-[var(--text-muted)]">{report.advisories.matches.length} declared-dependency advisory matches · Advisory check {report.advisories.status.replaceAll('_',' ')}. Hosted runtime package presence is unverified.</p>
+      <section className="space-y-2" aria-label="Declared dependency advisories">
+        <h3 className="text-sm font-semibold">Dependency advisories</h3>
+        <p className="text-xs text-[var(--text-secondary)]">
+          {report.advisories.matches.length} matches · {({ live_checked: "Live check complete", offline_cache: "Offline cache", partial: "Partial check", not_configured: "Check unavailable" })[report.advisories.status] || report.advisories.status}.
+          {report.advisories.declared_packages !== null && ` ${report.advisories.completed_packages ?? 0} of ${report.advisories.declared_packages} declared packages checked with fresh results.`}
+          {" "}Hosted runtime package presence is unverified.
+        </p>
+        {report.advisories.matches.length > 0 && <ul className="divide-y divide-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)]">
+          {report.advisories.matches.map((row, index) => <li className="space-y-1 p-3 text-xs break-words" key={`${row.id}:${row.component_name}:${index}`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="workflow-badge capitalize" data-tone={row.severity === "critical" || row.severity === "high" ? "finding" : "review"}>{row.severity}</span>
+              <strong>{row.id} · {row.component_name}</strong>
+            </div>
+            <p>{row.summary}</p>
+          </li>)}
+        </ul>}
+      </section>
     </>}
   </section>;
 }

@@ -362,7 +362,7 @@ function KlyroConsoleShell() {
             className="flex-1 p-2 space-y-1 overflow-y-auto panel-scroll"
             aria-label="Primary navigation"
           >
-            {[false,true].map(advanced=><React.Fragment key={String(advanced)}>{advanced&&<div className="px-2 py-3"><button type="button" aria-label="Review & administration" aria-expanded={operationsOpen} onClick={()=>setOperationsOpen(value=>!value)} className="text-[11px] text-[var(--text-muted)] font-semibold w-full text-left">{railExpanded?<><span aria-hidden="true">{operationsOpen?"− ":"+ "}</span>Review &amp; administration</>:<span aria-hidden="true">•••</span>}</button></div>}<div hidden={advanced&&!operationsOpen}>{NAV_ITEMS.filter(item=>['triage','evidence','policies','bench','diagnostics'].includes(item.id)===advanced).map((item, index) => {
+            {[false,true].map(advanced=><React.Fragment key={String(advanced)}>{advanced&&<div className="px-2 py-3"><button type="button" aria-label="Review & administration" aria-expanded={operationsOpen} onClick={()=>setOperationsOpen(value=>!value)} className="text-[11px] text-[var(--text-muted)] font-semibold w-full text-left">{railExpanded?<><span aria-hidden="true">{operationsOpen?"− ":"+ "}</span>Review &amp; administration</>:<span aria-hidden="true">•••</span>}</button></div>}<div hidden={advanced&&!operationsOpen}>{NAV_ITEMS.filter(item=>item.id!=='bench'&&['triage','evidence','policies','diagnostics'].includes(item.id)===advanced).map((item, index) => {
               const active = screen === item.id;
               return (
                 <React.Fragment key={item.id}>
@@ -648,7 +648,7 @@ function KlyroConsoleShell() {
               {screen === "triage" && (
                 <TriagePage scans={scans} onRequireAuth={() => setAuthModalOpen(true)} />
               )}
-              {screen === "sbom" && <SbomPage scans={scans} initialScanId={selectedBomId} onCreated={()=>void refreshAll()} />}
+              {screen === "sbom" && <SbomPage scans={scans} initialScanId={selectedBomId} onStartScan={()=>setScreen("scan")} />}
               {screen === 'targets' && <TargetsPage onEvaluate={()=>setScreen('redteam')}/>}
               {screen === "redteam" && (
                 <RedTeamPage
@@ -675,7 +675,7 @@ function KlyroConsoleShell() {
                 />
               )}
               {screen === "diagnostics" && (
-                <DiagnosticsPage onRequireAuth={() => setAuthModalOpen(true)} />
+                <DiagnosticsPage onRequireAuth={() => setAuthModalOpen(true)} onOpenBenchmarks={() => setScreen("bench")} />
               )}
               </React.Suspense>
             </div>
@@ -743,7 +743,7 @@ function KlyroConsoleShell() {
                 </button>
               </div>
               <nav className="flex-1 p-3 space-y-1 overflow-y-auto panel-scroll" aria-label="All sections">
-                {NAV_ITEMS.map((item) => {
+                {NAV_ITEMS.filter(item => item.id !== "bench").map((item) => {
                   const active = screen === item.id;
                   return (
                     <button

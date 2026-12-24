@@ -1,3 +1,4 @@
+import { WorkflowHeader } from "../components/WorkflowHeader";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { GitCompare, MessageSquare, ShieldOff, Search, Filter, CheckCircle2, AlertTriangle } from "lucide-react";
 import {
@@ -153,15 +154,7 @@ export function TriagePage({
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="workspace-kicker">Review &amp; administration</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Findings &amp; Triage
-        </h1>
-        <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-          Review and update findings from completed scans. Search by title or fingerprint, record remediation notes, and compare two scans for regressions.
-        </p>
-      </div>
+      <WorkflowHeader title="Findings & Triage" description="Prioritize findings from completed scans, record remediation, and compare runs for regressions." />
 
       {error && (
         <div className="text-xs text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">

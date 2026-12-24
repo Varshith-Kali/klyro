@@ -49,7 +49,6 @@ const screenReady = {
   "Policies": "h1:has-text('Policies & Evidence')",
   "AI Red Teaming": "h1:has-text('AI Red Teaming')",
   "Targets": "h1:has-text('Targets')",
-  "Benchmarks": "h1:has-text('Performance benchmarks')",
   "System Health": "h1:has-text('System health & access')",
 };
 async function waitForScreen(page, screenName) {
@@ -286,7 +285,7 @@ try {
           await target.fill("http://127.0.0.1:11434/v1/chat/completions");
           await page.getByText("Authorized local / reviewed target", { exact: true }).waitFor({ state: "visible" });
           await target.fill(original);
-          for(const name of ["Connect model","Prompt safety","Run security tests"]){
+          for(const name of ["Connect model","Prompt safety","Results","Run security tests"]){
             await page.getByRole("tab",{name,exact:true}).click();
             await page.waitForFunction(label=>Array.from(document.querySelectorAll('[role="tab"]')).some(tab=>tab.textContent.trim()===label&&tab.getAttribute("aria-selected")==="true"),name);
             await settleUiAnimations(page);
@@ -299,7 +298,7 @@ try {
           await settleUiAnimations(page);
         }
         if(screenName==="AI SBOM"){
-          for(const name of ["Saved inventory","New repository","Local project · advanced"]){
+          for(const name of ["Saved inventories","Project folder"]){
             await page.getByRole("tab",{name,exact:true}).click();
             await page.waitForFunction(label=>Array.from(document.querySelectorAll('[role="tab"]')).some(tab=>tab.textContent.trim()===label&&tab.getAttribute("aria-selected")==="true"),name);
             await settleUiAnimations(page);
@@ -307,11 +306,11 @@ try {
             report.workspaces.push({screen:screenName,theme,viewport:viewport.name,name,...result});
             if(result.overflow||result.violations.length)throw new Error("AI SBOM workspace layout/accessibility failed: "+JSON.stringify({name,...result}));
           }
-          await page.getByRole("tab",{name:"Saved inventory",exact:true}).click();
+          await page.getByRole("tab",{name:"Saved inventories",exact:true}).click();
           await settleUiAnimations(page);
         }
         const slug = screenName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-        const sectionTabs=screenName==='System Health'?['Health checks','Jobs & queues','Access & signing','Telemetry']:screenName==='Policies'?['Policy rules','Verify an export']:screenName==='Benchmarks'?['Observed results','Local benchmarks · advanced']:[];
+        const sectionTabs=screenName==='System Health'?['Health checks','Jobs & queues','Access & signing','Telemetry']:screenName==='Policies'?['Policy rules','Verify an export']:screenName==='Evidence & Coverage'?['File coverage','Recorded findings','Verify integrity']:[];
         for(const name of sectionTabs){
           await page.getByRole('tab',{name,exact:true}).click();
           await settleUiAnimations(page);
@@ -320,6 +319,17 @@ try {
           if(check.overflow||check.violations.length)throw Error('Administration section failed: '+JSON.stringify({name,...check}));
         }
         if(sectionTabs.length)await page.getByRole('tab',{name:sectionTabs[0],exact:true}).click();
+        if (screenName === "System Health") {
+          await page.getByRole("button", { name: "Performance benchmarks", exact: true }).click();
+          await page.getByRole("heading", { name: "Performance benchmarks", exact: true }).waitFor();
+          if (await nav.nth(i).isVisible()) await nav.nth(i).click();
+          else {
+            await page.getByRole("button", { name: "Open navigation menu", exact: true }).click();
+            await page.getByRole("navigation", { name: "All sections", exact: true }).getByRole("button", { name: screenName, exact: true }).click();
+          }
+          await waitForScreen(page, screenName);
+          await settleUiAnimations(page);
+        }
         const screenshotPath = path.join(runDir, `${theme}-${viewport.name}-${slug}.png`);
         const screenshot = await page.screenshot({ path: screenshotPath, fullPage: true });
         const measurements = await page.evaluate(() => ({

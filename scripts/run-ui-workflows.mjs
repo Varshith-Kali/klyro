@@ -46,9 +46,6 @@ try {
   await nav("Scan a Model");
   await page.getByRole("heading", { name: "Scan & Assess Models", exact: true }).waitFor();
   await page.getByPlaceholder("https://huggingface.co/sshleifer/tiny-gpt2").fill(process.env.TEST_UI_HUB_TARGET||"https://huggingface.co/ibm-granite/granite-3.3-2b-instruct/tree/707f574c62054322f6b5b04b6d075f0a8f05e0f0");
-  const customize=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Customize'})});
-  await customize.locator('summary').click();
-  await page.getByLabel('Deep scan',{exact:true}).setChecked(process.env.UI_FULL_PAYLOAD==='1');
   const scanResponse = page.waitForResponse(r => /\/api\/hub\/assess(?:ments)?$/.test(new URL(r.url()).pathname) && r.request().method() === "POST", { timeout: 240000 });
   const completed=page.waitForResponse(async response=>{
     if(!response.url().includes("/api/hub/assessments/")||response.request().method()!=="GET")return false;
@@ -73,8 +70,9 @@ try {
   await page.screenshot({ path: path.join(dir, "workflow-model-scan.png"), fullPage: true });
   report.workflows.push({ feature: "model_scan", duration_ms: performance.now() - started, assessment_id: assessment.assessment_id, summary });
 
-  await page.getByRole("button", { name: "Open AISBOM Explorer", exact: true }).click();
+  await page.getByRole("button", { name: "Open AI SBOM", exact: true }).click();
   await page.getByText("Technical inventory, advisory details and comparison",{exact:true}).click(); await page.getByPlaceholder("Search components…").waitFor();
+  await page.getByText("Export inventory and evidence",{exact:true}).click();
   const bom = await downloadJson("Export CycloneDX 1.6 AISBOM");
   assert.equal(bom.components.length, assessment.aisbom.components_count);
   const signed = await downloadJson("Export Signed Evidence");

@@ -1,3 +1,5 @@
+import { resultLabel } from "../components/WorkspaceStart";
+import { WorkflowHeader } from "../components/WorkflowHeader";
 import {FileInspectionReceipt} from "../components/FileInspectionReceipt";
 import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useCallback,useEffect,useRef,useState } from "react";
@@ -254,14 +256,12 @@ export function ScanPage({
 
   return (
     <div className="space-y-8 max-w-5xl animate-fade-in">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Scan &amp; Assess Models</h1>
-        <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-          Inspect model artifacts and generate an AI SBOM. Start with your repository URL, then review the scope before assessing it.
-        </p>
-      </div>
+      <WorkflowHeader
+        title="Scan & Assess Models"
+        description="Scan a model repository for security findings and generate its AI SBOM in the same assessment."
+      />
 
-      {running||completedScan||hubResult?<PipelineStepper steps={pipelineSteps} />:<ol className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs" aria-label="Model scanning workflow">{['Choose a model repository','Review the inspection scope','Assess and review results'].map((step,index)=><li key={step} className="flex items-center gap-3 rounded-xl border border-[var(--border-hairline)] p-3"><span className="text-[var(--action-link)] font-semibold">0{index+1}</span><span>{step}</span></li>)}</ol>}
+      {(running || completedScan || hubResult) && <PipelineStepper steps={pipelineSteps} />}
 
       <div className="surface-card p-6 space-y-6">
         <AnimatedTabs
@@ -301,7 +301,7 @@ export function ScanPage({
                   />
                 </div>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Enter a supported model repository URL for a real assessment. The result lists inspected and skipped files with coverage details. Large files may receive bounded partial inspection.
+                  Use a Hugging Face or other supported model repository URL. Large weights may receive structural checks only.
                 </p>
               </div>
 
@@ -313,28 +313,11 @@ export function ScanPage({
               </div>
 
               {running&&assessmentJob&&<div role="status" className="surface-subtle rounded-xl p-3 text-xs"><strong>Assessment {assessmentJob.state}</strong><p className="break-all">Job {assessmentJob.job_id} · {String(assessmentJob.checkpoint?.stage||"queued")} · {String(assessmentJob.checkpoint?.file||"")}</p>{Boolean(assessmentJob.checkpoint?.total_bytes)&&<p>{formatBytes(Number(assessmentJob.checkpoint?.bytes_received||0))} / {formatBytes(Number(assessmentJob.checkpoint?.total_bytes))} received for this file</p>}<button type="button" onClick={()=>{void api.cancelJob(assessmentJob.job_id).catch(error=>setError(error.message));}} className="mt-2 underline">Cancel assessment</button></div>}
-              <div className="surface-subtle rounded-xl p-3 space-y-1" aria-label="Automatic scan strategy"><strong className="text-sm">Automatic security assessment</strong><p className="text-xs text-[var(--text-secondary)]">Klyro selects format-aware security checks and additional streamed payload inspection based on model size and supported formats. Code, configurations, manifests and weight structures retain dedicated inspection budgets. Weight files are streamed without permanent local storage. Coverage and limitations are recorded with the AI SBOM.</p></div>
-              {supportedHubs.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="text-[var(--text-muted)] font-medium">Supported Hubs:</span>
-                  {supportedHubs.map((hub) => (
-                    <button
-                      key={hub.provider}
-                      type="button"
-                      onClick={() => {setHubUrl(hub.example_urls[0] || hubUrl);setAutoPreview(true);}}
-                      className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--maroon-700)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                      title={hub.notes}
-                    >
-                      {hub.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold"><Crosshair className="w-4 h-4"/>AI Red Teaming uses Garak + Promptfoo</div>
-                <p className="text-xs text-[var(--text-secondary)]">Complete this artifact scan and its linked AI SBOM, then configure an authorized served-model endpoint in AI Red Teaming. Both frameworks share one campaign budget; repository access does not establish inference permission.</p>
-              </div>
+              <details className="text-xs text-[var(--text-secondary)]" aria-label="Automatic scan strategy">
+                <summary className="cursor-pointer font-medium">How Klyro chooses what to inspect</summary>
+                <p className="mt-2">Klyro chooses scanners and inspection depth per file. Supported weight payloads can be streamed within the transfer budget. The result lists the depth, bytes read, and reasons for exclusions.</p>
+                {supportedHubs.length > 0 && <p className="mt-2">Supported sources: {supportedHubs.map(hub => hub.label).join(", ")}.</p>}
+              </details>
             </div>
           )}
 
@@ -451,7 +434,7 @@ export function ScanPage({
                   : "Executing Pipeline Stages…"
                 : mode === "hub_url"
                   ? "Assess model repository"
-                  : "Run Static Pipeline"}
+                  : "Scan selected file"}
               {running?<LoadingMark/>:<ArrowRight className="w-3.5 h-3.5" />}
             </button>
           </div>
@@ -462,7 +445,7 @@ export function ScanPage({
       {hubResult && (
         <div className="space-y-5">
           <section aria-label="Assessment decision and next action" className="surface-card p-5 space-y-3">
-            <h2 className="text-base font-semibold break-all">{hubResult.display_name} · {hubResult.scan.repository_result?.status==='FINDINGS_REQUIRE_REVIEW'||hubResult.model_scan_summary.total_findings>hubResult.model_scan_summary.severity_counts.info?'Security findings require review':hubResult.scan.hf_repository_scan?.security_scope?.status==='SELECTED_FORMAT_SCOPE_REVIEWED'?'Static security scope reviewed':hubResult.model_scan_summary.overall_verdict.toUpperCase()}</h2>
+            <h2 className="text-base font-semibold break-all">{hubResult.display_name} · {hubResult.scan.repository_result?.status==='FINDINGS_REQUIRE_REVIEW'||hubResult.model_scan_summary.total_findings>hubResult.model_scan_summary.severity_counts.info?'Security findings require review':resultLabel(hubResult.model_scan_summary.overall_verdict)}</h2>
             <p className="text-xs font-mono break-all">Pinned revision {hubResult.resolved_revision}</p>
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div><dt>Confirmed findings</dt><dd className="font-semibold">{(hubResult.scan.repository_result?.findings||hubResult.scan.findings).filter(finding=>findingValidationTier(finding)==='Confirmed').length}</dd></div>
@@ -471,9 +454,12 @@ export function ScanPage({
               <div><dt>SBOM signature</dt><dd className="font-semibold">{hubResult.aisbom.signature_ed25519_hex?'Present · verify export':'Unavailable'}</dd></div>
             </dl>
             <p className="text-xs text-[var(--text-muted)]">Finding counts combine available persisted file results when the repository projection is available. Review detailed coverage for missing or unresolved results. Static completion is not sandbox verification. Repository advisories describe declared dependencies; deployed packages are not attested.</p>
-            <button type="button" onClick={()=>onOpenScan(hubResult.model_scan_summary.primary_scan_id)} className="btn-neutral px-3 py-2 text-xs">Next: review findings and coverage</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={()=>onOpenScan(hubResult.model_scan_summary.primary_scan_id)} className="btn-maroon px-3 py-2 text-xs">Review findings and coverage</button>
+              {onNavigate && <button type="button" onClick={()=>onNavigate("sbom",hubResult.model_scan_summary.primary_scan_id)} className="btn-neutral px-3 py-2 text-xs">Open AI SBOM</button>}
+            </div>
           </section>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <details className="surface-card workspace-disclosure"><summary>Assessment outputs<span>Scan record, inventory, and endpoint handoff</span></summary><div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4">
             {/* Pillar 1: Model Scan */}
             <div className="surface-card p-5 space-y-3 flex flex-col justify-between">
               <div className="space-y-2">
@@ -517,7 +503,7 @@ export function ScanPage({
                     <Package className="w-3.5 h-3.5 text-[var(--accent)]" />
                     2 · CycloneDX 1.6 AISBOM
                   </span>
-                  <span className="text-[11px] font-mono text-[var(--sem-success-text)]">SIGNED</span>
+                  <span className="text-[11px] font-mono text-[var(--sem-success-text)]">{hubResult.aisbom.signature_ed25519_hex ? "SIGNATURE PRESENT" : "UNSIGNED"}</span>
                 </div>
                 <div className="text-xs text-[var(--text-secondary)]">
                   {hubResult.aisbom.components_count} component(s) · {hubResult.aisbom.dependencies_extracted} dep(s) · {hubResult.aisbom.vulnerabilities_count} OSV match(es)
@@ -588,7 +574,7 @@ export function ScanPage({
                 </button>
               )}
             </div>
-          </div>
+          </div></details>
 
           <section className="surface-card overflow-hidden" aria-label="Model repository file coverage">
             <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 px-5 py-4 border-b border-[var(--border-hairline)]">

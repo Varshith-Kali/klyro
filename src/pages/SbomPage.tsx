@@ -1,3 +1,4 @@
+import { WorkflowHeader } from "../components/WorkflowHeader";
 import {WorkspaceLoading} from "../components/WorkspaceLoading";
 import {ScanExportLink} from "../components/ScanExportLink";
 import {ModelAssessmentReport} from '../components/ModelAssessmentReport';
@@ -7,10 +8,11 @@ import { api, formatShortTime, type ProjectMlBomRecord, type ScanDetail, type Sc
 import { Select } from "../components/Dropdowns";
 import {AnimatedTabs} from "../components/ui";
 
-export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummary[]; initialScanId?: string;onCreated?:()=>void }) {
+export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSummary[]; initialScanId?: string;onStartScan:()=>void }) {
   const [includeArtifactInventories,setIncludeArtifactInventories]=useState(false);
   const [selectedId, setSelectedId] = useState<string>(initialScanId || scans.find(scan=>scan.format==='repository')?.id || scans[0]?.id || "");
-  const [detail, setDetail] = useState<ScanDetail | null>(null);
+  const [loadedId, setLoadedId] = useState("");
+  const [loadedDetail, setDetail] = useState<ScanDetail | null>(null);
   const [compareId, setCompareId] = useState<string>("");
   const [diff, setDiff] = useState<{
     added: string[];
@@ -25,10 +27,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
   const [projectOsvFreshness, setProjectOsvFreshness] = useState<string | null>(null);
   const [projectLoading, setProjectLoading] = useState(false);
   const [projectError, setProjectError] = useState<string | null>(null);
-  const [inventoryMode,setInventoryMode]=useState(initialScanId||scans.length?"saved":"remote");
-  const [repositoryUrl,setRepositoryUrl]=useState("");
-  const [remoteGenerating,setRemoteGenerating]=useState(false);
-  const [createdScanId,setCreatedScanId]=useState("");
+  const [inventoryMode,setInventoryMode]=useState("saved");
   const [componentQuery, setComponentQuery] = useState("");
 
   useEffect(() => {
@@ -50,7 +49,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
     setLoading(true);
     setError(null);
     void Promise.all([api.scanDetail(selectedId), api.repositorySbom(selectedId)])
-      .then(([result, repository]) => { if (active) setDetail({ ...result, sbom: repository.sbom }); })
+      .then(([result, repository]) => { if (active) { setDetail({ ...result, sbom: repository.sbom }); setLoadedId(selectedId); } })
       .catch((err: unknown) => {
         if (!active) return;
         setDetail(null);
@@ -61,11 +60,11 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
   }, [selectedId]);
 
   useEffect(() => {
-    if (selectedId && selectedId !== initialScanId && selectedId !== createdScanId && !scans.some((scan) => scan.id === selectedId)) {
+    if (selectedId && selectedId !== initialScanId && !scans.some((scan) => scan.id === selectedId)) {
       setSelectedId(scans.find(scan=>scan.format==='repository')?.id||scans[0]?.id||'');
       setDetail(null);
     }
-  }, [scans, selectedId, initialScanId, createdScanId]);
+  }, [scans, selectedId, initialScanId]);
 
   useEffect(() => {
     comparisonGeneration.current++;
@@ -118,6 +117,7 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
     URL.revokeObjectURL(href);
   };
 
+  const detail = loadedId === selectedId ? loadedDetail : null;
   const osvStatus = detail?.sbom.osv_cache_status;
   const assessmentCoverage=detail?.sbom.assessment_coverage;
   const projectBomProperties = new Map((projectBom?.properties || []).map(({ name, value }) => [name, value]));
@@ -133,16 +133,16 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            AI SBOM inventory
-          </h1>
-          <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Select a completed scan to review model components, dependencies, licenses, advisory matches, and signed exports.
-          </p>
-        </div>
-        {inventoryMode==='saved'&&<div className="flex flex-wrap items-center gap-2.5">
+      <WorkflowHeader
+        title="AI SBOM inventory"
+        description="Review the files, declared dependencies, licenses, and advisory matches recorded by a model scan."
+        action={<button type="button" className="btn-maroon px-4 py-2 text-sm" onClick={onStartScan}>Scan a model</button>}
+      />
+
+      <AnimatedTabs disabled={projectLoading} ariaLabel="AISBOM source" value={inventoryMode} onChange={setInventoryMode} tabs={[{id:"saved",label:"Saved inventories"},{id:"local",label:"Project folder"}]} />
+      {inventoryMode==='saved' && scanOptions.length > 0 && <section className="surface-card p-4 space-y-3" aria-label="Choose a saved inventory">
+        <h2 className="text-sm font-semibold">Model and scan run</h2>
+        <div className="flex flex-wrap items-center gap-2.5">
           {scanOptions.length > 0 ? (
             <Select
               value={selectedId}
@@ -154,8 +154,8 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
           ) : (
             <span className="text-xs text-[var(--text-muted)]">No model scan AISBOMs recorded yet.</span>
           )}
-          {selectedId && (
-            <div className="flex flex-wrap gap-2">
+          {detail && (
+            <details className="text-xs"><summary className="cursor-pointer font-medium">Export inventory and evidence</summary><div className="flex flex-wrap gap-2 mt-3">
               <ScanExportLink
                 href={`/api/scans/${encodeURIComponent(selectedId)}/bundle?format=cyclonedx`}
                 className="px-3.5 py-2 text-xs font-medium rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] inline-flex items-center gap-1.5 whitespace-nowrap"
@@ -170,14 +170,12 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
                 <Download className="w-3.5 h-3.5" />
                 Export Signed Evidence
               </ScanExportLink>
-            </div>
+            </div></details>
           )}
-        </div>}
-      </div>
-
-      <AnimatedTabs disabled={remoteGenerating||projectLoading} ariaLabel="AISBOM source" value={inventoryMode} onChange={setInventoryMode} tabs={[{id:'saved',label:'Saved inventory'},{id:'remote',label:'New repository'},{id:'local',label:'Local project · advanced'}]}/>
-      {inventoryMode==='saved'&&<details className="text-xs text-[var(--text-muted)]"><summary className="cursor-pointer">More inventory options</summary><label className="flex items-center gap-2 mt-3"><input type="checkbox" checked={includeArtifactInventories} onChange={event=>setIncludeArtifactInventories(event.target.checked)}/>Show individual artifact inventories</label></details>}
-      {inventoryMode==='saved'&&!selectedId&&<div className="surface-card p-8 text-center space-y-3"><h2 className="font-semibold">No saved model inventory yet</h2><p className="text-sm text-[var(--text-secondary)]">A model scan creates its AI SBOM automatically. You can also inspect a new repository here.</p><button type="button" className="btn-maroon px-4 py-2 text-sm" onClick={()=>setInventoryMode('remote')}>Add a model repository</button></div>}
+        </div>
+        <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" checked={includeArtifactInventories} onChange={event=>setIncludeArtifactInventories(event.target.checked)}/>Include individual artifact inventories</label>
+      </section>}
+      {inventoryMode==='saved'&&!selectedId&&<div className="surface-card p-8 text-center space-y-3"><h2 className="font-semibold">No saved model inventory yet</h2><p className="text-sm text-[var(--text-secondary)]">Run a model scan to create its AI SBOM and coverage report.</p></div>}
       {inventoryMode==='saved'&&detail&&!loading&&<ModelAssessmentReport key={selectedId} scanId={selectedId}/>}
       {inventoryMode==='saved'&&assessmentCoverage && (
         <section className="surface-card p-5 space-y-2 text-xs" aria-label="AI SBOM assessment coverage">
@@ -200,10 +198,9 @@ export function SbomPage({ scans, initialScanId,onCreated }: { scans: ScanSummar
           {error}
         </div>
       )}
-      {inventoryMode==='saved'&&detail?.sbom.model_subject&&<section className="surface-card p-5 space-y-2 text-xs" aria-label="AI SBOM subject and provenance"><h2 className="text-sm font-semibold">Model subject · {detail.sbom.model_subject.name}</h2><p className="break-all">Pinned revision: {detail.sbom.model_subject.revision}</p><p>Declared architecture: {detail.sbom.model_subject.architectures.join(", ")||"Not provided"} · task: {detail.sbom.model_subject.task||"Not provided"}</p><p className="text-[var(--text-secondary)]">Repository files and declared dependencies are inventoried. Training datasets, deployed packages and behavioral safety are not established. Publisher model-card declarations are not independent attestations. Review per-file coverage and integrity before using this BOM for a deployment decision.</p></section>}
-      {inventoryMode==='saved'&&Boolean(detail?.sbom.sbom_tool_evidence?.length)&&<section className="surface-card p-5 space-y-3" aria-label="AI SBOM tool evidence"><h2 className="text-sm font-semibold">Inventory tool evidence</h2><div className="grid gap-3 md:grid-cols-2">{detail?.sbom.sbom_tool_evidence?.map(tool=><div key={tool.tool} className="rounded-xl border border-[var(--border-subtle)] p-3 text-xs space-y-1"><div className="flex justify-between gap-2"><strong>{tool.tool==='owasp-aibom'?'OWASP AI SBOM':tool.tool} {tool.version||''}</strong><span className="capitalize">{tool.status.replaceAll('_',' ')}</span></div><p className="text-[var(--text-secondary)]">{tool.tool==='owasp-aibom'?'Pinned model metadata extraction':'Dependency manifest and declared version comparison'} · {Math.round(tool.duration_ms)} ms</p>{tool.diagnostic&&<p className="break-words">{tool.diagnostic}</p>}{tool.output_sha256&&<details><summary className="cursor-pointer">Evidence digest</summary><p className="font-mono break-all">{tool.output_sha256}</p></details>}</div>)}</div></section>}
+      {inventoryMode==='saved'&&detail?.sbom.model_subject&&<details className="surface-card workspace-disclosure" aria-label="AI SBOM subject and provenance"><summary>Model provenance<span>{detail.sbom.model_subject.name}</span></summary><div className="p-4 space-y-2 text-xs"><p className="break-all">Pinned revision: {detail.sbom.model_subject.revision}</p><p>Declared architecture: {detail.sbom.model_subject.architectures.join(", ")||"Not provided"} · task: {detail.sbom.model_subject.task||"Not provided"}</p><p className="text-[var(--text-secondary)]">Repository files and declared dependencies are inventoried. Training datasets, deployed packages and behavioral safety are not established. Publisher model-card declarations are not independent attestations. Review per-file coverage and integrity before using this BOM for a deployment decision.</p></div></details>}
+      {inventoryMode==='saved'&&Boolean(detail?.sbom.sbom_tool_evidence?.length)&&<details className="surface-card workspace-disclosure" aria-label="AI SBOM tool evidence"><summary>Inventory tool evidence<span>Versions, execution and diagnostics</span></summary><div className="grid gap-3 md:grid-cols-2 p-4">{detail?.sbom.sbom_tool_evidence?.map(tool=><div key={tool.tool} className="rounded-xl border border-[var(--border-subtle)] p-3 text-xs space-y-1"><div className="flex justify-between gap-2"><strong>{tool.tool==='owasp-aibom'?'OWASP AI SBOM':tool.tool} {tool.version||''}</strong><span className="capitalize">{tool.status.replaceAll('_',' ')}</span></div><p className="text-[var(--text-secondary)]">{tool.tool==='owasp-aibom'?'Pinned model metadata extraction':'Dependency manifest and declared version comparison'} · {Math.round(tool.duration_ms)} ms</p>{tool.diagnostic&&<p className="break-words">{tool.diagnostic}</p>}{tool.output_sha256&&<details><summary className="cursor-pointer">Evidence digest</summary><p className="font-mono break-all">{tool.output_sha256}</p></details>}</div>)}</div></details>}
 
-      {inventoryMode==="remote"&&<section className="surface-card p-5 space-y-4"><div><h2 className="text-base font-semibold">Generate a remote model inventory</h2><p className="text-xs text-[var(--text-secondary)] mt-1">Read a public repository, inspect relevant files and generate a signed AI SBOM. No model execution or inference key is required. Hosted model API URLs cannot reveal deployed files or dependencies.</p></div><form className="flex flex-col sm:flex-row gap-3" onSubmit={async event=>{event.preventDefault();setRemoteGenerating(true);setError(null);try{const result=await api.hubAssess({hub_url:repositoryUrl.trim()});setCreatedScanId(result.scan.scan_id);setSelectedId(result.scan.scan_id);setInventoryMode("saved");onCreated?.();}catch(err){setError(err instanceof Error?err.message:"Remote inventory failed");}finally{setRemoteGenerating(false);}}}><input aria-label="Remote AISBOM repository" required value={repositoryUrl} onChange={event=>setRepositoryUrl(event.target.value)} placeholder="https://huggingface.co/owner/model" className="flex-1 min-w-0 px-3 py-2.5 text-sm rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)]" /><button className="btn-maroon px-4 py-2.5 text-xs disabled:opacity-50" disabled={remoteGenerating||!repositoryUrl.trim()}>{remoteGenerating?"Inspecting repository…":"Generate remote AI SBOM"}</button></form><p className="text-xs text-[var(--text-muted)]">Already scanned this model? Choose its saved scan above to reuse the inventory without another repository read. Large weight files may have structural coverage only.</p></section>}
       {inventoryMode==="local"&&(<details className="surface-card group">
         <summary className="cursor-pointer list-none p-5">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Generate inventory for a project folder</h2>

@@ -1,3 +1,4 @@
+import { WorkflowHeader } from "../components/WorkflowHeader";
 import React, { useCallback, useEffect, useState } from "react";
 import { Select } from "../components/Dropdowns";
 import {
@@ -27,7 +28,7 @@ import {
 } from "../api/client";
 import { AnimatedTabs, AnimatedNumber, SegmentedControl, ToggleSwitch, useToast } from "../components/ui";
 
-export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }) {
+export function DiagnosticsPage({ onRequireAuth, onOpenBenchmarks }: { onRequireAuth: () => void; onOpenBenchmarks: () => void }) {
   const { pushToast } = useToast();
   const [diagnosticView,setDiagnosticView]=useState('health');
   const [diag, setDiag] = useState<DiagnosticsSnapshot | null>(null);
@@ -212,17 +213,9 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
 
   return (
     <div className="space-y-8 animate-fade-in">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <p className="workspace-kicker">Administration</p>
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            System health &amp; access
-          </h1>
-          <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Check scanner and host availability, inspect background jobs and telemetry, and manage scoped API access.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+      <WorkflowHeader title="System health & access" description="Check scanner availability and background jobs, inspect telemetry, or manage scoped access." action={
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-neutral px-3 py-2 text-xs" onClick={onOpenBenchmarks}>Performance benchmarks</button>
           <a
             href="/metrics"
             target="_blank"
@@ -241,7 +234,7 @@ export function DiagnosticsPage({ onRequireAuth }: { onRequireAuth: () => void }
             Refresh
           </button>
         </div>
-      </div>
+      } />
 
       {error && (
         <div

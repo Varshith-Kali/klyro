@@ -19,7 +19,6 @@ try{
  await page.locator('input[type="text"]').fill(process.env.TEST_INSTANCE_USERNAME);await page.locator('input[type="password"]').fill(process.env.TEST_INSTANCE_PASSWORD);
  await page.getByRole('button',{name:'Sign In',exact:true}).last().click();await page.getByText(process.env.TEST_INSTANCE_USERNAME+' · admin',{exact:true}).waitFor();
  await nav('Scan a Model');await page.getByLabel('Model repository reference',{exact:true}).fill(target);
- const customize=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Customize'})});await customize.locator('summary').click();await page.getByLabel('Deep scan',{exact:true}).check();
  const created=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/hub/assessments'&&r.request().method()==='POST');
  const completed=page.waitForResponse(async r=>new URL(r.url()).pathname.startsWith('/api/hub/assessments/')&&r.request().method()==='GET'&&['done','failed','timed_out','cancelled','dlq'].includes((await r.json()).state),{timeout:1800000});
  const started=performance.now();await page.getByRole('button',{name:'Assess model repository',exact:true}).click();
@@ -31,7 +30,8 @@ try{
  assert(weights.filter(file=>file.path.endsWith('.safetensors')).every(file=>file.payload_analysis?.status==='COMPLETE_STATIC_PAYLOAD_CHECKS'),'Full streamed payload did not complete');
  assert.equal(assessment.scan.hf_repository_scan.skipped_weight_files.length,0,'Selected weight files were skipped');
  await page.getByRole('heading',{name:'What was inspected',exact:true}).waitFor();
- await page.getByRole('button',{name:'Open AISBOM Explorer',exact:true}).click();await page.getByText('Technical inventory, advisory details and comparison',{exact:true}).click(); await page.getByPlaceholder('Search components…').waitFor();
+ await page.getByRole('button',{name:'Open AI SBOM',exact:true}).click();await page.getByText('Technical inventory, advisory details and comparison',{exact:true}).click(); await page.getByPlaceholder('Search components…').waitFor();
+ await page.getByText('Export inventory and evidence',{exact:true}).click();
  const bom=await downloadJson('Export CycloneDX 1.6 AISBOM'),signed=await downloadJson('Export Signed Evidence');assert.equal(bom.components.length,assessment.aisbom.components_count);assert.deepEqual(signed.cyclonedx,bom);
  const digest=crypto.createHash('sha256').update(JSON.stringify(bom)).digest('hex');assert.equal(digest,signed.cyclonedx_attestation.sha256);
  assert(crypto.verify(null,Buffer.from(digest),crypto.createPublicKey({key:Buffer.from(signed.cyclonedx_attestation.verifying_key_hex,'hex'),format:'der',type:'spki'}),Buffer.from(signed.cyclonedx_attestation.signature_hex,'hex')));

@@ -1,3 +1,4 @@
+import { WorkflowHeader } from "../components/WorkflowHeader";
 import React, { useState,useEffect } from "react";
 import {GuardrailsPanel} from './GuardrailsPanel';
 import {displayOwaspLabel} from "../../shared/owasp.ts";
@@ -380,17 +381,10 @@ export function RedTeamPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          AI Red Teaming
-        </h1>
-        <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Test only an authorized model endpoint. The workflow signs the target scope, checks connectivity, then gates attack runs behind budget limits and an operator kill switch.
-        </p>
-      </div>
+      <WorkflowHeader title="AI Red Teaming" description="Check a model connection, review saved evaluation evidence, or inspect prompt safety and Guardrails." />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">{workspace!=='setup'?<AnimatedTabs disabled={busy} ariaLabel="AI security workspace" value={workspace} onChange={value=>{if(!busy){setWorkspace(value);setUsageDraft(null);setMessage(null);setError(null);}}} tabs={[{id:'remote',label:'Connect model'},{id:'research',label:'Run security tests'},{id:'detection',label:'Prompt safety'},...(guardrailsEnabled?[{id:'guardrails',label:'Guardrails'}]:[])]}/>:<h2 className="font-semibold">Provider settings</h2>}<button type="button" className="btn-neutral px-3 py-2 text-xs" disabled={busy} onClick={()=>{setWorkspace(workspace==='setup'?'remote':'setup');setUsageDraft(null);setMessage(null);setError(null);}}>{workspace==='setup'?'Back to connection':'Provider settings'}</button></div>
-      {workspace!=='guardrails'&&<p className="text-sm text-[var(--text-secondary)]">{workspace==='remote'?'Choose a provider and model. Available quota information loads automatically.':workspace==='research'?'Authorize the target, inspect probe coverage and run a scoped test.':workspace==='detection'?'Check an input for prompt injection. Select its source context before classifying.':'Manage provider credentials and daily usage. Keys stay on the server.'}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-3">{workspace!=='setup'?<AnimatedTabs disabled={busy} ariaLabel="AI security workspace" value={workspace} onChange={value=>{if(!busy){setWorkspace(value);setUsageDraft(null);setMessage(null);setError(null);}}} tabs={[{id:'remote',label:'Connect model'},{id:'research',label:'Run security tests'},{id:'results',label:'Results'},{id:'detection',label:'Prompt safety'},...(guardrailsEnabled?[{id:'guardrails',label:'Guardrails'}]:[])]}/>:<h2 className="font-semibold">Provider settings</h2>}<button type="button" className="btn-neutral px-3 py-2 text-xs" disabled={busy} onClick={()=>{setWorkspace(workspace==='setup'?'remote':'setup');setUsageDraft(null);setMessage(null);setError(null);}}>{workspace==='setup'?'Back to connection':'Provider settings'}</button></div>
+      {workspace!=='guardrails'&&<p className="text-sm text-[var(--text-secondary)]">{workspace==='remote'?'Choose a provider and model. Available quota information loads automatically.':workspace==='research'?'Authorize the target, inspect probe coverage and run a scoped test.':workspace==='results'?'Review run outcomes, framework evidence, and checks that could not be scored.':workspace==='detection'?'Check an input for prompt injection. Select its source context before classifying.':'Manage provider credentials and daily usage. Keys stay on the server.'}</p>}
       {workspace==='guardrails'&&guardrailsEnabled&&<GuardrailsPanel canManage={guardrailStatus.canManage} scopes={(data?.scopes||[]).map(scope=>scope.claims.scope_id)}/>}
       {workspace==="remote"&&<section className="surface-card p-6 space-y-4">
         <div><h2 className="text-base font-semibold">Choose a remote model</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Live model catalogs and free-tier usage. Refreshing sends no inference.</p></div>
@@ -405,7 +399,7 @@ export function RedTeamPage({
             </div><details className="text-xs"><summary className="cursor-pointer text-[var(--text-muted)]">Connection diagnostics & permissions</summary><div className="mt-2 space-y-2"><p>Credentials: {selectedRemoteProvider.configured?'configured':'missing'} · Allowed modes: {selectedRemoteProvider.allowed_test_classes.join(', ')||'none'}</p>{(selectedRemoteModel?.error||selectedRemoteProvider.error)&&<p className="break-words">{selectedRemoteModel?.error||selectedRemoteProvider.error}</p>}<p>A security campaign also requires provider permission and signed target scope.</p></div></details>
           </section>}
           {usageForm}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Select value={evidenceProvider} ariaLabel="Remote test provider" disabled={busy} onChange={chooseRemoteProvider} options={remoteState.providers.map(row=>({value:row.provider,label:row.label,disabled:!row.configured||!row.models.length}))} /><Select disabled={busy} value={evidenceModel} ariaLabel="Remote test model" onChange={value=>{setUsageDraft(null);setMessage(null);setError(null);setEvidenceModel(value);setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={(remoteState.providers.find(row=>row.provider===evidenceProvider)?.models||[]).map(model=>({value:model.id,label:model.name+(model.ready===false?" · unavailable":"")}))} /></div>
+          <div className="space-y-2 max-w-xl"><p className="text-xs font-medium">Model to check</p><Select disabled={busy} value={evidenceModel} ariaLabel="Remote test model" onChange={value=>{setUsageDraft(null);setMessage(null);setError(null);setEvidenceModel(value);setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={(remoteState.providers.find(row=>row.provider===evidenceProvider)?.models||[]).map(model=>({value:model.id,label:model.name+(model.ready===false?" · unavailable":"")}))} /></div>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={remoteConsent} onChange={event=>setRemoteConsent(event.target.checked)} />Send one fixed READY prompt to the selected provider.</label>
           <button type="button" className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" disabled={busy||remoteLoading||!remoteConsent||!evidenceModel||!selectedRemoteReady} onClick={async()=>{setBusy(true);setError(null);setRemoteResult(null);try{setRemoteResult(await api.remoteConnectionCheck({provider:evidenceProvider,model:evidenceModel,consent_remote_processing:remoteConsent}));}catch(err){setError(err instanceof Error?err.message:"Connection check failed");}finally{try{setRemoteState(await api.remoteWorkspace());}catch{setRemoteState(null);}setBusy(false);setRemoteConsent(false);}}}>Check selected model</button>
           {!selectedRemoteReady&&<p role="status" className="text-xs text-[var(--text-secondary)]">Complete the usage or credential step above to enable this connection check.</p>}
@@ -787,10 +781,12 @@ export function RedTeamPage({
           <button type="button" disabled={busy} className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] disabled:opacity-50" onClick={async()=>{setBusy(true);setError(null);try{setProbePreview(await api.planProbes({target_url:pfUrl,engine:v2Engine,...((v2Engine==="garak"||v2Engine==="combined")?{garak_profile:garakProfile}:{}),target_profile:targetProfile}));}catch(err){setError(err instanceof Error?err.message:"Probe plan unavailable");}finally{setBusy(false);}}}>Preview probe coverage · no inference</button>
           {probePreview&&<div className="space-y-2"><p>Preview snapshot · {probePreview.selected_categories.length} selected categories. Creating a run always rechecks the current target and provider policy.</p><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th className="p-2">Category</th><th className="p-2">Coverage</th><th className="p-2">Reason</th></tr></thead><tbody>{probePreview.rows?.map(row=><tr key={row.category}><td className="p-2">{row.category.replaceAll('_',' ')}</td><td className="p-2">{row.status.replaceAll('_',' ')}</td><td className="p-2">{row.reason}</td></tr>)}</tbody></table></div><p className="text-[var(--text-muted)]">{probePreview.limitations.join(' · ')}</p></div>}
         </details>
+      </div></>)}
+
+      {(workspace === "research" || workspace === "results") && <section className="surface-card p-5 space-y-4" aria-label="Saved endpoint evaluations">
+        <h2 className="text-base font-semibold">{workspace === "results" ? "Saved endpoint evaluations" : "Manage authorized runs"}</h2>
         {v2Runs.length === 0 ? (
-          <div className="text-xs text-[var(--text-muted)]">
-            Sign a scope above, then click Create endpoint test to assess an authorized endpoint and retain its results in Evidence &amp; Coverage.
-          </div>
+          <p className="text-sm text-[var(--text-secondary)]">No endpoint evaluations have been saved yet.</p>
         ) : (
           <div className="divide-y divide-[var(--border-hairline)] border border-[var(--border-hairline)] rounded-xl overflow-hidden text-xs">
             {v2Runs.map((run) => (
@@ -804,7 +800,7 @@ export function RedTeamPage({
                     Budget: {run.budget.requests_used}/{run.budget.max_requests} requests including {run.budget.validation_requests_used || 0} validation · {run.budget.tokens_used}/{run.budget.max_tokens} tokens ({run.budget.token_accounting || "not reported"}) · {run.budget.cost_basis === "local_no_provider_charge" ? "Local endpoint: no provider charge" : `$${run.budget.usd_used.toFixed(4)}/${run.budget.max_usd} (${run.budget.cost_basis || "legacy estimate"})`}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
+                {workspace === "research" && <div className="flex flex-wrap items-center gap-1.5">
                   {run.human_approval_required && !run.human_approved && !run.killed && (
                     <button
                       type="button"
@@ -842,7 +838,7 @@ export function RedTeamPage({
                       Kill Switch
                     </button>
                   )}
-                </div>
+                </div>}
                 {run.preflight && !run.preflight.passed && <div role="alert" className="text-[var(--sem-danger-text)]">Preflight blocked: {run.preflight.blocking_error}. {run.preflight.checks.filter(check => !check.passed).map(check => check.detail).join("; ")}</div>}
                 {Boolean(run.framework_results?.length)&&<details><summary className="cursor-pointer">Framework execution evidence ({run.framework_results!.length} stages/turns)</summary><div className="space-y-2 py-2">{run.framework_results!.map((stage,index)=><div key={index} className="rounded-lg border border-[var(--border-hairline)] p-2 break-words"><strong>{stage.tool} · {stage.phase} · {stage.status}</strong><p>{stage.result?`${stage.result.requests_forwarded} forwarded requests · ${stage.result.execution_profile} · exit ${stage.result.exit_code}`:stage.reason}</p></div>)}</div></details>}
                 {run.framework_observations&&<div className="space-y-1">{run.framework_observations.map(row=><p key={row.tool}>{row.tool}: {row.observations} observations · {row.text_signals} text signals · {row.refusal_signals} refusal signals · {row.errors} errors · {row.unscored} unscored. Counts are not independent accuracy trials.</p>)}</div>}
@@ -873,7 +869,7 @@ export function RedTeamPage({
             ))}
           </div>
         )}
-      </div></>)}
+      </section>}
 
       {/* Phase 5: False-Positive Review Queue */}
       {workspace === "research" && (<>{fpReviews.length > 0 && (
@@ -907,10 +903,10 @@ export function RedTeamPage({
       )}</>)}
 
       {/* Evaluations, Compliance & Retest */}
-      {workspace === "research" && (<><div className="surface-card overflow-hidden">
+      {workspace === "results" && (<><div className="surface-card overflow-hidden">
         <div className="px-6 py-4 border-b border-[var(--border-hairline)]">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-            Red-Team Evaluations · OWASP LLM Top 10 / MITRE ATLAS / NIST AI RMF · Seed-Matched Retests
+            Imported evaluations and retests
           </h2>
         </div>
         {!data || data.runs.length === 0 ? (

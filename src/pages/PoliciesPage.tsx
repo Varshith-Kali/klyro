@@ -1,3 +1,4 @@
+import { WorkflowHeader } from "../components/WorkflowHeader";
 import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, Download, ShieldCheck, AlertCircle, Play, SlidersHorizontal } from "lucide-react";
@@ -178,18 +179,18 @@ export function PoliciesPage({
   const [policyView,setPolicyView]=useState('rules');
   return (
     <div className="space-y-8 animate-fade-in">
-      <div>
-        <p className="workspace-kicker">Administration</p>
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-          Policies &amp; Evidence
-        </h1>
-        <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-          Adjust release thresholds, validate a draft, preview its effect on a saved scan, and verify signed evidence.
-        </p>
-      </div>
+      <WorkflowHeader title="Policies & Evidence" description="Release rules turn evidence from a saved scan into a Pass, Warn, or Fail decision. Preview a draft against a scan before applying it." />
 
       <AnimatedTabs ariaLabel="Policy sections" value={policyView} onChange={setPolicyView} tabs={[{id:'rules',label:'Policy rules'},{id:'evidence',label:'Verify an export'}]}/>
       {policyView==='rules'&&<>
+      <section className="surface-card p-5 space-y-3" aria-label="How policy decisions work">
+        <h2 className="text-sm font-semibold">How to read a policy decision</h2>
+        <dl className="grid gap-4 sm:grid-cols-3 text-sm text-[var(--text-secondary)]">
+          <div><dt className="workflow-badge" data-tone="clear">Pass</dt><dd className="mt-2">The evidence met the configured rules.</dd></div>
+          <div><dt className="workflow-badge" data-tone="review">Warn</dt><dd className="mt-2">Review the policy reasons before release.</dd></div>
+          <div><dt className="workflow-badge" data-tone="finding">Fail</dt><dd className="mt-2">The evidence breached a blocking rule.</dd></div>
+        </dl>
+      </section>
       {/* Visual Policy Threshold Controls (GoldRangeSlider + ToggleSwitch synced with YAML) */}
       <div className="surface-card p-6 space-y-5">
         <div className="flex items-center gap-2">

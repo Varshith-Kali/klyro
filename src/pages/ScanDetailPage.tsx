@@ -1,3 +1,4 @@
+import { WorkflowHeader } from "../components/WorkflowHeader";
 import {WorkspaceLoading} from "../components/WorkspaceLoading";
 import {ScanExportLink} from "../components/ScanExportLink";
 import {FileInspectionReceipt} from "../components/FileInspectionReceipt";
@@ -118,6 +119,7 @@ export function ScanDetailPage({
   const [newViewName, setNewViewName] = useState("");
   const [savingView, setSavingView] = useState(false);
   const [scanSearch, setScanSearch] = useState("");
+  const [runFilter, setRunFilter] = useState("all");
 
   const onnxReferenceGroups=useMemo(()=>{
     const groups=new Map<string,{graph:string;resolved_path:string;status:string;reason?:string;count:number}>();
@@ -132,8 +134,9 @@ export function ScanDetailPage({
     const q = scanSearch.trim().toLowerCase();
     return allScans.filter(item=>effectiveResultScope==='repositories'?item.format==='repository':item.format!=='repository')
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+      .filter((s) => runFilter === "all" || (runFilter === "findings" ? s.findings_count > 0 : s.verdict !== "clean"))
       .filter((s) => !q || `${s.file_name} ${s.id} ${s.verdict} ${s.policy_verdict}`.toLowerCase().includes(q));
-  }, [allScans, scanSearch,effectiveResultScope]);
+  }, [allScans, scanSearch, effectiveResultScope, runFilter]);
 
   const allViews = useMemo(() => [...BUILTIN_VIEWS, ...customViews], [customViews]);
 
@@ -211,43 +214,42 @@ export function ScanDetailPage({
   if (!scan) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">Scan results</h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">Each row is a separate scan run. Repeated model names are separate records; use scan time and ID to choose the run you want to inspect.</p>
-        </div>
+        <WorkflowHeader title="Scan results" description="Find a saved assessment by model, outcome, or scan ID. Each run keeps its own findings and coverage."
+          action={<button type="button" onClick={onStartScan||onBack} className="btn-maroon px-4 py-2 text-sm">Start a model scan</button>} />
         {allScans.length === 0 ? (
           <div className="surface-card p-10 text-center space-y-3">
             <p className="text-sm font-medium text-[var(--text-primary)]">No scans have been saved yet.</p>
             <p className="text-xs text-[var(--text-secondary)]">Run a model scan first. Its results will appear here.</p>
-            <button type="button" onClick={onStartScan||onBack} className="btn-maroon px-4 py-2 text-xs">Start a model scan</button>
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Results in this view</div><div className="mt-1 text-xl font-semibold tabular-nums">{visibleScans.length}</div></div>
-              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Recorded findings in this view</div><div className="mt-1 text-xl font-semibold tabular-nums">{visibleScans.reduce((sum, item) => sum + item.findings_count, 0)}</div></div>
-              <div className="surface-card p-4"><div className="text-[11px] text-[var(--text-muted)]">Runs needing review</div><div className="mt-1 text-xl font-semibold tabular-nums">{visibleScans.filter((item) => ["malicious", "suspicious", "review", "unknown", "error", "tool_unavailable"].includes(item.verdict)).length}</div></div>
-            </div>
             <AnimatedTabs ariaLabel="Saved result types" value={effectiveResultScope} onChange={setResultScope} tabs={[{id:'repositories',label:'Model repositories',badge:allScans.filter(item=>item.format==='repository').length},{id:'artifacts',label:'Individual artifacts',badge:allScans.filter(item=>item.format!=='repository').length}]}/>
             <section className="surface-card overflow-hidden" aria-label="Saved scan runs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border-hairline)]">
-                <div><h2 className="text-sm font-semibold text-[var(--text-primary)]">All scan runs</h2><p className="mt-1 text-xs text-[var(--text-muted)]">Newest first · select a row to view the complete record</p></div>
-                <div className="relative w-full sm:w-72">
+                <div><h2 className="text-sm font-semibold text-[var(--text-primary)]">Saved runs</h2><p className="mt-1 text-xs text-[var(--text-muted)]">{visibleScans.length} shown · newest first</p></div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Select ariaLabel="Filter scan outcomes" value={runFilter} onChange={setRunFilter} className="min-w-40" options={[
+                    { value: "all", label: "All outcomes" },
+                    { value: "review", label: "Review scan outcome" },
+                    { value: "findings", label: "Has recorded findings" },
+                  ]} />
+                  <div className="relative w-full sm:w-64">
                   <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-2.5" />
-                  <input value={scanSearch} onChange={(event) => setScanSearch(event.target.value)} type="search" aria-label="Search saved scans" placeholder="Search model, scan ID, verdict…" className="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
+                  <input value={scanSearch} onChange={(event) => setScanSearch(event.target.value)} type="search" aria-label="Search saved scans" placeholder="Search by model or scan ID…" className="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]" />
+                  </div>
                 </div>
               </div>
               {visibleScans.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[var(--text-muted)]">No saved scans match this search.</div>
+                <div className="p-8 text-center text-xs text-[var(--text-muted)]">No saved scans match these filters.</div>
               ) : (
                 <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Repository scan inventory table">
                   <table className="w-full min-w-[760px] text-left text-xs">
-                    <thead className="bg-[var(--bg-subtle)] text-[10px] uppercase tracking-wide text-[var(--text-muted)]"><tr><th className="px-5 py-3 font-semibold">Model / artifact</th><th className="px-3 py-3 font-semibold">Verdict</th><th className="px-3 py-3 font-semibold">Policy</th><th className="px-3 py-3 text-right font-semibold">Findings</th><th className="px-3 py-3 font-semibold">Run time</th><th className="px-5 py-3 font-semibold">Scan ID</th></tr></thead>
+                    <thead className="bg-[var(--bg-subtle)] text-[10px] uppercase tracking-wide text-[var(--text-muted)]"><tr><th className="px-5 py-3 font-semibold">Model / artifact</th><th className="px-3 py-3 font-semibold">Scan outcome</th><th className="px-3 py-3 font-semibold">Policy decision</th><th className="px-3 py-3 text-right font-semibold">Findings</th><th className="px-3 py-3 font-semibold">Run time</th><th className="px-5 py-3 font-semibold">Scan ID</th></tr></thead>
                     <tbody className="divide-y divide-[var(--border-hairline)]">
                       {visibleScans.map((item) => (
                         <tr key={item.id} className="hover:bg-[var(--bg-subtle)]/70">
                           <td className="px-5 py-3"><button type="button" onClick={() => onSelectScan(item.id)} className="text-left font-semibold text-[var(--action-link)] hover:underline dark:text-[#F0C97C]">{item.file_name}</button><div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">{item.format} · {formatBytes(item.size_bytes)}</div></td>
-                          <td className="px-3 py-3 font-semibold uppercase text-[var(--text-primary)]">{resultLabel(item.verdict)}</td>
+                          <td className="px-3 py-3"><span className="workflow-badge" data-tone={item.verdict==="clean"?"clear":item.verdict==="malicious"?"finding":"review"}>{resultLabel(item.verdict)}</span></td>
                           <td className="px-3 py-3 font-mono">{item.policy_verdict}</td>
                           <td className="px-3 py-3 text-right font-mono tabular-nums">{item.findings_count}</td>
                           <td className="px-3 py-3 text-[var(--text-secondary)]">{formatShortTime(item.created_at)}</td>
@@ -267,14 +269,12 @@ export function ScanDetailPage({
 
   const selectorScans:Pick<ScanSummary,'id'|'file_name'|'verdict'|'created_at'>[]=allScans.filter(item=>scan.hf_repository_scan?item.format==='repository':item.format!=='repository');
   if(!selectorScans.some(item=>item.id===scan.scan_id))selectorScans.unshift({id:scan.scan_id,file_name:scan.hf_repository_scan?.repo_id||scan.artifact.file_name,verdict:scan.consensus.merged_verdict,created_at:scan.timestamp});
-  const verdictAccent =
-    scan.consensus.merged_verdict === "malicious"
-      ? "border-red-500/40 bg-red-500/5"
-      : scan.consensus.merged_verdict === "suspicious"
-        ? "border-amber-500/40 bg-amber-500/5"
-        : scan.consensus.merged_verdict === "review"
-          ? "border-sky-500/40 bg-sky-500/5"
-          : "border-emerald-500/40 bg-emerald-500/5";
+  const outcomeTone = repositoryResult
+    ? repositoryResult.status === "FINDINGS_REQUIRE_REVIEW" ? "finding"
+      : repositoryResult.status === "NO_FINDINGS_IN_COMPLETED_SCOPE" ? "clear" : "review"
+    : scan.consensus.merged_verdict === "malicious" ? "finding"
+      : scan.consensus.merged_verdict === "clean" ? "clear" : "review";
+  const priorityFindings = displayFindings.filter(finding => finding.severity === "critical" || finding.severity === "high");
 
   return (
     <div className="space-y-8">
@@ -329,12 +329,12 @@ export function ScanDetailPage({
       </div>
 
       {/* Verdict Banner — Zero Truncation on Policy Reasons */}
-      <div className={`surface-card p-6 border ${verdictAccent} space-y-4`}>
+      <div className="surface-card p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="text-xs font-medium text-[var(--text-muted)]">{repository ? `Repository assessment · ${inspectedWeights} weight files inspected` : `Model scan outcome · ${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
+            <div className="workflow-badge" data-tone={outcomeTone}>{repository ? `Repository assessment · ${inspectedWeights} weight files inspected` : `Model scan outcome · ${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
             <div className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-              {repositoryResult ? ({COVERAGE_INCOMPLETE:'Coverage needs review',FINDINGS_REQUIRE_REVIEW:'Security findings require review',VERDICT_UNRESOLVED:repository?.security_scope?.status==='SELECTED_FORMAT_SCOPE_REVIEWED'?'Static security scope reviewed':'Further review required',NO_FINDINGS_IN_COMPLETED_SCOPE:'No security findings in completed scope'}[repositoryResult.status]||'Review required') : resultLabel(scan.consensus.merged_verdict)} <span className="text-base font-medium">{!repositoryResult&&`· Policy ${scan.policy_result.verdict}`}</span>
+              {repositoryResult ? ({COVERAGE_INCOMPLETE:'Coverage needs review',FINDINGS_REQUIRE_REVIEW:'Security findings require review',VERDICT_UNRESOLVED:'Some file verdicts are unresolved',NO_FINDINGS_IN_COMPLETED_SCOPE:'No security findings in completed scope'}[repositoryResult.status]||'Review required') : resultLabel(scan.consensus.merged_verdict)} <span className="text-base font-medium">{!repositoryResult&&`· Policy decision: ${scan.policy_result.verdict}`}</span>
             </div>
             <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">{repositoryResult ? `${repositoryResult.file_count} file results combined. ${repositoryResult.unresolved_files.length} files have unresolved verdicts; ${repositoryResult.missing_files.length} stored file results missing. ${repositoryResult.scope}` : explainVerdict(scan.consensus.merged_verdict)}</p>
             <p className="text-xs text-[var(--text-secondary)]">{repositoryResult ? "The static format assessment and the broader artifact verdict are reported separately. Review file-level coverage, full payload integrity and behavioral testing as applicable." : explainPolicy(scan.policy_result.verdict)}</p>
@@ -363,6 +363,20 @@ export function ScanDetailPage({
 
       <AnimatedTabs ariaLabel="Assessment sections" value={detailView} onChange={setDetailView} tabs={[{id:'summary',label:'Summary'},{id:'findings',label:'Findings',badge:displayFindings.length},{id:'files',label:'Files & coverage',badge:repositoryResult?.file_count},{id:'evidence',label:'Technical evidence'}]}/>
       {detailView==='summary'&&<>
+      {priorityFindings.length > 0 && <section className="surface-card p-5 space-y-3" aria-label="Priority findings">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">High and critical findings ({priorityFindings.length})</h2>
+          <button type="button" className="btn-neutral px-3 py-2 text-xs" onClick={() => setDetailView("findings")}>Review all findings</button>
+        </div>
+        <ul className="divide-y divide-[var(--border-hairline)]">
+          {priorityFindings.slice(0, 5).map((finding, index) => <li key={index} className="flex flex-wrap items-baseline gap-2 py-2 text-sm">
+            <span className="workflow-badge capitalize" data-tone="finding">{finding.severity}</span>
+            <span className="break-words font-medium">{finding.title}</span>
+            <span className="text-xs text-[var(--text-muted)]">{findingValidationTier(finding)}</span>
+          </li>)}
+        </ul>
+      </section>}
+
       {/* Operator summary: identify the model and its result before exposing scanner diagnostics. */}
       <section className="space-y-3" aria-label="Scan summary">
         <div className="flex flex-wrap items-end justify-between gap-2">
