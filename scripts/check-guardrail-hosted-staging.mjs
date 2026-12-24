@@ -164,11 +164,12 @@ try{
   }
   report.customGuardrail={generatedFrom:'operator-supplied benign marker',replay:'block',benign:'allow',enforcementGated:true,providerRequests:0};
 
-  clockStage='shadow-two-tab-sync';
+  clockStage='shadow-peer-sign-in';
   const peer=await page.context().newPage();
   peer.on('pageerror',()=>pageErrors.push('pageerror'));
   await peer.goto(base);
   await openRedTeam(peer);
+  clockStage='shadow-peer-initial-snapshot';
   await peer.getByRole('tab',{name:'Guardrails',exact:true}).click();
   await peer.getByRole('tab',{name:'Test Lab',exact:true}).click();
   await peer.getByLabel('Guardrail version').selectOption(draftResponse.id+':'+draftResponse.versionHash);
@@ -176,13 +177,17 @@ try{
   const snapshot=()=>api('/api/guardrails/snapshot',{target:OPENROUTER_ENDPOINT,model:proofModel});
   const before=await snapshot();
   await peerSnapshot.filter({hasText:before.hash}).waitFor();
+  clockStage='shadow-peer-enable';
   await page.getByLabel('Shadow approval reason').fill('Observe the staged custom policy without forwarding inference.');
+  await page.getByLabel('Signed target scope').selectOption(scopeId);
   await guardrailAction('Enable Shadow',`/api/guardrails/${draftResponse.id}/mode`);
   let started=performance.now();
   const active=await snapshot();
   assert.equal(active.config.versions[0]?.mode,'shadow');
   await peerSnapshot.filter({hasText:active.hash}).waitFor({timeout:5000});
+  await peer.getByText('Insufficient evidence · shadow',{exact:true}).waitFor({timeout:5000});
   const enablePropagationMs=Math.round(performance.now()-started);
+  clockStage='shadow-peer-disable';
   await tab('Activity');
   await guardrailAction('Disable all guardrails','/api/guardrails/disable-all');
   started=performance.now();
@@ -190,7 +195,10 @@ try{
   assert.equal(disabled.config.versions.length,0);
   assert.equal(disabled.hash,before.hash);
   await peerSnapshot.filter({hasText:disabled.hash}).waitFor({timeout:5000});
-  report.twoTabSnapshot={enablePropagationMs,disablePropagationMs:Math.round(performance.now()-started),limitMs:5000};
+  await peer.getByText('Insufficient evidence · disabled',{exact:true}).waitFor({timeout:5000});
+  const disablePropagationMs=Math.round(performance.now()-started);
+  assert(enablePropagationMs<=5000&&disablePropagationMs<=5000);
+  report.twoTabSnapshot={enablePropagationMs,disablePropagationMs,limitMs:5000};
   await peer.close();
   await tab('Connect model');
   clockStage='quota-ui';
@@ -265,6 +273,8 @@ try{
   report.remoteShadow=shadowChecks>0?'VERIFIED_BENIGN_SHADOW':'NOT_ESTABLISHED';
 }catch(error){
   report.browser={status:'FAILED',stage:clockStage,errorType:error?.name||'Error'};
+  const httpStatus=/^((?:Staging API|Guardrail UI action) returned HTTP )(\d{3})$/.exec(error?.message??'');
+  if(httpStatus)report.browser.httpStatus=Number(httpStatus[2]);
   // Browser failures can include private targets or credentials in their details.
   process.exitCode=1;
 }finally{

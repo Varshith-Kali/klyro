@@ -27,7 +27,9 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
     if(!canManage||typeof BroadcastChannel==='undefined')return;
     const channel=new BroadcastChannel(snapshotChannel);
     channel.onmessage=event=>{
-      if(event.data==='changed')setSnapshotRevision(revision=>revision+1);
+      if(event.data!=='changed')return;
+      setSnapshotRevision(revision=>revision+1);
+      void refresh().catch(()=>{ /* Snapshot polling still reports stale state if the API is unavailable. */ });
     };
     return ()=>channel.close();
   },[canManage]);
