@@ -46,25 +46,6 @@ jobs:
         run: |
           python -m venv .venvs/picklescan
           .venvs/picklescan/bin/python -m pip install --require-hashes -r tools/locks/picklescan.lock.txt
-      - name: Known npm advisory gate (all reported severities)
-        run: bun audit
-      - name: Provision hash-locked Python metadata auditor
-        run: |
-          python -m venv .venvs/audit
-          .venvs/audit/bin/python -m pip install --require-hashes -r tools/locks/audit.lock.txt
-      - name: Audit all pinned Python requirements without installing targets
-        run: bun run audit:python
-      - name: Verify official OSV-Scanner release and audit all eight dependency locks
-        run: |
-          node scripts/install-osv.mjs
-          OSV_SCANNER_BIN="$PWD/.tools/osv-scanner-2.8.0/osv-scanner" bun run audit:osv
-      - name: Retain audit reports, including failed and incomplete results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: dependency-audits
-          path: evidence/runs/*-dependency-audit/
-          if-no-files-found: ignore
       - name: Secrets hygiene check
         run: bun run check:secrets
       - name: Static scanner-input no-load guard
@@ -100,6 +81,47 @@ jobs:
       - name: Verify live OSV positive control
         run: bun run verify-osv-positive-control
 
+  dependency-security:
+    name: Dependency security release gate
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - name: Install locked dependencies
+        id: install
+        run: bun install --frozen-lockfile
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Known npm advisory gate (all reported severities)
+        run: bun audit
+      - name: Provision hash-locked Python metadata auditor
+        if: "!cancelled() && steps.source.outcome == 'success' && steps.install.outcome == 'success'"
+        id: python-auditor
+        run: |
+          python -m venv .venvs/audit
+          .venvs/audit/bin/python -m pip install --require-hashes -r tools/locks/audit.lock.txt
+      - name: Audit all pinned Python requirements without installing targets
+        if: "!cancelled() && steps.python-auditor.outcome == 'success'"
+        run: bun run audit:python
+      - name: Verify official OSV-Scanner release and audit all eight dependency locks
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        run: |
+          node scripts/install-osv.mjs
+          OSV_SCANNER_BIN="$PWD/.tools/osv-scanner-2.8.0/osv-scanner" bun run audit:osv
+      - name: Retain audit reports, including failed and incomplete results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audits
+          path: evidence/runs/*-dependency-audit/
+          if-no-files-found: ignore
+
   accuracy-qualification:
     name: Independent accuracy qualification (currently NO-GO)
     runs-on: ubuntu-latest
@@ -132,7 +154,7 @@ jobs:
   product-sbom:
     name: Product dependency SBOM and source attestation
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: verify
+    needs: [verify, dependency-security]
     permissions:
       contents: read
       id-token: write

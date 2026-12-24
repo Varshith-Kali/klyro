@@ -117,6 +117,10 @@ Provider discovery fetches catalogs and available quota metadata without sending
 
 The latest offline Guardrails recheck reproduced the frozen benign cohorts and observed zero signals across 4,000 policy evaluations. Earlier remote detector holdouts measured 6/20 positive recall for Qwen v2 and 9/20 for the Prompt Guard 86M hybrid. These limited cohorts do not qualify detection for production enforcement.
 
+The segmented detector now continues local inspection after the first provider failure. It sends no further remote requests and still marks incomplete coverage as inconclusive. On a fresh, balanced slice of the pinned deepset test split, the offline outage check recovered 1 of 12 positive signals versus 0 before the fix, with zero signals among 12 negative labels. The other 23 cases were unscored. To repeat the check, run `node --import tsx scripts/benchmark-detector-outage.mjs <frozen-corpus.json>`. The check preserves the original inputs and labels and uses a fixed benign prefix to put them after the unavailable window.
+
+Functional CI and dependency audits run independently so a failed advisory check still leaves functional results. Dependency security remains a required gate for the product SBOM and source attestation job. Pillow 13.0.0 and Garak 0.18.0's Transformers constraint are still blocked by the published advisories.
+
 ## Private provider configuration
 
 Edit the ignored .env that was created from [.env.example](.env.example). Values are server-side.

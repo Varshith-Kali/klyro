@@ -65,7 +65,7 @@ export async function detectPromptInjection(text: string, model: string = PROMPT
 }
 
 /** Explicit opt-in bounded coverage. A failed window cannot produce a negative whole-input verdict. */
-export async function detectPromptInjectionDocument(text:string,model:string=PROMPT_GUARD_MODELS[1],audit:{onResponse?:(data:unknown,status:number)=>void}={},options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}={}){
+export async function detectPromptInjectionDocument(text:string,model:string=PROMPT_GUARD_MODELS[1],audit:{onResponse?:(data:unknown,status:number)=>void}={},options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}={},classifyWindow=detectPromptInjection){
   const plan=planPromptDetection(text),started=performance.now();
   const chunks:Array<{start_byte:number;end_byte:number;classification:string;score:number;source:string;signals:string[]}>=[];
   let failure:string|null=null;
@@ -76,8 +76,15 @@ export async function detectPromptInjectionDocument(text:string,model:string=PRO
       chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:"NO_ATTACK_SIGNAL",score:0,source:"LOCAL_WHITESPACE_WINDOW",signals:[]});
       continue;
     }
-    try{const result=await detectPromptInjection(window.text,model,audit,options);chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:result.classification,score:result.score,source:result.source,signals:result.signals});}
-    catch(error){failure=scrubSecrets(error instanceof Error?error.message:"Window classification failed");break;}
+    if(failure){
+      // The provider refused or failed earlier. Retain independent local evidence
+      // from the rest of the input without sending any further requests.
+      const signals=options.pipeline==="v1"?[]:detectionBoundarySignals(window.text,options.surface);
+      if(signals.length)chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:"MALICIOUS",score:1,source:"LOCAL_STATIC_SIGNAL",signals});
+      continue;
+    }
+    try{const result=await classifyWindow(window.text,model,audit,options);chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:result.classification,score:result.score,source:result.source,signals:result.signals});}
+    catch(error){failure=scrubSecrets(error instanceof Error?error.message:"Window classification failed")||"Window classification failed";}
   }
   const complete=chunks.length===plan.planned_calls;
   const remote=chunks.filter(chunk=>chunk.source==="REAL_REMOTE_MODEL").length;
