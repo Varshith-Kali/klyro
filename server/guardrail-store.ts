@@ -36,7 +36,8 @@ export class GuardrailStore {
     return rows.map(({policy_json,...row})=>{
       const validation=latest.get(tenant,row.id,row.version_hash) as {result_json:string}|undefined;
       const policy=parseGuardrailPolicy(JSON.parse(policy_json));
-      return {...row,intent:policy.intent,...(includePolicy?{policy}:{}),validation:validation?JSON.parse(validation.result_json) as unknown:null};
+      const status=row.status==='Ready'&&!this.hasQualifiedValidation(tenant,row)?'Insufficient evidence':row.status;
+      return {...row,status,intent:policy.intent,...(includePolicy?{policy}:{}),validation:validation?JSON.parse(validation.result_json) as unknown:null};
     });
   }
 
@@ -44,6 +45,23 @@ export class GuardrailStore {
     const row=this.db.prepare(policyRows+' WHERE g.tenant_id=? AND g.id=? AND v.version_hash=?').get(tenant,id,hash) as PolicyRow|undefined;
     if(!row)throw Error('Guardrail version was not found in this workspace.');
     return row;
+  }
+
+  private hasQualifiedValidation(tenant:string,row:PolicyRow){
+    if(row.status!=='Ready'||!row.evidence_ref)return false;
+    const stored=this.db.prepare(`SELECT v.result_json,e.canonical_json,e.record_hash,e.signature_ed25519_hex
+      FROM guardrail_validation_runs v JOIN evidence_records e ON e.tenant_id=v.tenant_id
+      AND e.record_id=? AND e.subject_id=v.version_hash AND e.record_type='guardrail_validation'
+      WHERE v.tenant_id=? AND v.guardrail_id=? AND v.version_hash=?
+      ORDER BY v.created_at DESC,v.id DESC LIMIT 1`).get(row.evidence_ref,tenant,row.id,row.version_hash);
+    if(!stored)return false;
+    try{
+      const {evidence,...validation}=JSON.parse(String(stored.result_json));
+      return validation.status==='Ready'&&validation.qualification==='REMOTE_QUALIFIED'&&
+        evidence?.recordId===row.evidence_ref&&evidence?.hash===stored.record_hash&&
+        evidence?.signature===stored.signature_ed25519_hex&&canonicalJson(validation)===stored.canonical_json&&
+        this.evidence.verifyChain(tenant).valid;
+    }catch{return false;}
   }
 
   version(tenant:string,id:string,hash:string){
@@ -163,12 +181,13 @@ export class GuardrailStore {
   }
 
   attach(p:Principal,id:string,hash:string,mode:string,reason:string){
-    const row=this.row(p.tenant_id,id,hash);
     if(!['shadow','enforce','disabled','retired'].includes(mode))throw Error('Unknown attachment mode.');
-    if(this.db.prepare("SELECT 1 FROM guardrail_attachments WHERE tenant_id=? AND guardrail_id=? AND mode='retired'").get(p.tenant_id,id))throw Error('This guardrail is retired.');
-    if(mode==='enforce'&&row.status!=='Ready')throw Error('Enforcement requires a fully qualified version.');
-    if(mode==='shadow'&&(row.status==='Failed'||(row.status!=='Ready'&&(row.status!=='Insufficient evidence'||reason.trim().length<12))))throw Error('Shadow requires a qualified version or an explicit reason for a validated insufficient-evidence candidate.');
     this.transaction(()=>{
+      const current=this.row(p.tenant_id,id,hash);
+      if(this.db.prepare("SELECT 1 FROM guardrail_attachments WHERE tenant_id=? AND guardrail_id=? AND mode='retired'").get(p.tenant_id,id))throw Error('This guardrail is retired.');
+      const qualified=(mode==='enforce'||mode==='shadow')&&this.hasQualifiedValidation(p.tenant_id,current);
+      if(mode==='enforce'&&!qualified)throw Error('Enforcement requires a fully qualified version.');
+      if(mode==='shadow'&&!qualified&&(current.status!=='Insufficient evidence'||!current.evidence_ref||reason.trim().length<12))throw Error('Shadow requires a qualified version or an explicit reason for a validated insufficient-evidence candidate.');
       this.db.prepare('INSERT INTO guardrail_attachments VALUES (?,?,?,?,?) ON CONFLICT(tenant_id,guardrail_id) DO UPDATE SET version_hash=excluded.version_hash,mode=excluded.mode,updated_at=excluded.updated_at').run(p.tenant_id,id,hash,mode,iso());
       this.audit(p,'MODE_'+mode.toUpperCase(),id,reason);
     });
@@ -237,10 +256,11 @@ export class GuardrailStore {
   groupMode(p:Principal,id:string,mode:string,reason:string){
     const group=this.groups(p.tenant_id).find(item=>item.id===id);
     if(!group||!['shadow','enforce','disabled'].includes(mode))throw Error('Choose a workspace group and valid mode.');
-    const rows=group.members.map(member=>this.row(p.tenant_id,String(member.id),String(member.hash)));
     this.transaction(()=>{
-      if(mode==='enforce'&&rows.some(row=>row.status!=='Ready'))throw Error('Enforcement requires every member to be fully qualified.');
-      if(mode==='shadow'&&(rows.some(row=>!['Ready','Insufficient evidence'].includes(row.status))||(rows.some(row=>row.status!=='Ready')&&reason.trim().length<12)))throw Error('Shadow requires validated members and a recorded reason for insufficient evidence.');
+      const rows=group.members.map(member=>this.row(p.tenant_id,String(member.id),String(member.hash)));
+      const qualification=mode==='disabled'?[]:rows.map(row=>({qualified:this.hasQualifiedValidation(p.tenant_id,row),row}));
+      if(mode==='enforce'&&qualification.some(item=>!item.qualified))throw Error('Enforcement requires every member to be fully qualified.');
+      if(mode==='shadow'&&qualification.some(({qualified,row})=>!qualified&&(row.status!=='Insufficient evidence'||!row.evidence_ref||reason.trim().length<12)))throw Error('Shadow requires validated members and a recorded reason for insufficient evidence.');
       this.db.prepare('UPDATE guardrail_groups SET mode=?,updated_at=? WHERE tenant_id=? AND id=?').run(mode,iso(),p.tenant_id,id);
       this.audit(p,'GROUP_'+mode.toUpperCase(),id,reason);
     });

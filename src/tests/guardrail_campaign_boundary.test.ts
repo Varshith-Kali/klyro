@@ -40,6 +40,10 @@ it('binds in-flight evaluation to the same signed configuration through 50 state
     const validation=store.validate(principal,draft.id,draft.versionHash,[{split:'replay',direction:'input',content:marker}]);
     expect(validation.status).toBe('Insufficient evidence');
     expect(()=>store.attach(principal,draft.id,draft.versionHash,'enforce','Unqualified control')).toThrow('qualified');
+    db.prepare("UPDATE guardrail_candidates SET status='Ready' WHERE tenant_id=? AND guardrail_id=?").run(principal.tenant_id,draft.id);
+    expect(store.list(principal.tenant_id)[0].status).toBe('Insufficient evidence');
+    expect(()=>store.attach(principal,draft.id,draft.versionHash,'enforce','Unsigned readiness control')).toThrow('qualified');
+    db.prepare("UPDATE guardrail_candidates SET status='Insufficient evidence' WHERE tenant_id=? AND guardrail_id=?").run(principal.tenant_id,draft.id);
     const launch=(receipts:RunGuardrailDecision[],dispatch:()=>Promise<Response>)=>withGuardrailContext({tenant:principal.tenant_id,store},()=>
       guardrailsRunSnapshot('ci-control',receipts,()=>guardRemoteInference(target,{model,messages:[{role:'user',content:marker}]},dispatch)));
     for(let count=0;count<50;count++){
