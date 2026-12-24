@@ -12,3 +12,7 @@ export function migrateGuardrails(db:DatabaseSync){
 export function migrateGuardrailGroups(db:DatabaseSync){
   db.exec(fs.readFileSync(new URL('../migrations/guardrail_groups_up.sql',import.meta.url),'utf8'));
 }
+
+export function migrateGuardrailExecutionPreview(db:DatabaseSync){
+  db.exec(fs.readFileSync(new URL('../migrations/guardrail_execution_preview_up.sql',import.meta.url),'utf8'));
+}

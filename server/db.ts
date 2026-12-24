@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { DEFAULT_POLICY_YAML } from "./scanner.ts";
-import {migrateGuardrailGroups,migrateGuardrails} from './guardrail-migration.ts';
+import {migrateGuardrailExecutionPreview,migrateGuardrailGroups,migrateGuardrails} from './guardrail-migration.ts';
 
 export interface MigrationRecord {
   version: number;
@@ -497,6 +497,7 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 6, name: "judge_review_datasets", up: db => { db.exec(`CREATE TABLE IF NOT EXISTS judge_review_datasets (tenant_id TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL)`); } },
   { version: 7, name: 'automatic_custom_guardrails', up:migrateGuardrails },
   { version: 8, name: 'guardrail_policy_groups', up:migrateGuardrailGroups },
+  { version: 9, name: 'guardrail_execution_preview', up:migrateGuardrailExecutionPreview },
 ];
 
 export function initDatabase(dbPath: string): DatabaseSync {

@@ -9,6 +9,8 @@ import {canonicalizeHostname} from './ssrf.ts';
 import {compileGuardrailIntent,guardrailLibrary} from './guardrail-library.ts';
 import {canonicalJson} from './storage/evidence-store.ts';
 import {readGuardrailCsv} from './guardrail-csv.ts';
+import {executionPreviewPolicies} from './guardrail-tool-policy.ts';
+import {wrapUntrustedContext} from './guardrail-context.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -42,6 +44,24 @@ export function registerGuardrailRoutes(app:Express,{store,enabled,viewer,analys
   }
   app.get('/api/guardrails',viewer,route(req=>store.list(principal(req).tenant_id,principal(req).role==='admin')));
   app.get('/api/guardrails/events',analyst,route(req=>store.events(principal(req).tenant_id)));
+  app.get('/api/guardrails/execution-preview',admin,route(req=>{
+    const qualificationPath=path.join(rootDir,'benchmarks','guardrails-v14-qualification.json');
+    const report=fs.existsSync(qualificationPath)?JSON.parse(fs.readFileSync(qualificationPath,'utf8')):null;
+    const ragPath=path.join(rootDir,'benchmarks','guardrails-agentic-rag-result.json');
+    const rag=fs.existsSync(ragPath)?JSON.parse(fs.readFileSync(ragPath,'utf8')):null;
+    return {policies:executionPreviewPolicies,receipts:store.executionPreviews(principal(req).tenant_id),
+      readiness:{status:'NO_GO',missing:['Trusted argument provenance for external or state-changing adapters','Qualified public and permitted remote outcome comparisons','Independent label audit and utility sign-off']},
+      cohorts:[...(report?.outcomes||[]),...(rag?[rag]:[])],executed:false};
+  }));
+  app.post('/api/guardrails/execution-preview',admin,route(req=>
+    store.executionPreview(principal(req),req.body?.tool,req.body?.scenario,req.body?.automated===true)));
+  app.post('/api/guardrails/execution-preview/:id/review',admin,route(req=>
+    store.reviewExecutionPreview(principal(req),String(req.params.id),req.body?.outcome)));
+  app.post('/api/guardrails/context-preview',admin,route(req=>{
+    const source=req.body?.source,content=req.body?.content;
+    if(!['tool-output','retrieved-document','memory'].includes(source)||typeof content!=='string')throw Error('Select an untrusted context source and bounded text.');
+    return {preview:wrapUntrustedContext(source,content),forwarded:false,qualification:'FORMATTING_ONLY'};
+  }));
   app.get('/api/guardrails/library',viewer,route(()=>{
     const reportPath=path.join(rootDir,'benchmarks','guardrails-heldout.json');
     const report=fs.existsSync(reportPath)?JSON.parse(fs.readFileSync(reportPath,'utf8')):null;

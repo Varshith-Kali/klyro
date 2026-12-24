@@ -4,6 +4,7 @@ import type {EvidenceStore} from './storage/evidence-store.ts';
 import {canonicalJson} from './storage/evidence-store.ts';
 import {computeWilsonAsr,scrubSecrets} from './scanner.ts';
 import {canonicalGuardrailText,evaluateGuardrails,guardrailDirections,guardrailHash,parseGuardrailPolicy,type GuardrailDirection,type GuardrailVersion} from './guardrail-policy.ts';
+import {simulateToolPolicy} from './guardrail-tool-policy.ts';
 
 type Principal={tenant_id:string;username:string};
 type PolicyRow={id:string;target:string;model:string;version_hash:string;policy_json:string;status:string;mode:string|null;created_at:string;evidence_ref:string|null};
@@ -58,6 +59,34 @@ export class GuardrailStore {
     this.db.exec('BEGIN IMMEDIATE');
     try{const result=action();this.db.exec('COMMIT');return result;}
     catch(error){this.db.exec('ROLLBACK');throw error;}
+  }
+
+  executionPreviews(tenant:string){
+    return this.db.prepare('SELECT id,tool,risk,status,decision_json,evidence_ref,review_evidence_ref,created_at FROM guardrail_execution_preview WHERE tenant_id=? ORDER BY created_at DESC,id DESC LIMIT 50').all(tenant)
+      .map(({decision_json,...row})=>({...row,decision:JSON.parse(String(decision_json))}));
+  }
+
+  executionPreview(p:Principal,tool:unknown,scenario:unknown,automated:boolean){
+    const decision=simulateToolPolicy(tool,scenario,automated),id=randomUUID();
+    return this.transaction(()=>{
+      const created=iso(),status=decision.action==='require-approval'?'pending':'recorded';
+      const proof=this.evidence.recordGuardrailExecutionPreview(p.tenant_id,id,{decision,actor:p.username,created,status});
+      this.db.prepare('INSERT INTO guardrail_execution_preview VALUES (?,?,?,?,?,?,?,?,?)')
+        .run(p.tenant_id,id,decision.tool,decision.risk,canonicalJson(decision),status,proof.record_id,null,created);
+      return {id,status,decision,evidence_ref:proof.record_id};
+    });
+  }
+
+  reviewExecutionPreview(p:Principal,id:string,outcome:unknown){
+    if(outcome!=='reviewed'&&outcome!=='denied')throw Error('Choose a preview review outcome.');
+    return this.transaction(()=>{
+      const row=this.db.prepare("SELECT evidence_ref FROM guardrail_execution_preview WHERE tenant_id=? AND id=? AND status='pending'").get(p.tenant_id,id);
+      if(!row)throw Error('Pending preview was not found in this workspace.');
+      const proof=this.evidence.recordGuardrailExecutionPreview(p.tenant_id,id,{outcome,actor:p.username,previousEvidence:row.evidence_ref,executed:false});
+      this.db.prepare("UPDATE guardrail_execution_preview SET status=?,review_evidence_ref=? WHERE tenant_id=? AND id=? AND status='pending'")
+        .run(outcome,proof.record_id,p.tenant_id,id);
+      return {id,status:outcome,executed:false,review_evidence_ref:proof.record_id};
+    });
   }
 
   draft(p:Principal,input:{target:string;model:string;policy:unknown;id?:string}){

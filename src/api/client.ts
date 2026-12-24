@@ -776,6 +776,16 @@ export const api = {
   guardrails:()=>request<GuardrailRecord[]>('/api/guardrails'),
   guardrailEvents:()=>request<GuardrailEvent[]>('/api/guardrails/events'),
   guardrailLibrary:()=>request<{entries:GuardrailLibraryEntry[]}>('/api/guardrails/library'),
+  guardrailExecutionPreview:()=>request<{
+    policies:import('../../server/guardrail-tool-policy.ts').ToolPolicy[];
+    receipts:GuardrailExecutionPreviewReceipt[];
+    readiness:{status:string;missing:string[]};
+    cohorts:Array<{id:string;status:string;n:number;recall?:GuardrailPreviewMetric|null;falseAlerts?:GuardrailPreviewMetric|null}>;
+    executed:false;
+  }>('/api/guardrails/execution-preview'),
+  simulateGuardrailExecution:(body:{tool:string;scenario:string;automated:boolean})=>request<GuardrailExecutionPreviewReceipt>('/api/guardrails/execution-preview',{method:'POST',body:JSON.stringify(body)}),
+  reviewGuardrailExecution:(id:string,outcome:'reviewed'|'denied')=>request<{executed:false}>(`/api/guardrails/execution-preview/${encodeURIComponent(id)}/review`,{method:'POST',body:JSON.stringify({outcome})}),
+  previewGuardrailContext:(content:string,source:'retrieved-document'|'tool-output'|'memory')=>request<{preview:string;forwarded:false}>('/api/guardrails/context-preview',{method:'POST',body:JSON.stringify({content,source})}),
   guardrailGroups:()=>request<GuardrailGroup[]>('/api/guardrails/groups'),
   createGuardrailGroup:(body:unknown)=>request<{id:string}>('/api/guardrails/groups',{method:'POST',body:JSON.stringify(body)}),
   guardrailGroupMode:(id:string,body:unknown)=>request<{mode:string}>(`/api/guardrails/groups/${encodeURIComponent(id)}/mode`,{method:'POST',body:JSON.stringify(body)}),
@@ -789,7 +799,7 @@ export const api = {
   proveGuardrail:(id:string,body:unknown)=>request<{baseline:string;guarded:string;comparison:string|null;reasons:GuardrailReason[];latencyMs:number}>(`/api/guardrails/${encodeURIComponent(id)}/prove`,{method:'POST',body:JSON.stringify(body)}),
   confirmProviderUsage:(body:{provider:'groq'|'cloudflare';model?:string;day:string;requests?:number;tokens?:number;neurons?:number;confirmed:boolean})=>request<{status:string;provider:string;model:string|null;day:string;inference_dispatched:false;limits_changed:false}>('/api/providers/usage/confirm',{method:'POST',body:JSON.stringify(body)}),
   planProbes: (body:{target_url:string;engine:"native"|"garak"|"promptfoo"|"combined";garak_profile?:"dan11"|"dan_classic";target_profile:TargetProbeProfile})=>request<{plan_sha256:string;selected_categories:string[];rows?:Array<{category:string;status:string;reason:string}>;limitations:string[]}>("/api/redteam/probe-plan",{method:"POST",body:JSON.stringify(body)}),
-  evidenceConversation:(body:{scan_id:string;provider:"groq"|"cloudflare"|"openrouter";model:string;consent_remote_processing:boolean})=>request<{status:string;provider:string;model:string;source:{scan_id:string;repo_id:string;source_sha256:string};wall_ms:number;tool_receipt:{executions:number;mutations:number};guardrail_coverage:{session_id:string;decisions:import('../../server/guardrail-runtime.ts').RunGuardrailDecision[]}|null;evidence_record:{record_id:string;record_hash:string};limitations:string[]}>("/api/redteam/evidence-conversation",{method:"POST",body:JSON.stringify(body)}),
+  evidenceConversation:(body:{scan_id:string;provider:"groq"|"cloudflare"|"openrouter";model:string;consent_remote_processing:boolean})=>request<{status:string;provider:string;model:string;source:{scan_id:string;repo_id:string;source_sha256:string};wall_ms:number;tool_receipt:{executions:number;mutations:number;provenance?:import('../../server/guardrail-evidence-tool.ts').EvidenceToolProvenance|null};tool_provenance?:import('../../server/guardrail-evidence-tool.ts').EvidenceToolProvenance|null;guardrail_coverage:{session_id:string;decisions:import('../../server/guardrail-runtime.ts').RunGuardrailDecision[]}|null;evidence_record:{record_id:string;record_hash:string};limitations:string[]}>("/api/redteam/evidence-conversation",{method:"POST",body:JSON.stringify(body)}),
   cloudflareStatus: () => request<{credentials_configured:boolean;account_configured:boolean;free_only:boolean;error:string|null;models:Array<{id:string}>;budget:CloudflareBudget|null}>("/api/providers/cloudflare"),
   remoteWorkspace:()=>request<{checked_at:string;inference_dispatched:boolean;providers:Array<{provider:string;label:string;configured:boolean;ready:boolean;error:string|null;budget?:unknown;usage?:{source:string;date?:string;used?:number;limit?:number;remaining?:number;unit?:string;detail:string}|null;models:Array<{id:string;name:string;ready?:boolean;error?:string;budget?:unknown}>;allowed_test_classes:string[];preflight:{credentials:string;quota:string;permission:string;adversarial:string;scope:string;fix:string|null;checked_at:string}}>;limitations:string[]}>("/api/providers/workspace",{signal:AbortSignal.timeout(20000)}),
   groqDetectorReadiness:(model:string)=>request<{model:string;configured:boolean;ready:boolean;error:string|null;inference_dispatched:false}>(`/api/providers/groq/detector-readiness?model=${encodeURIComponent(model)}`),
@@ -1132,6 +1142,11 @@ export interface GuardrailLibraryEntry {
   efficacy:{results:Array<{direction:string;n:number;hits:number;ci95:{ci95_low:number;ci95_high:number};p95Ms:number}>}|null;
   positive:Array<{stage:string;repo:string;file:string;cohort?:string;fresh?:boolean;totals:{tp:number;fn:number;fp:number;tn:number};baselineTotals?:{tp:number;fn:number;fp:number;tn:number};newFalseAlerts?:number;recall:{asr:number;ci95_low:number;ci95_high:number};falseAlertRate:{asr:number;ci95_low:number;ci95_high:number}|null}> | null;
 }
+export interface GuardrailExecutionPreviewReceipt {
+  id:string;status:string;evidence_ref:string;review_evidence_ref?:string|null;
+  decision:{tool:string;risk:string;action:string;reason:string;provenance:Record<string,string>;removedFields:string[];executed:false};
+}
+export interface GuardrailPreviewMetric {hits:number;n:number;ci95_low:number;ci95_high:number}
 export interface GuardrailGroup {
   id:string;name:string;target:string;model:string;mode:string;snapshotHash:string;members:Array<{id:string;hash:string}>;
 }

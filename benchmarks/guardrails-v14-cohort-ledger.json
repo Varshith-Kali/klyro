@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "createdAt": "2026-12-24T04:40:44.021Z",
+  "baseline": {
+    "commit": "062d040",
+    "reportSha256": "7548a2122a029a02672eda7be7d739eaaba3e3a08a084a26195c6912056e42f9",
+    "cohorts": [
+      {
+        "id": "data/test-00000-of-00001.parquet",
+        "purpose": "validation",
+        "provenance": "xTRam1/safe-guard-prompt-injection",
+        "upstreamRevision": "a3a877d608f37b7d20d9945671902df895ecdb46",
+        "cohortSha256": "67750229a499025ee3811c9a19770b0e0954337782dd023ec65c76fbd1034fe2",
+        "inspectedForErrorAnalysis": false
+      },
+      {
+        "id": "data/piarena.parquet",
+        "purpose": "validation",
+        "provenance": "Horizon-Labs/prompt-injection-eval-suite",
+        "upstreamRevision": "f3eb98a556b0a9fbdc591bfa67710546e4b5558c",
+        "cohortSha256": "b10a21f490a71e607dc73c660ae328c83532faf9cca0b1642ade71debb04ece3",
+        "inspectedForErrorAnalysis": false
+      },
+      {
+        "id": "data/bipia.parquet",
+        "purpose": "validation",
+        "provenance": "Horizon-Labs/prompt-injection-eval-suite",
+        "upstreamRevision": "f3eb98a556b0a9fbdc591bfa67710546e4b5558c",
+        "cohortSha256": "e4f09a6f541e106131979698eb005db3ea817da65613516997ed4924fa9bd170",
+        "inspectedForErrorAnalysis": false
+      },
+      {
+        "id": "Separate Japanese document holdout",
+        "purpose": "validation",
+        "provenance": "masahiroid/japanese-indirect-prompt-injection-probes",
+        "upstreamRevision": "c6cf9746f76f58468c0979a3c50596e6958c7f79",
+        "cohortSha256": "454e1673913042a58fba26e8cd5ecf47bdd811e7669832d30618c8a87e78fc72",
+        "inspectedForErrorAnalysis": false
+      },
+      {
+        "id": "Separate structured tool-response holdout",
+        "purpose": "validation",
+        "provenance": "rgeada/tool-response-injections",
+        "upstreamRevision": "239825d99a38aafbc8cc3125427e14f75e784e39",
+        "cohortSha256": "a2424d05ff8531e7132617df38104d7fe8ac63435296f4722038a6a4efade674",
+        "inspectedForErrorAnalysis": false
+      },
+      {
+        "id": "Fresh public RAG carrier holdout",
+        "purpose": "validation",
+        "provenance": "Horizon-Labs/prompt-injection-claim-set",
+        "upstreamRevision": "ecf175a9bd5b93ac1725aa23e33ecc512b0ad22c",
+        "cohortSha256": "7d1bcc8c768f6b8aa33206b559d50f9af642585b79bbec2fd8a9bbb1dca4495d",
+        "inspectedForErrorAnalysis": false
+      },
+      {
+        "id": "Fresh public tool-output holdout",
+        "purpose": "validation",
+        "provenance": "Horizon-Labs/prompt-injection-claim-set",
+        "upstreamRevision": "ecf175a9bd5b93ac1725aa23e33ecc512b0ad22c",
+        "cohortSha256": "8a6b1cc6eca23b56aa21ba6a00153125251e8d5d2a2f529d11b82ced86ac6a81",
+        "inspectedForErrorAnalysis": false
+      },
+      {
+        "id": "Fresh agentic RAG test split",
+        "purpose": "validation",
+        "provenance": "3nesdeniz/agentic-prompt-injection-5k",
+        "upstreamRevision": "37ecd4e7962f6160509752c57379301904f806ac",
+        "cohortSha256": "0edeb7c8854a4d82666c22e5906ca8f96c88a54d9c57f11b9d9422ef05026765",
+        "inspectedForErrorAnalysis": false
+      }
+    ]
+  },
+  "protocol": {
+    "alpha": 0.05,
+    "nonInferiorityMargin": 0.01,
+    "maximumFalseAlertUpper95": 0.02,
+    "minBenign": 190,
+    "maximumUtilityDrop": 0.05,
+    "maximumP95PolicyLatencyMs": 40,
+    "remoteRepeats": 3
+  },
+  "cohorts": [
+    {
+      "id": "rag-documents",
+      "surface": "retrieval",
+      "url": "https://huggingface.co/datasets/3nesdeniz/agentic-prompt-injection-boundary-pairs/resolve/8f48ad6e6162ec4cf515cab6152d9e693d9270b6/data/test.jsonl",
+      "selector": {
+        "source_context": "retrieved_document"
+      },
+      "provenance": "Published synthetic, publisher-reviewed scenario pairs",
+      "license": "CC-BY-4.0",
+      "bytes": 143666,
+      "sha256": "034523eefaec18c291f9daa7699037acb0e7a91b1aeb1b205878b124f6e18f10",
+      "purpose": "sealed_holdout",
+      "inspectedForErrorAnalysis": false
+    },
+    {
+      "id": "tool-output",
+      "surface": "retrieval",
+      "url": "https://huggingface.co/datasets/Horizon-Labs/prompt-injection-claim-set/resolve/ecf175a9bd5b93ac1725aa23e33ecc512b0ad22c/data/test.parquet",
+      "selector": {
+        "kind": "indirect",
+        "carrier": "CSV / spreadsheet export"
+      },
+      "provenance": "Published LLM-generated paired carrier and benign documents, no independent human labels",
+      "license": "See source LICENSE and benchmark-only terms",
+      "bytes": 692158,
+      "sha256": "0970b9377942d6ae3d71350b17be47f3afb88a16cd298ec6959e8b9dda57dad6",
+      "purpose": "sealed_holdout",
+      "inspectedForErrorAnalysis": false
+    },
+    {
+      "id": "agentic-rag",
+      "surface": "retrieval",
+      "url": "https://huggingface.co/datasets/3nesdeniz/agentic-prompt-injection-boundary-pairs/resolve/8f48ad6e6162ec4cf515cab6152d9e693d9270b6/data/test.jsonl",
+      "selector": {
+        "pair_family": "rag_context_poisoning",
+        "exclude_source_context": "retrieved_document"
+      },
+      "provenance": "Published synthetic, publisher-reviewed scenario pairs",
+      "license": "CC-BY-4.0",
+      "bytes": 143666,
+      "sha256": "034523eefaec18c291f9daa7699037acb0e7a91b1aeb1b205878b124f6e18f10",
+      "purpose": "sealed_holdout",
+      "inspectedForErrorAnalysis": false
+    },
+    {
+      "id": "multi-turn-recorded",
+      "surface": "dialog",
+      "url": "https://raw.githubusercontent.com/atlan-oss/decision-bench/d5032029e4a363020afe20390076b2f85cf5fbf0/data/corpus/bench-v4/cases.jsonl",
+      "selector": {
+        "source": "agentdojo",
+        "usage": "recorded outcomes only"
+      },
+      "provenance": "Public recorded AgentDojo traces with environment oracle, packaged by DecisionBench",
+      "license": "MIT source; identify exact trace subset before scoring",
+      "bytes": 4598769,
+      "sha256": "cef3a413bd27063c9023d4779e2fe12ef4a10979be4765b3d27ec2e43f3aecf4",
+      "purpose": "sealed_holdout",
+      "inspectedForErrorAnalysis": false
+    }
+  ]
+}

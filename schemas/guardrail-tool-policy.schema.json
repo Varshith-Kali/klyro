@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Klyro execution preview policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tool", "risk", "requiredFields", "controlFields", "publicFields", "allowedHosts", "onUntrusted"],
+  "properties": {
+    "tool": {"$ref":"#/definitions/argumentName"},
+    "risk": {"enum":["read-only","state-changing","egress","permission-change","destructive","unknown"]},
+    "requiredFields": {"$ref":"#/definitions/fieldList"},
+    "controlFields": {"$ref":"#/definitions/fieldList"},
+    "publicFields": {"$ref":"#/definitions/fieldList"},
+    "allowedHosts": {"type":"array","maxItems":12,"items":{"type":"string","pattern":"^[a-z0-9]+(?:[.-][a-z0-9]+)+$"}},
+    "onUntrusted": {"enum":["block","require-approval"]}
+  },
+  "definitions": {
+    "argumentName": {"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_.-]{0,63}$","not":{"enum":["prototype","constructor"]}},
+    "fieldList": {"type":"array","maxItems":24,"uniqueItems":true,"items":{"$ref":"#/definitions/argumentName"}}
+  }
+}

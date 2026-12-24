@@ -381,6 +381,10 @@ export class EvidenceStore {
   recordGuardrailValidation(tenantId:string,versionHash:string,result:unknown):EvidenceRecordResult{
     return this.appendRecord(tenantId,'guardrail_validation',versionHash,result);
   }
+
+  recordGuardrailExecutionPreview(tenantId:string,id:string,result:unknown):EvidenceRecordResult{
+    return this.appendRecord(tenantId,'guardrail_execution_preview',id,result);
+  }
   getRepositoryInventory(tenantId:string,scanId:string):{coverage:Obj;record_id:string;record_hash:string}|null{
     const row=this.db.prepare("SELECT canonical_json,record_id,record_hash FROM evidence_records WHERE tenant_id=? AND subject_id=? AND record_type='repository_inventory' ORDER BY sequence DESC LIMIT 1").get(tenantId,scanId) as {canonical_json:string;record_id:string;record_hash:string}|undefined;
     return row?{coverage:JSON.parse(row.canonical_json).coverage,record_id:row.record_id,record_hash:row.record_hash}:null;

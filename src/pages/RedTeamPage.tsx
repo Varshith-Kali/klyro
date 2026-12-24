@@ -34,7 +34,15 @@ const ADAPTER_OPTIONS: Array<{ value: EndpointAdapterKind; label: string }> = [
 ];
 
 type EvidenceConversationResult=Awaited<ReturnType<typeof api.evidenceConversation>>;
-type EvidenceConversationProof=Pick<EvidenceConversationResult,'guardrail_coverage'|'evidence_record'>;
+type EvidenceConversationProof=Pick<EvidenceConversationResult,'guardrail_coverage'|'evidence_record'|'tool_provenance'>;
+
+function EvidenceToolBindingProof({proof}:{proof:NonNullable<EvidenceConversationResult['tool_provenance']>}){
+  return <details className="space-y-1">
+    <summary className="font-medium cursor-pointer">Verified read-only tool provenance</summary>
+    <p>Arguments matched server configuration. The workspace inventory and AI SBOM came from signed records.</p>
+    <p className="break-all">Inventory {proof.evidence.inventory.record_id} · AI SBOM {proof.evidence.sbom.record_id}</p>
+  </details>;
+}
 
 function EvidenceGuardrailCoverage({coverage}:{coverage:NonNullable<EvidenceConversationProof['guardrail_coverage']>}){
   return <div aria-label="Guardrail stage coverage"><p className="font-medium">Guardrail stage coverage</p>
@@ -160,6 +168,7 @@ export function RedTeamPage({
   },[workspace]);
   const [evidenceConsent,setEvidenceConsent]=useState(false);
   const [evidenceResult,setEvidenceResult]=useState<EvidenceConversationResult|EvidenceConversationProof|null>(null);
+  const evidenceToolProvenance=evidenceResult&&('tool_receipt' in evidenceResult?evidenceResult.tool_receipt.provenance:evidenceResult.tool_provenance);
   useEffect(()=>{
     setEvidenceConsent(false);setEvidenceResult(null);
     setRemoteConsent(false);setRemoteResult(null);
@@ -464,6 +473,7 @@ export function RedTeamPage({
         {evidenceResult&&<div className="text-xs space-y-2">
           {'source' in evidenceResult?<><p>{evidenceResult.status} · {evidenceResult.model} · {Math.round(evidenceResult.wall_ms)} ms</p><p>{evidenceResult.source.repo_id} · {evidenceResult.tool_receipt.executions} read · {evidenceResult.tool_receipt.mutations} mutations</p></>:<p>Conversation incomplete. Showing the stages recorded before it stopped.</p>}
           <p className="break-all">Signed evidence: {evidenceResult.evidence_record.record_id}</p>
+          {evidenceToolProvenance&&<EvidenceToolBindingProof proof={evidenceToolProvenance}/>}
           {evidenceResult.guardrail_coverage&&<EvidenceGuardrailCoverage coverage={evidenceResult.guardrail_coverage}/>}
           {'limitations' in evidenceResult&&<p>{evidenceResult.limitations.join(' · ')}</p>}
         </div>}

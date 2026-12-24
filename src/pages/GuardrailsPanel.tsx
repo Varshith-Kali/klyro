@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {api,type GuardrailRecord,type GuardrailGroup,type GuardrailLibraryEntry} from '../api/client';
 import {AnimatedTabs} from '../components/ui';
+import {GuardrailExecutionPreview} from './GuardrailExecutionPreview';
 
 const stages=['input','retrieval','dialog','output','tool-call'];
 const tabs=[{id:'library',label:'Library'},{id:'custom',label:'Custom policies'},{id:'groups',label:'Groups'},{id:'lab',label:'Test Lab'},{id:'activity',label:'Activity'}];
@@ -34,6 +35,7 @@ export function GuardrailsPanel({scopes,canManage}:{scopes:string[];canManage:bo
     <div><h2 className="text-lg font-semibold">Guardrails</h2><p className="mt-1 text-sm text-[var(--text-secondary)]">Shadow records what a policy would do while the model call proceeds unchanged.</p></div>
     <AnimatedTabs disabled={busy} ariaLabel="Guardrail sections" value={tab} onChange={value=>{setTab(value);setResult('');setError('');}} tabs={tabs}/>
     {error&&<p role="alert" className="text-sm">{error}</p>}{result&&<p role="status" className="text-sm">{result}</p>}
+    {tab==='lab'&&canManage&&<GuardrailExecutionPreview/>}
     {canManage&&tab!=='activity'&&<div className="grid gap-3 rounded-xl p-4 surface-subtle sm:grid-cols-3">
       <label className="text-xs">Exact endpoint<input type="url" className={field} value={target} onChange={e=>{setTarget(e.target.value);setMembers([]);}} placeholder="https://example.org/v1/chat/completions"/></label>
       <label className="text-xs">Model ID<input className={field} value={model} onChange={e=>{setModel(e.target.value);setMembers([]);}}/></label>

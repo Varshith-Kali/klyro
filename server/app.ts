@@ -2489,13 +2489,17 @@ export function createWardenApp(opts: WardenAppOptions) {
     const guardrailDecisions:RunGuardrailDecision[]=[];
     const sessionId=crypto.randomUUID();
     const guardrailCoverage=()=>guardrailsEnabled?{session_id:sessionId,decisions:guardrailDecisions}:null;
+    let toolProvenance:import('./guardrail-evidence-tool.ts').EvidenceToolProvenance|null=null;
     try{
       if(!evidence.verifyChain(principal.tenant_id).valid)throw new Error("Stored evidence chain failed verification; no model call was made.");
       const inventory=evidence.getRepositoryInventory(principal.tenant_id,scan.scan_id);
       if(inventory)scan.hf_repository_scan=inventory.coverage as NonNullable<ScanRecordFull["hf_repository_scan"]>;
-      const sbom=(evidence.getHubSbom(principal.tenant_id,scan.scan_id)?.bom||scan.sbom) as CycloneDxAiSbom;
+      const signedSbom=evidence.getHubSbom(principal.tenant_id,scan.scan_id);
+      const sbom=(signedSbom?.bom||scan.sbom) as CycloneDxAiSbom;
+      const evidenceRef=({record_id,record_hash}:{record_id:string;record_hash:string})=>({record_id,record_hash});
+      const toolBinding=guardrailsEnabled&&inventory&&signedSbom?{inventory:evidenceRef(inventory),sbom:evidenceRef(signedSbom)}:undefined;
       const snapshot=assessmentEvidence(scan,sbom);
-      const result=await guardrailsRunSnapshot(sessionId,guardrailDecisions,()=>runEvidenceConversation({provider:req.body.provider,model:req.body.model,evidence:snapshot,rootDir,onResponse:record=>{
+      const result=await guardrailsRunSnapshot(sessionId,guardrailDecisions,()=>runEvidenceConversation({provider:req.body.provider,model:req.body.model,evidence:snapshot,toolBinding,onToolProvenance:record=>{toolProvenance=record;},rootDir,onResponse:record=>{
         const observation=record as {tool:string;status:number;latency_ms:number};observations.push({tool:observation.tool,status:observation.status,latency_ms:observation.latency_ms});
       }}));
       const report={...result,guardrail_coverage:guardrailCoverage()};
@@ -2505,10 +2509,10 @@ export function createWardenApp(opts: WardenAppOptions) {
     }catch(error){
       const message=scrubSecrets(error instanceof Error?error.message:"Evidence conversation failed; no complete result inferred.");
       const coverage=guardrailCoverage();
-      const proof=evidence.recordEvidenceConversation(principal.tenant_id,scan.scan_id,{status:"FAILED_OR_BLOCKED",provider:req.body.provider,model:scrubSecrets(String(req.body.model)).slice(0,256),reason:message,observations,guardrail_coverage:coverage});
+      const proof=evidence.recordEvidenceConversation(principal.tenant_id,scan.scan_id,{status:"FAILED_OR_BLOCKED",provider:req.body.provider,model:scrubSecrets(String(req.body.model)).slice(0,256),reason:message,observations,guardrail_coverage:coverage,tool_provenance:toolProvenance});
       const status=observations.at(-1)?.status===429?429:502;
       appendAudit(principal.tenant_id,principal.username,principal.role,"redteam.evidence-conversation",scan.scan_id,status);
-      res.status(status).json({error:message,guardrail_coverage:coverage,evidence_record:{record_id:proof.record_id,record_hash:proof.record_hash}});
+      res.status(status).json({error:message,guardrail_coverage:coverage,tool_provenance:toolProvenance,evidence_record:{record_id:proof.record_id,record_hash:proof.record_hash}});
     }
   });
 

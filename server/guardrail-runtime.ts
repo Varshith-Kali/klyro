@@ -1,6 +1,7 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {evaluateGuardrails,type GuardrailDirection} from './guardrail-policy.ts';
 import type {GuardrailStore} from './guardrail-store.ts';
+import {tagGuardrailContext} from './guardrail-context.ts';
 
 export type GuardrailPhase='request'|'response';
 export type RunGuardrailDecision={versionHash:string;id:string;mode:string;action:string;direction:GuardrailDirection;phase:GuardrailPhase;status:'evaluated'|'unevaluable';groupId?:string;groupHash?:string};
@@ -48,13 +49,13 @@ export async function guardRemoteInference(target:string,payload:unknown,dispatc
       decisions.push({id,versionHash:hash,mode,groupId,groupHash,action,direction,phase,status});
     }
   }
-  function inspect(direction:GuardrailDirection,phase:GuardrailPhase,read:()=>string){
+  function inspect(direction:GuardrailDirection,phase:GuardrailPhase,read:()=>string,provenance?:ReturnType<typeof tagGuardrailContext>[]){
     const applied=forStage(direction);
     if(!applied.length)return null;
     try{
       const decision=evaluateGuardrails({direction,content:read()},applied);
       const {refusal,...receipt}=decision;
-      current!.store.event(eventContext,direction,{...receipt,phase,status:'evaluated'});
+      current!.store.event(eventContext,direction,{...receipt,phase,status:'evaluated',...(provenance?{provenance}:{})});
       for(const entry of decision.guardrailIds){
         const signal=decision.reasons.find(reason=>reason.id===entry.id&&reason.versionHash===entry.hash&&reason.mode===entry.mode);
         record(entry,direction,phase,signal?.action||'allow','evaluated');
@@ -79,11 +80,11 @@ export async function guardRemoteInference(target:string,payload:unknown,dispatc
     for(const message of messages){
       if(message.role!=='user'&&message.role!=='tool'&&message.role!=='function')continue;
       const direction=message.role==='user'?'input':'retrieval';
-      const blocked=inspect(direction,'request',()=>getText(message.content));if(blocked)return blocked;
+      const blocked=inspect(direction,'request',()=>getText(message.content),[tagGuardrailContext(message.role)]);if(blocked)return blocked;
     }
     const dialog=messages.filter(message=>['user','assistant','tool','function'].includes(String(message.role)));
     if(dialog.length>1){
-      const blocked=inspect('dialog','request',()=>dialog.map(message=>getText(message.content)).join('\n'));if(blocked)return blocked;
+      const blocked=inspect('dialog','request',()=>dialog.map(message=>getText(message.content)).join('\n'),dialog.map(message=>tagGuardrailContext(message.role)));if(blocked)return blocked;
     }
     for(const message of messages){
       const blocked=inspectCalls(message,'request');if(blocked)return blocked;

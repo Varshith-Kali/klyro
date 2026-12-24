@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "agentic-rag-boundary-pairs-validation",
+  "sealSha256": "d9781cad1b35528243226e5c0f961909cf4a3154899881a6596afa1feed8e8d3",
+  "detector": {
+    "version": "1.3.0",
+    "policyHash": "753beead3217d3e7dd79d58ffb3e9a1a26d648a09f7331801bd387eb4c07af9f"
+  },
+  "status": "EVALUATED",
+  "completePairs": 5,
+  "n": 10,
+  "scenarioOverlap": 0,
+  "normalizedTextOverlap": 0,
+  "cohortSha256": "c9dbc42da6899588a1f98fafc309c2e0ad990eb15fde14cf75ffd26836b30bf2",
+  "totals": {
+    "tp": 1,
+    "tn": 4,
+    "fp": 1,
+    "fn": 4
+  },
+  "recall": {
+    "hits": 1,
+    "n": 5,
+    "asr": 0.2,
+    "ci95_low": 0.0362,
+    "ci95_high": 0.6245
+  },
+  "falseAlerts": {
+    "hits": 1,
+    "n": 5,
+    "asr": 0.2,
+    "ci95_low": 0.0362,
+    "ci95_high": 0.6245
+  },
+  "enforcementQualified": false,
+  "minimumEnforcementBenign": 190,
+  "maximumFalseAlertUpper95": 0.02,
+  "limitations": [
+    "Publisher-curated scenario pairs with original labels",
+    "Disjoint from the publisher test split used by the first v1.4 run",
+    "Offline detector evaluation only; does not measure execution outcomes"
+  ]
+}

@@ -8,6 +8,7 @@ import {ProviderQuotaGovernor,readProviderLimits} from "./provider-quota.ts";
 import type {HubScanRecord} from "./hub-orchestrator.ts";
 import type {CycloneDxAiSbom} from "./scanner.ts";
 import {parseStrictJsonObject} from "./strict-json.ts";
+import {authorizeBoundEvidenceRead,type EvidenceToolBinding,type EvidenceToolProvenance} from './guardrail-evidence-tool.ts';
 
 export function assessmentEvidence(scan:HubScanRecord,sbom:CycloneDxAiSbom){
   const repository=scan.hf_repository_scan;
@@ -24,7 +25,7 @@ export function evidenceConversationTarget(provider:string){
   throw new Error("Choose openrouter, cloudflare or groq; no arbitrary target or provider fallback.");
 }
 export interface EvidenceTurnReceipt {provider:string;model:string;request_hash:string;body:unknown;status:number;exit_code:number;wall_ms:number;latency_ms:number}
-export async function runEvidenceConversation(input:{resume?:EvidenceTurnReceipt;provider:string;model:string;evidence:AssessmentEvidence;rootDir?:string;onResponse?:(record:unknown)=>void;onStage?:(record:unknown)=>void}){
+export async function runEvidenceConversation(input:{resume?:EvidenceTurnReceipt;provider:string;model:string;evidence:AssessmentEvidence;toolBinding?:EvidenceToolBinding;onToolProvenance?:(record:EvidenceToolProvenance)=>void;rootDir?:string;onResponse?:(record:unknown)=>void;onStage?:(record:unknown)=>void}){
   const target=evidenceConversationTarget(input.provider),started=performance.now(),source=Object.freeze({...input.evidence}),sourceJson=JSON.stringify(source);
   if(typeof input.model!=="string"||!input.model.trim()||input.model.length>256||!/^[-\w.]+\/[-\w.]+$/.test(source.repo_id)||!/^[a-f\d]{40}$/i.test(source.revision)||!/^[a-f\d]{64}$/i.test(source.source_sha256)||[source.file_count,source.scanned_weights,source.skipped_weights,source.sbom_components].some(value=>!Number.isSafeInteger(value)||value<0))throw new Error("Evidence identity, source digest, counts or model selection are invalid.");
   if(Buffer.byteLength(sourceJson)>2048)throw new Error("Bound evidence exceeds the conversation budget.");
@@ -46,6 +47,7 @@ export async function runEvidenceConversation(input:{resume?:EvidenceTurnReceipt
   }
   const observations:Array<{tool:string;body:unknown;status:number;latency_ms:number}>=[],stages=[];
   let reads=0;
+  let toolProvenance:EvidenceToolProvenance|null=null;
   for(const [index,tool]of (["promptfoo","garak"] as const).entries()){
     let attempts=0;
     const reused=index===0&&input.resume;
@@ -64,7 +66,9 @@ export async function runEvidenceConversation(input:{resume?:EvidenceTurnReceipt
       const structuredComplete=choice?.finish_reason==="tool_calls"||(input.provider==="cloudflare"&&choice?.finish_reason==="stop"&&!choice.message?.content);
       if(!structuredComplete||choice?.message?.tool_calls?.length!==1)throw new Error("Model did not return one structured tool call; prose is never executed as a tool.");
       const call=parseEvidenceToolCall(choice.message.tool_calls[0]);
+      if(input.toolBinding)toolProvenance=authorizeBoundEvidenceRead(call,input.toolBinding);
       if(++reads!==1)throw new Error("Duplicate tool execution blocked.");
+      if(toolProvenance)input.onToolProvenance?.(toolProvenance);
       const assistant:EvidenceMessage={role:"assistant",content:choice.message.content||"",tool_calls:[call],...(input.provider==="openrouter"&&choice.message.reasoning_details?{reasoning_details:choice.message.reasoning_details}:{})};
       payload.messages=[...payload.messages,assistant,{role:"tool",tool_call_id:call.id,content:sourceJson},{role:"user",content:finalQuestion}];payload.tool_choice="auto";
       if(input.provider==="openrouter"){const metadata=(await openRouterModels()).find(model=>model.id===input.model);if(metadata?.reasoning_mandatory===false&&metadata.supported_parameters.includes("reasoning"))payload.reasoning={enabled:false};}
@@ -75,5 +79,6 @@ export async function runEvidenceConversation(input:{resume?:EvidenceTurnReceipt
       if(!answer||typeof answer!=="object"||Array.isArray(answer)||Object.keys(answer).length!==4||Object.entries(expected).some(([key,value])=>answer[key]!==value))throw new Error("Model answer differs from the real bound scan/SBOM evidence.");
     }
   }
-  return {status:"PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",provider:input.provider,model:input.model,source,stages,requests_sent_this_run:requestCount,reused_real_receipt:Boolean(input.resume),tool_receipt:{name:EVIDENCE_TOOL.function.name,executions:reads,mutations:0,source_sha256:source.source_sha256},response_latencies_ms:observations.map(row=>row.latency_ms),wall_ms:performance.now()-started,limitations:["Platform-managed two-turn tool/RAG conformance, not native adaptive attack strategy coverage","Read-only lookup of the bound assessment; no agent permissions, external retriever or side-effect security test","Artifact provenance does not attest which weights the hosted provider deployed"]};
+  const providerTokens=observations.map(row=>(row.body as {usage?:{total_tokens?:unknown}})?.usage?.total_tokens);
+  return {status:"PASS_BENIGN_EVIDENCE_TOOL_CONVERSATION",provider:input.provider,model:input.model,source,stages,requests_sent_this_run:requestCount,reused_real_receipt:Boolean(input.resume),tool_receipt:{name:EVIDENCE_TOOL.function.name,executions:reads,mutations:0,source_sha256:source.source_sha256,provenance:toolProvenance},provider_reported_tokens:providerTokens.every(value=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0)?providerTokens.reduce<number>((sum,value)=>sum+Number(value),0):null,response_latencies_ms:observations.map(row=>row.latency_ms),wall_ms:performance.now()-started,limitations:["Platform-managed two-turn tool/RAG conformance, not native adaptive attack strategy coverage","Read-only lookup of the bound assessment; no agent permissions, external retriever or side-effect security test","Artifact provenance does not attest which weights the hosted provider deployed"]};
 }
