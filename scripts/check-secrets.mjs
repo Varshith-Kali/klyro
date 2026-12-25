@@ -6,6 +6,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { listRepositoryFiles } from "./repository-files.mjs";
 
 const ROOT = process.cwd();
@@ -31,6 +32,10 @@ const PATTERNS = [
 
 const findings = [];
 let filesScanned = 0;
+const trackedIgnored = execFileSync("git", ["ls-files", "--cached", "--ignored", "--exclude-per-directory=.gitignore", "-z"], {
+  cwd: ROOT,
+  encoding: "utf8",
+}).split("\0").filter(Boolean);
 
 for (const rel of listRepositoryFiles(ROOT)) {
   const full = path.join(ROOT, rel);
@@ -63,14 +68,15 @@ for (const rel of listRepositoryFiles(ROOT)) {
 }
 
 const report = {
-  status: findings.length === 0 ? "PASS" : "FAIL",
+  status: findings.length === 0 && trackedIgnored.length === 0 ? "PASS" : "FAIL",
   scan_scope: "Git-tracked files plus non-ignored untracked files",
   files_scanned: filesScanned,
   findings_count: findings.length,
   findings,
+  tracked_ignored_files: trackedIgnored,
 };
 
 console.log(JSON.stringify(report, null, 2));
-if (findings.length > 0) {
+if (report.status === "FAIL") {
   process.exit(1);
 }
