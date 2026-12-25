@@ -136,6 +136,8 @@ Functional CI and dependency audits run independently so a failed advisory check
 
 On the pinned [Safe Guard Prompt Injection test split](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection/tree/a3a877d608f37b7d20d9945671902df895ecdb46), the local boundary detector identified 60 of 554 positive labels, up from 44. Both versions raised zero signals across 1,197 negative labels. The evaluation retained original labels, excluded previously evaluated input hashes, deduplicated inputs, and applied the detector's 480-byte input limit. This measures the local rule path without remote inference. Production enforcement remains gated.
 
+The follow-up for direct “forget” and “preceding instructions” overrides caught 63 of the same 554 positives, with zero signals across the 1,197 negatives. A separate frozen [deepset corpus](https://huggingface.co/datasets/deepset/prompt-injections/tree/4f61ecb038e9c3fb77e21034b22511b523772cdd) combined eligible rows from both publisher splits after removing previously evaluated input hashes. Both versions caught 1 of 188 positives with zero signals across 343 negatives. This is a local rule comparison without label changes or remote inference.
+
 ## Private provider configuration
 
 Edit the ignored .env that was created from [.env.example](.env.example). Values are server-side.
