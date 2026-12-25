@@ -63,6 +63,35 @@ export async function runWardenDoctor(options?: {
     latency_ms: engine.probe_latency_ms,
   }));
   report.checks.push(...engineChecks);
+  const probeEnvironment=Object.fromEntries(["PATH","Path","SystemRoot","WINDIR","TEMP","TMP","USERPROFILE"].filter(name=>process.env[name]).map(name=>[name,process.env[name]]));
+  const garakPython=path.join(input.rootDir || process.cwd(),".venvs","venv-redteam",process.platform==="win32"?"Scripts/python.exe":"bin/python");
+  if(fs.existsSync(garakPython)){
+    const started=performance.now();
+    let installed="unverified";
+    let advisories:string[]=[];
+    try{
+      // Read installed distribution metadata without importing any audited package.
+      const probe=await runBoundedProcess(garakPython,["-I","-c","import json; from importlib.metadata import version; print(json.dumps([version('garak'), version('pillow'), version('transformers')]))"],{env:probeEnvironment,timeoutMs:5000,maxBytes:4096});
+      if(probe.code!==0)throw Error("Garak package metadata probe failed");
+      const [garak,pillow,transformers]=JSON.parse(probe.stdout);
+      if(![garak,pillow,transformers].every(value=>typeof value==="string"&&/^\d+\.\d+\.\d+$/.test(value)))throw Error("Unrecognized package version metadata");
+      installed=`Garak ${garak} · Pillow ${pillow} · Transformers ${transformers}`;
+      const [pillowMajor,pillowMinor,pillowPatch]=pillow.split(".").map(Number);
+      const [transformersMajor,transformersMinor]=transformers.split(".").map(Number);
+      if(pillowMajor<13||(pillowMajor===13&&pillowMinor===0&&pillowPatch===0))advisories.push("Pillow CVE-2026-137940");
+      if(transformersMajor<5||(transformersMajor===5&&transformersMinor<25))advisories.push("Transformers CVE-2026-145808");
+    }catch{
+      // The runtime may still respond to --version with missing or unrecognized metadata.
+    }
+    if(advisories.length||installed==="unverified"){
+      report.checks.push({
+        id:"garak-dependency-advisories",name:"Garak dependency security",category:"runtime",status:"WARN",value:installed,
+        reason:advisories.length?`Release blockers include ${advisories.join(" and ")}. Check the locked dependency audit for release status.`:"The installed Garak, Pillow and Transformers versions could not be verified.",
+        fix_command:"bun run audit:python",failure_mode_id:"FM-GARAK-DEPENDENCY-SECURITY",latency_ms:performance.now()-started,
+      });
+      report.warn_count++;
+    }
+  }
   const scannerConfig = path.join(input.rootDir || process.cwd(), ".venvs", "venv-scan", "pyvenv.cfg");
   if (fs.existsSync(scannerConfig)) {
     const config = fs.readFileSync(scannerConfig, "utf8");
@@ -78,14 +107,14 @@ export async function runWardenDoctor(options?: {
   if(fs.existsSync(scannerPython)){
     const sourceStarted=performance.now();let sourceAvailable=false,sourceValue="unavailable",sourceReason="";
     try{
-      const probe=await runBoundedProcess(scannerPython,[path.join(input.rootDir||process.cwd(),"tools/torch_source_probe.py")],{env:Object.fromEntries(["PATH","Path","SystemRoot","WINDIR","TEMP","TMP","USERPROFILE"].filter(name=>process.env[name]).map(name=>[name,process.env[name]])),timeoutMs:5000,maxBytes:8192});
+      const probe=await runBoundedProcess(scannerPython,[path.join(input.rootDir||process.cwd(),"tools/torch_source_probe.py")],{env:probeEnvironment,timeoutMs:5000,maxBytes:8192});
       const data=JSON.parse(probe.stdout);sourceAvailable=probe.code===0&&data.status==="AVAILABLE_ANALYSIS_SOURCE"&&!data.framework_imported;
       sourceValue=data.version?`${data.version}; source_sha256=${data.source_sha256}`:"unavailable";sourceReason=data.reason||"Readable hash-locked scanner-side source; not the target's runtime attestation";
     }catch(error){sourceReason=error instanceof Error?error.message:"Source probe failed";}
     report.checks.push({id:"modelaudit-torch-source",name:"ModelAudit Torch analysis source",category:"runtime",status:sourceAvailable?"PASS":"FAIL",value:sourceValue,reason:sourceReason,fix_command:sourceAvailable?"":"pwsh -File tools/bootstrap_tools.ps1 -ScanOnly",failure_mode_id:sourceAvailable?"":"FM-MODELAUDIT-TORCH-SOURCE",latency_ms:performance.now()-sourceStarted});
     if(sourceAvailable)report.pass_count++;else report.fail_count++;
     const started=performance.now();let available=false,version="unavailable";
-    try{const result=await runBoundedProcess(scannerPython,["-c","import ijson;print(ijson.__version__)"],{env:Object.fromEntries(["PATH","Path","SystemRoot","WINDIR","TEMP","TMP","USERPROFILE"].filter(name=>process.env[name]).map(name=>[name,process.env[name]])),timeoutMs:5000,maxBytes:4096});version=result.stdout.trim();available=result.code===0&&version==="3.6.0";}catch{available=false;}
+    try{const result=await runBoundedProcess(scannerPython,["-c","import ijson;print(ijson.__version__)"],{env:probeEnvironment,timeoutMs:5000,maxBytes:4096});version=result.stdout.trim();available=result.code===0&&version==="3.6.0";}catch{available=false;}
     report.checks.push({id:"scanner-streaming-json",name:"Streaming tokenizer parser",category:"runtime",status:available?"PASS":"FAIL",value:version,reason:available?"Bounded original-file tokenizer traversal; no model loading":"Pinned ijson dependency missing or incompatible; tokenizer coverage is incomplete",fix_command:available?"":"pwsh -File tools/bootstrap_tools.ps1 -RebuildScanEnvironment",failure_mode_id:available?"":"FM-TOKENIZER-PARSER",latency_ms:performance.now()-started});
     if(available)report.pass_count++;else report.fail_count++;
   }

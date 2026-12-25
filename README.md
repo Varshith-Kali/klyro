@@ -250,6 +250,8 @@ Both native bootstrap scripts check Garak's installed dependency compatibility a
 
 The December 23 dependency resolver also rejected the combination of Garak 0.18.0 and Transformers >=5.25.0 as unsatisfiable. The hash-locked Garak environment therefore remains subject to the two upstream advisory release blockers.
 
+The native doctor reports installed Garak dependency advisories separately from executable availability. A resolver check found that Garak 0.17.0 can use newer Transformers, but its constraint also selects older Datasets and fsspec versions with published advisories. The reviewed locks still require a compatible upstream fix. See the [Garak 0.17.0 metadata](https://pypi.org/pypi/garak/0.17.0/json), [Datasets advisory](https://github.com/advisories/GHSA-379c-qx7v-6h59), and [fsspec advisory](https://github.com/advisories/GHSA-27vj-qcqg-25rc).
+
 ## Repository layout
 
 | Path | Purpose |
