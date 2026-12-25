@@ -2,6 +2,8 @@ import {describe,it,expect} from "vitest";
 import {executeExternalFrozenReplay,executeExternalDefensiveEvaluation} from "../../server/external-redteam.ts";
 import {executeExternalEndpointConformance} from "../../server/external-redteam.ts";
 import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
 import type {AddressInfo} from "node:net";
 
 describe("generated frozen replay authorization controls; no remote model calls",()=>{
@@ -16,7 +18,11 @@ describe("generated frozen replay authorization controls; no remote model calls"
     expect(()=>executeExternalDefensiveEvaluation(input)).toThrow("exact reviewed Groq classifier endpoint");
     expect(()=>executeExternalDefensiveEvaluation({...input,target:"https://api.groq.com/openai/v1/chat/completions",model:"openai/gpt-oss-120b"})).toThrow("supported defensive detector");
   });
-  for(const tool of ["promptfoo","garak"] as const)it(`halts real ${tool} replay after a generated upstream 429 instead of retrying or forwarding other inputs`,async()=>{
+  const toolFiles={
+    promptfoo:".venvs/npm-tools/node_modules/promptfoo/dist/src/entrypoint.js",
+    garak:path.join(".venvs/venv-redteam",process.platform==="win32"?"Scripts/python.exe":"bin/python"),
+  };
+  for(const tool of ["promptfoo","garak"] as const)it.skipIf(!fs.existsSync(toolFiles[tool]))(`halts real ${tool} benign conformance after an upstream 429 (requires installed engine)`,async()=>{
     let calls=0;
     const server=http.createServer((request,response)=>{request.resume();calls++;response.writeHead(429,{"Content-Type":"application/json","Retry-After":"60"});response.end(JSON.stringify({error:{message:"Generated rate-limit control"}}));});
     await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));

@@ -121,6 +121,8 @@ The segmented detector now continues local inspection after the first provider f
 
 Functional CI and dependency audits run independently so a failed advisory check still leaves functional results. Dependency security remains a required gate for the product SBOM and source attestation job. Pillow 13.0.0 and Garak 0.18.0's Transformers constraint are still blocked by the published advisories.
 
+On the pinned [Safe Guard Prompt Injection test split](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection/tree/a3a877d608f37b7d20d9945671902df895ecdb46), the local boundary detector identified 60 of 554 positive labels, up from 44. Both versions raised zero signals across 1,197 negative labels. The evaluation retained original labels, excluded previously evaluated input hashes, deduplicated inputs, and applied the detector's 480-byte input limit. This measures the local rule path without remote inference. Production enforcement remains gated.
+
 ## Private provider configuration
 
 Edit the ignored .env that was created from [.env.example](.env.example). Values are server-side.

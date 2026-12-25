@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from importlib.abc import MetaPathFinder
 from typing import Any
 
 
@@ -23,16 +24,26 @@ class ModelLoadBlocked(PermissionError):
 class ModelFrameworkImportBlocked(ImportError):
     """Blocked optional frameworks must behave as unavailable imports to static tools."""
 
+def _check_framework_import(name: str) -> None:
+    root = name.split(".", 1)[0]
+    if root in _BLOCKED_IMPORT_ROOTS:
+        raise ModelFrameworkImportBlocked(f"Import of model-loading framework '{root}' is forbidden in the scanner worker")
+
+
+class _RejectModelFrameworks(MetaPathFinder):
+    def find_spec(self, fullname: str, path=None, target=None):
+        _check_framework_import(fullname)
+        return None
+
 
 def _deny_model_loading(event: str, args: tuple[Any, ...]) -> None:
     if event == "pickle.find_class":
         raise ModelLoadBlocked("Python pickle global resolution is forbidden in the scanner worker")
     if event == "import" and args:
-        module = str(args[0]).split(".", 1)[0]
-        if module in _BLOCKED_IMPORT_ROOTS:
-            raise ModelFrameworkImportBlocked(f"Import of model-loading framework '{module}' is forbidden in the scanner worker")
+        _check_framework_import(str(args[0]))
 
 
 def install_no_model_load_guard() -> None:
-    """Install an irreversible CPython audit hook before importing scanner tools."""
+    """Guard importlib module lookup as well as CPython audit events."""
+    sys.meta_path.insert(0, _RejectModelFrameworks())
     sys.addaudithook(_deny_model_loading)

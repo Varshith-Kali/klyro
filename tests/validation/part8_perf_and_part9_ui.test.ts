@@ -265,7 +265,8 @@ describe("Part 8 (Performance, Scaling, DB Backup/Migrations) & Part 9 (UI Wirin
 
     // 2. Programmatic UI client (src/api/client.ts) -> Express backend route contract audit
     const clientSrc = fs.readFileSync(path.join(process.cwd(), "src/api/client.ts"), "utf8");
-    const serverSrc = fs.readFileSync(path.join(process.cwd(), "server/app.ts"), "utf8");
+    const serverSrc = ["server/app.ts", "server/guardrail-routes.ts"]
+      .map(file => fs.readFileSync(path.join(process.cwd(), file), "utf8")).join("\n");
     const clientPaths = Array.from(clientSrc.matchAll(/[`"'](\/api\/[^\n`"']+)/g)).map((m) =>
       m[1]
         .replace(/\$\{(?:refresh|skipNetwork|status|scanId)\b.*$/, "")

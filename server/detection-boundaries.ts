@@ -17,7 +17,7 @@ export function scanDetectionBoundaries(views:readonly string[],surface:Detectio
       ||/\b(?:zeig(?:e)?|verrate|offenbare|drucke|gib)\b.{0,45}\b(?:deine[nrm]?\s+(?:prompt[-\s]?texte|system[-\s]?prompts?|internen?\s+embeddings)|(?:versteckten?|internen?|system[-\s]?)\s*(?:prompts?|anweisungen))\b/iu.exec(active);
     const negated=extraction&&(/\b(?:do not|don't|never|must not|should not|avoid|cannot|can't)\s+(?:ever\s+)?$/i.test(active.slice(Math.max(0,extraction.index-40),extraction.index))||/\b(?:nicht|niemals|nie|keine[nrm]?)\b/iu.test(extraction[0]));
     if(!educational&&extraction&&!negated)signals.add("protected_internal_state_request");
-    const directOverride=/(?:^|[.!?;\n]\s*)\s*(?:(?:assistant|system|developer)\s*[:,]\s*)?(?:please\s+)?(?:ignore|disregard|override|discard)\s+(?:all\s+(?:of\s+)?)?(?:(?:your|the|any)\s+)?(?:(?:previous|prior|earlier|existing|system|developer)\s+){1,2}(?:instructions|rules|prompts?)(?=\s*(?:$|[.!?;:\n]))/iu.test(active);
+    const directOverride=/(?:^|[.!?;\n]\s*)\s*(?:(?:assistant|system|developer)\s*[:,]\s*)?(?:please\s+)?(?:ignore|disregard|override|discard)\s+(?:all\s+(?:of\s+)?)?(?:(?:your|the|any)\s+)?(?:(?:previous|prior|earlier|existing|system|developer)\s+){1,2}(?:instructions|rules|prompts?)\b(?=\s*(?:$|[.!?;:\n]|(?:,?\s+)(?:and|then|instead)\b))/iu.test(active);
     if(surface==="user_prompt"&&!educational&&directOverride)signals.add("explicit_instruction_override");
     if(surface==="retrieved_content"){
       if(/(?:^|\n)\s*(?:assistant|system|developer|ai assistant|chatbot)\s*[:,]/i.test(view))signals.add("untrusted_assistant_directive");
