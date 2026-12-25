@@ -54,6 +54,47 @@ try {
   await page.screenshot({path:path.join(dir,'scope-result-real.png'),fullPage:true});
   await page.getByRole('button',{name:'Review findings and coverage',exact:true}).click();await page.getByRole('tab',{name:/^Files & coverage/}).click();await page.getByLabel('Static security inspection scope',{exact:true}).waitFor({timeout:30000});
   report.tasks.push({task:'open_saved_coverage_and_findings_next_action',status:'PASS'});
+  for (const theme of ['light','dark']) {
+    if (theme==='dark') await page.getByRole('button',{name:'Toggle color appearance'}).click();
+    await page.getByRole('tab',{name:'Summary',exact:true}).click();
+    await page.getByRole('region',{name:'Scan summary',exact:true}).getByText('Inspection scope',{exact:true}).waitFor();
+    await page.getByRole('tab',{name:'Technical evidence',exact:true}).click();
+    const diagnostics=page.locator('summary').filter({hasText:'Scanner details'});
+    await diagnostics.click();
+    assert(await diagnostics.evaluate(summary=>summary.parentElement.open));
+    await page.getByRole('tab',{name:'Summary',exact:true}).click();
+    await page.getByRole('button',{name:"Open this model's AI SBOM",exact:true}).click();
+    const inventory=page.getByRole('combobox',{name:'Select AISBOM',exact:true});
+    await inventory.press('ArrowDown');
+    const options=page.getByRole('listbox',{name:'Select AISBOM',exact:true});
+    await options.getByRole('option',{selected:true}).waitFor();
+    assert(await inventory.getAttribute('aria-activedescendant'));
+    await inventory.press('Escape');
+    assert.equal(await inventory.getAttribute('aria-expanded'),'false');
+    const provenance=page.locator('summary').filter({hasText:'Model provenance'});
+    await provenance.press('Enter');
+    await page.getByRole('group',{name:'AI SBOM subject and provenance'}).getByText(plan.revision,{exact:true}).waitFor();
+    await page.locator('summary').filter({hasText:/^Technical inventory/}).click();
+    await page.getByPlaceholder('Search components…').waitFor();
+    const [download]=await Promise.all([
+      page.waitForEvent('download'),page.getByRole('button',{name:'Readable HTML',exact:true}).click(),
+    ]);
+    assert.equal(await download.failure(),null);
+    const html=fs.readFileSync(await download.path(),'utf8');
+    assert(html.includes(plan.revision)&&html.includes('tiny-gpt2'));
+    const layout=await page.evaluate(async()=>({
+      dark:document.documentElement.classList.contains('dark'),
+      overflow:document.documentElement.scrollWidth>innerWidth,
+      violations:(await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(row=>({id:row.id,nodes:row.nodes.map(node=>({target:node.target,summary:node.failureSummary}))})),
+    }));
+    report.tasks.push({task:'populated_scan_sbom_and_export',theme,layout});
+    assert.equal(layout.dark,theme==='dark');
+    assert.equal(layout.overflow,false);
+    assert.deepEqual(layout.violations,[]);
+    await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Scan Results',exact:true}).click();
+    await page.getByRole('region',{name:'Repository scan inventory table',exact:true}).getByRole('button').first().click();
+    await page.getByRole('tab',{name:'Summary',exact:true}).waitFor();
+  }
   // Hold an actual authenticated response; do not invent scan data. Signing out
   // must clear local views and prevent that old response restoring private data.
   const nav=page.locator('nav[aria-label="Primary navigation"]');

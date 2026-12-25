@@ -162,7 +162,7 @@ export function AnimatedTabs<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="flex items-center gap-1 border-b border-[var(--border-hairline)] overflow-x-auto"
+      className="workspace-tabs flex flex-wrap items-center gap-1"
     >
       {tabs.map((tab, i) => {
         const active = tab.id === value;
@@ -177,7 +177,7 @@ export function AnimatedTabs<T extends string>({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(tab.id)}
             onKeyDown={(e) => handleKeyDown(e, i)}
-            className={`relative px-3.5 py-2.5 text-xs font-semibold whitespace-nowrap inline-flex items-center gap-2 transition-colors cursor-pointer ${
+            className={`relative rounded-lg px-3 py-2.5 text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
               active
                 ? "text-[var(--maroon-700)] dark:text-[#F0C97C]"
                 : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"

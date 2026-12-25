@@ -15,7 +15,7 @@ function useOutsideDismiss(
 ) {
   useEffect(() => {
     if (!open) return;
-    const onPointer = (e: MouseEvent) => {
+    const onOutside = (e: Event) => {
       const target = e.target as Node | null;
       if (target && refs.some((r) => r.current && r.current.contains(target))) return;
       onClose();
@@ -23,13 +23,31 @@ function useOutsideDismiss(
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
-    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("pointerdown", onOutside);
+    document.addEventListener("focusin", onOutside);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("pointerdown", onOutside);
+      document.removeEventListener("focusin", onOutside);
       document.removeEventListener("keydown", onKey);
     };
   }, [open, onClose, refs]);
+}
+
+function nextEnabled(options: DropdownOption[], start: number, step: number) {
+  for (let offset = 1; offset <= options.length; offset++) {
+    const index = (start + step * offset + options.length) % options.length;
+    if (!options[index].disabled) return index;
+  }
+  return -1;
+}
+
+function useKeepOptionVisible(open: boolean, listboxId: string, index: number) {
+  useEffect(() => {
+    if (open && index >= 0) {
+      document.getElementById(`${listboxId}-opt-${index}`)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [open, listboxId, index]);
 }
 
 function useVerticalFlip(triggerRef: React.RefObject<HTMLElement | null>, open: boolean): "bottom" | "top" {
@@ -72,6 +90,7 @@ export function Select({
   const menuRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
   const placement = useVerticalFlip(triggerRef, open);
+  useKeepOptionVisible(open, listboxId, activeIndex);
 
   const selected = useMemo(() => options.find((o) => o.value === value) || null, [options, value]);
 
@@ -79,7 +98,8 @@ export function Select({
 
   const openMenu = () => {
     if (disabled) return;
-    const idx = Math.max(0, options.findIndex((o) => o.value === value && !o.disabled));
+    const selectedIndex = options.findIndex((o) => o.value === value && !o.disabled);
+    const idx = selectedIndex >= 0 ? selectedIndex : nextEnabled(options, -1, 1);
     setActiveIndex(idx);
     setOpen(true);
   };
@@ -102,16 +122,16 @@ export function Select({
     }
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % Math.max(1, options.length));
+      setActiveIndex((prev) => nextEnabled(options, prev, 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setActiveIndex((prev) => (prev - 1 + options.length) % Math.max(1, options.length));
+      setActiveIndex((prev) => nextEnabled(options, prev < 0 ? 0 : prev, -1));
     } else if (e.key === "Home") {
       e.preventDefault();
-      setActiveIndex(0);
+      setActiveIndex(nextEnabled(options, -1, 1));
     } else if (e.key === "End") {
       e.preventDefault();
-      setActiveIndex(Math.max(0, options.length - 1));
+      setActiveIndex(nextEnabled(options, 0, -1));
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       if (options[activeIndex]) commit(options[activeIndex]);
@@ -135,14 +155,14 @@ export function Select({
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-controls={listboxId}
+        aria-controls={open ? listboxId : undefined}
         aria-activedescendant={open && options[activeIndex] ? `${listboxId}-opt-${activeIndex}` : undefined}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleKeyDown}
-        className="w-full inline-flex items-center justify-between gap-2 px-3 py-1.5 text-xs rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-50 cursor-pointer"
+        className="picker-trigger w-full inline-flex items-center justify-between gap-3 text-left"
       >
-        <span className="truncate font-medium">
+        <span className="min-w-0 truncate font-medium" title={selected?.label}>
           {selected ? selected.label : <span className="text-[var(--text-muted)]">{placeholder}</span>}
         </span>
         <ChevronDown
@@ -156,7 +176,7 @@ export function Select({
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className={`absolute z-50 min-w-full max-w-[360px] max-h-64 overflow-y-auto panel-scroll rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-elevated)] animate-fade-in ${
+          className={`picker-menu absolute inset-x-0 z-50 panel-scroll ${
             placement === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5"
           }`}
         >
@@ -173,23 +193,16 @@ export function Select({
                   role="option"
                   aria-selected={isSelected}
                   aria-disabled={opt.disabled}
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    commit(opt);
-                  }}
-                  className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer ${
-                    opt.disabled
-                      ? "opacity-45 cursor-not-allowed"
-                      : isActive
-                        ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-                  } ${isSelected ? "font-semibold text-[var(--maroon-700)] dark:text-[#F0C97C]" : ""}`}
+                  data-active={isActive}
+                  onMouseEnter={() => { if (!opt.disabled) setActiveIndex(idx); }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => commit(opt)}
+                  className="picker-option"
                 >
                   <div className="min-w-0">
-                    <div className="truncate">{opt.label}</div>
+                    <div className="break-words">{opt.label}</div>
                     {opt.hint && (
-                      <div className="text-[10px] font-mono text-[var(--text-muted)] truncate">{opt.hint}</div>
+                      <div className="picker-hint">{opt.hint}</div>
                     )}
                   </div>
                   {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-[var(--maroon-700)] dark:text-[#D3A761]" />}
@@ -228,6 +241,7 @@ export function Combobox({
   const inputRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
   const placement = useVerticalFlip(containerRef, open);
+  useKeepOptionVisible(open, listboxId, activeIndex);
 
   const selected = useMemo(() => options.find((o) => o.value === value) || null, [options, value]);
   const filtered = useMemo(() => {
@@ -252,7 +266,7 @@ export function Combobox({
 
   return (
     <div ref={containerRef} className={`relative inline-block ${className}`}>
-      <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] text-xs">
+      <div className="picker-trigger flex items-center gap-2" data-open={open}>
         <Search className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
         <input
           ref={inputRef}
@@ -260,27 +274,28 @@ export function Combobox({
           role="combobox"
           aria-label={ariaLabel}
           aria-expanded={open}
-          aria-controls={listboxId}
+          aria-controls={open ? listboxId : undefined}
+          aria-activedescendant={open && filtered[activeIndex] ? `${listboxId}-opt-${activeIndex}` : undefined}
           aria-autocomplete="list"
           value={open ? query : selected?.label || ""}
           placeholder={placeholder}
           onFocus={() => {
             setOpen(true);
-            setActiveIndex(0);
+            setActiveIndex(nextEnabled(options, -1, 1));
           }}
           onChange={(e) => {
             setQuery(e.target.value);
             setOpen(true);
-            setActiveIndex(0);
+            setActiveIndex(-1);
           }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
               e.preventDefault();
               setOpen(true);
-              setActiveIndex((p) => (p + 1) % Math.max(1, filtered.length));
+              setActiveIndex((p) => nextEnabled(filtered, open ? p : -1, 1));
             } else if (e.key === "ArrowUp") {
               e.preventDefault();
-              setActiveIndex((p) => (p - 1 + filtered.length) % Math.max(1, filtered.length));
+              setActiveIndex((p) => nextEnabled(filtered, open && p >= 0 ? p : 0, -1));
             } else if (e.key === "Enter" && open && filtered[activeIndex]) {
               e.preventDefault();
               commit(filtered[activeIndex]);
@@ -289,7 +304,7 @@ export function Combobox({
               setQuery("");
             }
           }}
-          className="w-full min-w-[140px] bg-transparent outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+          className="w-full min-w-0 bg-transparent outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
         />
         <ChevronDown className={`w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 ${open ? "rotate-180" : ""}`} />
       </div>
@@ -299,7 +314,7 @@ export function Combobox({
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className={`absolute z-50 min-w-full max-w-[380px] max-h-64 overflow-y-auto panel-scroll rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-elevated)] animate-fade-in ${
+          className={`picker-menu absolute inset-x-0 z-50 panel-scroll ${
             placement === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5"
           }`}
         >
@@ -311,20 +326,19 @@ export function Combobox({
               return (
                 <div
                   key={opt.value}
+                  id={`${listboxId}-opt-${idx}`}
                   role="option"
                   aria-selected={isSelected}
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    commit(opt);
-                  }}
-                  className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer ${
-                    idx === activeIndex ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]" : "text-[var(--text-secondary)]"
-                  } ${isSelected ? "font-semibold text-[var(--maroon-700)] dark:text-[#F0C97C]" : ""}`}
+                  aria-disabled={opt.disabled}
+                  data-active={idx === activeIndex}
+                  onMouseEnter={() => { if (!opt.disabled) setActiveIndex(idx); }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => commit(opt)}
+                  className="picker-option"
                 >
                   <div className="min-w-0">
-                    <div className="truncate">{opt.label}</div>
-                    {opt.hint && <div className="text-[10px] font-mono text-[var(--text-muted)] truncate">{opt.hint}</div>}
+                    <div className="break-words">{opt.label}</div>
+                    {opt.hint && <div className="picker-hint">{opt.hint}</div>}
                   </div>
                   {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-[var(--maroon-700)] dark:text-[#D3A761]" />}
                 </div>
@@ -379,7 +393,7 @@ export function MultiSelect({
         aria-expanded={open}
         aria-controls={listboxId}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+        className="picker-trigger inline-flex items-center gap-2"
       >
         {values.length === 0 ? (
           <span className="text-[var(--text-muted)]">{placeholder}</span>
@@ -430,7 +444,7 @@ export function MultiSelect({
           role="listbox"
           aria-multiselectable="true"
           aria-label={ariaLabel}
-          className={`absolute z-50 min-w-[210px] max-h-64 overflow-y-auto panel-scroll rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-elevated)] animate-fade-in ${
+          className={`picker-menu absolute z-50 min-w-full w-52 panel-scroll ${
             placement === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5"
           }`}
         >
@@ -450,13 +464,10 @@ export function MultiSelect({
                 key={opt.value}
                 role="option"
                 aria-selected={checked}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  toggle(opt.value);
-                }}
-                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer hover:bg-[var(--bg-subtle)] ${
-                  checked ? "font-semibold text-[var(--text-primary)]" : "text-[var(--text-secondary)]"
-                }`}
+                aria-disabled={opt.disabled}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { if (!opt.disabled) toggle(opt.value); }}
+                className="picker-option justify-start!"
               >
                 <span
                   className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
@@ -527,7 +538,7 @@ export function ActionMenu({
           ref={menuRef}
           id={menuId}
           role="menu"
-          className={`absolute right-0 z-50 min-w-[190px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-elevated)] animate-fade-in ${
+          className={`picker-menu absolute right-0 z-50 min-w-[190px] ${
             placement === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5"
           }`}
         >
@@ -595,7 +606,7 @@ export function ContextMenu({
           ref={menuRef}
           role="menu"
           style={{ position: "fixed", left: pos.x, top: pos.y }}
-          className="z-50 min-w-[190px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-elevated)] animate-fade-in"
+          className="picker-menu z-50 min-w-[190px]"
         >
           {items.map((item) => (
             <button

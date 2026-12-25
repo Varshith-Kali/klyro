@@ -342,7 +342,8 @@ try{
     await page.getByRole('group',{name:models[provider].label+' test readiness'}).getByRole('button').click();
     await page.getByRole('combobox',{name:'Remote test model'}).click();
     const label=discovered.providers.find(row=>row.provider===provider).models.find(row=>row.id===model).name;
-    await page.getByRole('option',{name:label,exact:true}).click();
+    await page.getByRole('listbox',{name:'Remote test model',exact:true}).getByRole('option')
+      .filter({has:page.getByText(label,{exact:true})}).click();
     await page.getByRole('checkbox',{name:'Send one fixed READY prompt to the selected provider.'}).check();
     const pending=page.waitForResponse(response=>response.url().endsWith('/api/providers/connection-check'),{timeout:90000});
     // One click per selected model. A refusal ends this lane.

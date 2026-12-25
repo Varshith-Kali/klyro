@@ -128,8 +128,8 @@ export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSumm
     const query = componentQuery.trim().toLowerCase();
     return !query || `${component.name} ${component.version} ${component.type} ${component.purl || ""}`.toLowerCase().includes(query);
   });
-  const scanOptions=scans.filter(scan=>includeArtifactInventories||scan.format==='repository'||!scans.some(item=>item.format==='repository')).map(scan=>({value:scan.id,label:`${scan.file_name} (${formatShortTime(scan.created_at)}) · ${scan.id.slice(-6)}`}));
-  if(detail&&selectedId&&!scanOptions.some(option=>option.value===selectedId))scanOptions.unshift({value:selectedId,label:`${detail.sbom.model_subject?.name||detail.artifact.file_name} · ${selectedId.slice(-6)}`});
+  const scanOptions=scans.filter(scan=>includeArtifactInventories||scan.format==='repository'||!scans.some(item=>item.format==='repository')).map(scan=>({value:scan.id,label:`${scan.file_name} · ${formatShortTime(scan.created_at)}`,hint:`${scan.format==='repository'?'Model repository':'Individual artifact'} · Run ${scan.id.slice(-6)}`}));
+  if(detail&&selectedId&&!scanOptions.some(option=>option.value===selectedId))scanOptions.unshift({value:selectedId,label:detail.sbom.model_subject?.name||detail.artifact.file_name,hint:`Run ${selectedId.slice(-6)}`});
 
   return (
     <div className="space-y-8">
@@ -142,18 +142,14 @@ export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSumm
       <AnimatedTabs disabled={projectLoading} ariaLabel="AISBOM source" value={inventoryMode} onChange={setInventoryMode} tabs={[{id:"saved",label:"Saved inventories"},{id:"local",label:"Project folder"}]} />
       {inventoryMode==='saved' && scanOptions.length > 0 && <section className="surface-card p-4 space-y-3" aria-label="Choose a saved inventory">
         <h2 className="text-sm font-semibold">Model and scan run</h2>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {scanOptions.length > 0 ? (
+        <div className="flex flex-wrap items-start gap-3">
             <Select
               value={selectedId}
               onChange={setSelectedId}
               ariaLabel="Select AISBOM"
-              className="min-w-[220px]"
+              className="w-full sm:max-w-lg"
               options={scanOptions}
             />
-          ) : (
-            <span className="text-xs text-[var(--text-muted)]">No model scan AISBOMs recorded yet.</span>
-          )}
           {detail && (
             <details className="text-xs"><summary className="cursor-pointer font-medium">Export inventory and evidence</summary><div className="flex flex-wrap gap-2 mt-3">
               <ScanExportLink
@@ -179,13 +175,17 @@ export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSumm
       {inventoryMode==='saved'&&detail&&!loading&&<ModelAssessmentReport key={selectedId} scanId={selectedId}/>}
       {inventoryMode==='saved'&&assessmentCoverage && (
         <section className="surface-card p-5 space-y-2 text-xs" aria-label="AI SBOM assessment coverage">
-          <h2 className="text-sm font-semibold">Automatic scan → AI SBOM coverage</h2>
-          <p>{assessmentCoverage.inspected_files} / {assessmentCoverage.selected_files} selected files inspected · {assessmentCoverage.excluded_files} excluded · {assessmentCoverage.inventory_complete ? "Complete repository inventory" : "Incomplete repository inventory"}</p>
-          <p>Static inspection: {assessmentCoverage.status === "SELECTED_FORMAT_SCOPE_REVIEWED" ? "Completed selected format checks" : "Incomplete — review gaps"} · {assessmentCoverage.gaps.length} inspection gaps. Coverage is preserved in the signed CycloneDX export; vulnerability detection is not guaranteed.</p>
+          <h2 className="text-sm font-semibold">Scan coverage in this AI SBOM</h2>
+          <dl className="workspace-tiles">
+            <div className="workspace-tile"><dt className="workspace-tile-label">Selected files inspected</dt><dd className="workspace-tile-value">{assessmentCoverage.inspected_files} / {assessmentCoverage.selected_files}</dd></div>
+            <div className="workspace-tile"><dt className="workspace-tile-label">Files excluded</dt><dd className="workspace-tile-value">{assessmentCoverage.excluded_files}</dd></div>
+            <div className="workspace-tile"><dt className="workspace-tile-label">Repository inventory</dt><dd className="workspace-tile-value">{assessmentCoverage.inventory_complete ? "Complete" : "Incomplete"}</dd></div>
+          </dl>
+          <p>Static inspection: {assessmentCoverage.status === "SELECTED_FORMAT_SCOPE_REVIEWED" ? "Completed selected format checks" : "Incomplete — review gaps"}. The signed CycloneDX export includes this coverage.</p>
           {assessmentCoverage.tensor_mapping?.map(mapping=><p key={mapping.path}>Tensor mapping {mapping.status.toLowerCase()} · {mapping.checked_tensors.toLocaleString()} / {mapping.referenced_tensors.toLocaleString()} names checked across {mapping.checked_shards} shards{Boolean(mapping.extra_tensors)&&` · ${mapping.extra_tensors?.toLocaleString()} additional names`}</p>)}
           {assessmentCoverage.gaps.length > 0 && (
             <details>
-              <summary className="cursor-pointer">Review coverage gaps</summary>
+              <summary className="cursor-pointer">Review {assessmentCoverage.gaps.length} coverage gaps</summary>
               <ul className="mt-2 space-y-1">
                 {assessmentCoverage.gaps.map((gap,index) => <li key={index} className="break-words">{gap.path}: {gap.reason}</li>)}
               </ul>
@@ -198,11 +198,19 @@ export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSumm
           {error}
         </div>
       )}
-      {inventoryMode==='saved'&&detail?.sbom.model_subject&&<details className="surface-card workspace-disclosure" aria-label="AI SBOM subject and provenance"><summary>Model provenance<span>{detail.sbom.model_subject.name}</span></summary><div className="p-4 space-y-2 text-xs"><p className="break-all">Pinned revision: {detail.sbom.model_subject.revision}</p><p>Declared architecture: {detail.sbom.model_subject.architectures.join(", ")||"Not provided"} · task: {detail.sbom.model_subject.task||"Not provided"}</p><p className="text-[var(--text-secondary)]">Repository files and declared dependencies are inventoried. Training datasets, deployed packages and behavioral safety are not established. Publisher model-card declarations are not independent attestations. Review per-file coverage and integrity before using this BOM for a deployment decision.</p></div></details>}
+      {inventoryMode==='saved'&&detail?.sbom.model_subject&&<details className="surface-card workspace-disclosure" aria-label="AI SBOM subject and provenance"><summary>Model provenance<span>Source and pinned revision</span></summary><div className="p-4 space-y-3 text-xs">
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <div><dt className="workspace-tile-label">Source</dt><dd className="mt-1 break-all">{detail.sbom.model_subject.name}</dd></div>
+          <div><dt className="workspace-tile-label">Pinned revision</dt><dd className="mt-1 font-mono break-all">{detail.sbom.model_subject.revision}</dd></div>
+          <div><dt className="workspace-tile-label">Declared architecture</dt><dd className="mt-1 break-words">{detail.sbom.model_subject.architectures.join(", ")||"Not provided"}</dd></div>
+          <div><dt className="workspace-tile-label">Declared task</dt><dd className="mt-1 break-words">{detail.sbom.model_subject.task||"Not provided"}</dd></div>
+        </dl>
+        <p className="text-[var(--text-secondary)]">This inventory covers repository files and declared dependencies. Model card information comes from the publisher. Training datasets, deployed packages, and model behavior are outside this report’s scope.</p>
+      </div></details>}
       {inventoryMode==='saved'&&Boolean(detail?.sbom.sbom_tool_evidence?.length)&&<details className="surface-card workspace-disclosure" aria-label="AI SBOM tool evidence"><summary>Inventory tool evidence<span>Versions, execution and diagnostics</span></summary><div className="grid gap-3 md:grid-cols-2 p-4">{detail?.sbom.sbom_tool_evidence?.map(tool=><div key={tool.tool} className="rounded-xl border border-[var(--border-subtle)] p-3 text-xs space-y-1"><div className="flex justify-between gap-2"><strong>{tool.tool==='owasp-aibom'?'OWASP AI SBOM':tool.tool} {tool.version||''}</strong><span className="capitalize">{tool.status.replaceAll('_',' ')}</span></div><p className="text-[var(--text-secondary)]">{tool.tool==='owasp-aibom'?'Pinned model metadata extraction':'Dependency manifest and declared version comparison'} · {Math.round(tool.duration_ms)} ms</p>{tool.diagnostic&&<p className="break-words">{tool.diagnostic}</p>}{tool.output_sha256&&<details><summary className="cursor-pointer">Evidence digest</summary><p className="font-mono break-all">{tool.output_sha256}</p></details>}</div>)}</div></details>}
 
       {inventoryMode==="local"&&(<details className="surface-card group">
-        <summary className="cursor-pointer list-none p-5">
+        <summary className="disclosure-toggle cursor-pointer list-none p-5">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Generate inventory for a project folder</h2>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">Optional: scan manifests, model files, notebooks, and container definitions within the configured scan directory.</p>
         </summary>
@@ -271,7 +279,8 @@ export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSumm
       )}
 
       {detail && !loading && (
-        <details className="space-y-5"><summary className="cursor-pointer surface-card p-4 text-sm font-semibold">Technical inventory, advisory details and comparison</summary>
+        <details className="space-y-5 surface-card workspace-disclosure"><summary>Technical inventory<span>Components, advisory details and comparison</span></summary>
+          <div className="space-y-5 px-4 pb-4">
           <div className="surface-card p-4 text-xs text-[var(--text-secondary)]">
             The standalone CycloneDX download contains the model AISBOM. The signed evidence download preserves the original artifact evidence and includes the standards export with its own signature.
           </div>
@@ -441,6 +450,7 @@ export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSumm
               </div>
             )}
           </div></details>
+          </div>
         </details>
       )}
       </>}

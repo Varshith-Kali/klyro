@@ -137,6 +137,18 @@ try {
     }
     for (const theme of ["light", "dark"]) {
       if (theme === "dark") await page.getByRole("button", { name: "Toggle color appearance" }).click();
+      if (viewport.width >= 768) {
+        const rail = page.getByRole("complementary", { name: "Sidebar navigation" });
+        const collapse = rail.getByRole("button", { name: "Collapse navigation rail" });
+        await collapse.click();
+        const expand = rail.getByRole("button", { name: "Expand navigation rail" });
+        if (await expand.locator("img.brand-mark").count() !== 1 || await expand.locator("svg").count() !== 0) {
+          throw new Error(`Collapsed sidebar must expand from the logo on ${viewport.name} in ${theme}`);
+        }
+        await page.keyboard.press("Enter");
+        await collapse.waitFor();
+        report.workspaces.push({screen:"Sidebar navigation",theme,viewport:viewport.name,name:"Logo-only keyboard expansion",overflow:false,violations:[]});
+      }
       const shellMark = viewport.width >= 768
         ? page.getByRole("complementary", {name:"Sidebar navigation"}).locator(".brand-mark")
         : page.locator(".workspace-topbar .brand-mark");

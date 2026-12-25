@@ -382,22 +382,21 @@ export function ScanDetailPage({
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-[var(--text-primary)]">Scan at a glance</h2>
-            <p className="mt-1 text-xs text-[var(--text-muted)]">Artifact identity, inspection scope, findings, and scanner execution for this scan.</p>
           </div>
           <span className="text-[11px] font-mono text-[var(--text-muted)]">{formatShortTime(scan.timestamp)}</span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-          <div className="surface-card p-4 min-w-0">
-            <div className="text-[11px] font-medium text-[var(--text-muted)]">Model / artifact</div>
-            <div className="mt-1 truncate text-sm font-semibold text-[var(--text-primary)]" title={scan.hf_repository_scan?.repo_id||scan.artifact.file_name}>{scan.hf_repository_scan?.repo_id||scan.artifact.file_name}</div>
+        <div className="workspace-tiles">
+          <div className="workspace-tile">
+            <div className="workspace-tile-label">Model or artifact</div>
+            <div className="workspace-tile-value">{scan.hf_repository_scan?.repo_id||scan.artifact.file_name}</div>
             <div className="mt-1 text-[11px] text-[var(--text-secondary)]">{scan.hf_repository_scan ? `Declared weight file sizes: ${formatBytes(scan.hf_repository_scan.scanned_weight_files.reduce((sum,file)=>sum+(file.size_bytes||0),0))}` : `${scan.artifact.format} · ${formatBytes(scan.artifact.size_bytes)}`}</div>
             <div className="mt-1 truncate font-mono text-[10px] text-[var(--text-muted)]" title={scan.artifact.source_ref || scan.artifact.sha256}>
               {scan.artifact.source_ref || `${scan.artifact.sha256_kind === "repository_identity" ? "Identity" : "SHA-256"} ${scan.artifact.sha256.slice(0, 16)}…`}
             </div>
           </div>
-          <div className="surface-card p-4 min-w-0">
-            <div className="text-[11px] font-medium text-[var(--text-muted)]">Inspection scope</div>
-            <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+          <div className="workspace-tile">
+            <div className="workspace-tile-label">Inspection scope</div>
+            <div className="workspace-tile-value">
               {scan.hf_repository_scan
                 ? `${inspectedFiles} files inspected`
                 : "1 uploaded or local artifact"}
@@ -408,9 +407,9 @@ export function ScanDetailPage({
                 : "Single-artifact scan; repository files are not included"}
             </div>
           </div>
-          <div className="surface-card p-4 min-w-0">
-            <div className="text-[11px] font-medium text-[var(--text-muted)]">Findings</div>
-            <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{repositoryResult?.actionable_findings_count??displayFindings.filter(finding=>finding.severity!=='info').length} requiring security review</div>
+          <div className="workspace-tile">
+            <div className="workspace-tile-label">Findings</div>
+            <div className="workspace-tile-value">{repositoryResult?.actionable_findings_count??displayFindings.filter(finding=>finding.severity!=='info').length} requiring security review</div>
             <p className="text-[11px] text-[var(--text-muted)]">{repositoryResult?.informational_findings_count??displayFindings.filter(finding=>finding.severity==='info').length} informational observations</p>
             {!!repositoryResult?.repository_findings_count&&<p className="text-[11px]">{repositoryResult.repository_findings_count} repository consistency findings in the shard index section below; file finding severity counts follow.</p>}
             <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
@@ -419,9 +418,9 @@ export function ScanDetailPage({
                 .join(" · ")}
             </div>
           </div>
-          <div className="surface-card p-4 min-w-0">
-            <div className="text-[11px] font-medium text-[var(--text-muted)]">{repositoryResult ? "Repository engine runs" : "Scanner execution"}</div>
-            <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+          <div className="workspace-tile">
+            <div className="workspace-tile-label">{repositoryResult ? "Repository engine runs" : "Scanner execution"}</div>
+            <div className="workspace-tile-value">
               {repositoryResult ? `${repositoryResult.completed_engine_runs}/${repositoryResult.applicable_engine_runs} engine runs returned a verdict` : `${scan.consensus.per_tool.filter((tool) => !["tool_unavailable", "not_applicable", "error", "unknown"].includes(tool.outcome)).length}/${scan.consensus.per_tool.filter(tool=>tool.outcome!=="not_applicable").length} applicable engines completed`}
             </div>
             <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
@@ -557,7 +556,7 @@ export function ScanDetailPage({
       {/* Per-Tool Verdicts — Full Diagnostics */}
       {detailView==='evidence'&&<>
       <details className="surface-card group">
-        <summary className="cursor-pointer list-none p-5 flex flex-wrap items-center justify-between gap-3">
+        <summary className="disclosure-toggle cursor-pointer list-none p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">Scanner details{repositoryResult?` · ${scan.artifact.file_name}`:''}</h2>
             <p className="mt-1 text-[11px] text-[var(--text-muted)]">Per-tool verdicts, diagnostic messages, and scanner agreement</p>

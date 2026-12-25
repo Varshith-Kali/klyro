@@ -22,7 +22,6 @@ import {
   CheckCircle2,
   AlertCircle,
   PanelLeftClose,
-  PanelLeftOpen,
   Menu,
   X,
 } from "lucide-react";
@@ -341,24 +340,23 @@ function KlyroConsoleShell() {
             railExpanded ? "w-[236px]" : "w-[60px]"
           }`}
         >
-          {/* Brand Header & Pin Toggle */}
-          <div className={`h-14 flex items-center border-b border-[var(--border-hairline)] overflow-hidden ${railExpanded?"px-4 justify-between gap-2":"flex-col justify-center"}`}>
-            {railExpanded ? <div className="min-w-0"><BrandWordmark/></div> : <BrandMark className="h-6 w-6"/>}
-            { (
+          <div className={`h-14 flex items-center border-b border-[var(--border-hairline)] ${railExpanded ? "px-4 justify-between gap-2" : "justify-center"}`}>
+            {railExpanded && <div className="min-w-0"><BrandWordmark/></div>}
               <button
                 type="button"
                 onClick={() => setRailPinned((p) => !p)}
-                aria-label={railPinned ? "Collapse navigation rail" : "Pin navigation rail open"}
-                aria-pressed={railPinned}
-                title={railPinned ? "Unpin rail ([)" : "Pin rail open ([)"}
-                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] shrink-0 cursor-pointer"
+                aria-label={railExpanded ? "Collapse navigation rail" : "Expand navigation rail"}
+                aria-expanded={railExpanded}
+                aria-controls="desktop-primary-navigation"
+                title={railExpanded ? "Collapse sidebar ([)" : "Expand sidebar ([)"}
+                className="grid size-10 place-items-center rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] shrink-0 cursor-pointer"
               >
-                {railPinned ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeftOpen className="w-3.5 h-3.5" />}
+                {railExpanded ? <PanelLeftClose className="size-4" aria-hidden="true" /> : <BrandMark className="size-7" decorative/>}
               </button>
-            )}
           </div>
 
           <nav
+            id="desktop-primary-navigation"
             className="flex-1 p-2 space-y-1 overflow-y-auto panel-scroll"
             aria-label="Primary navigation"
           >
@@ -559,7 +557,7 @@ function KlyroConsoleShell() {
             </div>
           </header>
 
-          <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8 pb-24 md:pb-8">
+          <main className="workspace-content flex-1 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8 pb-24 md:pb-8">
             <div className="max-w-6xl mx-auto">
               {isOffline && (
                 <div
