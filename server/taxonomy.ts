@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import {isPromptAsset,isDependencyManifest,isPublisherDocumentationAsset,isEvaluationMetadataAsset,inspectJinjaTemplate} from "./repository-file-kind.ts";
+import {isPromptAsset,isDependencyManifest,isPublisherDocumentationAsset,isEvaluationMetadataAsset,isDeploymentScript,inspectJinjaTemplate} from "./repository-file-kind.ts";
 import {isPlainLicenseDocument,notebookCode} from "./document-artifact.ts";
 import {inspectPickleWire} from './pickle-wire.ts';
 import {load as loadYaml,JSON_SCHEMA} from 'js-yaml';
@@ -313,6 +313,9 @@ export const INPUT_TAXONOMY: TaxonomyEntry[] = [
     id:'evaluation_metadata',category:'sources_configs',label:'Publisher evaluation result metadata',extensions:['.eval_results/*.yaml','.eval_results/*.yml'],artifact_kind:'config',support_tier:'TIER_1',detectors:['text_integrity','yaml_structure','secrets_pii'],fp_sources:['Benchmark examples are descriptive rather than runtime configuration'],unsupported_edge_cases:['Benchmark validity and reported results require independent verification'],fixture_name:'',
   },
   {
+    id:'deployment_script',category:'sources_configs',label:'Deployment shell and command scripts',extensions:['.sh','.bash','.zsh','.ps1','.cmd','.bat'],artifact_kind:'file',support_tier:'TIER_2',detectors:['text_integrity','remote_code_pipeline','secrets_pii'],fp_sources:['Quoted command examples and shell dialect differences'],unsupported_edge_cases:['Static text checks do not resolve dynamic command construction or simulate script execution'],fixture_name:'',
+  },
+  {
     id: "model_card_tokenizer",
     category: "sources_configs",
     label: "Model Cards, config.json & Tokenizer Files (tokenizer_config.json)",
@@ -459,7 +462,7 @@ export function classifyInputTaxonomy(fileName: string, bytes?: Buffer): Taxonom
   if (lower.endsWith(".rag.jsonl") || lower.endsWith(".rag.json")) {
     return INPUT_TAXONOMY.find((e) => e.id === "rag_corpus")!;
   }
-  const repositoryTextType=/\.jinja2?$/i.test(lower)?'standalone_jinja_template':isEvaluationMetadataAsset(fileName)?'evaluation_metadata':isPublisherDocumentationAsset(fileName)?'publisher_documentation':null;
+  const repositoryTextType=isDeploymentScript(fileName)?'deployment_script':/\.jinja2?$/i.test(lower)?'standalone_jinja_template':isEvaluationMetadataAsset(fileName)?'evaluation_metadata':isPublisherDocumentationAsset(fileName)?'publisher_documentation':null;
   if(repositoryTextType){
     if(bytes){
       const detected=detectModelFormat(fileName,bytes);
@@ -755,7 +758,7 @@ export function inspectByTaxonomy(
     // Text / JSON / YAML / Config / Prompt / MCP / RAG / Dataset / Notebook / Source analyzers
     const text = bytes.toString("utf8");
 
-    if(['standalone_jinja_template','publisher_documentation','evaluation_metadata'].includes(entry.id)){
+    if(['standalone_jinja_template','publisher_documentation','evaluation_metadata','deployment_script'].includes(entry.id)){
       let textValid=true;
       try{new TextDecoder('utf-8',{fatal:true}).decode(bytes);textValid=!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text);}catch{textValid=false;}
       if(!textValid){
@@ -770,6 +773,9 @@ export function inspectByTaxonomy(
           const parsed=loadYaml(text,{schema:JSON_SCHEMA});
           if(!parsed||typeof parsed!=='object')throw Error('expected structured evaluation metadata');
         }catch{findings.push(makeFinding(hash,'medium','artifact_integrity','Publisher evaluation metadata could not be parsed as bounded structured YAML','AUR-EVAL-YAML-001','yaml_structure',['YAML parsing or structured metadata validation failed'],'Review the publisher metadata before relying on its evaluation claims.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-20'));}
+      }else if(entry.id==='deployment_script'){
+        const directRemoteExecution=/^\s*(?:curl|wget)(?:\.exe)?\s+[^|\r\n]{1,2048}\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b|^\s*(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\s+[^|\r\n]{1,2048}\|\s*(?:iex|Invoke-Expression)\b/im;
+        if(directRemoteExecution.test(text))findings.push(makeFinding(hash,'high','supply_chain','Deployment script may execute network-fetched content directly','AUR-DEPLOY-001','remote_code_pipeline',['A download command pipes its response into a command interpreter'],'Download from a trusted source, verify the expected digest or signature, then invoke the reviewed local file.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-494'));
       }else{
         const withoutFences=text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g,'');
         if(/<\s*script\b|\b(?:href|src)\s*=\s*["']\s*javascript:/i.test(withoutFences))findings.push(makeFinding(hash,'medium','custom_code','Publisher documentation contains active script markup','AUR-DOC-ACTIVE-001','active_content',['Active script markup outside fenced examples'],'Render publisher documentation as sanitized text.','LLM03:2025 Supply Chain','AML.T0010: ML Supply Chain Compromise','CWE-79'));

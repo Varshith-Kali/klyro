@@ -19,6 +19,10 @@ export function isEvaluationMetadataAsset(filePath:string):boolean{
   return /(?:^|\/)\.eval_results\/[^/]+\.ya?ml$/i.test(filePath.replace(/\\/g,'/'));
 }
 
+export function isDeploymentScript(filePath:string):boolean{
+  return /\.(?:sh|bash|zsh|ps1|cmd|bat)$/i.test(filePath);
+}
+
 /** Examine active Jinja blocks only; never execute a publisher template. */
 export function inspectJinjaTemplate(text:string):{unsafeExpression?:string;unterminated:boolean}{
   const unsafe=/\b(?:__class__|__mro__|__subclasses__|__globals__|__builtins__|__getattribute__|__init__|__import__)\b|\bos\s*\.\s*system\b|\bsubprocess\s*\.|\b(?:eval|exec)\s*\(/i;

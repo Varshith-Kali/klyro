@@ -43,6 +43,15 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     expect(inspect('docs/deploy_guide.md','```html\n<script>example()</script>\n```').findings).toHaveLength(0);
     expect(selectSecurityRelevantFiles([{path:'docs/tool_calling_guide.md',size:500},{path:'docs/transformers_deploy_guide.md',size:300},{path:'figures/banner.png',size:100}]).selected.map(f=>f.path)).toEqual(['docs/tool_calling_guide.md','docs/transformers_deploy_guide.md']);
   });
+  it("retains inference launchers and deployment instructions while excluding passive assets",()=>{
+    const plan=selectSecurityRelevantFiles(['inference/run.sh','inference/README.md','docs/README.md','image.png'].map(path=>({path,size:100})));
+    expect(plan.selected.map(file=>file.path)).toEqual(['inference/run.sh','inference/README.md']);
+    expect(plan.skipped.map(file=>file.path)).toEqual(expect.arrayContaining(['docs/README.md','image.png']));
+    const original=Buffer.from('#!/bin/sh\nprintf "%s\\n" ready\n');
+    const result=inspectByTaxonomy('inference/run.sh',original,fingerprintBuffer('inference/run.sh',original));
+    expect(result.taxonomy_entry?.id).toBe('deployment_script');
+    expect(result.findings).toEqual([]);
+  });
   it("selects tiktoken and usage-policy assets and separates passive vocabulary text from active configuration",()=>{
     const plan=selectSecurityRelevantFiles(["tiktoken.model","USAGE_POLICY"].map(path=>({path,type:"file",size:100})));
     expect(plan.selected.map(file=>file.path)).toEqual(["tiktoken.model","USAGE_POLICY"]);

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { platformScratchDir, reserveScratchBytes } from "./disk-guard.ts";
 import { readHttpRange } from "./range-scan.ts";
-import {isPromptAsset,isLicenseAsset,isDependencyManifest,isPublisherDocumentationAsset} from "./repository-file-kind.ts";
+import {isPromptAsset,isLicenseAsset,isDependencyManifest,isPublisherDocumentationAsset,isDeploymentScript} from "./repository-file-kind.ts";
 import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
 import { escapeLogControlChars, scrubSecrets, sha256Hex } from "./scanner.ts";
 
@@ -539,6 +539,11 @@ export function selectSecurityRelevantFiles(
       continue;
     }
 
+    if(isDeploymentScript(entry.path)){
+      selected.push({path:entry.path,priority:"custom_code",selected:true,reason:"repository_deployment_script",size:entry.size??null});
+      continue;
+    }
+
     // 3. Configs, tokenizers, MCP/agent/tool/plugin manifests, Jinja templates, dependency manifests, model cards, Dockerfiles, notebooks
     const isAgentOrPluginManifest =
       lowerBase.endsWith(".mcp.json") ||
@@ -566,8 +571,8 @@ export function selectSecurityRelevantFiles(
       ext === ".jinja2" ||
       ext === ".ipynb"
     ) {
-      // Skip large unrelated READMEs inside nested asset/doc subfolders; keep root README.md
-      if (lowerBase === "readme.md" && entry.path.includes("/")) {
+      // Keep deployment instructions alongside the root model card.
+      if (lowerBase === "readme.md" && entry.path.includes("/") && !/(?:^|\/)(?:inference|deploy|deployment|serving)\/readme\.md$/.test(lowerFull)) {
         skipped.push({
           path: entry.path,
           priority: "ignored_asset",
