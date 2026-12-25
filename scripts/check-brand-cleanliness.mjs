@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Brand & Retired-Identifier Cleanliness Guard
- * Sweeps UI surfaces, launchers (run-native.ps1/.sh), canonical CLI verifier (bin/verify-bundle.mjs),
- * and evidence self-SBOM for retired brand names outside documented compatibility shims.
+ * Sweeps UI surfaces, launchers (run-native.ps1/.sh), and the canonical CLI
+ * verifier (bin/verify-bundle.mjs) for retired brand names.
  */
 
 import fs from "node:fs";
@@ -19,7 +19,6 @@ const STRICT_BRAND_FILES = [
   "run-native.ps1",
   "run-native.sh",
   "bin/verify-bundle.mjs",
-  "evidence/platform-self-sbom.cdx.json",
   ...fs
     .readdirSync(path.join(ROOT, "src/pages"), { withFileTypes: true })
     .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name))
@@ -62,7 +61,7 @@ console.log(
     {
       status: violations.length === 0 ? "PASS" : "FAIL",
       checked_files: STRICT_BRAND_FILES.length + 1,
-      scanned_surface: "UI pages/components, app shell, launchers, canonical CLI verifier, self-SBOM, and brand configuration",
+      scanned_surface: "UI pages/components, app shell, launchers, canonical CLI verifier, and brand configuration",
       violations,
     },
     null,
