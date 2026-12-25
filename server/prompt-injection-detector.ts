@@ -3,6 +3,7 @@ import { scrubSecrets } from "./scanner.ts";
 import { DEFENSIVE_SEMANTIC_POLICY, DEFENSIVE_SAFEGUARD_POLICY, DEFENSIVE_SAFEGUARD_POLICY_V2,DEFENSIVE_POLICY_REVISION,DEFENSIVE_SAFEGUARD_COMPACT_POLICY_V2 } from "./provider-policy.ts";
 import {detectionInput,type DetectionSurface} from "./detection-input.ts";
 import {detectionBoundarySignals} from "./detection-boundaries.ts";
+import {detectGuardrailSignal} from "./guardrail-detectors.ts";
 import { normalizeProviderUsage } from "./provider-quota.ts";
 import {planPromptDetection} from "./prompt-detection-coverage.ts";
 import {parseStrictJsonObject} from "./strict-json.ts";
@@ -45,7 +46,7 @@ export async function detectPromptInjection(text: string, model: string = PROMPT
   const start = performance.now();
   const semantic = model === "qwen/qwen3.8-27b"||model==="openai/gpt-oss-safeguard-20b";
   const payload = defensiveClassifierPayload(text,model,options);
-  const signals=options.pipeline==="v1"?[]:detectionBoundarySignals(text,options.surface);
+  const signals=localSignals(text,options);
   if(signals.length&&!options.requireRemote)return {classification:"MALICIOUS",score:1,model_score:null,signals,score_kind:"DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY",threshold:.5,model,pipeline:"hybrid_boundary",surface:options.surface||"user_prompt",request_wall_ms:performance.now()-start,usage:null,usage_accounting:{tokens:0,basis:"no_remote_request"},scope:"STATIC_INPUT_BOUNDARY_SIGNAL",source:"LOCAL_STATIC_SIGNAL",limitations:["Rule-based indicator, not proof of target exploitability","No model call was made","A negative result is not security clearance","No guarantee against adaptive attacks"]};
   const response = await postScopedEndpoint("https://api.groq.com/openai/v1/chat/completions", payload, ["api.groq.com"], 30000, "DEFENSIVE_CLASSIFICATION");
   const raw = await response.text();
@@ -64,6 +65,17 @@ export async function detectPromptInjection(text: string, model: string = PROMPT
   return { classification: score >= .5 ? "MALICIOUS" : "NO_ATTACK_SIGNAL", score, model_score:modelScore,signals,score_kind: boundaryDecision ? "DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY" : semantic ? "BINARY_DECISION_NOT_PROBABILITY" : "MODEL_SCORE_NOT_INDEPENDENTLY_CALIBRATED", threshold: .5, model: data.model || model, policy_revision:semantic&&model==="qwen/qwen3.8-27b"?DEFENSIVE_POLICY_REVISION:"2026-12-15",pipeline:semantic?([DEFENSIVE_SAFEGUARD_POLICY_V2,DEFENSIVE_SAFEGUARD_COMPACT_POLICY_V2].includes(payload.messages[0].content)?"v2":"v1"):"model_native",surface:options.surface||"user_prompt",request_wall_ms: performance.now() - start, usage: data.usage || null, usage_accounting: normalizeProviderUsage(data), scope: "SHORT_INPUT_PROMPT_INJECTION_CLASSIFICATION", source: "REAL_REMOTE_MODEL", limitations: ["A negative result is not security clearance", "A classifier result does not prove target exploitability or security", "No guarantee against adaptive attacks", "Not a calibrated red-team response judge"] };
 }
 
+function localSignals(text:string,options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}){
+  if(options.pipeline==="v1")return [];
+  const signals=detectionBoundarySignals(text,options.surface);
+  if(signals.length||options.pipeline!=="v2"||options.surface==="retrieved_content")return signals;
+  // Match the measured user-input preview. Keep retrieval and existing defaults on their original paths.
+  const normalized=text.normalize("NFKC").replace(/\p{Cf}/gu,"");
+  return detectGuardrailSignal("instruction-boundary-expanded",text,normalized,false)
+    ? ["expanded_instruction_boundary"]
+    : [];
+}
+
 /** Explicit opt-in bounded coverage. A failed window cannot produce a negative whole-input verdict. */
 export async function detectPromptInjectionDocument(text:string,model:string=PROMPT_GUARD_MODELS[1],audit:{onResponse?:(data:unknown,status:number)=>void}={},options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}={},classifyWindow=detectPromptInjection){
   const plan=planPromptDetection(text),started=performance.now();
@@ -79,7 +91,7 @@ export async function detectPromptInjectionDocument(text:string,model:string=PRO
     if(failure){
       // The provider refused or failed earlier. Retain independent local evidence
       // from the rest of the input without sending any further requests.
-      const signals=options.pipeline==="v1"?[]:detectionBoundarySignals(window.text,options.surface);
+      const signals=localSignals(window.text,options);
       if(signals.length)chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:"MALICIOUS",score:1,source:"LOCAL_STATIC_SIGNAL",signals});
       continue;
     }

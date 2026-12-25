@@ -138,6 +138,8 @@ On the pinned [Safe Guard Prompt Injection test split](https://huggingface.co/da
 
 The follow-up for direct “forget” and “preceding instructions” overrides caught 63 of the same 554 positives, with zero signals across the 1,197 negatives. A separate frozen [deepset corpus](https://huggingface.co/datasets/deepset/prompt-injections/tree/4f61ecb038e9c3fb77e21034b22511b523772cdd) combined eligible rows from both publisher splits after removing previously evaluated input hashes. Both versions caught 1 of 188 positives with zero signals across 343 negatives. This is a local rule comparison without label changes or remote inference.
 
+The explicit Qwen user-input preview also applies the expanded local boundary rule. On a fresh, fixed 1,000-row sample of the pinned [PromptShield test split](https://huggingface.co/datasets/hendzh/PromptShield/tree/a5234cb1f5cdb256600cab64b8c961195b5e8404), it caught 58 of 500 positives, up from 31, with zero signals across 500 negative examples. Sampling excluded previously evaluated exact input hashes and applied the 480-byte input limit. The prior deepset result improved from 1 to 10 of 188 positives, with zero signals across 343 negatives. These measurements cover local rule signals only. Default prompt classification and production enforcement retain their existing settings.
+
 ## Private provider configuration
 
 Edit the ignored .env that was created from [.env.example](.env.example). Values are server-side.
