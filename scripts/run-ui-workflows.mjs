@@ -72,7 +72,6 @@ try {
 
   await page.getByRole("button", { name: "Open AI SBOM", exact: true }).click();
   await page.locator('summary').filter({hasText:/^Technical inventory/}).click(); await page.getByPlaceholder("Search components…").waitFor();
-  await page.getByText("Export inventory and evidence",{exact:true}).click();
   const bom = await downloadJson("Export CycloneDX 1.6 AISBOM");
   assert.equal(bom.components.length, assessment.aisbom.components_count);
   const signed = await downloadJson("Export Signed Evidence");

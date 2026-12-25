@@ -17,4 +17,12 @@ describe('readable reports preserve evidence qualifications',()=>{
   const input=source();input.artifact.file_name='<script>alert(1)</script>';const report=buildModelReport(input),html=renderModelReportHtml(report);
   expect(report.conclusion).toBe('Assessment incomplete');expect(report.coverage.gaps[0].reason).toContain('Unsupported');expect(html).not.toContain('<script>');expect(html).toContain('&lt;script&gt;');expect(html).toContain('Declared dependencies; deployed runtime presence is not verified');
  });
+ it('highlights high-severity observations and incomplete coverage together without promoting them',()=>{
+  const input=source();
+  input.findings=[{title:'Lower-priority signal',severity:'low',tool:'native'},{title:'High-priority signal',severity:'high',tool:'native'}];
+  const report=buildModelReport(input);
+  expect(report.conclusion).toBe('Findings need review · assessment incomplete');
+  expect(report.confirmed).toEqual([]);
+  expect(report.review.map(row=>row.severity)).toEqual(['high','low']);
+ });
 });

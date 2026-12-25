@@ -54,6 +54,8 @@ node --import tsx scripts/check-guardrail-hosted-staging.mjs --local-groq-cloudf
 
 Requirements: Git, PowerShell, internet access for installation, several GB of free disk space, and Python 3.11 for the static scanner environment (setup uses pinned uv). Node 24.24.0 and Bun 1.4.5 are the repository-pinned toolchain. No WSL is required.
 
+You can also use a source ZIP from a specific GitHub commit. Extract it to a writable directory, skip the clone, and run the same setup and launch commands. The ZIP contains source and lockfiles. Setup installs the engines for the current host, so their virtual environments do not need to be shipped or copied between systems.
+
 From PowerShell:
 
 ```powershell
@@ -68,6 +70,17 @@ pwsh -File run-native.ps1
 Run the copy command only for a new checkout that has no .env. The launcher uses the pinned runtimes, installs the locked application dependencies when necessary, checks nine engines, builds the UI and starts the API. A missing engine is a setup failure to investigate using Doctor's diagnostic. Existing users can run the launcher again after pulling changes. Press Ctrl+C in its terminal to stop it. The native POSIX launcher is `bash run-native.sh`.
 
 Open <http://127.0.0.1:3000>. Claim the administrator account on first run. For a private workstation, `KLYRO_LOCAL_ADMIN=1` enables loopback-only local testing access. Keep it at 0 for deployment. Set `KLYRO_DB_PATH` and `KLYRO_SCAN_BASE_DIR` to appropriate private paths if desired. Back up the database, which includes the historical public verification keys.
+
+### Linux source preview
+
+On a Linux host with Git, Bash, Node 24.24.0 with npm, Bun 1.4.5, Python 3.11, and uv 0.13.15 installed, extract the same source ZIP and run:
+
+```bash
+bash tools/bootstrap_tools.sh
+bash run-native.sh
+```
+
+The launcher builds the UI and serves it with the API on `127.0.0.1:3000`. Use a writable location for SQLite and scanner caches. Production dependency, accuracy, and deployment qualification gates also apply to installations from the ZIP.
 
 ### Production staging and recovery
 

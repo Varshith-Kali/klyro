@@ -151,7 +151,7 @@ export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSumm
               options={scanOptions}
             />
           {detail && (
-            <details className="text-xs"><summary className="cursor-pointer font-medium">Export inventory and evidence</summary><div className="flex flex-wrap gap-2 mt-3">
+            <div role="group" aria-label="Export inventory and evidence" className="flex flex-wrap gap-2">
               <ScanExportLink
                 href={`/api/scans/${encodeURIComponent(selectedId)}/bundle?format=cyclonedx`}
                 className="px-3.5 py-2 text-xs font-medium rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] inline-flex items-center gap-1.5 whitespace-nowrap"
@@ -166,7 +166,7 @@ export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSumm
                 <Download className="w-3.5 h-3.5" />
                 Export Signed Evidence
               </ScanExportLink>
-            </div></details>
+            </div>
           )}
         </div>
         <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" checked={includeArtifactInventories} onChange={event=>setIncludeArtifactInventories(event.target.checked)}/>Include individual artifact inventories</label>

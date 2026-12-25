@@ -65,6 +65,16 @@ try {
     await page.getByRole('tab',{name:'Summary',exact:true}).click();
     await page.getByRole('button',{name:"Open this model's AI SBOM",exact:true}).click();
     const inventory=page.getByRole('combobox',{name:'Select AISBOM',exact:true});
+    const exports=page.getByRole('group',{name:'Export inventory and evidence'});
+    await exports.getByRole('link',{name:'Export CycloneDX 1.6 AISBOM',exact:true}).waitFor();
+    const [signedDownload]=await Promise.all([
+      page.waitForEvent('download'),exports.getByRole('link',{name:'Export Signed Evidence',exact:true}).click(),
+    ]);
+    const signedExport=JSON.parse(fs.readFileSync(await signedDownload.path(),'utf8'));
+    assert.deepEqual(signedExport.cyclonedx,bundle.cyclonedx);
+    const downloadProof=signedExport.cyclonedx_attestation;
+    assert.equal(downloadProof.sha256,digest);
+    assert(crypto.verify(null,Buffer.from(digest),crypto.createPublicKey({key:Buffer.from(downloadProof.verifying_key_hex,'hex'),format:'der',type:'spki'}),Buffer.from(downloadProof.signature_hex,'hex')));
     await inventory.press('ArrowDown');
     const options=page.getByRole('listbox',{name:'Select AISBOM',exact:true});
     await options.getByRole('option',{selected:true}).waitFor();

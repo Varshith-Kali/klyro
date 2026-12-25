@@ -2,6 +2,7 @@ import {findingMayBlock,findingValidationTier,type FindingValidation} from '../s
 
 interface ReportFinding extends FindingValidation {id?:string;title:string;severity:string;tool:string;file_name?:string;remediation?:string;validation_basis?:string}
 interface ReportComponent {name:string;version:string;type:string;licenses:Array<{id:string}>}
+const severityOrder: Readonly<Record<string, number>> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
 export interface ModelReportSource {
   scan_id:string;timestamp:string;artifact:{file_name:string;format:string;sha256:string;sha256_kind?:string;source_ref?:string};
   findings:ReportFinding[];consensus:{merged_verdict:string;per_tool?:unknown[]};
@@ -21,7 +22,8 @@ export function buildModelReport(source:ModelReportSource){
     remediation:'Check the pinned shard index and listed weight files in the source scan.',
   })));
   const findings=[...observations,...indexFindings].map(row=>({id:row.id||'',title:row.title,severity:row.severity,tool:row.tool,file:row.file_name||source.artifact.file_name,
-    tier:findingMayBlock(row)?'Confirmed':findingValidationTier(row)==='Informational'?'Informational':'Needs review',source_tier:findingValidationTier(row),basis:row.validation_basis||'No independent confirmation recorded',remediation:row.remediation||'Review the original evidence before taking action.'}));
+    tier:findingMayBlock(row)?'Confirmed':findingValidationTier(row)==='Informational'?'Informational':'Needs review',source_tier:findingValidationTier(row),basis:row.validation_basis||'No independent confirmation recorded',remediation:row.remediation||'Review the original evidence before taking action.'}))
+    .sort((first,second)=>(severityOrder[first.severity]??5)-(severityOrder[second.severity]??5));
   const confirmed=findings.filter(row=>row.tier==='Confirmed'),review=findings.filter(row=>row.tier==='Needs review'),informational=findings.filter(row=>row.tier==='Informational');
   const members=repo?[...repo.scanned_weight_files,...(repo.scanned_non_weight_files||[])]:[{path:source.artifact.file_name,coverage_class:source.remote_range_scan?.coverage_class}];
   const coverageGaps=[...(repo?.security_scope?.format_scope_gaps||[]),...(source.repository_result?.missing_files||[]).map(path=>({path,reason:'Stored file result is missing'}))];
@@ -30,7 +32,10 @@ export function buildModelReport(source:ModelReportSource){
   if((source.repository_result?.repository_findings_count??0)>indexFindings.length)coverageGaps.push({path:'Repository index checks',reason:'Some stored observation details are unavailable. Open the source scan to review the original evidence.'});
   const incomplete=coverageGaps.length>0||Boolean(repo&&(repo.repository_listing_complete!==true||repo.security_scope?.status!=='SELECTED_FORMAT_SCOPE_REVIEWED'||source.repository_result?.status==='COVERAGE_INCOMPLETE'));
   const unresolved=source.repository_result?.unresolved_files||[];
-  const conclusion=confirmed.length?'Confirmed findings recorded':incomplete?'Assessment incomplete':review.length?'Findings need review':unresolved.length?'Verdicts remain unresolved':'No confirmed findings in inspected scope';
+  const findingConclusion=confirmed.length?'Confirmed findings recorded':review.length?'Findings need review':null;
+  const conclusion=findingConclusion
+    ? `${findingConclusion}${incomplete?' · assessment incomplete':''}`
+    : incomplete?'Assessment incomplete':unresolved.length?'Verdicts remain unresolved':'No confirmed findings in inspected scope';
   const excluded=repo?.skipped_files||repo?.file_inventory?.filter(row=>row.disposition!=='selected').map(row=>({path:row.path,reason:row.reason}))||[];
   return {report_version:'1.0',scan_id:source.scan_id,assessed_at:source.timestamp,generated_at:new Date().toISOString(),
     model:{name:repo?.repo_id||subject?.name||source.artifact.file_name,revision:repo?.resolved_revision||subject?.revision||null,source:subject?.source_url||source.artifact.source_ref||null,architectures:subject?.architectures||[],task:subject?.task||'Not declared'},
