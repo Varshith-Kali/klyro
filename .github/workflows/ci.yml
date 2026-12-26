@@ -125,6 +125,14 @@ jobs:
   accuracy-qualification:
     name: Independent accuracy qualification (currently NO-GO)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15.20@sha256:dc4093953f104054d485ef4829eb20b7e72d7aec8851de75408333d4002f9dcd
+        env:
+          POSTGRES_PASSWORD: klyro-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432/tcp
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - *checkout
       - name: Classify checkout failure
@@ -142,6 +150,8 @@ jobs:
         run: bun run accuracy:qualify
       - name: Strict runtime capability qualification
         if: '!cancelled() && steps.source.outcome == ''success'''
+        env:
+          TEST_POSTGRES_URL: postgres://postgres:klyro-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: node scripts/check-capabilities.mjs --exercise
       - name: Retain failed accuracy qualification evidence
         if: '!cancelled() && steps.source.outcome == ''success'''
