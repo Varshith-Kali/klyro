@@ -39,10 +39,12 @@ jobs:
         run: bun run check:lockfile
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
-      - uses: actions/setup-python@v5
+      - &scanner_python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Provision pinned static Picklescan conformance engine
+      - &pinned_picklescan
+        name: Provision pinned static Picklescan conformance engine
         run: |
           python -m venv .venvs/picklescan
           .venvs/picklescan/bin/python -m pip install --require-hashes -r tools/locks/picklescan.lock.txt
@@ -146,6 +148,8 @@ jobs:
         with:
           bun-version: "1.4.5"
       - run: bun install --frozen-lockfile
+      - *scanner_python
+      - *pinned_picklescan
       - name: Strict accuracy qualification (must not infer qualification from functional CI)
         run: bun run accuracy:qualify
       - name: Strict runtime capability qualification
