@@ -19,6 +19,9 @@ const checks = {
     'parses nested graphs, functions and external metadata across single-byte boundaries',
     'streams real HTTP ranges with full digest and external offsets, and preserves budget gaps',
   ]],
+  'CAP-SCAN-GGUF': ['src/tests/tiered_range_virtual.test.ts', [
+    'validates the GGUF tensor directory after a large tokenizer array and rejects out-of-bounds storage',
+  ]],
   'CAP-SCAN-CONSENSUS': ['tests/validation/part3_multitool_merge.test.ts', [
     'VAL-P2-05..08: parses recorded real-schema outputs for modelscan, fickling, modelaudit, and garak accurately',
     'VAL-P3-01..05: detects deliberate cross-tool disagreements and never suppresses a malicious catch with clean votes',
@@ -56,6 +59,15 @@ const checks = {
   'CAP-OIDC-JWKS': ['src/tests/oidc_jwks.test.ts', [
     'pins RS256 and enforces signature, expiry, issuer, audience, and subject',
   ]],
+  'CAP-AUTH-RBAC': [
+    ['src/tests/security_tenant_db.test.ts', [
+      'enforces strict Tenant A vs Tenant B IDOR isolation across scans, triage, and tenant lifecycle',
+      'supports scoped API keys and development-only HS256 JWT verification',
+    ]],
+    ['src/tests/api_access_inventory.test.ts', [
+      'protects every nonpublic route before handlers/body parsing, including future paths and aliases',
+    ]],
+  ],
   'CAP-QUEUE-WORKERS': [
     ['src/tests/jobs.test.ts', [
       'filters a background worker by kind without consuming unrelated queued work',
@@ -81,6 +93,12 @@ const checks = {
   ]],
   'CAP-DB-SQLITE': ['src/tests/postgres_and_sqlite_queue.test.ts', [
     'passes full enterprise queue, worker, lease-reclaim, DLQ & backup/restore suite on SQLite',
+  ]],
+  'CAP-BACKUP-RESTORE': ['src/tests/security_tenant_db.test.ts', [
+    'B11: verifies versioned migrations, SQLite backup & restore round-trip, retention prune, and tenant export/delete',
+  ]],
+  'CAP-API-CONTRACT': ['src/tests/failure_modes_and_contracts.test.ts', [
+    'Part 3.1: every UI client route in src/api/client.ts matches live /api/openapi.json',
   ]],
   'CAP-TARGET-REGISTRY': ['src/tests/target_kit.test.ts', [
     'projects credential presence without exposing keys, checking quotas or granting permission',
