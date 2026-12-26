@@ -33,9 +33,10 @@ export function buildModelReport(source:ModelReportSource){
   const incomplete=coverageGaps.length>0||Boolean(repo&&(repo.repository_listing_complete!==true||repo.security_scope?.status!=='SELECTED_FORMAT_SCOPE_REVIEWED'||source.repository_result?.status==='COVERAGE_INCOMPLETE'));
   const unresolved=source.repository_result?.unresolved_files||[];
   const findingConclusion=confirmed.length?'Confirmed findings recorded':review.length?'Findings need review':null;
-  const conclusion=findingConclusion
-    ? `${findingConclusion}${incomplete?' · assessment incomplete':''}`
-    : incomplete?'Assessment incomplete':unresolved.length?'Verdicts remain unresolved':'No confirmed findings in inspected scope';
+  const scopeConclusion=incomplete?'Assessment incomplete':unresolved.length?'Verdicts remain unresolved':null;
+  const conclusion=findingConclusion&&scopeConclusion
+    ? `${findingConclusion} · ${scopeConclusion.toLowerCase()}`
+    : findingConclusion||scopeConclusion||'No confirmed findings in inspected scope';
   const excluded=repo?.skipped_files||repo?.file_inventory?.filter(row=>row.disposition!=='selected').map(row=>({path:row.path,reason:row.reason}))||[];
   return {report_version:'1.0',scan_id:source.scan_id,assessed_at:source.timestamp,generated_at:new Date().toISOString(),
     model:{name:repo?.repo_id||subject?.name||source.artifact.file_name,revision:repo?.resolved_revision||subject?.revision||null,source:subject?.source_url||source.artifact.source_ref||null,architectures:subject?.architectures||[],task:subject?.task||'Not declared'},

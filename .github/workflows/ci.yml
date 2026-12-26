@@ -170,7 +170,7 @@ jobs:
   product-sbom:
     name: Product dependency SBOM and source attestation
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [verify, dependency-security]
+    needs: [verify, dependency-security, accuracy-qualification]
     permissions:
       contents: read
       id-token: write

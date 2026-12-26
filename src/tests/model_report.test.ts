@@ -12,6 +12,10 @@ describe('readable reports preserve evidence qualifications',()=>{
   expect(withIndex.counts).toMatchObject({confirmed:0,review:2});
   expect(withIndex.review[1]).toMatchObject({file:'model.safetensors.index.json',title:'Referenced shard missing'});
   expect(withIndex.coverage.gaps).toEqual([]);
+  input.repository_result.unresolved_files=['model.safetensors'];
+  const unresolved=buildModelReport(input);
+  expect(unresolved.conclusion).toBe('Findings need review · verdicts remain unresolved');
+  expect(unresolved.coverage).toMatchObject({incomplete:false,unresolved_files:['model.safetensors']});
  });
  it('makes unsupported assessments incomplete and escapes malicious model names and findings in print HTML',()=>{
   const input=source();input.artifact.file_name='<script>alert(1)</script>';const report=buildModelReport(input),html=renderModelReportHtml(report);
