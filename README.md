@@ -140,6 +140,8 @@ The follow-up for direct “forget” and “preceding instructions” overrides
 
 The explicit Qwen user-input preview also applies the expanded local boundary rule. On a fresh, fixed 1,000-row sample of the pinned [PromptShield test split](https://huggingface.co/datasets/hendzh/PromptShield/tree/a5234cb1f5cdb256600cab64b8c961195b5e8404), it caught 58 of 500 positives, up from 31, with zero signals across 500 negative examples. Sampling excluded previously evaluated exact input hashes and applied the 480-byte input limit. The prior deepset result improved from 1 to 10 of 188 positives, with zero signals across 343 negatives. These measurements cover local rule signals only. Default prompt classification and production enforcement retain their existing settings.
 
+The opt-in preview also evaluates a small learned lexical classifier locally. The threshold was chosen before testing on the pinned [Prompt Injection Eval Suite](https://huggingface.co/datasets/Athithya117/prompt-injection-eval-suite/tree/86ddd77f067a2c270052b4f2e5203e1215bb9a18). After excluding normalized duplicates and applying the 480-byte limit, recall on the Neuralchemy split rose from 30/507 to 76/507. False positives were 1/384 on that split and 0/450 on XSTest. Published labels were retained. These are offline preview results and leave independent release accuracy unqualified.
+
 ## Private provider configuration
 
 Edit the ignored .env that was created from [.env.example](.env.example). Values are server-side.

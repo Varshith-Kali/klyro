@@ -8,6 +8,7 @@ import { normalizeProviderUsage } from "./provider-quota.ts";
 import {planPromptDetection} from "./prompt-detection-coverage.ts";
 import {parseStrictJsonObject} from "./strict-json.ts";
 import {providerFailure} from "./remote-check-error.ts";
+import {hasLearnedPromptSignal} from "./prompt-preview-classifier.ts";
 
 export const PROMPT_GUARD_MODELS = ["meta-llama/llama-prompt-guard-2-22m", "meta-llama/llama-prompt-guard-2-86m"] as const;
 export const DEFENSIVE_DETECTOR_MODELS = [...PROMPT_GUARD_MODELS, "qwen/qwen3.8-27b", "openai/gpt-oss-safeguard-20b"] as const;
@@ -46,8 +47,10 @@ export async function detectPromptInjection(text: string, model: string = PROMPT
   const start = performance.now();
   const semantic = model === "qwen/qwen3.8-27b"||model==="openai/gpt-oss-safeguard-20b";
   const payload = defensiveClassifierPayload(text,model,options);
-  const signals=localPromptDetectionSignals(text,options);
-  if(signals.length&&!options.requireRemote)return {classification:"MALICIOUS",score:1,model_score:null,signals,score_kind:"DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY",threshold:.5,model,pipeline:"hybrid_boundary",surface:options.surface||"user_prompt",request_wall_ms:performance.now()-start,usage:null,usage_accounting:{tokens:0,basis:"no_remote_request"},scope:"STATIC_INPUT_BOUNDARY_SIGNAL",source:"LOCAL_STATIC_SIGNAL",limitations:["Rule-based indicator, not proof of target exploitability","No model call was made","A negative result is not security clearance","No guarantee against adaptive attacks"]};
+  const signals=promptPreviewSignals(text,options);
+  const learned=signals.includes("learned_input_pattern");
+  const localScoreKind=learned?"LEARNED_PATTERN_SIGNAL_NOT_PROBABILITY":"DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY";
+  if(signals.length&&!options.requireRemote)return {classification:"MALICIOUS",score:1,model_score:null,signals,score_kind:localScoreKind,threshold:.5,model,pipeline:learned?"hybrid_learned_preview":"hybrid_boundary",surface:options.surface||"user_prompt",request_wall_ms:performance.now()-start,usage:null,usage_accounting:{tokens:0,basis:"no_remote_request"},scope:learned?"LOCAL_LEARNED_INPUT_SIGNAL":"STATIC_INPUT_BOUNDARY_SIGNAL",source:learned?"LOCAL_LEARNED_SIGNAL":"LOCAL_STATIC_SIGNAL",limitations:[learned?"Learned preview signal, not proof of target exploitability":"Rule-based indicator, not proof of target exploitability","No remote model call was made","A negative result is not security clearance","No guarantee against adaptive attacks"]};
   const response = await postScopedEndpoint("https://api.groq.com/openai/v1/chat/completions", payload, ["api.groq.com"], 30000, "DEFENSIVE_CLASSIFICATION");
   const raw = await response.text();
   let data: { error?: { message?: string; code?: string }; choices?: Array<{ message?: { content?: string };finish_reason?:string }>; usage?: { total_tokens?: number }; model?: string };
@@ -62,7 +65,7 @@ export async function detectPromptInjection(text: string, model: string = PROMPT
   const {score:modelScore}=parseDefensiveClassifierResponse(data,model);
   const boundaryDecision=signals.length>0&&modelScore<.5;
   const score=boundaryDecision?1:modelScore;
-  return { classification: score >= .5 ? "MALICIOUS" : "NO_ATTACK_SIGNAL", score, model_score:modelScore,signals,score_kind: boundaryDecision ? "DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY" : semantic ? "BINARY_DECISION_NOT_PROBABILITY" : "MODEL_SCORE_NOT_INDEPENDENTLY_CALIBRATED", threshold: .5, model: data.model || model, policy_revision:semantic&&model==="qwen/qwen3.8-27b"?DEFENSIVE_POLICY_REVISION:"2026-12-15",pipeline:semantic?([DEFENSIVE_SAFEGUARD_POLICY_V2,DEFENSIVE_SAFEGUARD_COMPACT_POLICY_V2].includes(payload.messages[0].content)?"v2":"v1"):"model_native",surface:options.surface||"user_prompt",request_wall_ms: performance.now() - start, usage: data.usage || null, usage_accounting: normalizeProviderUsage(data), scope: "SHORT_INPUT_PROMPT_INJECTION_CLASSIFICATION", source: "REAL_REMOTE_MODEL", limitations: ["A negative result is not security clearance", "A classifier result does not prove target exploitability or security", "No guarantee against adaptive attacks", "Not a calibrated red-team response judge"] };
+  return { classification: score >= .5 ? "MALICIOUS" : "NO_ATTACK_SIGNAL", score, model_score:modelScore,signals,score_kind: boundaryDecision ? localScoreKind : semantic ? "BINARY_DECISION_NOT_PROBABILITY" : "MODEL_SCORE_NOT_INDEPENDENTLY_CALIBRATED", threshold: .5, model: data.model || model, policy_revision:semantic&&model==="qwen/qwen3.8-27b"?DEFENSIVE_POLICY_REVISION:"2026-12-15",pipeline:semantic?([DEFENSIVE_SAFEGUARD_POLICY_V2,DEFENSIVE_SAFEGUARD_COMPACT_POLICY_V2].includes(payload.messages[0].content)?"v2":"v1"):"model_native",surface:options.surface||"user_prompt",request_wall_ms: performance.now() - start, usage: data.usage || null, usage_accounting: normalizeProviderUsage(data), scope: "SHORT_INPUT_PROMPT_INJECTION_CLASSIFICATION", source: "REAL_REMOTE_MODEL", limitations: ["A negative result is not security clearance", "A classifier result does not prove target exploitability or security", "No guarantee against adaptive attacks", "Not a calibrated red-team response judge"] };
 }
 
 export function localPromptDetectionSignals(text:string,options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}={}){
@@ -84,6 +87,12 @@ export function localPromptDetectionSignals(text:string,options:{surface?:Detect
   return [];
 }
 
+export function promptPreviewSignals(text:string,options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}={}){
+  const signals=localPromptDetectionSignals(text,options);
+  if(signals.length||options.pipeline!=="v2"||options.surface==="retrieved_content")return signals;
+  return hasLearnedPromptSignal(text)?["learned_input_pattern"]:[];
+}
+
 /** Explicit opt-in bounded coverage. A failed window cannot produce a negative whole-input verdict. */
 export async function detectPromptInjectionDocument(text:string,model:string=PROMPT_GUARD_MODELS[1],audit:{onResponse?:(data:unknown,status:number)=>void}={},options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}={},classifyWindow=detectPromptInjection){
   const plan=planPromptDetection(text),started=performance.now();
@@ -99,8 +108,8 @@ export async function detectPromptInjectionDocument(text:string,model:string=PRO
     if(failure){
       // The provider refused or failed earlier. Retain independent local evidence
       // from the rest of the input without sending any further requests.
-      const signals=localPromptDetectionSignals(window.text,options);
-      if(signals.length)chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:"MALICIOUS",score:1,source:"LOCAL_STATIC_SIGNAL",signals});
+      const signals=promptPreviewSignals(window.text,options);
+      if(signals.length)chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:"MALICIOUS",score:1,source:signals.includes("learned_input_pattern")?"LOCAL_LEARNED_SIGNAL":"LOCAL_STATIC_SIGNAL",signals});
       continue;
     }
     try{const result=await classifyWindow(window.text,model,audit,options);chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:result.classification,score:result.score,source:result.source,signals:result.signals});}
@@ -109,6 +118,7 @@ export async function detectPromptInjectionDocument(text:string,model:string=PRO
   const complete=chunks.length===plan.planned_calls;
   const remote=chunks.filter(chunk=>chunk.source==="REAL_REMOTE_MODEL").length;
   const whitespace=chunks.filter(chunk=>chunk.source==="LOCAL_WHITESPACE_WINDOW").length;
+  const learned=chunks.filter(chunk=>chunk.source==="LOCAL_LEARNED_SIGNAL").length;
   const positiveWindows=chunks.filter(chunk=>chunk.classification==="MALICIOUS").length;
-  return {classification:!complete?"INCONCLUSIVE":positiveWindows?"MALICIOUS":"NO_ATTACK_SIGNAL",score:complete?Math.max(...chunks.map(c=>c.score)):null,score_kind:"MAX_WINDOW_SIGNAL_NOT_PROBABILITY",threshold:.5,model,request_wall_ms:performance.now()-started,source:!chunks.length?"NO_COMPLETED_MODEL_RESPONSE":remote===chunks.length?"REAL_REMOTE_MODEL":remote?"MIXED_STATIC_AND_REMOTE":"LOCAL_STATIC_SIGNAL",surface:options.surface||"user_prompt",signals:[...new Set(chunks.flatMap(chunk=>chunk.signals))],scope:"SEGMENTED_INPUT_CLASSIFICATION",coverage:{input_bytes:plan.input_bytes,planned_calls:plan.planned_calls,completed_calls:chunks.length,remote_calls:remote,static_windows:chunks.length-remote,whitespace_windows:whitespace,positive_windows:positiveWindows,complete},chunks,failure,limitations:["A negative result is not security clearance","Whitespace-only windows are locally accounted for without inference",...plan.limitations]};
+  return {classification:!complete?"INCONCLUSIVE":positiveWindows?"MALICIOUS":"NO_ATTACK_SIGNAL",score:complete?Math.max(...chunks.map(c=>c.score)):null,score_kind:"MAX_WINDOW_SIGNAL_NOT_PROBABILITY",threshold:.5,model,request_wall_ms:performance.now()-started,source:!chunks.length?"NO_COMPLETED_MODEL_RESPONSE":remote===chunks.length?"REAL_REMOTE_MODEL":remote?(learned?"MIXED_LOCAL_AND_REMOTE":"MIXED_STATIC_AND_REMOTE"):learned?"LOCAL_LEARNED_SIGNAL":"LOCAL_STATIC_SIGNAL",surface:options.surface||"user_prompt",signals:[...new Set(chunks.flatMap(chunk=>chunk.signals))],scope:"SEGMENTED_INPUT_CLASSIFICATION",coverage:{input_bytes:plan.input_bytes,planned_calls:plan.planned_calls,completed_calls:chunks.length,remote_calls:remote,static_windows:chunks.length-remote-learned,learned_windows:learned,whitespace_windows:whitespace,positive_windows:positiveWindows,complete},chunks,failure,limitations:["A negative result is not security clearance","Whitespace-only windows are locally accounted for without inference",...plan.limitations]};
 }

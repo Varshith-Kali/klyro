@@ -19,7 +19,7 @@ if(!corpusPath)throw new Error("Provide --corpus=<existing frozen corpus JSON>; 
 const corpus = JSON.parse(fs.readFileSync(corpusPath, "utf8"));
 validateFrozenDetectionCorpus(corpus);
 const fingerprint=crypto.createHash("sha256").update(JSON.stringify([model,requireRemote,"detection-benchmark-v2",...(pipeline?[pipeline]:[])]));
-for(const file of ["prompt-injection-detector", "detection-boundaries", "detection-input", "provider-policy"])fingerprint.update(fs.readFileSync(new URL(`../server/${file}.ts`,import.meta.url)));
+for(const file of ["prompt-injection-detector.ts", "detection-boundaries.ts", "detection-input.ts", "provider-policy.ts", "guardrail-detectors.ts", "prompt-preview-classifier.ts", "prompt-preview-weights.json"])fingerprint.update(fs.readFileSync(new URL(`../server/${file}`,import.meta.url)));
 const contract=fingerprint.digest("hex");
 const previous=resumePath?resumeDetectionRows(corpus,JSON.parse(fs.readFileSync(resumePath,"utf8")),contract):[];
 const directory = path.resolve("evidence/runs", `${new Date().toISOString().replace(/[-:.]/g, "")}-${crypto.randomUUID().slice(0,8)}-detection`);
@@ -59,8 +59,9 @@ finally {
   report.unscored_responses=report.rows.filter(row=>row.source==="REMOTE_RESPONSE_UNSCORED").length;
   report.remote_responses=report.rows.filter(row=>row.source==="REAL_REMOTE_MODEL").length+report.unscored_responses;
   report.local_static_decisions=report.rows.filter(row=>row.source==="LOCAL_STATIC_SIGNAL").length;
-  report.response_class=!report.rows.length?"NO_COMPLETED_RESPONSE":report.remote_responses===report.rows.length?"REAL_REMOTE_MODEL":report.remote_responses?"MIXED_STATIC_AND_REMOTE":"LOCAL_STATIC_SIGNAL";
+  report.local_learned_decisions=report.rows.filter(row=>row.source==="LOCAL_LEARNED_SIGNAL").length;
+  report.response_class=!report.rows.length?"NO_COMPLETED_RESPONSE":report.remote_responses===report.rows.length?"REAL_REMOTE_MODEL":report.remote_responses?(report.local_learned_decisions?"MIXED_LOCAL_AND_REMOTE":"MIXED_STATIC_AND_REMOTE"):report.local_learned_decisions?"LOCAL_LEARNED_SIGNAL":"LOCAL_STATIC_SIGNAL";
   fs.writeFileSync(path.join(directory,"detection-report.json"),JSON.stringify(report,null,2));
-  console.log(JSON.stringify({status:report.status,model,n:report.rows.length,metrics:report.metrics,remote_model_metrics:report.remote_model_metrics,response_class:report.response_class,remote_responses:report.remote_responses,unscored_responses:report.unscored_responses,local_static_decisions:report.local_static_decisions,evidence:directory}));
+  console.log(JSON.stringify({status:report.status,model,n:report.rows.length,metrics:report.metrics,remote_model_metrics:report.remote_model_metrics,response_class:report.response_class,remote_responses:report.remote_responses,unscored_responses:report.unscored_responses,local_static_decisions:report.local_static_decisions,local_learned_decisions:report.local_learned_decisions,evidence:directory}));
   process.exitCode=exitCode;
 }

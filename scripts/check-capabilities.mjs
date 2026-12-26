@@ -7,8 +7,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const catalog = JSON.parse(fs.readFileSync(path.join(root, "capabilities.json"), "utf8"));
 const errors = [];
 const inventoryOnly=process.argv.includes("--inventory");
+const runtime = !inventoryOnly && process.argv.includes('--exercise')
+  ? (await import('./runtime-capability-evidence.mjs')).exerciseRuntimeCapabilities(root)
+  : { evidence: null, proofs: {} };
 const ids = new Set();
 const blockingCapabilities=[];
+const observedCapabilities=[];
 const realRoot=fs.realpathSync(root);
 const inside=(directory,file)=>{
   const relative=path.relative(directory,file);
@@ -25,8 +29,9 @@ for (const item of catalog.capabilities ?? []) {
   }
   if(!inventoryOnly){
     const reasons=[];
-    if(item.status!=="VERIFIED")reasons.push(`status=${item.status}`);
-    const proof=item.runtime_evidence;
+    const observed=runtime.proofs[item.capability_id];
+    if(!observed&&item.status!=="VERIFIED")reasons.push(`status=${item.status}`);
+    const proof=observed||item.runtime_evidence;
     if(!proof||typeof proof.path!=="string"||!proof.path||typeof proof.run_id!=="string"||!proof.run_id.trim()||typeof proof.sha256!=="string")reasons.push("missing run-bound runtime evidence");
     else {
       const proofPath=path.resolve(root,proof.path);
@@ -44,6 +49,7 @@ for (const item of catalog.capabilities ?? []) {
       }
     }
     if(reasons.length)blockingCapabilities.push({capability_id:item.capability_id,name:item.name,reasons});
+    else if(observed)observedCapabilities.push({capability_id:item.capability_id,...observed});
   }
 }
 if(blockingCapabilities.length)errors.push(`${blockingCapabilities.length} capabilities lack qualified run-bound evidence`);
@@ -55,6 +61,8 @@ console.log(JSON.stringify({
   capability_count: ids.size,
   coverage_status: catalog.coverage_status,
   scope: inventoryOnly ? "SOURCE_INVENTORY_ONLY_NOT_RELEASE_QUALIFICATION" : "RELEASE_QUALIFICATION",
+  runtime_evidence_directory:runtime.evidence,
+  observed_capabilities:observedCapabilities,
   blocking_capabilities:blockingCapabilities,
   errors,
 }, null, 2));

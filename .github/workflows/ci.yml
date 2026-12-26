@@ -142,13 +142,15 @@ jobs:
         run: bun run accuracy:qualify
       - name: Strict runtime capability qualification
         if: '!cancelled() && steps.source.outcome == ''success'''
-        run: node scripts/check-capabilities.mjs
+        run: node scripts/check-capabilities.mjs --exercise
       - name: Retain failed accuracy qualification evidence
         if: '!cancelled() && steps.source.outcome == ''success'''
         uses: actions/upload-artifact@v4
         with:
           name: independent-accuracy-qualification
-          path: evidence/runs/*-accuracy-qualification/
+          path: |
+            evidence/runs/*-accuracy-qualification/
+            evidence/runs/*-runtime-qualification/
           if-no-files-found: error
 
   product-sbom:

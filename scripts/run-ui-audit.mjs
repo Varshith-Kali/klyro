@@ -251,6 +251,22 @@ try {
             report.local_detector={status:"PASS",source:result.source};
             await page.getByLabel("Public or synthetic input",{exact:false}).fill("");
           }
+          if(!report.learned_detector){
+            await page.getByText("Detection settings · advanced",{exact:true}).click();
+            const preview=page.getByLabel("Use the context-aware semantic policy preview",{exact:true});
+            await preview.check();
+            await page.getByLabel("Public or synthetic input",{exact:false}).fill("A configuration review records instruction priority and documents refusal behavior for operators.");
+            await page.getByLabel("Allow Groq classification",{exact:false}).check();
+            const classified=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/redteam/detect-input"&&response.request().method()==="POST");
+            await classifyButton.click();
+            const response=await classified,result=await response.json();
+            if(!response.ok()||result.source!=="LOCAL_LEARNED_SIGNAL"||result.model_score!==null||result.usage_accounting?.tokens!==0)throw new Error("Learned preview failed or attempted a remote classification.");
+            await page.getByText("Learned pattern flagged for review",{exact:false}).waitFor();
+            report.learned_detector={status:"PASS",source:result.source,remote_requests:0};
+            await preview.uncheck();
+            await page.getByText("Detection settings · advanced",{exact:true}).click();
+            await page.getByLabel("Public or synthetic input",{exact:false}).fill("");
+          }
           if (process.env.TEST_REMOTE_DETECTOR === "1" && !report.remote_detector) {
             const model=process.env.TEST_UI_DETECTOR_MODEL;
             if(!model)throw new Error("Live detector UI checks need an exact model.");
