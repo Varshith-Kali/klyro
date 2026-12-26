@@ -120,6 +120,9 @@ const checks = {
     'projects credential presence without exposing keys, checking quotas or granting permission',
     'expires terms and rejects duplicate identities, credential URLs and malformed metadata',
   ]],
+  'CAP-REFERENCE-TARGET': ['src/tests/target_kit.test.ts', [
+    'starts the deployable reference target over loopback and preserves benign oracle evidence across restart',
+  ]],
   'CAP-NO-MODEL-LOAD': ['tests/qa/no_model_load_guard.test.ts', [
     'blocks pickle global resolution and model-runtime imports at runtime',
   ]],
@@ -153,7 +156,7 @@ export function exerciseRuntimeCapabilities(root, { extended = false } = {}) {
   const revision = source.stdout?.trim();
   const tracked = spawnSync('git', ['status', '--porcelain', '-uno'], { cwd: root, encoding: 'utf8', timeout: 5000 });
   const untracked = spawnSync('git', ['ls-files', '--others', '--exclude-standard', '--',
-    'server', 'shared', 'src', 'tests', 'tools', 'scripts', 'package.json', 'bun.lock', 'capabilities.json', 'vite.config.ts'],
+    'server', 'shared', 'src', 'tests', 'tools', 'scripts', 'reference-target', 'package.json', 'bun.lock', 'capabilities.json', 'vite.config.ts'],
   { cwd: root, encoding: 'utf8', timeout: 5000 });
   const sourceClean = tracked.status === 0 && tracked.stdout.trim() === '' && untracked.status === 0 && untracked.stdout.trim() === '';
   const vitest = path.join(root, 'node_modules/vitest/vitest.mjs');

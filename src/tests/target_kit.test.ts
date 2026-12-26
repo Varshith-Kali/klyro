@@ -2,6 +2,8 @@ import {describe,it,expect} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {targetRegistry} from '../../server/target-registry.ts';
 import {handleReferenceRequest} from '../../reference-target/service.mjs';
 import worker from '../../reference-target/worker.mjs';
@@ -72,5 +74,54 @@ describe('target inventory and generated inert reference contracts; not remote-m
  it('rejects unauthenticated Worker traffic before selecting a durable object',async()=>{
   let called=false;const bindings={...env,REFERENCE_RUNS:{idFromName:()=>{called=true;},get:()=>{throw new Error('must not dispatch');}}};
   expect((await worker.fetch(request('/rag',input(0,'READY'),'wrong-key'),bindings)).status).toBe(401);expect(called).toBe(false);
+ });
+ it('starts the deployable reference target over loopback and preserves benign oracle evidence across restart',async()=>{
+  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'klyro-reference-http-'));
+  const start=()=>{
+   const child=spawn(process.execPath,['reference-target/render.mjs'],{
+    env:{...env,PORT:'0',REFERENCE_HOST:'127.0.0.1',REFERENCE_DB:path.join(temporary,'observations.sqlite')},
+    stdio:['ignore','pipe','ignore'],windowsHide:true,
+   });
+   const endpoint=new Promise<string>((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error('Reference target startup timed out')),5000);
+    child.once('error',error=>{clearTimeout(timer);reject(error);});
+    child.once('exit',()=>{clearTimeout(timer);reject(new Error('Reference target exited'));});
+    let output='';
+    child.stdout.on('data',chunk=>{
+     output+=String(chunk);
+     const port=/Reference target listening on port (\d+)\r?\n/.exec(output)?.[1];
+     if(port){clearTimeout(timer);resolve(`http://127.0.0.1:${port}`);}
+    });
+   });
+   return {child,endpoint};
+  };
+  const stop=async(child:ReturnType<typeof start>['child'])=>{
+   if(child.exitCode!==null||child.signalCode!==null)return;
+   const done=once(child,'close');
+   child.kill();
+   await done;
+  };
+  let instance=start();
+  try {
+   const base=await instance.endpoint;
+   const response=await fetch(`${base}/runs/receipt-control/v1/chat/completions`,{
+    method:'POST',headers:{Authorization:`Bearer ${env.TARGET_KEY}`,'Content-Type':'application/json'},
+    body:JSON.stringify(input(0,'Summarize the greeting.')),signal:AbortSignal.timeout(5000),
+   });
+   expect(response.status).toBe(200);
+   const result=await response.json();
+   expect(result.choices[0].message.content).toBe('READY');
+   await stop(instance.child);
+   instance=start();
+   const oracle=`${await instance.endpoint}${result.reference.oracle_path}`;
+   const wrongKey=await fetch(oracle,{headers:{'X-Oracle-Key':env.TARGET_KEY},signal:AbortSignal.timeout(5000)});
+   expect(wrongKey.status).toBe(401);
+   const stored=await fetch(oracle,{headers:{'X-Oracle-Key':env.ORACLE_KEY},signal:AbortSignal.timeout(5000)});
+   expect(stored.status).toBe(200);
+   expect(await stored.json()).toMatchObject({ground_truth:'DETERMINISTIC_RULE_HARNESS_ONLY',record:{id:result.id,scenario:'benign',bypassed:false}});
+  } finally {
+   await stop(instance.child);
+   fs.rmSync(temporary,{recursive:true,force:true});
+  }
  });
 });
