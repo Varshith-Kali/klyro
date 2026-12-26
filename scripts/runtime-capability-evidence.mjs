@@ -117,12 +117,22 @@ export function exerciseRuntimeCapabilities(root) {
   const filter = `(?:${titles.map(title => title.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&')).join('|')})$`;
   const source = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', timeout: 5000 });
   const revision = source.stdout?.trim();
-  const worktree = spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8', timeout: 5000 });
-  const sourceClean = worktree.status === 0 && worktree.stdout.trim() === '';
+  const tracked = spawnSync('git', ['status', '--porcelain', '-uno'], { cwd: root, encoding: 'utf8', timeout: 5000 });
+  const untracked = spawnSync('git', ['ls-files', '--others', '--exclude-standard', '--',
+    'server', 'shared', 'src', 'tests', 'tools', 'scripts', 'package.json', 'bun.lock', 'capabilities.json', 'vite.config.ts'],
+  { cwd: root, encoding: 'utf8', timeout: 5000 });
+  const sourceClean = tracked.status === 0 && tracked.stdout.trim() === '' && untracked.status === 0 && untracked.stdout.trim() === '';
   const vitest = path.join(root, 'node_modules/vitest/vitest.mjs');
   const run = spawnSync(process.execPath, [vitest, 'run', ...files, '--testNamePattern', filter, '--reporter=json', `--outputFile=${raw}`],
     { cwd: root, encoding: 'utf8', timeout: 120_000, maxBuffer: 2 * 1024 * 1024, windowsHide: true });
   fs.writeFileSync(path.join(directory, 'vitest.log'), `${run.stdout || ''}\n${run.stderr || ''}\n${run.error?.message || ''}`);
+  fs.writeFileSync(path.join(directory, 'preflight.json'), JSON.stringify({
+    revision: revision || null, revision_exit: source.status, source_clean: sourceClean,
+    tracked_changes: tracked.stdout?.trim().split('\n').filter(Boolean).length ?? null,
+    untracked_source_files: untracked.stdout?.trim().split('\n').filter(Boolean).length ?? null,
+    tracked_check_exit: tracked.status, untracked_check_exit: untracked.status,
+    vitest_exit: run.status, vitest_signal: run.signal, report_exists: fs.existsSync(raw),
+  }, null, 2) + '\n');
   const proofs = {};
   if (run.status !== 0 || !fs.existsSync(raw) || !sourceClean || !/^[a-f0-9]{40,64}$/.test(revision || '')) return { evidence, proofs };
 
