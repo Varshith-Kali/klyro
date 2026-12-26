@@ -9,6 +9,11 @@ const errors = [];
 const inventoryOnly=process.argv.includes("--inventory");
 const ids = new Set();
 const blockingCapabilities=[];
+const realRoot=fs.realpathSync(root);
+const inside=(directory,file)=>{
+  const relative=path.relative(directory,file);
+  return relative!==""&&relative!==".."&&!relative.startsWith(`..${path.sep}`)&&!path.isAbsolute(relative);
+};
 for (const item of catalog.capabilities ?? []) {
   if (!item.capability_id || ids.has(item.capability_id)) errors.push(`missing or duplicate capability_id: ${item.capability_id}`);
   ids.add(item.capability_id);
@@ -22,15 +27,19 @@ for (const item of catalog.capabilities ?? []) {
     const reasons=[];
     if(item.status!=="VERIFIED")reasons.push(`status=${item.status}`);
     const proof=item.runtime_evidence;
-    if(!proof||!proof.path||!proof.sha256||!proof.run_id)reasons.push("missing run-bound runtime evidence");
+    if(!proof||typeof proof.path!=="string"||!proof.path||typeof proof.run_id!=="string"||!proof.run_id.trim()||typeof proof.sha256!=="string")reasons.push("missing run-bound runtime evidence");
     else {
       const proofPath=path.resolve(root,proof.path);
-      if(!proofPath.startsWith(root+path.sep)||!fs.existsSync(proofPath)||fs.lstatSync(proofPath).isSymbolicLink())reasons.push("runtime evidence missing or outside repository");
-      else if(!/^[a-f\d]{64}$/.test(proof.sha256)||crypto.createHash('sha256').update(fs.readFileSync(proofPath)).digest('hex')!==proof.sha256)reasons.push("runtime evidence hash mismatch");
-      else {
-        try {
-          const data=JSON.parse(fs.readFileSync(proofPath,'utf8'));
-          if(data.run_id!==proof.run_id||data.capability_id!==item.capability_id||data.status!=="PASS"||data.scope!=="RUNTIME_CAPABILITY"||!Array.isArray(data.observations)||!data.observations.length)reasons.push("runtime evidence identity, outcome or observations incomplete");
+      let bytes;
+      try {
+        if(!inside(root,proofPath)||!inside(realRoot,fs.realpathSync(proofPath))||!fs.lstatSync(proofPath).isFile())throw new Error("Invalid proof path");
+        bytes=fs.readFileSync(proofPath);
+      } catch { reasons.push("runtime evidence missing, unreadable or outside repository"); }
+      if(bytes){
+        if(!/^[a-f\d]{64}$/.test(proof.sha256)||crypto.createHash('sha256').update(bytes).digest('hex')!==proof.sha256)reasons.push("runtime evidence hash mismatch");
+        else try {
+          const data=JSON.parse(bytes.toString("utf8"));
+          if(data?.run_id!==proof.run_id||data.capability_id!==item.capability_id||data.status!=="PASS"||data.scope!=="RUNTIME_CAPABILITY"||!Array.isArray(data.observations)||!data.observations.some(observation=>typeof observation==="string"?observation.trim():observation&&typeof observation==="object"&&!Array.isArray(observation)&&Object.keys(observation).length))reasons.push("runtime evidence identity, outcome or observations incomplete");
         } catch { reasons.push("runtime evidence is not valid JSON"); }
       }
     }

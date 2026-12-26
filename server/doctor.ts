@@ -76,9 +76,9 @@ export async function runWardenDoctor(options?: {
       const [garak,pillow,transformers]=JSON.parse(probe.stdout);
       if(![garak,pillow,transformers].every(value=>typeof value==="string"&&/^\d+\.\d+\.\d+$/.test(value)))throw Error("Unrecognized package version metadata");
       installed=`Garak ${garak} · Pillow ${pillow} · Transformers ${transformers}`;
-      const [pillowMajor,pillowMinor,pillowPatch]=pillow.split(".").map(Number);
+      const [pillowMajor,pillowMinor]=pillow.split(".").map(Number);
       const [transformersMajor,transformersMinor]=transformers.split(".").map(Number);
-      if(pillowMajor<13||(pillowMajor===13&&pillowMinor===0&&pillowPatch===0))advisories.push("Pillow CVE-2026-137940");
+      if(pillowMajor<13||(pillowMajor===13&&pillowMinor<1))advisories.push("Pillow CVE-2026-137940");
       if(transformersMajor<5||(transformersMajor===5&&transformersMinor<25))advisories.push("Transformers CVE-2026-145808");
     }catch{
       // The runtime may still respond to --version with missing or unrecognized metadata.

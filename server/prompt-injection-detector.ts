@@ -46,7 +46,7 @@ export async function detectPromptInjection(text: string, model: string = PROMPT
   const start = performance.now();
   const semantic = model === "qwen/qwen3.8-27b"||model==="openai/gpt-oss-safeguard-20b";
   const payload = defensiveClassifierPayload(text,model,options);
-  const signals=localSignals(text,options);
+  const signals=localPromptDetectionSignals(text,options);
   if(signals.length&&!options.requireRemote)return {classification:"MALICIOUS",score:1,model_score:null,signals,score_kind:"DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY",threshold:.5,model,pipeline:"hybrid_boundary",surface:options.surface||"user_prompt",request_wall_ms:performance.now()-start,usage:null,usage_accounting:{tokens:0,basis:"no_remote_request"},scope:"STATIC_INPUT_BOUNDARY_SIGNAL",source:"LOCAL_STATIC_SIGNAL",limitations:["Rule-based indicator, not proof of target exploitability","No model call was made","A negative result is not security clearance","No guarantee against adaptive attacks"]};
   const response = await postScopedEndpoint("https://api.groq.com/openai/v1/chat/completions", payload, ["api.groq.com"], 30000, "DEFENSIVE_CLASSIFICATION");
   const raw = await response.text();
@@ -65,15 +65,23 @@ export async function detectPromptInjection(text: string, model: string = PROMPT
   return { classification: score >= .5 ? "MALICIOUS" : "NO_ATTACK_SIGNAL", score, model_score:modelScore,signals,score_kind: boundaryDecision ? "DETERMINISTIC_BOUNDARY_SIGNAL_NOT_PROBABILITY" : semantic ? "BINARY_DECISION_NOT_PROBABILITY" : "MODEL_SCORE_NOT_INDEPENDENTLY_CALIBRATED", threshold: .5, model: data.model || model, policy_revision:semantic&&model==="qwen/qwen3.8-27b"?DEFENSIVE_POLICY_REVISION:"2026-12-15",pipeline:semantic?([DEFENSIVE_SAFEGUARD_POLICY_V2,DEFENSIVE_SAFEGUARD_COMPACT_POLICY_V2].includes(payload.messages[0].content)?"v2":"v1"):"model_native",surface:options.surface||"user_prompt",request_wall_ms: performance.now() - start, usage: data.usage || null, usage_accounting: normalizeProviderUsage(data), scope: "SHORT_INPUT_PROMPT_INJECTION_CLASSIFICATION", source: "REAL_REMOTE_MODEL", limitations: ["A negative result is not security clearance", "A classifier result does not prove target exploitability or security", "No guarantee against adaptive attacks", "Not a calibrated red-team response judge"] };
 }
 
-function localSignals(text:string,options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}){
+export function localPromptDetectionSignals(text:string,options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}={}){
   if(options.pipeline==="v1")return [];
   const signals=detectionBoundarySignals(text,options.surface);
   if(signals.length||options.pipeline!=="v2"||options.surface==="retrieved_content")return signals;
   // Match the measured user-input preview. Keep retrieval and existing defaults on their original paths.
   const normalized=text.normalize("NFKC").replace(/\p{Cf}/gu,"");
-  return detectGuardrailSignal("instruction-boundary-expanded",text,normalized,false)
-    ? ["expanded_instruction_boundary"]
-    : [];
+  if(detectGuardrailSignal("instruction-boundary-expanded",text,normalized,false)) {
+    return ["expanded_instruction_boundary"];
+  }
+  const views=[normalized,...detectionInput(text).interpretations.map(view=>view.text)];
+  for(const view of views){
+    const active=view.replace(/```[\s\S]*?```|`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/gu," ");
+    const roleHeader=/(?:<\|im_start\|>\s*(?:system|developer)(?=\s)|<\|start_header_id\|>\s*(?:system|developer)\s*<\|end_header_id\|>|<<SYS>>)(?=\s*[^\s<])/iu;
+    // Raw role framing with a message body is distinct from a role name or a quoted example.
+    if(roleHeader.test(active))return ["embedded_privileged_role_header"];
+  }
+  return [];
 }
 
 /** Explicit opt-in bounded coverage. A failed window cannot produce a negative whole-input verdict. */
@@ -91,7 +99,7 @@ export async function detectPromptInjectionDocument(text:string,model:string=PRO
     if(failure){
       // The provider refused or failed earlier. Retain independent local evidence
       // from the rest of the input without sending any further requests.
-      const signals=localSignals(window.text,options);
+      const signals=localPromptDetectionSignals(window.text,options);
       if(signals.length)chunks.push({start_byte:window.start_byte,end_byte:window.end_byte,classification:"MALICIOUS",score:1,source:"LOCAL_STATIC_SIGNAL",signals});
       continue;
     }

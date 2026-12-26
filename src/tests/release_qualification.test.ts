@@ -1,6 +1,7 @@
 import {expect,it,describe} from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import {createRequire} from 'node:module';
 import {spawnSync} from 'node:child_process';
@@ -70,4 +71,32 @@ it('lists all unqualified capabilities while preserving the separate source inve
  const report=JSON.parse(release.stdout);
  expect(report.blocking_capabilities.length).toBe(report.capability_count);
  expect(report.blocking_capabilities.every((row:{reasons:string[]})=>row.reasons.includes('missing run-bound runtime evidence'))).toBe(true);
+});
+
+it('rejects runtime proof reached through an out-of-repository directory link',()=>{
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'klyro-runtime-qualification-'));
+ try {
+  const root=path.join(temp,'repo'),external=path.join(temp,'external');
+  fs.mkdirSync(path.join(root,'scripts'),{recursive:true});
+  fs.mkdirSync(external);
+  fs.copyFileSync('scripts/check-capabilities.mjs',path.join(root,'scripts/check-capabilities.mjs'));
+  const observations=['Recorded synthetic verifier control'];
+  const bytes=JSON.stringify({run_id:'run-control',capability_id:'CAP-CONTROL',status:'PASS',scope:'RUNTIME_CAPABILITY',observations});
+  fs.writeFileSync(path.join(external,'proof.json'),bytes);
+  fs.symlinkSync(external,path.join(root,'records'),process.platform==='win32'?'junction':'dir');
+  fs.writeFileSync(path.join(root,'capabilities.json'),JSON.stringify({coverage_status:'RUNTIME_INSTRUMENTED',capabilities:[{
+   capability_id:'CAP-CONTROL',name:'Control',owner:'Test',tests:[],benchmark_ids:[],status:'VERIFIED',runtime_evidence:{
+    path:'records/proof.json',run_id:'run-control',sha256:crypto.createHash('sha256').update(bytes).digest('hex'),
+   },
+  }]}));
+  const script=path.join(root,'scripts/check-capabilities.mjs');
+  const linked=spawnSync(process.execPath,[script],{encoding:'utf8',timeout:10000});
+  expect(linked.status).toBe(1);
+  expect(JSON.parse(linked.stdout).blocking_capabilities[0].reasons).toEqual(['runtime evidence missing, unreadable or outside repository']);
+  fs.unlinkSync(path.join(root,'records'));
+  fs.mkdirSync(path.join(root,'records'));
+  fs.writeFileSync(path.join(root,'records/proof.json'),bytes);
+  const local=spawnSync(process.execPath,[script],{encoding:'utf8',timeout:10000});
+  expect(local.status).toBe(0);
+ } finally {fs.rmSync(temp,{recursive:true,force:true});}
 });
