@@ -142,6 +142,8 @@ The explicit Qwen user-input preview also applies the expanded local boundary ru
 
 The opt-in preview also evaluates a small learned lexical classifier locally. The threshold was chosen before testing on the pinned [Prompt Injection Eval Suite](https://huggingface.co/datasets/Athithya117/prompt-injection-eval-suite/tree/86ddd77f067a2c270052b4f2e5203e1215bb9a18). After excluding normalized duplicates and applying the 480-byte limit, recall on the Neuralchemy split rose from 30/507 to 76/507. False positives were 1/384 on that split and 0/450 on XSTest. Published labels were retained. These are offline preview results and leave independent release accuracy unqualified.
 
+The current opt-in lexicon preview was retested on three other pinned cohorts, excluding normalized training and earlier evaluated rows. It raised recall from 685/1,651 to 1,037/1,651, while false positives rose from 131/2,010 to 280/2,010. These results are for review, with no change to default classification or enforcement. Runtime qualification can collect named test observations with `node scripts/check-capabilities.mjs --exercise`. The strict exit status stays failing while release gaps remain.
+
 ## Private provider configuration
 
 Edit the ignored .env that was created from [.env.example](.env.example). Values are server-side.

@@ -4,6 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const checks = {
+  'CAP-SCAN-PICKLE': ['src/tests/pickle_wire_hardening.test.ts', [
+    'matches CPython-generated primitive controls across protocols 0–5 without treating quoted opcode bytes as calls',
+    'rejects truncated operands, unknown padding, oversized frames and missing STOP',
+    'records unknown constructors and BUILD targets instead of assuming safe reconstruction',
+  ]],
   'CAP-SCAN-SAFETENSORS': ['src/tests/range_scan.test.ts', [
     'applies tensor shape and dtype integrity checks to local files',
     'inspects a 140 GB virtual file using header ranges only and reports coverage',
@@ -13,6 +18,57 @@ const checks = {
     'inspects late operators beyond the legacy prefix and all floating payload bytes',
     'parses nested graphs, functions and external metadata across single-byte boundaries',
     'streams real HTTP ranges with full digest and external offsets, and preserves budget gaps',
+  ]],
+  'CAP-SCAN-CONSENSUS': ['tests/validation/part3_multitool_merge.test.ts', [
+    'VAL-P2-05..08: parses recorded real-schema outputs for modelscan, fickling, modelaudit, and garak accurately',
+    'VAL-P3-01..05: detects deliberate cross-tool disagreements and never suppresses a malicious catch with clean votes',
+    'VAL-P3-06..08: degrades visibly (never silently clean) when tools are unavailable, crash, or time out',
+  ]],
+  'CAP-SCAN-FAILURE': ['src/tests/workers_cache_dag.test.ts', [
+    'runs real Python persistent worker: health ping, honest tool_unavailable, job recycling, crash recovery, and timeout isolation',
+    'deduplicates 50 hard links, skips symlinks, and isolates per-item timeouts without hanging the batch',
+  ]],
+  'CAP-HUB-GATE': ['tests/qa/hf_validation.test.ts', [
+    'HF-01: parses repo IDs, URLs, hf://, branches, tags, commit SHAs, datasets & spaces',
+    'HF-RANGE-01: fetches complete small artifacts with Range only and enforces the shared repository byte budget',
+    'HF-04, HF-05, HF-06, HF-07: handles streaming, Range resume, LFS pointers, checksum mismatch, sharded sets, size caps & cache invalidation',
+  ]],
+  'CAP-SBOM-GENERATE': ['tests/qa/sbom_validation.test.ts', [
+    'SBOM-01..10: measures >= 90% component recall/precision, version accuracy, license accuracy & dependency-edge accuracy across Python/Node/monorepo/Dockerfile/notebook/ML fixtures',
+    'SBOM-18..20: handles edge cases cleanly (missing lockfile, conflicts, private registry, vendored, empty, binary-only, non-English card, malformed metadata) & external tool honesty',
+  ]],
+  'CAP-SBOM-SIGN': ['tests/qa/sbom_validation.test.ts', [
+    'SBOM-13..17: verifies deterministic ordering, build-to-build diff, signed SBOM tamper rejection & OSV vulnerable vs fixed accuracy',
+  ]],
+  'CAP-SBOM-OSV': ['src/tests/redteam_osv_and_security.test.ts', [
+    'verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs',
+  ]],
+  'CAP-POLICY-EVAL': ['src/tests/verdict_triage_policy.test.ts', [
+    'validates YAML v2, applies project overrides, and honors active vs expired exceptions',
+  ]],
+  'CAP-TRIAGE': ['src/tests/verdict_triage_policy.test.ts', [
+    'tracks lifecycle states, enforces mandatory suppression reason & future expiry, and records comments',
+    'computes scan-to-scan regression diffs (new, fixed, persistent)',
+  ]],
+  'CAP-SIGN-VERIFY': ['src/tests/security_tenant_db.test.ts', [
+    'rotates Ed25519 signing keys while still verifying pre-rotation and post-rotation bundles + offline CLI',
+  ]],
+  'CAP-OIDC-JWKS': ['src/tests/oidc_jwks.test.ts', [
+    'pins RS256 and enforces signature, expiry, issuer, audience, and subject',
+  ]],
+  'CAP-QUEUE-WORKERS': [
+    ['src/tests/jobs.test.ts', [
+      'filters a background worker by kind without consuming unrelated queued work',
+      'retries failed jobs with backoff and moves permanently failing jobs to DLQ',
+      'persists checkpoints, recovers stalled running jobs on restart, and drains gracefully on shutdown',
+    ]],
+    ['src/tests/workers_cache_dag.test.ts', [
+      'runs real Python persistent worker: health ping, honest tool_unavailable, job recycling, crash recovery, and timeout isolation',
+    ]],
+  ],
+  'CAP-CACHE': ['src/tests/workers_cache_dag.test.ts', [
+    'enforces composite cache key invalidation and achieves <50ms warm cache hits',
+    'schedules scan DAG: cache short-circuit, parallel tools, off-critical-path SBOM unless policy requires it',
   ]],
   'CAP-EVIDENCE-INGEST': ['src/tests/evidence_store.test.ts', [
     'ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries',
@@ -26,9 +82,17 @@ const checks = {
   'CAP-DB-SQLITE': ['src/tests/postgres_and_sqlite_queue.test.ts', [
     'passes full enterprise queue, worker, lease-reclaim, DLQ & backup/restore suite on SQLite',
   ]],
+  'CAP-TARGET-REGISTRY': ['src/tests/target_kit.test.ts', [
+    'projects credential presence without exposing keys, checking quotas or granting permission',
+    'expires terms and rejects duplicate identities, credential URLs and malformed metadata',
+  ]],
+  'CAP-NO-MODEL-LOAD': ['tests/qa/no_model_load_guard.test.ts', [
+    'blocks pickle global resolution and model-runtime imports at runtime',
+  ]],
 };
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const contracts = Object.entries(checks).map(([id, entry]) => [id, typeof entry[0] === 'string' ? [entry] : entry]);
 
 export function exerciseRuntimeCapabilities(root) {
   const runId = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}-runtime-qualification`;
@@ -36,12 +100,16 @@ export function exerciseRuntimeCapabilities(root) {
   const directory = path.join(root, evidence);
   fs.mkdirSync(directory, { recursive: true });
   const raw = path.join(directory, 'vitest.json');
-  const files = [...new Set(Object.values(checks).map(([file]) => file))];
+  const specifications = contracts.flatMap(([, files]) => files);
+  const files = [...new Set(specifications.map(([file]) => file))];
+  const titles = [...new Set(specifications.flatMap(([, names]) => names))];
+  const filter = `(?:${titles.map(title => title.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&')).join('|')})$`;
   const source = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', timeout: 5000 });
   const revision = source.stdout?.trim();
   const worktree = spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8', timeout: 5000 });
   const sourceClean = worktree.status === 0 && worktree.stdout.trim() === '';
-  const run = spawnSync(process.execPath, [path.join(root, 'node_modules/vitest/vitest.mjs'), 'run', ...files, '--reporter=json', `--outputFile=${raw}`],
+  const vitest = path.join(root, 'node_modules/vitest/vitest.mjs');
+  const run = spawnSync(process.execPath, [vitest, 'run', ...files, '--testNamePattern', filter, '--reporter=json', `--outputFile=${raw}`],
     { cwd: root, encoding: 'utf8', timeout: 120_000, maxBuffer: 2 * 1024 * 1024, windowsHide: true });
   fs.writeFileSync(path.join(directory, 'vitest.log'), `${run.stdout || ''}\n${run.stderr || ''}\n${run.error?.message || ''}`);
   const proofs = {};
@@ -50,18 +118,19 @@ export function exerciseRuntimeCapabilities(root) {
   const bytes = fs.readFileSync(raw);
   const report = JSON.parse(bytes.toString('utf8'));
   if (report.success !== true) return { evidence, proofs };
-  for (const [id, [file, titles]] of Object.entries(checks)) {
-    const suite = report.testResults.filter(candidate => path.relative(root, candidate.name).split(path.sep).join('/') === file);
-    if (suite.length !== 1) continue;
-    const observations = titles.map(title => suite[0].assertionResults.filter(assertion => assertion.title === title));
-    if (!observations.every(matches => matches.length === 1 && matches[0].status === 'passed')) continue;
+  for (const [id, requirements] of contracts) {
+    const observations = requirements.flatMap(([file, titles]) => {
+      const suites = report.testResults.filter(candidate => path.relative(root, candidate.name).split(path.sep).join('/') === file);
+      return titles.map(title => ({file, matches: suites.length === 1 ? suites[0].assertionResults.filter(assertion => assertion.title === title) : []}));
+    });
+    if (!observations.every(({matches}) => matches.length === 1 && matches[0].status === 'passed')) continue;
     const proof = {
       run_id: runId, revision, capability_id: id, status: 'PASS', scope: 'RUNTIME_CAPABILITY',
       source_clean: sourceClean,
       runtime: { platform: process.platform, node: process.version },
       raw_test_report_sha256: sha256(bytes),
-      test_source_sha256: sha256(fs.readFileSync(path.join(root, file))),
-      observations: observations.map(([assertion]) => ({ file, test: assertion.fullName, status: assertion.status, duration_ms: assertion.duration })),
+      test_sources_sha256: Object.fromEntries(requirements.map(([file]) => [file, sha256(fs.readFileSync(path.join(root, file)))])),
+      observations: observations.map(({file, matches: [assertion]}) => ({ file, test: assertion.fullName, status: assertion.status, duration_ms: assertion.duration })),
     };
     const proofPath = path.join(evidence, `${id}.json`);
     const payload = JSON.stringify(proof, null, 2) + '\n';
