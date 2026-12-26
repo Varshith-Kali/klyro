@@ -130,7 +130,7 @@ const postgresCheck = ['src/tests/postgres_and_sqlite_queue.test.ts', [
   'passes migrations up/down/up and full FOR UPDATE SKIP LOCKED parity suite on real PostgreSQL 15',
 ]];
 
-export function exerciseRuntimeCapabilities(root) {
+export function exerciseRuntimeCapabilities(root, { extended = false } = {}) {
   const runId = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}-runtime-qualification`;
   const evidence = path.join('evidence', 'runs', runId);
   const directory = path.join(root, evidence);
@@ -173,24 +173,76 @@ export function exerciseRuntimeCapabilities(root) {
   const bytes = fs.readFileSync(raw);
   const report = JSON.parse(bytes.toString('utf8'));
   if (report.success !== true) return { evidence, proofs };
-  for (const [id, requirements] of contracts) {
-    const observations = requirements.flatMap(([file, titles]) => {
-      const suites = report.testResults.filter(candidate => path.relative(root, candidate.name).split(path.sep).join('/') === file);
-      return titles.map(title => ({file, matches: suites.length === 1 ? suites[0].assertionResults.filter(assertion => assertion.title === title) : []}));
-    });
-    if (!observations.every(({matches}) => matches.length === 1 && matches[0].status === 'passed')) continue;
+  function record(id, observations, sourceHashes, rawEvidence) {
     const proof = {
       run_id: runId, revision, capability_id: id, status: 'PASS', scope: 'RUNTIME_CAPABILITY',
-      source_clean: sourceClean,
-      runtime: { platform: process.platform, node: process.version },
-      raw_test_report_sha256: sha256(bytes),
-      test_sources_sha256: Object.fromEntries(requirements.map(([file]) => [file, sha256(fs.readFileSync(path.join(root, file)))])),
-      observations: observations.map(({file, matches: [assertion]}) => ({ file, test: assertion.fullName, status: assertion.status, duration_ms: assertion.duration })),
+      source_clean: sourceClean, runtime: { platform: process.platform, node: process.version },
+      raw_test_report_sha256: sha256(rawEvidence), test_sources_sha256: sourceHashes, observations,
     };
     const proofPath = path.join(evidence, `${id}.json`);
     const payload = JSON.stringify(proof, null, 2) + '\n';
     fs.writeFileSync(path.join(root, proofPath), payload);
     proofs[id] = { path: proofPath, sha256: sha256(payload), run_id: runId };
   }
+
+  for (const [id, requirements] of contracts) {
+    const observations = requirements.flatMap(([file, titles]) => {
+      const suites = report.testResults.filter(candidate => path.relative(root, candidate.name).split(path.sep).join('/') === file);
+      return titles.map(title => ({file, matches: suites.length === 1 ? suites[0].assertionResults.filter(assertion => assertion.title === title) : []}));
+    });
+    if (!observations.every(({matches}) => matches.length === 1 && matches[0].status === 'passed')) continue;
+    record(id, observations.map(({file, matches: [assertion]}) => ({ file, test: assertion.fullName, status: assertion.status, duration_ms: assertion.duration })),
+      Object.fromEntries(requirements.map(([file]) => [file, sha256(fs.readFileSync(path.join(root, file)))])), bytes);
+  }
+  if (extended) exerciseBrowserAndDoctor(root, directory, record);
   return { evidence, proofs };
+}
+
+function exerciseBrowserAndDoctor(root, directory, record) {
+  const run = (script, args, timeout) => {
+    const result = spawnSync(process.execPath, ['--import', 'tsx', script, ...args], {
+      cwd: root, encoding: 'utf8', timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
+    });
+    fs.writeFileSync(path.join(directory, `${path.basename(script, '.mjs')}.log`), `${result.stdout || ''}\n${result.stderr || ''}\n${result.error?.message || ''}`);
+    return result;
+  };
+  const accept = (id, source, reportPath, validate) => {
+    if (!fs.existsSync(reportPath)) return;
+    const bytes = fs.readFileSync(reportPath);
+    const observations = validate(JSON.parse(bytes.toString('utf8')));
+    if (!observations) return;
+    fs.copyFileSync(reportPath, path.join(directory, `${id}-report.json`));
+    record(id, [observations], { [source]: sha256(fs.readFileSync(path.join(root, source))) }, bytes);
+  };
+  const doctor = 'scripts/doctor-native.mjs';
+  const doctorReport = path.join(directory, 'native-doctor.json');
+  if (run(doctor, [`--out=${doctorReport}`], 90_000).status === 0) {
+    accept('CAP-DOCTOR', doctor, doctorReport, ({checks, overall_status, fail_count}) => {
+      const engines = checks.filter(check => check.category === 'engine');
+      if (engines.length !== 9 || fail_count !== 0 || engines.some(engine => engine.status !== 'PASS')) return null;
+      return { overall_status, engines: engines.map(({id, status, value}) => ({id, status, value})), warnings: checks.filter(check => check.status === 'WARN').map(check => check.id) };
+    });
+  }
+
+  const browser = run('scripts/test-instance.mjs', ['--suite=none', '--ui-audit', '--ui-scope-preview', '--ui-saved-scans',
+    '--hub-unified=google/bert_uncased_L-2_H-128_A-2@30b0a37ccaaa32f332884b96992754e246e48c5f'], 480_000);
+  const summary = browser.stdout?.match(/ SUMMARY=(\{[^\r\n]+\})/);
+  if (browser.status !== 0 || !summary) return;
+  const result = JSON.parse(summary[1]);
+  const transcript = result.evidence?.replaceAll('\\', '/');
+  if (result.status !== 'PASS' || !/^evidence\/runs\/[\w-]+\/test-instance\/instance\.raw\.txt$/.test(transcript)) return;
+  const browserDir = path.dirname(path.join(root, transcript));
+  accept('CAP-UI-A11Y', 'scripts/run-ui-audit.mjs', path.join(browserDir, 'ui-audit.json'), report => {
+    const layouts = new Set(report.screens.map(screen => `${screen.theme}/${screen.viewport}`));
+    if (report.page_errors.length || report.screens.length !== 60 || layouts.size !== 6 || report.screens.some(screen => screen.overflow_x || screen.axe.violations.length) || !report.bootstrap_checks?.length) return null;
+    return { screens: report.screens.length, layouts: [...layouts], page_errors: 0, overflow: 0, axe_violations: 0, bootstrap_checks: report.bootstrap_checks };
+  });
+  accept('CAP-UI-SCAN', 'scripts/check-scope-preview-ui.mjs', path.join(browserDir, 'scope-preview-ui.json'), report => {
+    if (report.errors.length || !report.tasks.length || report.tasks.some(task => task.status !== 'PASS')) return null;
+    return { model: report.target, tasks: report.tasks.map(task => task.task), inference_calls: report.inference_calls };
+  });
+  accept('CAP-UI-EVIDENCE', 'scripts/check-saved-scan-ui.mjs', path.join(browserDir, 'saved-scan-ui.json'), report => {
+    if (report.errors.length || !report.observations.length || report.observations.some(observation => !observation.evidence_chain_verified || !observation.signature_verified)) return null;
+    return { scans: report.observations.map(({scan_id, target, components}) => ({scan_id, target, components})), signed_export_verified: true, evidence_chain_verified: true };
+  });
 }

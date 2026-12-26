@@ -7,8 +7,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const catalog = JSON.parse(fs.readFileSync(path.join(root, "capabilities.json"), "utf8"));
 const errors = [];
 const inventoryOnly=process.argv.includes("--inventory");
-const runtime = !inventoryOnly && process.argv.includes('--exercise')
-  ? (await import('./runtime-capability-evidence.mjs')).exerciseRuntimeCapabilities(root)
+const extended = process.argv.includes('--exercise-extended');
+const runtime = !inventoryOnly && (extended || process.argv.includes('--exercise'))
+  ? (await import('./runtime-capability-evidence.mjs')).exerciseRuntimeCapabilities(root, { extended })
   : { evidence: null, proofs: {} };
 const ids = new Set();
 const blockingCapabilities=[];
