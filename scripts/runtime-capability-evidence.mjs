@@ -92,7 +92,9 @@ const checks = {
 };
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const contracts = Object.entries(checks).map(([id, entry]) => [id, typeof entry[0] === 'string' ? [entry] : entry]);
+const postgresCheck = ['src/tests/postgres_and_sqlite_queue.test.ts', [
+  'passes migrations up/down/up and full FOR UPDATE SKIP LOCKED parity suite on real PostgreSQL 15',
+]];
 
 export function exerciseRuntimeCapabilities(root) {
   const runId = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}-runtime-qualification`;
@@ -100,6 +102,15 @@ export function exerciseRuntimeCapabilities(root) {
   const directory = path.join(root, evidence);
   fs.mkdirSync(directory, { recursive: true });
   const raw = path.join(directory, 'vitest.json');
+  const selected = { ...checks };
+  const postgresUrl = URL.parse(process.env.TEST_POSTGRES_URL || '');
+  if (postgresUrl?.protocol === 'postgres:' && postgresUrl.hostname === '127.0.0.1' && postgresUrl.port) {
+    selected['CAP-DB-POSTGRES'] = postgresCheck;
+    selected['CAP-EVIDENCE-QUERY'] = [postgresCheck, ['src/tests/evidence_store.test.ts', [
+      'ingests reports idempotently and answers findings, coverage-first, diff, and recursive relationship queries',
+    ]]];
+  }
+  const contracts = Object.entries(selected).map(([id, entry]) => [id, typeof entry[0] === 'string' ? [entry] : entry]);
   const specifications = contracts.flatMap(([, files]) => files);
   const files = [...new Set(specifications.map(([file]) => file))];
   const titles = [...new Set(specifications.flatMap(([, names]) => names))];
