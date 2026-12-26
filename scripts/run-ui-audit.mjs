@@ -147,6 +147,10 @@ try {
         }
         await page.keyboard.press("Enter");
         await collapse.waitFor();
+        await page.waitForFunction(() => {
+          const sidebar = document.querySelector('aside[aria-label="Sidebar navigation"]');
+          return sidebar && sidebar.getBoundingClientRect().width >= 235;
+        });
         report.workspaces.push({screen:"Sidebar navigation",theme,viewport:viewport.name,name:"Logo-only keyboard expansion",overflow:false,violations:[]});
       }
       const shellMark = viewport.width >= 768
