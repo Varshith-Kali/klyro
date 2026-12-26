@@ -1,4 +1,8 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { initDatabase } from "../../server/db.ts";
@@ -63,6 +67,47 @@ function makeSbom(comps: Array<{ name: string; version: string; purl?: string }>
 }
 
 describe("Phase 3 — Findings Graph Audit & Hardening Invariants (CLOUD_RUN)", () => {
+  it("migrates a signed legacy snapshot twice without changing the original signature or duplicating evidence", () => {
+    const directory=fs.mkdtempSync(path.join(os.tmpdir(),"klyro-legacy-audit-"));
+    const filename=path.join(directory,"legacy.sqlite");
+    const evidenceRoot=path.resolve("evidence/runs",`migration-test-${crypto.randomUUID()}`);
+    try {
+      const tenant="migration-tenant";
+      const db=initDatabase(filename);
+      const bytes=Buffer.from("legacy graph migration control");
+      let snapshot;
+      try {
+        const engine=new LatticeEngine(db,new SigningKeyring(db));
+        ({snapshot}=engine.ingestScan({tenant_id:tenant,scan_id:"legacy-scan",artifact_bytes:bytes,
+          file_name:"legacy-model.safetensors",sha256:crypto.createHash("sha256").update(bytes).digest("hex"),
+          format:"safetensors",support_tier:"TIER_1",findings:[],per_tool:[],sbom:makeSbom([]),
+          policy_result:{policy_name:"default",verdict:"PASS",reasons:[]}}));
+      } finally { db.close(); }
+
+      const inspections=[];
+      for(const pass of ["first","repeat"]){
+        const result=JSON.parse(execFileSync(process.execPath,["--import","tsx","scripts/migrate-legacy-evidence.mjs","--database",filename,"--apply"],{
+          env:{...process.env,EVIDENCE_RUN_DIR:path.join(evidenceRoot,pass)},encoding:"utf8",timeout:15_000,
+        }));
+        expect(result.historical_snapshot_signatures).toEqual({checked:1,valid:true});
+        expect(result.database_integrity).toBe("ok");
+        inspections.push(result.new_evidence_chain.tenants[tenant]);
+      }
+      expect(inspections[0]).toMatchObject({valid:true});
+      expect(inspections[1]).toEqual(inspections[0]);
+      const migrated=initDatabase(filename);
+      try {
+        expect(migrated.prepare("SELECT seal_signature_hex FROM lattice_snapshots WHERE snapshot_id=?").get(snapshot.snapshot_id)).toEqual({seal_signature_hex:snapshot.seal_signature_hex});
+        const row=migrated.prepare("SELECT canonical_json FROM evidence_records WHERE tenant_id=? AND record_type='legacy_snapshot'").get(tenant);
+        expect(JSON.parse(String(row?.canonical_json))).toMatchObject({seal_signature_hex:snapshot.seal_signature_hex,historical_signature_verified_at_migration:true});
+        expect(migrated.prepare("SELECT COUNT(*) AS count FROM evidence_records WHERE tenant_id=? AND record_type='legacy_snapshot'").get(tenant)).toEqual({count:1});
+        expect(migrated.prepare("SELECT COUNT(*) AS count FROM evidence_records WHERE tenant_id=? AND record_type='legacy_graph_node'").get(tenant)).toEqual({count:snapshot.node_count});
+      } finally { migrated.close(); }
+    } finally {
+      fs.rmSync(directory,{recursive:true,force:true});
+    }
+  });
+
   it("preserves unmeasured finding scores through the columnar codec", () => {
     const node: LatticeNode = {
       id: "FND-unmeasured",

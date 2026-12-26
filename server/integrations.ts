@@ -266,12 +266,10 @@ export async function dispatchWebhooks(
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       attempts = attempt;
       try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4000);
         const resp = await fetch(h.url, {
           method: "POST",
           redirect: "error",
-          signal: controller.signal,
+          signal: AbortSignal.timeout(4000),
           headers: {
             "Content-Type": "application/json",
             "X-Warden-Event": eventType,
@@ -280,8 +278,9 @@ export async function dispatchWebhooks(
           },
           body: bodyJson,
         });
-        clearTimeout(timer);
         httpStatus = resp.status;
+        // Delivery depends on the HTTP status. Discard the unneeded response body.
+        if (resp.body) await resp.body.cancel().catch(() => undefined);
         if (resp.ok) {
           status = "delivered";
           lastError = null;

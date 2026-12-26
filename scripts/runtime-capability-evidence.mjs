@@ -46,6 +46,13 @@ const checks = {
   'CAP-SBOM-OSV': ['src/tests/redteam_osv_and_security.test.ts', [
     'verifies persistent OSV client freshness states, multi-ecosystem range logic, Postgres/SQLite stores, and deterministic signed BOMs',
   ]],
+  'CAP-REDTEAM-GATE': ['src/tests/provider_policy.test.ts', [
+    'fails closed for unreviewed hosts, aliases and malformed permission files',
+    'enforces policy and revocation on actual loopback HTTP requests, including the legacy gateway',
+  ]],
+  'CAP-REDTEAM-CONTROLS': ['src/tests/redteam_v2.test.ts', [
+    'enforces max_requests budget cap and emergency kill switch',
+  ]],
   'CAP-POLICY-EVAL': ['src/tests/verdict_triage_policy.test.ts', [
     'validates YAML v2, applies project overrides, and honors active vs expired exceptions',
   ]],
@@ -91,6 +98,9 @@ const checks = {
     'retains signed repository inventory independently of the original artifact and isolates tenants',
     'rejects evidence updates and detects a byte-level record mutation',
   ]],
+  'CAP-EVIDENCE-MIGRATE': ['src/tests/graph_audit.test.ts', [
+    'migrates a signed legacy snapshot twice without changing the original signature or duplicating evidence',
+  ]],
   'CAP-DB-SQLITE': ['src/tests/postgres_and_sqlite_queue.test.ts', [
     'passes full enterprise queue, worker, lease-reclaim, DLQ & backup/restore suite on SQLite',
   ]],
@@ -99,6 +109,12 @@ const checks = {
   ]],
   'CAP-API-CONTRACT': ['src/tests/failure_modes_and_contracts.test.ts', [
     'Part 3.1: every UI client route in src/api/client.ts matches live /api/openapi.json',
+  ]],
+  'CAP-API-INPUT': ['src/tests/failure_modes_and_contracts.test.ts', [
+    'rejects malformed JSON and invalid detector inputs through the authenticated HTTP API',
+  ]],
+  'CAP-WEBHOOK': ['src/tests/failure_modes_and_contracts.test.ts', [
+    'delivers signed webhooks and records HTTP retry and failure against a local receiver',
   ]],
   'CAP-TARGET-REGISTRY': ['src/tests/target_kit.test.ts', [
     'projects credential presence without exposing keys, checking quotas or granting permission',

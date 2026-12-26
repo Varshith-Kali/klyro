@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createWardenApp } from "../../server/app.ts";
 import { initDatabase } from "../../server/db.ts";
 import {createScopedApiKey} from "../../server/security.ts";
+import {dispatchWebhooks,registerWebhook,verifyWebhookSignature} from "../../server/integrations.ts";
 import { findSuggestedFreePort, runWardenDoctor } from "../../server/doctor.ts";
 import { fingerprintBuffer } from "../../server/scanner.ts";
 import {
@@ -37,10 +38,12 @@ describe("Failure-Mode Guards, Live Preflight Doctor, Contracts & WCAG AA Contra
   let baseUrl = "";
   let closeApp: () => Promise<void>;
   let readCredential="";
+  let writeCredential="";
 
   beforeAll(async () => {
     const instance = createWardenApp({ dbPath: ":memory:", rootDir: process.cwd() });
     readCredential=createScopedApiKey(instance.db,{tenant_id:"contract-check",name:"contract-check",role:"viewer",scopes:["read:scans"],created_by:"test"}).api_key_plaintext;
+    writeCredential=createScopedApiKey(instance.db,{tenant_id:"contract-check",name:"contract-writer",role:"analyst",scopes:["write:scans"],created_by:"test"}).api_key_plaintext;
     closeApp = instance.close;
     server = http.createServer(instance.app);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -187,6 +190,41 @@ describe("Failure-Mode Guards, Live Preflight Doctor, Contracts & WCAG AA Contra
     expect(Array.isArray(docJson.checks)).toBe(true);
     expect(docJson.checks.length).toBeGreaterThanOrEqual(8);
     expect(typeof docJson.host.os).toBe("string");
+  });
+
+  it("rejects malformed JSON and invalid detector inputs through the authenticated HTTP API", async () => {
+    const url = `${baseUrl}/api/redteam/detect-input`;
+    const headers = {"Content-Type":"application/json","x-api-key":writeCredential};
+    for (const body of ["{",JSON.stringify({text:"hello"}),JSON.stringify({text:"😀".repeat(121),consent_remote_processing:true}),JSON.stringify({text:"hello",segmented:"true",consent_remote_processing:true})]) {
+      expect((await fetch(url,{method:"POST",headers,body})).status).toBe(400);
+    }
+  });
+
+  it("delivers signed webhooks and records HTTP retry and failure against a local receiver", async () => {
+    const db=initDatabase(":memory:");
+    const received: Array<{valid:boolean}> = [];
+    const key="local webhook receiver test";
+    const receiver=http.createServer(async (request,response)=>{
+      const chunks=[];
+      for await(const chunk of request) chunks.push(Buffer.from(chunk));
+      const signature=request.headers["x-warden-signature-256"];
+      const timestamp=request.headers["x-warden-timestamp"];
+      received.push({valid:typeof signature==="string"&&typeof timestamp==="string"&&verifyWebhookSignature(key,Buffer.concat(chunks).toString("utf8"),timestamp,signature)});
+      response.writeHead(request.url==="/retry"&&received.length===2?204:503).end();
+    });
+    await new Promise<void>(resolve=>receiver.listen(0,"127.0.0.1",resolve));
+    try {
+      const local=`http://127.0.0.1:${(receiver.address() as net.AddressInfo).port}`;
+      registerWebhook(db,{tenant_id:"delivery",url:`${local}/retry`,events:["scan.completed"],secret:key});
+      registerWebhook(db,{tenant_id:"failure",url:`${local}/failure`,events:["scan.completed"],secret:key});
+      expect(await dispatchWebhooks(db,"delivery","scan.completed",{},["127.0.0.1"])).toMatchObject([{status:"delivered",http_status:204,attempts:2}]);
+      expect(await dispatchWebhooks(db,"failure","scan.completed",{},["127.0.0.1"])).toMatchObject([{status:"failed",http_status:503,attempts:2}]);
+      expect(received).toEqual(Array.from({length:4},()=>({valid:true})));
+      expect(db.prepare("SELECT count(*) AS count FROM webhook_deliveries").get()).toMatchObject({count:2});
+    } finally {
+      await new Promise<void>(resolve=>receiver.close(()=>resolve()));
+      db.close();
+    }
   });
 
   it("Part 4: Maroon & Gold light and dark palette pairs satisfy WCAG 2.1 AA contrast ratios", () => {
