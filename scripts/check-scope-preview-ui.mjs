@@ -97,10 +97,10 @@ try {
       overflow:document.documentElement.scrollWidth>innerWidth,
       violations:(await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(row=>({id:row.id,nodes:row.nodes.map(node=>({target:node.target,summary:node.failureSummary}))})),
     }));
-    report.tasks.push({task:'populated_scan_sbom_and_export',theme,layout});
     assert.equal(layout.dark,theme==='dark');
     assert.equal(layout.overflow,false);
     assert.deepEqual(layout.violations,[]);
+    report.tasks.push({task:'populated_scan_sbom_and_export',status:'PASS',theme,layout});
     await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Scan Results',exact:true}).click();
     await page.getByRole('region',{name:'Repository scan inventory table',exact:true}).getByRole('button').first().click();
     await page.getByRole('tab',{name:'Summary',exact:true}).waitFor();

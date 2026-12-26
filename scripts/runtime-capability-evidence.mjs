@@ -227,7 +227,7 @@ function exerciseBrowserAndDoctor(root, directory, record) {
     });
   }
 
-  const browser = run('scripts/test-instance.mjs', ['--suite=none', '--ui-audit', '--ui-scope-preview', '--ui-saved-scans',
+  const browser = run('scripts/test-instance.mjs', ['--suite=none', `--credential-slot=q-${randomUUID().slice(0, 8)}`, '--ui-audit', '--ui-scope-preview', '--ui-saved-scans',
     '--hub-unified=google/bert_uncased_L-2_H-128_A-2@30b0a37ccaaa32f332884b96992754e246e48c5f'], 480_000);
   const summary = browser.stdout?.match(/ SUMMARY=(\{[^\r\n]+\})/);
   if (browser.status !== 0 || !summary) return;
