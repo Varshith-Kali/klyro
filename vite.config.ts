@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'node:url';
-import {defineConfig} from 'vitest/config';
+import {configDefaults, defineConfig} from 'vitest/config';
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
@@ -51,6 +51,8 @@ export default defineConfig(() => {
       port: Number(process.env.PORT || 3000),
     },
     test: {
+      // Archived release previews under evidence contain their own copies of the test suite.
+      exclude: [...configDefaults.exclude, 'evidence/**'],
       // Integration tests exercise real HTTP, crypto, SQLite and filesystem
       // cleanup. Keep execution parallel but bounded for a 16 GB developer host.
       maxWorkers: 3,

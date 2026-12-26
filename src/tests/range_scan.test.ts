@@ -3,6 +3,7 @@ import { fingerprintBuffer, staticInspectBytes } from "../../server/scanner.ts";
 import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { inspectRemoteSafeTensorsHeader, readHttpRange, RangeReadError } from "../../server/range-scan.ts";
+import {inspectRemotePayload} from "../../server/remote-payload.ts";
 import { inspectByTaxonomy } from "../../server/taxonomy.ts";
 import { startVirtualRegistry, type VirtualRegistryHandle } from "../../tests/fixtures/virtual_registry.ts";
 
@@ -26,6 +27,28 @@ function virtualLargeSafeHeader(totalBytes: number) {
 }
 
 const loopback = { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true, maxBytes: 16 * 1024 * 1024 };
+
+it("retries a payload header timeout once without counting or processing the same bytes twice",async()=>{
+  const ranges:(string|undefined)[]=[];
+  const server=http.createServer((request,response)=>{
+    ranges.push(request.headers.range);
+    if(ranges.length===1)return;
+    response.writeHead(206,{"Content-Range":"bytes 0-3/4"}).end("test");
+  });
+  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+  try{
+    const address=server.address() as {port:number};
+    const budget={used:0,limit:4},chunks:string[]=[];
+    const result=await inspectRemotePayload(`http://127.0.0.1:${address.port}/model`,4,{...loopback,timeoutMs:100,byteBudget:budget},(bytes,offset)=>chunks.push(`${offset}:${bytes}`));
+    expect(ranges).toEqual(["bytes=0-3","bytes=0-3"]);
+    expect(chunks).toEqual(["0:test"]);
+    expect(result).toMatchObject({bytes_processed:4,range_requests:2});
+    expect(budget.used).toBe(4);
+  }finally{
+    server.closeAllConnections();
+    await new Promise<void>(resolve=>server.close(()=>resolve()));
+  }
+});
 
 describe("bounded remote SafeTensors header scan", () => {
   it("applies tensor shape and dtype integrity checks to local files", () => {

@@ -4,7 +4,7 @@ import http from "node:http";
 import https from "node:https";
 import { isLoopbackAddress, isPrivateOrInternalAddress } from "./ssrf.ts";
 
-export type RangeReadErrorCode = "INVALID_URL" | "HOST_NOT_ALLOWED" | "PRIVATE_ADDRESS" | "REDIRECT_BLOCKED" | "RANGE_UNSUPPORTED" | "CONTENT_RANGE_MISMATCH" | "RANGE_TOO_LARGE" | "RATE_LIMITED" | "NETWORK_ERROR";
+export type RangeReadErrorCode = "INVALID_URL" | "HOST_NOT_ALLOWED" | "PRIVATE_ADDRESS" | "REDIRECT_BLOCKED" | "RANGE_UNSUPPORTED" | "CONTENT_RANGE_MISMATCH" | "RANGE_TOO_LARGE" | "RATE_LIMITED" | "HEADER_TIMEOUT" | "NETWORK_ERROR";
 
 export class RangeReadError extends Error {
   constructor(readonly code: RangeReadErrorCode, message: string) {
@@ -106,6 +106,8 @@ export async function readHttpRange(
   const transport = url.protocol === "https:" ? https : http;
   return await new Promise((resolve, reject) => {
     let settled = false;
+    let headersReceived = false;
+    const headerTimeout = () => new RangeReadError("HEADER_TIMEOUT", "Registry response headers timed out");
     const finishError = (error: Error) => { if (!settled) { settled = true; reject(error); } };
     const req = transport.request(url, {
       method: "GET",
@@ -132,6 +134,7 @@ export async function readHttpRange(
         },
       } : {}),
     }, (res) => {
+      headersReceived = true;
       if (res.statusCode === 429) {
         const retryAfterSec = Number(res.headers["retry-after"] || 0);
         res.destroy();
@@ -194,9 +197,9 @@ export async function readHttpRange(
       res.on("error", (error) => finishError(new RangeReadError("NETWORK_ERROR", error.message)));
       res.on("aborted",()=>finishError(new RangeReadError("NETWORK_ERROR","Registry response ended before the requested byte range completed.")));
     });
-    req.on("timeout", () => { req.destroy(new Error("Range request timed out")); });
-    req.on("error", (error) => finishError(new RangeReadError("NETWORK_ERROR", error.message)));
-    const headersTimer=setTimeout(()=>req.destroy(new Error("Registry response headers timed out")),options.timeoutMs??10000);
+    req.on("timeout", () => { req.destroy(headersReceived ? new Error("Range request timed out") : headerTimeout()); });
+    req.on("error", (error) => finishError(error instanceof RangeReadError ? error : new RangeReadError("NETWORK_ERROR", error.message)));
+    const headersTimer=setTimeout(()=>req.destroy(headerTimeout()),options.timeoutMs??10000);
     req.once("response",()=>clearTimeout(headersTimer));
     req.once("close",()=>clearTimeout(headersTimer));
     const abort = () => req.destroy(new Error("Range request cancelled"));
