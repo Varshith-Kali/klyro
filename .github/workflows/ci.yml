@@ -29,7 +29,7 @@ jobs:
           git fetch --no-tags --depth=1 "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" "$GITHUB_REF"
           [[ "$(git rev-parse FETCH_HEAD)" == "$GITHUB_SHA" ]]
           git checkout --quiet --detach FETCH_HEAD
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24.24.0"
       - uses: oven-sh/setup-bun@v2
@@ -40,7 +40,7 @@ jobs:
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
       - &scanner_python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - &pinned_picklescan
@@ -88,7 +88,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - *checkout
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24.24.0"
       - uses: oven-sh/setup-bun@v2
@@ -97,7 +97,7 @@ jobs:
       - name: Install locked dependencies
         id: install
         run: bun install --frozen-lockfile
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Known npm advisory gate (all reported severities)
@@ -118,7 +118,7 @@ jobs:
           OSV_SCANNER_BIN="$PWD/.tools/osv-scanner-2.8.0/osv-scanner" bun run audit:osv
       - name: Retain audit reports, including failed and incomplete results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dependency-audits
           path: evidence/runs/*-dependency-audit/
@@ -141,7 +141,7 @@ jobs:
         if: failure() && steps.source.outcome == 'failure'
         run: |
           echo 'Infrastructure failure: source checkout failed. Accuracy and runtime qualification did not run.' >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24.24.0"
       - uses: oven-sh/setup-bun@v2
@@ -159,7 +159,7 @@ jobs:
         run: node scripts/check-capabilities.mjs --exercise
       - name: Retain failed accuracy qualification evidence
         if: '!cancelled() && steps.source.outcome == ''success'''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: independent-accuracy-qualification
           path: |
@@ -178,7 +178,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - *checkout
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24.24.0"
       - uses: oven-sh/setup-bun@v2
@@ -194,7 +194,7 @@ jobs:
         with:
           subject-path: evidence/runs/release/klyro-source.tar
           sbom-path: evidence/runs/release/product.cdx.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: product-source-sbom
