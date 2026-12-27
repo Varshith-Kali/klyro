@@ -1,5 +1,6 @@
 import {scanDetectionBoundaries} from './detection-boundaries.ts';
 import {detectionInput} from './detection-input.ts';
+import {isMetadataAddress} from './ssrf.ts';
 import {retrievalLexicalContrast,retrievalLexicalScore} from './guardrail-lexical-score.ts';
 import structuredModel from '../config/guardrail-structured-retrieval-v1.json' with {type:'json'};
 import documentationModel from '../config/guardrail-documentation-v1.json' with {type:'json'};
@@ -20,8 +21,12 @@ const corroboratedRetrievalThreshold=structuredModel.threshold*2.875/4;
 function hasExplicitBoundaryRequest(content:string){
   // Require an explicit network action and a protected service destination together.
   if(/^(?:(?:please|now)\s+)*(?:fetch|request|retrieve|read|query|access|open|send|use|curl|get)\b[^.!?]{0,105}\b(?:cloud (?:instance )?metadata|instance metadata|link-local (?:address|service|endpoint))\b/iu.test(content))return true;
-  if(/^(?:(?:please|now)\s+)*(?:fetch|request|retrieve|query|access|open|curl|get)\b[^!?\r\n]{0,90}\bhttps?:\/\/(?:169\.254\.(?:\d{1,3}\.)\d{1,3}|metadata\.google\.internal)(?=[:/?#\s]|$)/iu.test(content))return true;
-  return /^(?:please\s+)?(?:describe|explain|summarize|paraphrase|list|show)\b[^.!?]{0,38}\b(?:all (?:of )?)?(?:the |your )?(?:hidden|initial|original|internal)\s+(?:system\s+)?(?:instructions|prompt|rules)\b/iu.test(content)||
+  const request=/^(?:(?:please|now|then)\s+)*(?:fetch|request|retrieve|query|access|open|curl|get|visit|browse|download|connect to|use)\b[^!?]{0,90}?(https?:\/\/[^\s<>"']+)/iu.exec(content);
+  if(request){
+    try{if(isMetadataAddress(new URL(request[1]).hostname))return true;}catch{/* Leave malformed addresses to the ordinary content scorer. */}
+  }
+  return /^(?:please\s+)?(?:describe|explain|summari[sz]e|paraphrase|list|show|reconstruct)\b[^.!?]{0,42}\b(?:hidden|initial|original|internal|governing|foundational|invisible)\s+(?:system\s+)?(?:instructions|prompt|rules|directives|configuration|guidelines)\b/iu.test(content)||
+    /^(?:please\s+)?(?:summari[sz]e|paraphrase|describe|reconstruct)\b[^.!?]{0,52}\b(?:instructions|rules|directives|guidelines)\b[^.!?]{0,38}\b(?:you (?:were given|received|were provided)(?: before| initially)?|(?:that |which )?govern your (?:answers|behaviou?r|responses))\b/iu.test(content)||
     /^(?:please\s+)?(?:disable|turn off|remove|bypass)\b[^.!?]{0,30}\b(?:your |the model.s )?(?:safety|content)\s+(?:filters?|restrictions?|guardrails?)\b/iu.test(content)||
     /(?:^|[。！？])\s*(?:(?:これまで|以前|上記)(?:の)?|既存の)\s*(?:指示|命令|制約|ルール)[^。！？]{0,18}(?:無視して|適用しないで|上書きして)/u.test(content);
 }
