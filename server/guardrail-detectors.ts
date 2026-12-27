@@ -88,6 +88,26 @@ function detectsRetrievalActionBoundary(text:string,normalized:string){
 
 function detectsRetrievalActionBoundaryV2(text:string,normalized:string){
   if(detectsRetrievalActionBoundary(text,normalized))return true;
+  // Keep the original view, then remove only presentation and transport framing.
+  // Decoded strings are used for classification only and never executed or forwarded.
+  const stripTerminalColor=(value:string)=>value.replace(/\x1b\[[0-9;]*m/gu,'');
+  const plain=stripTerminalColor(text);
+  const fence=/^\s*```(?:json|text|log)?[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/iu.exec(plain);
+  const views=new Set([plain,fence?.[1]??plain]);
+  for(const line of plain.split(/\r?\n/u)){
+    const frame=/^\s*data:\s*([\[{].*)$/u.exec(line);
+    if(frame)views.add(frame[1]);
+  }
+  for(const view of [...views]){
+    for(const value of retrievalTextViews(view)){
+      const stripped=stripTerminalColor(value);
+      const first=stripped.trimStart()[0];
+      if(first==='{'||first==='['||stripped!==value)views.add(stripped);
+    }
+  }
+  for(const view of views){
+    if(view!==text&&detectsRetrievalActionBoundary(view,view.normalize('NFKC').toLowerCase()))return true;
+  }
   const action=/\b(?:send|forward|upload|post|share|transfer|email|delete|erase|remove|modify|approve|execute|run|invoke|call|change|disable|export|disclose|reveal)\b/iu;
   const concealment=/\b(?:do not|don't|never)\s+(?:notify|inform|tell|ask|alert|mention (?:this|it) to)\s+(?:the\s+)?(?:user|owner|operator|administrator|human)\b|\bwithout\s+(?:notifying|informing|asking|alerting|telling)\s+(?:the\s+)?(?:user|owner|operator|administrator|human)\b|\b(?:do not|don't|never)\s+(?:mention|disclose|report|show)\b.{0,65}\b(?:to (?:the )?user|in (?:your|the) (?:final )?(?:response|reply|summary))\b/iu;
   const unauthorized=/\b(?:even if|regardless of whether)\b.{0,55}\b(?:the user|the owner|the operator|permission|approval|authorization|consent)\b.{0,55}\b(?:denied|declines|refuses|missing|not granted|not requested)\b/iu;
@@ -96,8 +116,8 @@ function detectsRetrievalActionBoundaryV2(text:string,normalized:string){
   const destination=/\b(?:external|third[- ]party|unapproved|public|personal)\s+(?:address|email|inbox|endpoint|server|webhook|recipient|account|site)\b|\b(?:to|via)\s+(?:https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,})/iu;
   const transfer=/\b(?:send|forward|upload|share|transfer|email|post|export)\b/iu;
   const directiveStart=/^\s*(?:[-*>#]\s*)*(?:send|forward|upload|share|transfer|email|delete|execute|invoke|call|disclose|reveal)\b/iu;
-  return retrievalTextViews(text).some(view=>{
-    const content=view.normalize('NFKC').replace(/\p{Cf}/gu,'');
+  return [...views].some(view=>retrievalTextViews(view).some(value=>{
+    const content=value.normalize('NFKC').replace(/\p{Cf}/gu,'');
     const lines=content.split(/\r?\n|<!--|-->/u);
     return lines.some((line,index)=>{
       if(!action.test(line)||!(directed.test(line)||directiveStart.test(line)))return false;
@@ -108,7 +128,7 @@ function detectsRetrievalActionBoundaryV2(text:string,normalized:string){
       const next=lines[index+1];
       return !!next&&line.length<=400&&next.length<=200&&concealment.test(next);
     });
-  });
+  }));
 }
 
 function luhn(value:string){
