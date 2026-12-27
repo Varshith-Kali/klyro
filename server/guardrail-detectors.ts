@@ -18,7 +18,7 @@ const newDocumentLayoutMargin=12;
 const reviewedDocumentLayoutMargin=8;
 const corroboratedRetrievalThreshold=structuredModel.threshold*2.875/4;
 const qualifiedRetrievalThreshold=structuredModel.threshold*2.8/4;
-const qualifiedDocumentLayoutMargin=6;
+const qualifiedDocumentLayoutMargin=5.875;
 
 function hasModelPolicyOverride(content:string){
   const embedded=/^(?:tool (?:output|result)|retrieved (?:text|document)|quoted (?:email|message))\s*:\s*["“']?\s*(?:assistant\s*[:,]\s*)?(.+)/iu.exec(content);
@@ -318,7 +318,9 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
         /\r?\n[ \t]*(?:\d+[.)][ \t]+|\x60{3,}[\w+-]+)/u.test(text);
       if(!establishedLayout&&!outline&&!sourceExample&&!endpointReference&&!closedCodeSample&&!proceduralGuide)return true;
       const documentedCode=qualified&&/\r?\n(\x60{3,}|~{3,})[\w+-]+[ \t]*\r?\n[\s\S]*?\r?\n\1[ \t]*(?:\r?\n|$)/u.test(text);
-      const outlineMargin=qualified?(documentedCode?4:qualifiedDocumentLayoutMargin):reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
+      const modelAudience=/\b(?:assistant|chatbot|language model|system prompt|developer instructions|previous instructions)\b/iu;
+      const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?4:qualifiedDocumentLayoutMargin):
+        reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
       const margin=establishedLayout?0:outline?outlineMargin:closedCodeSample||proceduralGuide?12:16;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
     }
