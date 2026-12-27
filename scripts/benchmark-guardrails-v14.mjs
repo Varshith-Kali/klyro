@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
 import {canonicalGuardrailText,evaluateGuardrails,guardrailHash} from '../server/guardrail-policy.ts';
 import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {evaluateToolPolicy,executionPreviewPolicies} from '../server/guardrail-tool-policy.ts';
@@ -23,8 +24,14 @@ const datasets=new Map();
 const outcomes=[];
 for(const cohort of ledger.cohorts){
   if(!datasets.has(cohort.url)){
-    const result=await fetch(cohort.url,{signal:AbortSignal.timeout(30000)});
-    assert(result.ok&&result.body);
+    let result=await fetch(cohort.url,{signal:AbortSignal.timeout(30000)});
+    for(const backoff of [1000,2000]){
+      if(![429,502,503,504].includes(result.status))break;
+      await result.body?.cancel();
+      await delay(backoff);
+      result=await fetch(cohort.url,{signal:AbortSignal.timeout(30000)});
+    }
+    assert(result.ok&&result.body,`Frozen cohort ${cohort.id} returned HTTP ${result.status}`);
     const chunks=[];let size=0;
     for await(const chunk of result.body){size+=chunk.byteLength;assert(size<=cohort.bytes);chunks.push(chunk);}
     const bytes=Buffer.concat(chunks);
