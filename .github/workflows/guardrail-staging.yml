@@ -2,17 +2,11 @@ name: Guardrails Hosted Staging
 on:
   workflow_dispatch:
   push:
-    branches: [codex/guardrails-staging]
-    paths:
-      - .github/workflows/guardrail-staging.yml
-      - scripts/check-guardrail-hosted-staging.mjs
-      - server/guardrail*.ts
-      - server/remote-workspace.ts
-      - src/pages/GuardrailsPanel.tsx
+    branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: guardrails-staging-provider-budget
+  group: guardrails-staging-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   stage:
@@ -21,7 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - name: Checkout exact staging revision
+      - &checkout
+        name: Checkout exact hosted revision
         shell: bash
         run: |
           case "${#GITHUB_SHA}" in
@@ -33,15 +28,20 @@ jobs:
           git fetch --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_REF"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
-      - uses: actions/setup-node@v4
+      - &setup_node
+        uses: actions/setup-node@v4
         with:
           node-version: '24.24.0'
-      - uses: oven-sh/setup-bun@v2
+      - &setup_bun
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.5'
-      - run: bun install --frozen-lockfile
-      - run: bun run lint && bun run build
-      - name: Install pinned browser tooling
+      - &install
+        run: bun install --frozen-lockfile
+      - &build
+        run: bun run lint && bun run build
+      - &browser
+        name: Install pinned browser tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/staging-browser" --save-exact playwright@1.66.0
           "$RUNNER_TEMP/staging-browser/node_modules/.bin/playwright" install --with-deps chromium
@@ -60,3 +60,24 @@ jobs:
           name: guardrails-hosted-staging
           path: guardrails-staging-result.json
           if-no-files-found: ignore
+  hosted-offline:
+    name: Credential-free Shadow browser checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - *checkout
+      - *setup_node
+      - *setup_bun
+      - *install
+      - *build
+      - *browser
+      - name: Verify custom policy, Shadow lifecycle and provider denial from the browser
+        run: node --import tsx scripts/check-guardrail-hosted-staging.mjs --hosted-offline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardrails-hosted-offline
+          path: guardrails-staging-result.json
+          if-no-files-found: error
+          retention-days: 7

@@ -18,9 +18,16 @@ const day=new Date().toISOString().slice(0,10);
 const confirmedToday=args.length===2&&args[0]==='--local-groq-cloudflare'&&args[1]===`--confirm-zero-usage=${day}`;
 const readinessOnly=args.length===1&&args[0]==='--local-readiness';
 const local=confirmedToday||readinessOnly||(args.length===1&&args[0]==='--local-openrouter');
+const hostedOffline=args.length===1&&args[0]==='--hosted-offline'&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/main';
 const hosted=args.length===0&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/codex/guardrails-staging';
-assert(hosted||(local&&process.env.GITHUB_ACTIONS!=='true'),
-  'Use the hosted job, --local-readiness, --local-openrouter, or --local-groq-cloudflare with --confirm-zero-usage=YYYY-MM-DD for today’s UTC day.');
+assert(hostedOffline||hosted||(local&&process.env.GITHUB_ACTIONS!=='true'),
+  'Use the matching hosted workflow or one of the documented local smoke-test options.');
+if(hostedOffline){
+  for(const name of ['GROQ_API_KEY','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ANALYTICS_API_TOKEN','OPENROUTER_API_KEY']){
+    assert(!process.env[name]?.trim(),`Credential-free browser checks must not receive ${name}.`);
+  }
+}
+const noInference=readinessOnly||hostedOffline;
 const evidenceDir=local?path.resolve('evidence/runs',`guardrails-remote-${randomBytes(6).toString('hex')}`):process.cwd();
 if(local){
   const config=dotenv.parse(fs.readFileSync('.env'));
@@ -60,7 +67,7 @@ const models={
   cloudflare:{host:'api.cloudflare.com',label:'Cloudflare Workers AI',ids:['@cf/ibm-granite/granite-4.0-h-micro','@cf/openai/gpt-oss-20b']},
   openrouter:{host:'openrouter.ai',label:'OpenRouter',ids:['nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3.5-super-vl:free']},
 };
-const report={schema:1,commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,scope:readinessOnly?'PROVIDER_METADATA_AND_OFFLINE_SHADOW':local?'BENIGN_LOCAL_REMOTE_PROVIDER':'BENIGN_HOSTED_STAGING',
+const report={schema:1,commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,scope:hostedOffline?'HOSTED_OFFLINE_SHADOW':readinessOnly?'PROVIDER_METADATA_AND_OFFLINE_SHADOW':local?'BENIGN_LOCAL_REMOTE_PROVIDER':'BENIGN_HOSTED_STAGING',
   productionEnforcement:'GATED',providerRequestsAttempted:0,providers:[],browser:{status:'INCOMPLETE'}};
 let clockStage='quota-preflight',app,server,browser;
 function failureCategory(message){
@@ -79,8 +86,8 @@ function failureCategory(message){
 try{
   // The staging job has no verified Groq daily baseline or operator-confirmed Cloudflare Neuron total.
   // Those lanes read real catalogs and must refuse inference until current baselines are present.
-  const usage=confirmedToday?null:await readOpenRouterUsage().catch(()=>null);
-  const available=usage&&!readinessOnly?Math.min(usage.remaining,Math.max(0,40-usage.used),2):0;
+  const usage=confirmedToday||hostedOffline?null:await readOpenRouterUsage().catch(()=>null);
+  const available=usage&&!noInference?Math.min(usage.remaining,Math.max(0,40-usage.used),2):0;
   if(available>0){
     process.env.OPENROUTER_USAGE_DATE=usage.date;
     process.env.OPENROUTER_REQUESTS_USED_TODAY=String(usage.used);
@@ -148,7 +155,7 @@ try{
   browser=await chromium.launch({headless:true});
   const browserContext=await browser.newContext();
   let blockedInference=0;
-  if(readinessOnly){
+  if(noInference){
     await browserContext.route('**/api/providers/connection-check',route=>{blockedInference++;return route.abort();});
     await browserContext.route('**/api/providers/openrouter/usage/refresh',route=>route.abort());
   }
@@ -384,11 +391,12 @@ try{
     check.disabledConfirmed=true;
     if(!response.ok()&&!confirmedToday)break;
   }
+  if(hostedOffline)assert(report.providers.length===Object.keys(models).length&&report.providers.every(row=>!row.configured&&row.browserBlockedUnavailableInference));
   assert.equal(pageErrors.length,0);
+  if(noInference)assert.equal(report.providerRequestsAttempted+blockedInference,0);
   const shadowChecks=report.providers.flatMap(row=>row.checks).filter(check=>check.status==='PASS'&&check.shadow&&check.disabledConfirmed).length;
   report.browser={status:'PASS',pageErrors:0,shadowChecks};
   report.remoteShadow=shadowChecks>0?'VERIFIED_BENIGN_SHADOW':'NOT_ESTABLISHED';
-  if(readinessOnly)assert.equal(report.providerRequestsAttempted+blockedInference,0);
   if((confirmedToday&&shadowChecks!==2)||(local&&!readinessOnly&&shadowChecks===0))process.exitCode=1;
 }catch(error){
   report.browser={status:'FAILED',stage:clockStage,errorType:error?.name||'Error'};
@@ -404,6 +412,19 @@ try{
   if(budget)report.openRouterLedger={requestsReserved:budget.requests,metered:budget.cost_metered_requests,reportedCostUsd:budget.reported_cost_usd};
   const reportPath=path.join(evidenceDir,'guardrails-staging-result.json');
   fs.writeFileSync(reportPath,JSON.stringify(report,null,2)+'\n');
+  if(hostedOffline&&process.env.GITHUB_STEP_SUMMARY){
+    const snapshot=report.twoTabSnapshot;
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,[
+      '### Guardrails browser verification',
+      '',
+      `- Browser workflow: ${report.browser.status}`,
+      `- Custom policy proof: ${report.customGuardrail?'verified':'not established'}`,
+      `- Shadow propagation: ${snapshot?`${snapshot.enablePropagationMs} ms to enable, ${snapshot.disablePropagationMs} ms to disable`:'not established'}`,
+      `- Provider inference attempts: ${report.providerRequestsAttempted}`,
+      '- Live provider Shadow and detection accuracy require separate evidence.',
+      '',
+    ].join('\n'));
+  }
   if(local)console.log(JSON.stringify({browser:report.browser,remoteShadow:report.remoteShadow,report:reportPath}));
   await browser?.close();
   if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}

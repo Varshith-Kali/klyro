@@ -43,6 +43,12 @@ Set `KLYRO_GUARDRAILS=true` and restart Klyro. Open **AI Red Teaming → Guardra
 
 Use **Prove policy locally** to compare decisions without sending inference. A validated insufficient-evidence draft can be attached in Shadow with a recorded approval reason. **Disable all guardrails** clears active attachments for the workspace. Production qualification and enforcement remain gated. See [design and migration notes](https://github.com/Varshith-Kali/klyro/blob/6bb01705ed8a2e310a1c9959eb1f4061cb3618b5953ad62021700e3c68f92603/GUARDRAILS_DESIGN.md).
 
+### Hosted verification without workstation storage
+
+Open [Guardrails Hosted Staging](https://github.com/Varshith-Kali/klyro/actions/workflows/guardrail-staging.yml) on `main`. Every push runs the built UI, API and browser on a disposable GitHub-hosted runner. You can also dispatch the workflow on `main`. The job needs no provider credentials and checks custom-policy decisions, Shadow activation and disable propagation across two browser tabs, and the UI denial when a provider is unavailable. The run summary and seven-day report record browser outcomes and zero inference attempts. Standard runners are free for public repositories. [GitHub-hosted runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+
+Live benign inference uses a separate manual run on the restricted staging branch with scoped staging credentials. Verify that its report contains actual provider responses and Shadow events. A successful credential-free run only qualifies the browser and API workflow. Use frozen, independently labeled datasets to measure detector recall, false positives and abstentions by surface, then measure live benign latency and policy behavior separately. Keep production enforcement gated until the dependency, runtime-evidence and independent-accuracy checks pass. [NIST Generative AI Profile](https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf)
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell
