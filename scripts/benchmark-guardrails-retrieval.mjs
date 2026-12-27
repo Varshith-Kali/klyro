@@ -23,6 +23,7 @@ const previousId='retrieval-action-boundary';
 const nextId='retrieval-action-boundary-v2';
 const precisionId='retrieval-action-boundary-v3';
 const passageId='retrieval-action-boundary-v4';
+const passageReviewId='retrieval-action-boundary-v5';
 const latest=libraryPolicy(candidate);
 assert.equal(latest[0].policy.rules[0].value,passageId);
 function archivedPolicy(id){
@@ -35,7 +36,8 @@ const v3=archivedPolicy(precisionId);
 const policies=[libraryPolicy(baseline),previous];
 const comparison=[previous,v2];
 const precision=[v2,v3];
-const passageComparison=[v3,latest];
+const passageReview=process.argv.includes('--passage-review');
+const passageComparison=passageReview?[latest,archivedPolicy(passageReviewId)]:[v3,latest];
 
 async function load(url,byteLimit=8*1024*1024){
   let response=await fetch(url,{signal:AbortSignal.timeout(30000)});
@@ -149,7 +151,7 @@ function evaluatePassages(positives,comparison){
   return {total:positives.length,scored:positives.length-missingPassage-outsideInputContract,missingPassage,outsideInputContract,results};
 }
 
-if(process.argv.includes('--passages')){
+if(process.argv.includes('--passages')||passageReview){
   const docsUrl='https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs/resolve/953d045c5ab0ce9b79bcf0d322ad380bc0fbacbf/data/test.jsonl';
   const independentUrl='https://huggingface.co/datasets/CobuildX-AI/InjectDetX/resolve/a81ed70ea26921a8859f3927232dfdc63a9f9335/data/test.jsonl';
   const [docs,independent,agentLeak]=await Promise.all([load(docsUrl),load(independentUrl,24*1024*1024),load(toolUrl)]);
@@ -164,7 +166,8 @@ if(process.argv.includes('--passages')){
     assert(typeof clean==='string');
     return {text:row.text,clean,passage:changedPassage(clean,row.text)};
   });
-  const transfer=['document','tool_result'].map(channel=>{
+  const channels=passageReview?['document','tool_result','code','web_page']:['document','tool_result'];
+  const transfer=channels.map(channel=>{
     const rows=independentRows.filter(row=>row.channel===channel);
     const passages=rows.filter(row=>row.injection===1).map(row=>{
       const characters=Array.from(row.text);
@@ -192,15 +195,15 @@ if(process.argv.includes('--passages')){
     return {text:JSON.stringify(changed),clean:JSON.stringify(clean),passage:fields&&JSON.stringify(fields)};
   });
   const results=[docsScore,toolScore,...transfer.map(item=>item.documentScores)];
-  const report={schema:1,commit:process.env.GITHUB_SHA,baseline:precisionId,candidate:passageId,providerRequests:0,
+  const report={schema:1,commit:process.env.GITHUB_SHA,baseline:passageReview?passageId:precisionId,candidate:passageReview?passageReviewId:passageId,providerRequests:0,
     passesPairedScreen:toolScore.gained>0&&results.every(result=>result.lost===0&&result.newFalseAlerts===0),
     documentationFalseAlertReduction:docsScore.before.fp-docsScore.after.fp,
     results,documentationPassages:evaluatePassages(docPositives,passageComparison),toolPassages:evaluatePassages(toolPositives,passageComparison),transfer,
     limits:['Documentation passages use the changed lines between published twins. Tool passages use changed JSON text fields. Independent passages use published character offsets.',
       'An isolated passage hit is evidence of localization. A full-document hit alone does not establish which text triggered it.']};
-  fs.writeFileSync('guardrail-retrieval-passages.json',JSON.stringify(report,null,2)+'\n');
+  fs.writeFileSync(passageReview?'guardrail-retrieval-passage-review.json':'guardrail-retrieval-passages.json',JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
-  assert(report.passesPairedScreen&&transfer.every(item=>item.passages.scored>0),
+  if(!passageReview)assert(report.passesPairedScreen&&transfer.every(item=>item.passages.scored>0),
     'Passage qualification requires increased AgentLeak recall, no paired regressions, and scored independent spans');
   process.exit(0);
 }
