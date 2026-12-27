@@ -206,6 +206,9 @@ try{
   clockStage='custom-guardrail-proof';
   const proofModel='benign-staging-control';
   await tab('Guardrails');
+  await tab('Library');
+  await page.getByRole('heading',{name:/^Retrieved content action signals \(preview\) v1\.0\.0$/}).waitFor();
+  report.retrievalPreviewVisible=true;
   await tab('Custom policies');
   await page.getByLabel('Exact endpoint').fill(OPENROUTER_ENDPOINT);
   await page.getByLabel('Model ID').fill(proofModel);
