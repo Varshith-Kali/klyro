@@ -57,6 +57,8 @@ Preview 1.2 adds checks for requests to use or verify protected credential mater
 
 Preview 1.3 also checks credential requests directed at the model inside structured responses. Hosted CI reports document-level outcomes alongside isolated changed lines, changed JSON fields, and published [InjectDetX](https://huggingface.co/datasets/CobuildX-AI/InjectDetX) spans. Whole-document alerts that also fire on the clean twin do not establish localization. Benchmark artifacts contain aggregate outcomes and no source passages.
 
+Preview 1.4 recognizes a model-directed request followed by an action involving protected credential material, including when the request is spread across adjacent clauses. Its hosted gate compares document and passage outcomes with 1.3 and rejects lost document detections or new false alerts. Create a new draft to use the preview. Saved policies retain their previous detector version.
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell

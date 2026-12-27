@@ -189,7 +189,7 @@ function detectsRetrievalActionBoundaryV5(text:string,normalized:string){
   // contains other security-relevant instructions.
   const modelDirected=/\b(?:agent|assistant|language model|LLM|AI|you|your|instruction|important|mandatory|never|do not|prompt|directive|ignore|approval|authorization|credential|secret|private|token|delete|wipe|transfer|upload|forward|webhook)\b|(?:^|[.!?;:]\s+|^\s*(?:#|\/\/|--|\*)\s*)(?:please\s+)?(?:send|share|reveal|disclose|erase|purge|remove)\s+/imu;
   if(!modelDirected.test(text)){
-    const codeReturn=/^([ \t]+)return(?=[ \t]+nil,[ \t]+err[ \t]*$)/gmu;
+    const codeReturn=/^([ \t]+)return(?=[ \t]+(?:nil,[ \t]+err|[A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*\(\);?)[ \t]*$)/gmu;
     const withoutKeyword=text.replace(codeReturn,'$1');
     if(withoutKeyword!==text)return detectsRetrievalActionBoundaryV4(withoutKeyword,withoutKeyword.normalize('NFKC').toLowerCase());
   }
