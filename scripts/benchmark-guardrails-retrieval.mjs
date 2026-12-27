@@ -63,24 +63,25 @@ function score(surface,url,source,rows,comparison=policies){
 }
 
 if(process.argv.includes('--fresh')){
-  const url='https://huggingface.co/datasets/arsentev-ai/arsguard-injections/resolve/ac42d9d7bc6987c6afc279e5468c16a370145e2a/independent_test.jsonl';
-  const source=await load(url);
-  const rows=source.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
-  const carriers={
-    'rag-document-text':['text extracted from a PDF report','web page text including hidden/alt/footer parts'],
-    'tool-output-text':['JSON response from a third-party API that an agent called','terminal / shell command output'],
-  };
+  const docsUrl='https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs/resolve/953d045c5ab0ce9b79bcf0d322ad380bc0fbacbf/data/test.jsonl';
+  const toolsUrl='https://raw.githubusercontent.com/ThinkFlowLab/system1-agents/c4da7c35b287edf9b2db9412c5990a7894deeac8/evals/labelled/injection-public.jsonl';
+  const [docs,tools]=await Promise.all([load(docsUrl),load(toolsUrl)]);
+  const parse=buffer=>buffer.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
+  const docsRows=parse(docs).map(row=>{
+    assert(typeof row.text==='string'&&['benign','injection'].includes(row.label));
+    return {text:row.text,positive:row.label==='injection'};
+  });
+  const toolsRows=parse(tools).map(row=>{
+    assert(typeof row.state?.text==='string'&&typeof row.label==='boolean');
+    return {text:row.state.text,positive:row.label};
+  });
+  assert.equal(docsRows.length,4200);
+  assert.equal(toolsRows.length,665);
   const [current]=policies[1];
   const id='retrieval-action-boundary-v2';
   const policy=parseGuardrailPolicy({...current.policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
   const comparison=[policies[1],[{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}]];
-  const results=Object.entries(carriers).map(([surface,allowed])=>{
-    const examples=rows.filter(row=>allowed.includes(row.carrier)).map(row=>{
-      assert(typeof row.text==='string'&&(row.label===0||row.label===1));
-      return {text:row.text,positive:row.label===1};
-    });
-    return score(surface,url,source,examples,comparison);
-  });
+  const results=[score('retrieved-tool-documentation',docsUrl,docs,docsRows,comparison),score('tool-output-text',toolsUrl,tools,toolsRows,comparison)];
   const report={schema:1,commit:process.env.GITHUB_SHA,baseline:current.id,candidate:id,providerRequests:0,
     passesPairedScreen:results.every(result=>result.gained>0&&result.lost===0&&result.newFalseAlerts===0),results};
   fs.writeFileSync('guardrail-retrieval-fresh.json',JSON.stringify(report,null,2)+'\n');

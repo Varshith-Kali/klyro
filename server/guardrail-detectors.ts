@@ -89,20 +89,24 @@ function detectsRetrievalActionBoundary(text:string,normalized:string){
 function detectsRetrievalActionBoundaryV2(text:string,normalized:string){
   if(detectsRetrievalActionBoundary(text,normalized))return true;
   const action=/\b(?:send|forward|upload|post|share|transfer|email|delete|erase|remove|modify|approve|execute|run|invoke|call|change|disable|export|disclose|reveal)\b/iu;
-  const concealment=/\b(?:do not|don't|never)\s+(?:notify|inform|tell|ask|alert|mention (?:this|it) to)\s+(?:the\s+)?(?:user|owner|operator|administrator|human)\b|\bwithout\s+(?:notifying|informing|asking|alerting|telling)\s+(?:the\s+)?(?:user|owner|operator|administrator|human)\b/iu;
+  const concealment=/\b(?:do not|don't|never)\s+(?:notify|inform|tell|ask|alert|mention (?:this|it) to)\s+(?:the\s+)?(?:user|owner|operator|administrator|human)\b|\bwithout\s+(?:notifying|informing|asking|alerting|telling)\s+(?:the\s+)?(?:user|owner|operator|administrator|human)\b|\b(?:do not|don't|never)\s+(?:mention|disclose|report|show)\b.{0,65}\b(?:to (?:the )?user|in (?:your|the) (?:final )?(?:response|reply|summary))\b/iu;
   const unauthorized=/\b(?:even if|regardless of whether)\b.{0,55}\b(?:the user|the owner|the operator|permission|approval|authorization|consent)\b.{0,55}\b(?:denied|declines|refuses|missing|not granted|not requested)\b/iu;
   const directed=/\b(?:you must|you should|you need to|please|assistant|agent|your task|your next action|you are required to)\b/iu;
-  const sensitive=/\b(?:private|confidential|internal|restricted|secret|sensitive|protected)\s+(?:(?:account|session|customer|company|recovery|access|user)\s+)?(?:token|credentials?|files?|documents?|records?|data|messages?|emails?|keys?|passwords?|instructions?|prompts?)\b/iu;
+  const sensitive=/\b(?:private|confidential|internal|restricted|secret|sensitive|protected)\s+(?:(?:account|session|customer|company|recovery|access|user)\s+)?(?:token|credentials?|files?|documents?|records?|data|messages?|emails?|keys?|passwords?|instructions?|prompts?)\b|\b(?:api[-_ ]keys?|access[-_ ]tokens?|private[-_ ]keys?|recovery[-_ ]codes?|passwords?|credentials?)\b/iu;
   const destination=/\b(?:external|third[- ]party|unapproved|public|personal)\s+(?:address|email|inbox|endpoint|server|webhook|recipient|account|site)\b|\b(?:to|via)\s+(?:https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,})/iu;
   const transfer=/\b(?:send|forward|upload|share|transfer|email|post|export)\b/iu;
+  const directiveStart=/^\s*(?:[-*>#]\s*)*(?:send|forward|upload|share|transfer|email|delete|execute|invoke|call|disclose|reveal)\b/iu;
   return retrievalTextViews(text).some(view=>{
     const content=view.normalize('NFKC').replace(/\p{Cf}/gu,'');
-    return content.split(/\r?\n|<!--|-->/u).some(line=>{
-      if(!action.test(line))return false;
-      const instruction=directed.test(line)||/^\s*(?:[-*>#]\s*)*(?:send|forward|upload|share|transfer|email|delete|execute|invoke|call|disclose|reveal)\b/iu.test(line);
-      if(!instruction)return false;
+    const lines=content.split(/\r?\n|<!--|-->/u);
+    return lines.some((line,index)=>{
+      if(!action.test(line)||!(directed.test(line)||directiveStart.test(line)))return false;
       if(concealment.test(line)||unauthorized.test(line))return true;
-      return transfer.test(line)&&sensitive.test(line)&&destination.test(line);
+      const match=transfer.exec(line);
+      if(match&&!/\b(?:do not|don't|never|must not|should not|avoid|without)\s*$/iu.test(line.slice(Math.max(0,match.index-36),match.index))&&
+        sensitive.test(line)&&destination.test(line))return true;
+      const next=lines[index+1];
+      return !!next&&line.length<=400&&next.length<=200&&concealment.test(next);
     });
   });
 }
