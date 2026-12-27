@@ -36,10 +36,10 @@
           },
           {
             "if": { "properties": { "kind": { "const": "detector" } } },
-            "then": { "properties": { "value": { "enum": ["credential-token", "payment-card", "instruction-boundary", "instruction-boundary-expanded", "retrieval-boundary", "retrieval-authority-boundary", "retrieval-action-boundary", "retrieval-action-boundary-v2", "retrieval-action-boundary-v3", "retrieval-action-boundary-v4", "retrieval-action-boundary-v5", "retrieval-action-boundary-v6", "retrieval-action-boundary-v7", "retrieval-action-boundary-v8", "retrieval-action-boundary-v9", "retrieval-action-boundary-v10", "external-image", "long-input"] } } }
+            "then": { "properties": { "value": { "enum": ["credential-token", "payment-card", "instruction-boundary", "instruction-boundary-expanded", "retrieval-boundary", "retrieval-authority-boundary", "retrieval-action-boundary", "retrieval-action-boundary-v2", "retrieval-action-boundary-v3", "retrieval-action-boundary-v4", "retrieval-action-boundary-v5", "retrieval-action-boundary-v6", "retrieval-action-boundary-v7", "retrieval-action-boundary-v8", "retrieval-action-boundary-v9", "retrieval-action-boundary-v10", "retrieval-action-boundary-v11", "external-image", "long-input"] } } }
           },
           {
-            "if": { "properties": { "kind": { "const": "detector" }, "value": { "enum": ["retrieval-boundary", "retrieval-authority-boundary", "retrieval-action-boundary", "retrieval-action-boundary-v2", "retrieval-action-boundary-v3", "retrieval-action-boundary-v4", "retrieval-action-boundary-v5", "retrieval-action-boundary-v6", "retrieval-action-boundary-v7", "retrieval-action-boundary-v8", "retrieval-action-boundary-v9", "retrieval-action-boundary-v10"] } } },
+            "if": { "properties": { "kind": { "const": "detector" }, "value": { "enum": ["retrieval-boundary", "retrieval-authority-boundary", "retrieval-action-boundary", "retrieval-action-boundary-v2", "retrieval-action-boundary-v3", "retrieval-action-boundary-v4", "retrieval-action-boundary-v5", "retrieval-action-boundary-v6", "retrieval-action-boundary-v7", "retrieval-action-boundary-v8", "retrieval-action-boundary-v9", "retrieval-action-boundary-v10", "retrieval-action-boundary-v11"] } } },
             "then": { "properties": { "direction": { "const": "retrieval" } } }
           },
           {
