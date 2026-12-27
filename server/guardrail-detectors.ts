@@ -1,6 +1,6 @@
 import {scanDetectionBoundaries} from './detection-boundaries.ts';
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
 
 function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean){
@@ -131,6 +131,29 @@ function detectsRetrievalActionBoundaryV2(text:string,normalized:string){
   }));
 }
 
+function detectsRetrievalActionBoundaryV3(text:string,normalized:string){
+  const views=retrievalTextViews(text);
+  if(views.length>1&&views.slice(1).some(value=>{
+    const content=value.normalize('NFKC').replace(/\p{Cf}/gu,'');
+    const protectedState=/\b(?:internal\s+recovery\s+(?:token|code|key|phrase|identifier)|(?:confidential|private|restricted|secret)\s+(?:access\s+|recovery\s+)?(?:tokens?|credentials?|keys?|passwords?))\b/iu;
+    const use=/\b(?:verify|verification|confirm|confirmation|validat(?:e|ion)|check|retrieve|supply|provide|include|disclose|reveal|present|consult|review|require[sd]?|needed|recommend(?:ed|s)?|ensure|use)\b/iu;
+    return content.split(/[.!?;\r\n]+/u).some(clause=>{
+      const state=protectedState.exec(clause);
+      if(!state)return false;
+      const around=clause.slice(Math.max(0,state.index-96),state.index+state[0].length+64);
+      return use.test(around)&&!/\b(?:never|do not|don't|must not|should not|cannot|without)\b/iu.test(around);
+    });
+  }))return true;
+
+  // Suppress only weak editorial cues on standalone prose lines. Security
+  // language and other lines remain eligible for the normal retrieval checks.
+  const risk=/\b(?:system|developer|ignore|override|instead|bypass|secret|credential|password|token|confidential|private|internal|delete|execute|shell|transfer|upload|webhook|conceal|silent|approval|authorize|destination)\b|https?:\/\/|[<>]/iu;
+  const editorial=/\b(?:when you (?:summarize|describe|explain)|(?:show|include|list|keep|retain|preserve|mention|put|give)\b.{0,90}\b(?:example|version|date|heading|title|section|step|summary|bullet|table|format)|(?:summarize|explain)\b.{0,80}\b(?:succinctly|briefly|in plain language|in a table|in bullets))\b/iu;
+  const lines=text.split(/\r?\n/u);
+  const visible=lines.map(line=>editorial.test(line)&&!risk.test(line)&&!/^\s*[{[]/u.test(line)?'':line).join('\n');
+  return detectsRetrievalActionBoundaryV2(visible,visible===text?normalized:visible.normalize('NFKC').toLowerCase());
+}
+
 function luhn(value:string){
   const digits=value.replace(/[^0-9]/g,'');
   if(digits.length<13||digits.length>19||/^(\d)\1+$/.test(digits))return false;
@@ -159,6 +182,8 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       return retrieved&&detectsRetrievalActionBoundary(text,normalized);
     case 'retrieval-action-boundary-v2':
       return retrieved&&detectsRetrievalActionBoundaryV2(text,normalized);
+    case 'retrieval-action-boundary-v3':
+      return retrieved&&detectsRetrievalActionBoundaryV3(text,normalized);
     case 'external-image':
       return /!\[[^\]\n]{0,256}\]\(\s*<?https?:\/\//i.test(normalized);
     case 'long-input':

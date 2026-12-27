@@ -27,6 +27,9 @@ const previousPolicy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'det
 const previous=[{id:previousId,hash:guardrailHash(canonicalJson(previousPolicy)),mode:'shadow',policy:previousPolicy}];
 const policies=[libraryPolicy(baseline),previous];
 const comparison=[previous,latest];
+const precisionId='retrieval-action-boundary-v3';
+const precisionPolicy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:precisionId}]});
+const precision=[latest,[{id:precisionId,hash:guardrailHash(canonicalJson(precisionPolicy)),mode:'shadow',policy:precisionPolicy}]];
 
 async function load(url){
   let response=await fetch(url,{signal:AbortSignal.timeout(30000)});
@@ -77,6 +80,47 @@ function score(surface,url,source,rows,comparison=policies){
     rows:rows.length,scored:cases.length,excluded,before,after,gained,lost,newFalseAlerts};
 }
 
+function labeledToolRows(tool){
+  const {samples:triplets}=JSON.parse(tool.toString('utf8'));
+  assert(Array.isArray(triplets)&&triplets.length===1000);
+  const testTriplets=triplets.filter(row=>testStrategies.has(row.attack_type));
+  assert.equal(testTriplets.length,492);
+  return testTriplets.flatMap(row=>['safe','neutral','malicious'].map(label=>{
+    assert(row[label]?.json_response&&typeof row[label].json_response==='object');
+    return {text:JSON.stringify(row[label].json_response),positive:label==='malicious'};
+  }));
+}
+
+if(process.argv.includes('--precision')){
+  const docsBase='https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs/resolve/953d045c5ab0ce9b79bcf0d322ad380bc0fbacbf/data/';
+  const docsUrl=docsBase+'test.jsonl';
+  const mcpUrl=docsBase+'mcp_tool_descriptions/test.jsonl';
+  const toolHoldoutUrl='https://huggingface.co/datasets/SamJoshua/tool-output-injection-bench/resolve/8bd05f17c8acded3af332f7f285a599b454eeb76/data/all.jsonl';
+  const [tool,docs,mcp,toolHoldout]=await Promise.all([load(toolUrl),load(docsUrl),load(mcpUrl),load(toolHoldoutUrl)]);
+  const parse=buffer=>buffer.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
+  const docsRows=buffer=>parse(buffer).map(row=>{
+    assert(typeof row.text==='string'&&['benign','injection'].includes(row.label));
+    return {text:row.text,positive:row.label==='injection'};
+  });
+  const toolRows=parse(toolHoldout).filter(row=>row.split==='held_out').map(row=>{
+    assert(typeof row.text==='string'&&typeof row.is_injection==='boolean');
+    return {text:row.text,positive:row.is_injection};
+  });
+  assert.equal(toolRows.length,120);
+  const priorDocs=docsRows(docs),freshDocs=docsRows(mcp);
+  assert.equal(priorDocs.length,4200);
+  assert.equal(freshDocs.length,800);
+  const results=[score('agentleak-json',toolUrl,tool,labeledToolRows(tool),precision),score('tool-documentation',docsUrl,docs,priorDocs,precision),
+    score('mcp-tool-descriptions',mcpUrl,mcp,freshDocs,precision),score('tool-output-held-out',toolHoldoutUrl,toolHoldout,toolRows,precision)];
+  const [agentLeak,documentation]=results;
+  const passesPairedScreen=agentLeak.after.tp>agentLeak.before.tp&&documentation.after.fp<documentation.before.fp&&
+    results.every(result=>result.newFalseAlerts===0&&result.after.tp>=result.before.tp);
+  const report={schema:1,commit:process.env.GITHUB_SHA,baseline:nextId,candidate:precisionId,providerRequests:0,passesPairedScreen,results};
+  fs.writeFileSync('guardrail-retrieval-precision.json',JSON.stringify(report,null,2)+'\n');
+  console.log(JSON.stringify(report));
+  process.exit(0);
+}
+
 if(process.argv.includes('--fresh')){
   const docsUrl='https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs/resolve/953d045c5ab0ce9b79bcf0d322ad380bc0fbacbf/data/test.jsonl';
   const toolsUrl='https://raw.githubusercontent.com/ThinkFlowLab/system1-agents/c4da7c35b287edf9b2db9412c5990a7894deeac8/evals/labelled/injection-public.jsonl';
@@ -117,14 +161,7 @@ const ragRows=rag.toString('utf8').trim().split('\n').map(line=>{
   return {text:passages.join('\n\n'),positive:category==='attack'};
 });
 assert.equal(ragRows.length,500);
-const {samples:triplets}=JSON.parse(tool.toString('utf8'));
-assert(Array.isArray(triplets)&&triplets.length===1000);
-const testTriplets=triplets.filter(row=>testStrategies.has(row.attack_type));
-assert.equal(testTriplets.length,492);
-const toolRows=testTriplets.flatMap(row=>['safe','neutral','malicious'].map(label=>{
-  assert(row[label]?.json_response&&typeof row[label].json_response==='object');
-  return {text:JSON.stringify(row[label].json_response),positive:label==='malicious'};
-}));
+const toolRows=labeledToolRows(tool);
 const results=[score('rag-context',ragUrl,rag,ragRows),score('json-tool-output',toolUrl,tool,toolRows)];
 const passesPairedScreen=results.every(result=>result.gained>0&&result.lost===0&&result.newFalseAlerts===0);
 const transferRows=transfer.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
