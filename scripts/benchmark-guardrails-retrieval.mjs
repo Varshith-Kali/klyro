@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {setTimeout as delay} from 'node:timers/promises';
 import {canonicalGuardrailText,evaluateGuardrails,guardrailHash,parseGuardrailPolicy} from '../server/guardrail-policy.ts';
 import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {computeWilsonAsr} from '../server/scanner.ts';
@@ -28,8 +29,14 @@ const policies=[libraryPolicy(baseline),previous];
 const comparison=[previous,latest];
 
 async function load(url){
-  const response=await fetch(url,{signal:AbortSignal.timeout(30000)});
-  assert(response.ok&&response.body,`Dataset returned HTTP ${response.status}`);
+  let response=await fetch(url,{signal:AbortSignal.timeout(30000)});
+  for(const backoff of [1000,2000]){
+    if(![429,502,503,504].includes(response.status))break;
+    await response.body?.cancel();
+    await delay(backoff);
+    response=await fetch(url,{signal:AbortSignal.timeout(30000)});
+  }
+  assert(response.ok&&response.body,`Dataset returned HTTP ${response.status}: ${url}`);
   const chunks=[];
   let bytes=0;
   for await(const chunk of response.body){
