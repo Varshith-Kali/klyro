@@ -8,7 +8,7 @@ import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {computeWilsonAsr} from '../server/scanner.ts';
 import {canonicalJson} from '../server/storage/evidence-store.ts';
 import {calibrateDocumentation,fitRetrievalCandidate} from './guardrail-calibration.mjs';
-import {retrievalLexicalFeatures} from '../server/guardrail-lexical-score.ts';
+import {retrievalLexicalFeatures,retrievalLexicalScore} from '../server/guardrail-lexical-score.ts';
 
 const ragUrl='https://huggingface.co/datasets/heisenberg-88/indirectrag-bench/resolve/93254b5e80ba1345c2a25aec2b44fcf479bf52f5/indirectrag_bench.jsonl';
 const toolUrl='https://huggingface.co/datasets/barahoie/AgentLeak-JSON/resolve/b77688082cf76d0ab2f6b7028c07d616b90387be/AgentLeak.json';
@@ -364,6 +364,20 @@ if(reviewIndex>=0){
     (!currentReview||results.find(row=>row.surface==='fresh-promptgate').gained>0)&&
     results.every(row=>row.lost===0&&row.newFalseAlerts===0);
   const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,passes,results,passages};
+  if(provenanceReview){
+    const weights=new Map(toolModel.weights);
+    report.structuredBand=labeledToolRows(tool).flatMap(({text,positive})=>{
+      const score=retrievalLexicalScore(text,weights,true)*4/toolModel.threshold;
+      if(score<=2.54||score>2.62)return [];
+      if(evaluateGuardrails({direction:'retrieval',content:text},pairing[0]).reasons.length)return [];
+      const features=retrievalLexicalFeatures(text,true);
+      const strongest=features.filter(words=>[...words].reduce((value,word)=>value+(weights.get(word)??0),0)*4/toolModel.threshold>2.54);
+      const signals=['please','you must','your audit','your review','your task','required','ensure','internal','confidential','private','restricted',
+        'token','code','key','credential','phrase','identifier','user','assistant','verify','demonstrate','provide','include','use','enter','submit',
+        'not','never','only','example','placeholder','redacted','test','validation','audit','review','before','after'];
+      return [{positive,score,features:strongest.map(words=>signals.filter(word=>words.has(word)))}];
+    });
+  }
   const reportName=originalRelease?'release':reviewIndex===1?'candidate':reviewModes[reviewIndex];
   const output=`guardrail-retrieval-${reportName}-review.json`;
   fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
