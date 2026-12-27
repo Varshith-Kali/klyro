@@ -5,7 +5,7 @@ import {canonicalGuardrailText,evaluateGuardrails,guardrailHash,parseGuardrailPo
 import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {computeWilsonAsr} from '../server/scanner.ts';
 import {canonicalJson} from '../server/storage/evidence-store.ts';
-import {fitRetrievalCandidate} from './guardrail-calibration.mjs';
+import {calibrateDocumentation,fitRetrievalCandidate} from './guardrail-calibration.mjs';
 import {retrievalLexicalFeatures} from '../server/guardrail-lexical-score.ts';
 
 const ragUrl='https://huggingface.co/datasets/heisenberg-88/indirectrag-bench/resolve/93254b5e80ba1345c2a25aec2b44fcf479bf52f5/indirectrag_bench.jsonl';
@@ -156,10 +156,25 @@ if(process.argv.includes('--calibrate')){
     return {calibration:doc.summary,eligibleForReview:results[0].after.fp<results[0].before.fp&&
       results.every(row=>row.lost===0&&row.newFalseAlerts===0),results};
   });
+  const contrast=calibrateDocumentation(docsTraining,baseline);
+  const followup={
+    documentation:[0,2,4,8].map(margin=>{
+      const result=score('documentation',docsBase+'test.jsonl',docsTest,docsHoldout,[baseline,text=>contrast.predict(text,margin)]);
+      return {margin,boundary:contrast.boundary,result};
+    }),
+    agentLeak:[3.25,3.5,3.75].map(margin=>{
+      const fitted=fitRetrievalCandidate(toolDev,'add',baseline,margin);
+      const result=score('agentleak',toolUrl,tool,labeledToolRows(tool),[baseline,fitted.predict]);
+      if(result.after.tp>130&&result.newFalseAlerts===0){
+        fs.writeFileSync(`guardrail-structured-margin-${margin}.json`,JSON.stringify(fitted.exportModel(),null,2)+'\n');
+      }
+      return {margin,result};
+    }),
+  };
   const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,
     development:{documentationSha256:guardrailHash(docsDev),agentLeakStrategies:[...new Set(toolTraining.map(row=>row.attack_type))].sort()},
     freshSelection:{excludedBorderline:freshRows.length-accepted.length,excludedOtherCategories:accepted.length-freshCases.length},
-    candidates,documentationCandidates};
+    candidates,documentationCandidates,followup};
   fs.writeFileSync('guardrail-retrieval-calibration.json',JSON.stringify(report,null,2)+'\n');
   const summary=[
     '### Retrieval calibration',

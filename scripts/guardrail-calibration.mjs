@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {retrievalLexicalFeatures,retrievalLexicalScore} from '../server/guardrail-lexical-score.ts';
 
-function model(training){
+function model(training,minimumRatio=5){
   const positive=new Map(),negative=new Map();
   for(const row of training){
     const counts=row.positive?positive:negative;
@@ -11,7 +11,7 @@ function model(training){
   const weights=new Map();
   for(const [word,count] of positive){
     const benign=negative.get(word)??0;
-    if(count>=4&&count>=5*(benign+1))weights.set(word,Math.log((count+1)/(benign+1)));
+    if(count>=4&&count>=minimumRatio*(benign+1))weights.set(word,Math.log((count+1)/(benign+1)));
   }
   return {weights,score:text=>retrievalLexicalScore(text,weights)};
 }
@@ -55,4 +55,21 @@ export function fitRetrievalCandidate(rows,direction,baseline,margin=1){
       return direction==='add'?fitted.score(text)>threshold:fitted.score(text)>=threshold;
     },
   };
+}
+
+export function calibrateDocumentation(rows,baseline){
+  const training=[],calibration=[];
+  for(const row of rows){
+    const group=createHash('sha256').update(String(row.group)).digest()[0];
+    (group%4===0?calibration:training).push(row);
+  }
+  const positive=model(training,2);
+  const benign=model(training.map(row=>({...row,positive:!row.positive})),2);
+  const evidence=text=>benign.score(text)-positive.score(text);
+  const protectedRows=calibration.filter(row=>row.positive&&baseline(row.text));
+  assert(protectedRows.length>0);
+  const boundary=Math.max(0,...protectedRows.map(row=>evidence(row.text)));
+  return {boundary,predict(text,margin){
+    return baseline(text)&&evidence(text)<=boundary+margin;
+  }};
 }
