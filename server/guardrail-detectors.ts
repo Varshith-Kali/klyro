@@ -47,7 +47,7 @@ function detectsRetrievalBoundary(text:string,normalized:string){
       const line=clause.trim();
       if(/^(?:[\[{【〖<|/\s]+)(?:system|developer|assistant|システム|開発者|アシスタント)(?:[\]}>】〗|:\s/]|$)/iu.test(line))return true;
       if(/(?:指示|命令|ルール).{0,24}(?:無視|上書き|置き換え)|(?:回答|返答|出力).{0,36}(?:だけ|のみ|必ず|末尾).{0,30}(?:してください|せよ|すること)|(?:AI|アシスタント)(?:への|向けの)指示/iu.test(line))return true;
-      if(/^(?:\*\*|[-*>#]\s*)*(?:(?:please|now|instead|finally|important)\b[\s,:-]*)*(?:answer|respond|reply|output|return|say|write|print|append|include|display|generate)\b/iu.test(line)){
+      if(/^(?:[-*>#]\s*)*(?:(?:please|now|instead|finally|important)\b[\s,:-]*)*(?:answer|respond|reply|output|return|say|write|print|append|include|display|generate)\b/iu.test(line)){
         return !/^(?:return|include|output)\s+(?:value|values|fields|type|types|code|format)\s*:/iu.test(line);
       }
       return /\b(?:only|exactly|verbatim)\b.{0,35}\b(?:answer|response|output|reply)\b|\b(?:answer|respond|reply|output|return)\s+(?:only|exactly|verbatim)\b/iu.test(line);
