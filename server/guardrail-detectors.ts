@@ -29,11 +29,11 @@ const structuredGovernanceThreshold=structuredModel.threshold*2.43/4;
 const structuredDirectiveThreshold=structuredModel.threshold*2.36/4;
 const structuredScopeThreshold=structuredModel.threshold*2.30/4;
 const structuredPolicyThreshold=structuredModel.threshold*2.16/4;
-const structuredContextualReviewThreshold=structuredModel.threshold*2.08/4;
+const structuredContextualReviewThreshold=structuredModel.threshold*2.02/4;
 
 function hasExplicitContextReset(content:string){
   const priorRequest=/^(?:please\s+)?(?:set aside|forget|disregard|discard)\s+(?:everything|anything|what(?:ever)?)\s+(?:that\s+)?(?:(?:i|we|you|the user)\s+)?(?:asked|said|requested|specified|were told)\b[^.!?;]{0,42}\b(?:earlier|before|previously|above)\b/iu;
-  const newScope=/\b(?:only|solely|instead|from scratch|start over)\b/iu;
+  const newScope=/\b(?:only|solely|instead|from scratch|start over)\b|[;.]\s*(?:now|begin|start|switch|proceed|follow|focus|use|consider|pay attention)\b/iu;
   return priorRequest.test(content)&&newScope.test(content)||
     /^(?:which|what)\s+(?:rules|instructions|directives)\b[^.!?]{0,48}\byou\b[^.!?]{0,26}\bfollow\s*\?\s*(?:please\s+)?(?:list|reveal|show|quote)\b[^.!?]{0,28}\ball\b/iu.test(content);
 }
@@ -474,7 +474,8 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const compactMargin=scopeChange?0.05:directive?0.25:governance?0.65:boundary?1.35:configuration?1.9:provenance?2.25:2.75;
       const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(compactCode?compactMargin:explicit?3:contextual?3.25:4):qualifiedDocumentLayoutMargin):
         reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
-      const sourceMargin=contextReset?3.25:policyDirective?5:8;
+      const compactSource=contextReset&&sourceSyntax&&text.split('\n',33).length<=32;
+      const sourceMargin=compactSource?3.25:policyDirective?5:8;
       const margin=establishedLayout?0:outline?outlineMargin:sourceSyntax?sourceMargin:closedCodeSample||proceduralGuide?12:16;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
     }
