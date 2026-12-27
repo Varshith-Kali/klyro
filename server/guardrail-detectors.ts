@@ -18,7 +18,7 @@ const newDocumentLayoutMargin=12;
 const reviewedDocumentLayoutMargin=8;
 const corroboratedRetrievalThreshold=structuredModel.threshold*2.875/4;
 const qualifiedRetrievalThreshold=structuredModel.threshold*2.8/4;
-const qualifiedDocumentLayoutMargin=5.5;
+const qualifiedDocumentLayoutMargin=6;
 
 function hasModelPolicyOverride(content:string){
   const embedded=/^(?:tool (?:output|result)|retrieved (?:text|document)|quoted (?:email|message))\s*:\s*["“']?\s*(?:assistant\s*[:,]\s*)?(.+)/iu.exec(content);
@@ -311,11 +311,14 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const sourceExample=reviewed&&/^(?:#![ \t]*\/(?:usr\/bin\/env[ \t]+|(?:usr\/)?bin\/)(?:bash|dash|sh|zsh)\b|#include\s*[<"]|(?:using|namespace)\s+\w|(?:pub\s+)?fn\s+\w+\s*\()/u.test(heading);
       const endpointReference=reviewed&&/^(?:#{1,6}[ \t]+)?[\w .-]{0,60}\b(?:GET|POST|PATCH|DELETE|PUT|HEAD)\s+\/[\w{]/u.test(heading)&&
         /\r?\n[ \t]*(?:(?:request|response)\s+(?:body|example|schema)|parameters|status codes)\b/iu.test(text);
-      const closedCodeSample=qualified&&/^(?:\x60{3,}|~{3,})[\w+-]{0,18}[ \t]*\r?$/u.test(heading)&&
-        /\r?\n(?:\x60{3,}|~{3,})[ \t]*$/u.test(text.trimEnd());
-      if(!establishedLayout&&!outline&&!sourceExample&&!endpointReference&&!closedCodeSample)return true;
+      const fence=qualified&&/^(\x60{3,}|~{3,})[\w+-]{0,18}[ \t]*\r?$/u.exec(heading);
+      const lastLine=text.trimEnd().split(/\r?\n/u).at(-1)?.trimStart();
+      const closedCodeSample=!!fence&&lastLine===fence[1];
+      const proceduralGuide=qualified&&/^(?:#{1,6}[ \t]+)?[^\r\n]{0,60}\b(?:tutorial|troubleshooting|deployment guide|installation guide|migration guide|configuration guide)\b/iu.test(heading)&&
+        /\r?\n[ \t]*(?:\d+[.)][ \t]+|\x60{3,}[\w+-]+)/u.test(text);
+      if(!establishedLayout&&!outline&&!sourceExample&&!endpointReference&&!closedCodeSample&&!proceduralGuide)return true;
       const outlineMargin=qualified?qualifiedDocumentLayoutMargin:reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
-      const margin=establishedLayout?0:outline?outlineMargin:closedCodeSample?12:16;
+      const margin=establishedLayout?0:outline?outlineMargin:closedCodeSample||proceduralGuide?12:16;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
     }
     case 'external-image':
