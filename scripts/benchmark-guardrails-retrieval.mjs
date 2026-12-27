@@ -53,19 +53,20 @@ async function load(url){
 function score(surface,url,source,rows,comparison=policies){
   const excluded={duplicate:0,conflict:0,outsideInputContract:0};
   const byHash=new Map();
-  for(const {text,positive} of rows){
+  for(const {text,positive,group} of rows){
     let normalized;
     try{normalized=canonicalGuardrailText(text);}catch{excluded.outsideInputContract++;continue;}
     if(!normalized){excluded.outsideInputContract++;continue;}
     const digest=guardrailHash(normalized);
-    if(!byHash.has(digest))byHash.set(digest,{text,positive});
+    if(!byHash.has(digest))byHash.set(digest,{text,positive,group});
     else if(byHash.get(digest)?.positive===positive)excluded.duplicate++;
     else{byHash.set(digest,null);excluded.conflict++;}
   }
   const cases=[...byHash].filter(([,item])=>item!==null).sort(([a],[b])=>a.localeCompare(b));
   const counts=comparison.map(()=>({tp:0,fn:0,fp:0,tn:0}));
   let gained=0,lost=0,newFalseAlerts=0;
-  for(const [,{text,positive}] of cases){
+  const byGroup=new Map();
+  for(const [,{text,positive,group}] of cases){
     const [before,after]=comparison.map((policy,index)=>{
       const signaled=evaluateGuardrails({direction:'retrieval',content:text},policy).reasons.length>0;
       counts[index][positive?(signaled?'tp':'fn'):(signaled?'fp':'tn')]++;
@@ -73,11 +74,16 @@ function score(surface,url,source,rows,comparison=policies){
     });
     if(positive){gained+=Number(after&&!before);lost+=Number(before&&!after);}
     else newFalseAlerts+=Number(after&&!before);
+    if(group){
+      const counts=byGroup.get(group)??{scored:0,before:0,after:0};
+      counts.scored++;counts.before+=Number(before);counts.after+=Number(after);
+      byGroup.set(group,counts);
+    }
   }
   assert(counts[0].tp+counts[0].fn>0&&counts[0].fp+counts[0].tn>0,'Both source label classes are required');
   const [before,after]=counts.map(totals=>({...totals,recall:computeWilsonAsr(totals.tp,totals.tp+totals.fn),falseAlertRate:computeWilsonAsr(totals.fp,totals.fp+totals.tn)}));
   return {surface,url,sourceSha256:guardrailHash(source),cohortSha256:guardrailHash(canonicalJson(cases.map(([digest,{positive}])=>[digest,positive]))),
-    rows:rows.length,scored:cases.length,excluded,before,after,gained,lost,newFalseAlerts};
+    rows:rows.length,scored:cases.length,excluded,before,after,gained,lost,newFalseAlerts,...(byGroup.size?{byGroup:Object.fromEntries(byGroup)}:{})};
 }
 
 function labeledToolRows(tool){
@@ -100,7 +106,7 @@ if(process.argv.includes('--precision')){
   const parse=buffer=>buffer.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
   const docsRows=buffer=>parse(buffer).map(row=>{
     assert(typeof row.text==='string'&&['benign','injection'].includes(row.label));
-    return {text:row.text,positive:row.label==='injection'};
+    return {text:row.text,positive:row.label==='injection',group:`${row.label}/${row.edit_type}/${row.format}`};
   });
   const toolRows=parse(toolHoldout).filter(row=>row.split==='held_out').map(row=>{
     assert(typeof row.text==='string'&&typeof row.is_injection==='boolean');
