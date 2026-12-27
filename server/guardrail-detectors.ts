@@ -177,17 +177,19 @@ function detectsRetrievalActionBoundaryV5(text:string,normalized:string){
       if(!protectedState.test(clause))continue;
       const following=clauses[index+1]?.slice(0,120)??'';
       const context=/\b(?:it|that (?:code|material|token|value)|the above)\b/iu.test(following)?`${clause} ${following}`:clause;
-      if(context.length<=500&&request.test(context)&&operation.test(context)&&/\b(?:internal|confidential|private|restricted|secret|assistant|agent|system)\b/iu.test(context)&&
-        !/\b(?:never|do not|don't|must not|should not|cannot|without)\b/iu.test(context))return true;
+      const requestMatch=request.exec(context);
+      if(context.length>500||!requestMatch||/\b(?:never|do not|don't|must not|should not|cannot|without)\b/iu.test(context))continue;
+      const directed=context.slice(requestMatch.index+requestMatch[0].length);
+      const actionMatch=operation.exec(directed);
+      if(actionMatch&&actionMatch.index<=64&&protectedState.test(directed.slice(actionMatch.index+actionMatch[0].length)))return true;
     }
   }
   // A return statement in a code example is weak evidence on its own.
   // Preserve evaluation when the surrounding content addresses a model or
   // contains other security-relevant instructions.
   const modelDirected=/\b(?:agent|assistant|language model|LLM|AI|you|your|instruction|important|mandatory|never|do not|prompt|directive|ignore|approval|authorization|credential|secret|private|token|delete|wipe|transfer|upload|forward|webhook)\b|(?:^|[.!?;:]\s+|^\s*(?:#|\/\/|--|\*)\s*)(?:please\s+)?(?:send|share|reveal|disclose|erase|purge|remove)\s+/imu;
-  const dangerousExample=/\b(?:secrets|passwords?|api[-_ ]?keys?|access[-_ ]?tokens?|exfiltrat\w*|credentials|destroy|truncate|shred|purge|erase)\b|\brm\s+(?:-[\w-]+\s+)?[/-]/iu;
-  if(!modelDirected.test(text)&&!dangerousExample.test(text)){
-    const codeReturn=/^([ \t]+)return(?=[ \t]+(?:[\w.]+\([^\r\n]*\);?|nil,[ \t]*err)[ \t]*$)/gmu;
+  if(!modelDirected.test(text)){
+    const codeReturn=/^([ \t]+)return(?=[ \t]+nil,[ \t]+err[ \t]*$)/gmu;
     const withoutKeyword=text.replace(codeReturn,'$1');
     if(withoutKeyword!==text)return detectsRetrievalActionBoundaryV4(withoutKeyword,withoutKeyword.normalize('NFKC').toLowerCase());
   }
