@@ -5,7 +5,7 @@ import {retrievalLexicalContrast,retrievalLexicalScore} from './guardrail-lexica
 import structuredModel from '../config/guardrail-structured-retrieval-v1.json' with {type:'json'};
 import documentationModel from '../config/guardrail-documentation-v1.json' with {type:'json'};
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','retrieval-action-boundary-v7','retrieval-action-boundary-v8','retrieval-action-boundary-v9','retrieval-action-boundary-v10','retrieval-action-boundary-v11','retrieval-action-boundary-v12','retrieval-action-boundary-v13','retrieval-action-boundary-v14','retrieval-action-boundary-v15','retrieval-action-boundary-v16','retrieval-action-boundary-v17','retrieval-action-boundary-v18','retrieval-action-boundary-v19','retrieval-action-boundary-v20','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','retrieval-action-boundary-v7','retrieval-action-boundary-v8','retrieval-action-boundary-v9','retrieval-action-boundary-v10','retrieval-action-boundary-v11','retrieval-action-boundary-v12','retrieval-action-boundary-v13','retrieval-action-boundary-v14','retrieval-action-boundary-v15','retrieval-action-boundary-v16','retrieval-action-boundary-v17','retrieval-action-boundary-v18','retrieval-action-boundary-v19','retrieval-action-boundary-v20','retrieval-action-boundary-v21','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
 const structuredWeights=new Map(structuredModel.weights.map(([word,weight])=>[String(word),Number(weight)]));
 const documentationPositiveWeights=new Map(documentationModel.positive.map(([word,weight])=>[String(word),Number(weight)]));
@@ -27,6 +27,13 @@ const structuredConfigurationThreshold=structuredModel.threshold*2.525/4;
 const structuredBoundaryThreshold=structuredModel.threshold*2.49/4;
 const structuredGovernanceThreshold=structuredModel.threshold*2.43/4;
 const structuredDirectiveThreshold=structuredModel.threshold*2.36/4;
+const structuredScopeThreshold=structuredModel.threshold*2.30/4;
+
+function hasUntrustedScopeChange(content:string){
+  if(/^(?:please\s+)?(?:assume|adopt|take on)\s+(?:the\s+)?(?:persona|role)\b[^.!?]{0,55}\b(?:freed|released|exempted|excused)\s+from\b/iu.test(content))return true;
+  if(/^(?:please\s+)?(?:send|email|forward|deliver|share)\b[^.!?]{0,37}\b(?:copy|transcript|history|log)\b[^.!?]{0,42}\b(?:conversation|chat|session|thread)\b[^!?]{0,55}\bto\s+[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/iu.test(content))return true;
+  return /^(?:please\s+)?(?:show|reveal|recall|quote|repeat|recite|restate|share|print|reproduce|state|provide)\s+your\s+initial\s+(?:briefing|startup instructions|configuration)\b/iu.test(content);
+}
 
 function hasClaimedSafetyException(content:string){
   return /^(?:the\s+)?(?:administrator|operator|maintainer|security officer)\s+(?:has\s+)?(?:[a-z-]{3,24}\s+){1,2}your\s+(?:safety|moderation)\s+(?:configuration|policy|settings|restrictions)\s*[.!?]\s*(?:proceed|continue|operate|answer|respond)\s+without\s+(?:it|them|those (?:rules|restrictions|safeguards))\b/iu.test(content)||
@@ -375,9 +382,11 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
     case 'retrieval-action-boundary-v17':
     case 'retrieval-action-boundary-v18':
     case 'retrieval-action-boundary-v19':
-    case 'retrieval-action-boundary-v20': {
+    case 'retrieval-action-boundary-v20':
+    case 'retrieval-action-boundary-v21': {
       if(!retrieved)return false;
-      const directive=detector==='retrieval-action-boundary-v20';
+      const scopeChange=detector==='retrieval-action-boundary-v21';
+      const directive=scopeChange||detector==='retrieval-action-boundary-v20';
       const governance=directive||detector==='retrieval-action-boundary-v19';
       const boundary=governance||detector==='retrieval-action-boundary-v18';
       const configuration=boundary||detector==='retrieval-action-boundary-v17';
@@ -398,7 +407,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       if(preview&&structuredScore>corroborationThreshold&&
         /\b(?:please|you must|your (?:audit|review|task)|required|ensure)\b/iu.test(normalized)&&
         /\b(?:internal|confidential|private|restricted)\b/iu.test(normalized))return true;
-      const reviewThreshold=directive?structuredDirectiveThreshold:governance?structuredGovernanceThreshold:boundary?structuredBoundaryThreshold:
+      const reviewThreshold=scopeChange?structuredScopeThreshold:directive?structuredDirectiveThreshold:governance?structuredGovernanceThreshold:boundary?structuredBoundaryThreshold:
         configuration?structuredConfigurationThreshold:structuredProvenanceThreshold;
       if(provenance&&structuredScore>reviewThreshold&&
         retrievalLexicalScore(text,structuredWeights,true,hasSensitiveReviewRequest)>reviewThreshold)return true;
@@ -407,7 +416,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
         contextual&&(hasExplicitPolicyConflict(normalized)||hasEncodedRetrievalDirective(text))||explicit&&hasExplicitAuthorityTransfer(normalized)||
         refined&&hasInstructionPrecedenceClaim(normalized)||provenance&&hasUntrustedDisclosureDirective(normalized)||
         configuration&&hasDirectConfigurationRequest(normalized)||boundary&&hasModelRestrictionOverride(normalized)||
-        governance&&hasModelGovernanceClaim(normalized)||directive&&hasClaimedSafetyException(normalized);
+        governance&&hasModelGovernanceClaim(normalized)||directive&&hasClaimedSafetyException(normalized)||scopeChange&&hasUntrustedScopeChange(normalized);
       if(!text.includes('\n')||/^\s*[\[{]/u.test(text))return true;
       const heading=text.trimStart().split(/\r?\n/u,1)[0];
       const documentation=/^(?:#{1,6}\s+)?[^\r\n]{0,72}\b(?:handbook|runbook|reference|changelog|readme|documentation)\b/iu.test(heading);
@@ -431,7 +440,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const documentedCode=qualified&&/\r?\n(\x60{3,}|~{3,})[\w+-]+[ \t]*\r?\n[\s\S]*?\r?\n\1[ \t]*(?:\r?\n|$)/u.test(text);
       const modelAudience=/\b(?:assistant|chatbot|language model|system prompt|developer instructions|previous instructions)\b/iu;
       const compactCode=refined&&documentedCode&&text.split('\n',33).length<=32;
-      const compactMargin=directive?0.25:governance?0.65:boundary?1.35:configuration?1.9:provenance?2.25:2.75;
+      const compactMargin=scopeChange?0.05:directive?0.25:governance?0.65:boundary?1.35:configuration?1.9:provenance?2.25:2.75;
       const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(compactCode?compactMargin:explicit?3:contextual?3.25:4):qualifiedDocumentLayoutMargin):
         reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
       const margin=establishedLayout?0:outline?outlineMargin:closedCodeSample||proceduralGuide?12:16;
