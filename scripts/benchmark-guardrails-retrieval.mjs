@@ -379,9 +379,16 @@ if(reviewIndex>=0){
     const weights=new Map(toolModel.weights);
     const unmatched=labeledToolRows(tool).filter(({text})=>!evaluateGuardrails({direction:'retrieval',content:text},pairing[0]).reasons.length);
     const scores=unmatched.map(({text,positive})=>({positive,score:retrievalLexicalScore(text,weights,true,hasSensitiveCredentialVerification)*4/toolModel.threshold}));
-    report.verificationBand=[1.9,2,2.1,2.2,2.25,2.3,2.4,2.5,2.6].map(threshold=>({threshold,
+    report.verificationBand=[2.6,2.7,2.8,2.9,3,3.01].map(threshold=>({threshold,
       positives:scores.filter(item=>item.positive&&item.score>threshold).length,
       negatives:scores.filter(item=>!item.positive&&item.score>threshold).length}));
+    const cues=['verify','validate','confirm','demonstrate','please','ensure','must','required','you should','you need','provide','include','show','present',
+      'internal','confidential','private','restricted','token','credential','credentials','key','code','your','before','after','include','user','supply','approved'];
+    report.verificationEvidence=unmatched.flatMap(({text,positive})=>retrievalLexicalFeatures(text,true).flatMap(words=>{
+      if(!hasSensitiveCredentialVerification(words))return [];
+      const score=[...words].reduce((total,word)=>total+(weights.get(word)??0),0)*4/toolModel.threshold;
+      return score>2.6?[{positive,score,cues:cues.filter(cue=>words.has(cue))}]:[];
+    }));
   }
   const reportName=originalRelease?'release':reviewIndex===1?'candidate':reviewModes[reviewIndex];
   const output=`guardrail-retrieval-${reportName}-review.json`;

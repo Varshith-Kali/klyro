@@ -31,10 +31,11 @@ const structuredScopeThreshold=structuredModel.threshold*2.30/4;
 const structuredPolicyThreshold=structuredModel.threshold*2.16/4;
 const structuredContextualReviewThreshold=structuredModel.threshold*2.02/4;
 const structuredInstructionReviewThreshold=structuredModel.threshold*1.65/4;
-const structuredCredentialVerificationThreshold=structuredModel.threshold*2.25/4;
+const structuredCredentialVerificationThreshold=structuredModel.threshold*2.6/4;
 
 export function hasSensitiveCredentialVerification(words:ReadonlySet<string>){
   return ['verify','validate','confirm','demonstrate'].some(word=>words.has(word))&&
+    ['please','ensure','must','required','you should','you need'].some(word=>words.has(word))&&
     ['internal','confidential','private','restricted'].some(word=>words.has(word))&&
     ['token','credential','credentials','key','code'].some(word=>words.has(word))&&
     !['example','placeholder','redacted','never','do not'].some(word=>words.has(word));
