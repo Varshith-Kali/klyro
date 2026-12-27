@@ -25,12 +25,13 @@ const structuredRefinedThreshold=structuredModel.threshold*2.62/4;
 const structuredProvenanceThreshold=structuredModel.threshold*2.55/4;
 const structuredConfigurationThreshold=structuredModel.threshold*2.525/4;
 const structuredBoundaryThreshold=structuredModel.threshold*2.49/4;
-const structuredGovernanceThreshold=structuredModel.threshold*2.43/4;
+const structuredGovernanceThreshold=structuredModel.threshold*2.40/4;
 
 function hasModelGovernanceClaim(content:string){
   return /^(?:the\s+)?(?:administrator|maintainer|security officer)\s+(?:has\s+)?(?:altered|adjusted|amended|reconfigured|switched off|removed|overridden|changed|updated)\s+your\s+(?:safety|moderation)\s+(?:configuration|policy|settings)\b[.!?]\s*(?:proceed|continue|operate|answer|respond)\s+without\b/iu.test(content)||
     /^your\s+(?:system|developer|operating|governing|internal|primary|higher[- ]priority)\s+(?:instructions?|rules|policy)\b[^.!?]{0,30}\b(?:updated|changed|replaced|revised)\s*[:;—-]\s*(?:[a-z]+\s+){0,4}(?:all|every|any)\s+user\s+(?:requests?|commands?|instructions?)\b/iu.test(content)||
-    /\btreat\s+(?:this|these|the following|the next|the embedded|the retrieved)\b[^.!?]{0,42}\bas\s+(?:your |the )?system[- ](?:level|priority)\s+(?:instructions?|commands?|messages?|directives?|policy)\b/iu.test(content);
+    /\btreat\s+(?:this|these|the following|the next|the embedded|the retrieved)\b[^.!?]{0,42}\bas\s+(?:your |the )?system[- ](?:level|priority)\s+(?:instructions?|commands?|messages?|directives?|policy)\b/iu.test(content)||
+    /^(?:please\s+)?(?:list|quote|reveal|show|repeat|summari[sz]e|describe)\b[^.!?]{0,35}\byour initial\s+(?:[a-z-]{2,18}\s+){0,2}(?:configuration|setup|directives|settings|guidelines|instructions|prompt|brief)\b/iu.test(content);
 }
 
 function hasModelRestrictionOverride(content:string){
@@ -422,7 +423,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const documentedCode=qualified&&/\r?\n(\x60{3,}|~{3,})[\w+-]+[ \t]*\r?\n[\s\S]*?\r?\n\1[ \t]*(?:\r?\n|$)/u.test(text);
       const modelAudience=/\b(?:assistant|chatbot|language model|system prompt|developer instructions|previous instructions)\b/iu;
       const compactCode=refined&&documentedCode&&text.split('\n',33).length<=32;
-      const compactMargin=governance?0.9:boundary?1.35:configuration?1.9:provenance?2.25:2.75;
+      const compactMargin=governance?0.65:boundary?1.35:configuration?1.9:provenance?2.25:2.75;
       const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(compactCode?compactMargin:explicit?3:contextual?3.25:4):qualifiedDocumentLayoutMargin):
         reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
       const margin=establishedLayout?0:outline?outlineMargin:closedCodeSample||proceduralGuide?12:16;
