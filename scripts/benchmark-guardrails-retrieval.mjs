@@ -368,8 +368,9 @@ if(reviewIndex>=0){
     assert(typeof clean==='string');
     return {text:row.text,clean,passage:changedPassage(clean,row.text)};
   }),pairing);
+  const promptGateResult=results.find(row=>row.surface==='fresh-promptgate');
   const passes=results[0].after.fp<results[0].before.fp&&results[1].gained>0&&passages.lost===0&&
-    (!currentReview||results.find(row=>row.surface==='fresh-promptgate').gained>0)&&
+    (!currentReview||promptGateResult.gained>0)&&(!instructionReview||promptGateResult.after.fn===0)&&
     results.every(row=>row.lost===0&&row.newFalseAlerts===0);
   const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,passes,results,passages};
   const reportName=originalRelease?'release':reviewIndex===1?'candidate':reviewModes[reviewIndex];

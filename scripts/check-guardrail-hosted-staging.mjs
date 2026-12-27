@@ -207,7 +207,7 @@ try{
   const proofModel='benign-staging-control';
   await tab('Guardrails');
   await tab('Library');
-  await page.getByRole('heading',{name:/^Retrieved content action signals \(preview\) v1\.22\.0$/}).waitFor();
+  await page.getByRole('heading',{name:/^Retrieved content action signals \(preview\) v1\.23\.0$/}).waitFor();
   report.retrievalPreviewVisible=true;
   await tab('Custom policies');
   await page.getByLabel('Exact endpoint').fill(OPENROUTER_ENDPOINT);
