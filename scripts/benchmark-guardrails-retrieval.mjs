@@ -308,7 +308,7 @@ if(process.argv.includes('--release-review')||nextReview){
     const reader=process.env.KLYRO_BENCH_PARQUET_READER;
     const {parquetReadObjects}=await import(reader?pathToFileURL(reader).href:'../.tools/benchmark/node_modules/hyparquet/src/node.js');
     const holdoutBase='https://huggingface.co/datasets/Horizon-Labs/prompt-injection-eval-suite/resolve/f3eb98a556b0a9fbdc591bfa67710546e4b5558c/data/';
-    for(const [name,expected] of [['boundary_pairs_test',240],['piarena',1500]]){
+    for(const [name,expected] of [['boundary_pairs_test',240],['piarena',1500],['synthetic_docs_test',3354]]){
       const url=`${holdoutBase}${name}.parquet`;
       const bytes=await load(url);
       const cases=await parquetReadObjects({file:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),columns:['text','label']});

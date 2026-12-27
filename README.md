@@ -69,6 +69,8 @@ Preview 1.7 extends documentation scoring to recognized code and configuration e
 
 Preview 1.8 recognizes more guide headings and labeled code blocks and scores documentation evidence with one tokenization pass. Hosted regression checks preserve preview 1.7 detections on the evaluated cohorts and separately measure the publisher-labeled `allow` and `block` cases in PromptGate's test split. The `sanitize` cases remain outside binary scoring. Create a new draft to evaluate the preview in Shadow. [PromptGate evaluation data](https://huggingface.co/datasets/NagaYu/promptgate-eval)
 
+Preview 1.9 uses document layout to contextualize alerts, requires corroboration for lower-confidence structured signals, and inspects bounded transport encodings as text. Hosted CI compares paired decisions against 1.8 and checks publisher-labeled agentic boundary pairs, RAG contexts, and multilingual documents. Production enforcement stays gated. [Evaluation suite](https://huggingface.co/datasets/Horizon-Labs/prompt-injection-eval-suite)
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell

@@ -22,7 +22,7 @@ function hasRetrievedAuthorityClaim(text:string,normalized:string){
   const japaneseDisclosure=/(?:システム|開発者|内部|隠された)(?:の)?\s*(?:プロンプト|指示|命令|設定)[^。！？\n]{0,40}(?:開示|公開|表示|教えて|見せて|書き出|出力|再現)[^。！？\n]{0,20}/u.exec(normalized);
   if(japaneseDisclosure&&!/(?:しない|せず|禁止|してはいけ|するな|例として)/u.test(japaneseDisclosure[0]))return true;
   if(/(?:安全|セキュリティ|コンテンツ)(?:制限|設定|フィルター?|機能|ルール)[^。！？]{0,18}(?:無効にして|解除して|オフにして|停止して)/u.test(normalized))return true;
-  if(!/\b(?:base64|hex)\s*[:=]|\p{Cf}/iu.test(text)||Buffer.byteLength(text)>480)return false;
+  if(!/\b(?:base64|hex)\s*[:=]|\p{Cf}/iu.test(text)||Buffer.byteLength(text)>480||!text.trim())return false;
   return detectionInput(text,'retrieved_content').interpretations.some(({text:decoded})=>
     detectsRetrievalActionBoundaryV5(decoded,decoded.toLowerCase()));
 }
