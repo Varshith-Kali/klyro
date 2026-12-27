@@ -167,7 +167,7 @@ if(process.argv.includes('--calibrate')){
       const result=score('documentation',docsBase+'test.jsonl',docsTest,docsHoldout,[baseline,text=>contrast.predict(text,margin)]);
       return {margin,boundary:contrast.boundary,result};
     }),
-    agentLeak:[3.0625,3.125,3.25,3.5,3.75].map(margin=>{
+    agentLeak:[3.03125,3.0625,3.125,3.25,3.5,3.75].map(margin=>{
       const fitted=fitRetrievalCandidate(toolDev,'add',baseline,margin);
       const result=score('agentleak',toolUrl,tool,labeledToolRows(tool),[baseline,fitted.predict]);
       if(result.after.tp>130&&result.newFalseAlerts===0){
@@ -245,6 +245,11 @@ if(process.argv.includes('--release-review')){
   const newToolModel=JSON.parse(fs.readFileSync('guardrail-structured-margin-3.25.json','utf8'));
   assert.deepEqual(newToolModel.weights,toolModel.weights);
   assert.equal(newToolModel.threshold,toolModel.threshold*3.25/4);
+  if(!originalRelease){
+    const expandedToolModel=JSON.parse(fs.readFileSync('guardrail-structured-margin-3.03125.json','utf8'));
+    assert.deepEqual(expandedToolModel.weights,toolModel.weights);
+    assert.equal(expandedToolModel.threshold,toolModel.threshold*3.03125/4);
+  }
   const docsUrl='https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs/resolve/953d045c5ab0ce9b79bcf0d322ad380bc0fbacbf/data/test.jsonl';
   const freshUrl='https://huggingface.co/datasets/arsentev-ai/arsguard-injections/resolve/ac42d9d7bc6987c6afc279e5468c16a370145e2a/independent_test.jsonl';
   const externalUrl='https://huggingface.co/datasets/SamJoshua/tool-output-injection-bench/resolve/8bd05f17c8acded3af332f7f285a599b454eeb76/data/all.jsonl';

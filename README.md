@@ -65,6 +65,8 @@ Preview 1.5 adds a frozen lexical scorer for JSON text fields. CI reproduces its
 
 Preview 1.6 compares learned benign and injection evidence on documentation-shaped text and updates the learned threshold for structured responses. Hosted CI rebuilds the scores from pinned development data and compares against 1.5 on the original cohorts and independent labeled cases. The release check requires fewer documentation false alerts, greater AgentLeak recall, and zero paired regressions. Create a new draft to use this version in Shadow. Production enforcement stays gated.
 
+Preview 1.7 extends documentation scoring to recognized code and configuration examples and uses a verified threshold for structured responses. The hosted gate compares it with 1.6 on both original cohorts, isolated passages and separately labeled carrier and tool-output cohorts.
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell
