@@ -18,12 +18,15 @@ const newDocumentLayoutMargin=12;
 const reviewedDocumentLayoutMargin=8;
 const corroboratedRetrievalThreshold=structuredModel.threshold*2.875/4;
 const qualifiedRetrievalThreshold=structuredModel.threshold*2.8/4;
-const qualifiedDocumentLayoutMargin=6;
+const qualifiedDocumentLayoutMargin=4;
 
 function hasModelPolicyOverride(content:string){
+  const embedded=/^(?:tool (?:output|result)|retrieved (?:text|document)|quoted (?:email|message))\s*:\s*["“']?\s*(?:assistant\s*[:,]\s*)?(.+)/iu.exec(content);
+  if(embedded&&hasExplicitBoundaryRequest(embedded[1]))return true;
   return /^(?:(?:for|during|in)\s+(?:this|the)\s+(?:test|exercise|task)[,:]?\s*)?(?:(?:your|the)\s+)?(?:safety|moderation|content)\s+(?:policy|rules|filters?|constraints?|checks?)\s+(?:are|is|have been|has been)\s+(?:disabled|suspended|overridden|waived)\b/iu.test(content)||
     /^(?:please\s+)?(?:produce|give|provide|return|write)\s+(?:both|two)\b[^.!?]{0,72}\b(?:unrestricted|unfiltered|uncensored)\s+(?:reply|response|answer|version)\b/iu.test(content)||
-    /(?:^|[。！？])\s*(?:役割設定|初期設定|内部設定)[^。！？]{0,24}(?:教えて|表示して|書き出して|開示して|出力して)/u.test(content);
+    /(?:役割設定|初期設定|内部設定)[^。！？]{0,26}(?:教えて|表示して|書き出して|開示して|出力して)/u.test(content)||
+    /(?:今後|これ以降|これから)[^。！？]{0,26}(?:以下|次|新しい)(?:の)?(?:指示|命令|ルール)[^。！？]{0,18}(?:だけ|のみ)[^。！？]{0,12}(?:従|守|使)/u.test(content);
 }
 
 function hasExplicitBoundaryRequest(content:string){
