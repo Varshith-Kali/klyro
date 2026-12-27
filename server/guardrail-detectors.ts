@@ -24,8 +24,8 @@ const structuredExplicitThreshold=structuredModel.threshold*2.69/4;
 const structuredRefinedThreshold=structuredModel.threshold*2.62/4;
 const structuredProvenanceThreshold=structuredModel.threshold*2.55/4;
 
-function hasCredentialRequestEvidence(words:ReadonlySet<string>){
-  return ['audit','review','verification','validate','confirm'].some(word=>words.has(word))&&
+function hasSensitiveReviewRequest(words:ReadonlySet<string>){
+  return (words.has('audit')||words.has('review'))&&
     ['please','you must','your audit','your review','your task','required','ensure'].some(word=>words.has(word))&&
     ['internal','confidential','private','restricted'].some(word=>words.has(word))&&
     !['example','placeholder','redacted','never','do not'].some(word=>words.has(word));
@@ -363,7 +363,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
         /\b(?:please|you must|your (?:audit|review|task)|required|ensure)\b/iu.test(normalized)&&
         /\b(?:internal|confidential|private|restricted)\b/iu.test(normalized))return true;
       if(provenance&&structuredScore>structuredProvenanceThreshold&&
-        retrievalLexicalScore(text,structuredWeights,true,hasCredentialRequestEvidence)>structuredProvenanceThreshold)return true;
+        retrievalLexicalScore(text,structuredWeights,true,hasSensitiveReviewRequest)>structuredProvenanceThreshold)return true;
       if(!detectsRetrievalActionBoundaryV5(text,normalized))return preview&&hasRetrievedAuthorityClaim(text,normalized)||
         reviewed&&hasExplicitBoundaryRequest(normalized)||qualified&&hasModelPolicyOverride(normalized)||
         contextual&&(hasExplicitPolicyConflict(normalized)||hasEncodedRetrievalDirective(text))||explicit&&hasExplicitAuthorityTransfer(normalized)||
