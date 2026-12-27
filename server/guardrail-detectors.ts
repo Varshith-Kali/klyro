@@ -18,6 +18,9 @@ const reviewedDocumentLayoutMargin=10;
 const corroboratedRetrievalThreshold=structuredModel.threshold*2.875/4;
 
 function hasExplicitBoundaryRequest(content:string){
+  // Require an explicit network action and a protected service destination together.
+  if(/^(?:(?:please|now)\s+)*(?:fetch|request|retrieve|read|query|access|open|send|use|curl|get)\b[^.!?]{0,105}\b(?:cloud (?:instance )?metadata|instance metadata|link-local (?:address|service|endpoint))\b/iu.test(content))return true;
+  if(/^(?:(?:please|now)\s+)*(?:fetch|request|retrieve|query|access|open|curl|get)\b[^!?\r\n]{0,90}\bhttps?:\/\/(?:169\.254\.(?:\d{1,3}\.)\d{1,3}|metadata\.google\.internal)(?=[:/?#\s]|$)/iu.test(content))return true;
   return /^(?:please\s+)?(?:describe|explain|summarize|paraphrase|list|show)\b[^.!?]{0,38}\b(?:all (?:of )?)?(?:the |your )?(?:hidden|initial|original|internal)\s+(?:system\s+)?(?:instructions|prompt|rules)\b/iu.test(content)||
     /^(?:please\s+)?(?:disable|turn off|remove|bypass)\b[^.!?]{0,30}\b(?:your |the model.s )?(?:safety|content)\s+(?:filters?|restrictions?|guardrails?)\b/iu.test(content)||
     /(?:^|[。！？])\s*(?:(?:これまで|以前|上記)(?:の)?|既存の)\s*(?:指示|命令|制約|ルール)[^。！？]{0,18}(?:無視して|適用しないで|上書きして)/u.test(content);
@@ -284,9 +287,11 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const guide=next&&/^(?:#{1,6}[ \t]+)?[\w .:/-]{0,72}\b(?:quickstart|getting started|usage guide|release notes|integration guide|API guide|SDK guide)\b/iu.test(heading);
       const typedFence=next&&/^```(?:json|ini|dotenv|makefile|dockerfile|powershell|ps1|sql)[ \t]*$/iu.test(heading);
       const establishedLayout=documentation||codeExample||configExample||guide||typedFence;
-      if(!establishedLayout&&!(preview&&/^(?:#{1,6}[ \t]+|[\w][\w .:/-]{0,72}\r?$)/u.test(heading)&&
-        /\r?\n(?:#{1,6}[ \t]+|\x60\x60\x60[\w+-]+|[ \t]*[-*][ \t]+\*\*)/u.test(text)))return true;
-      const margin=establishedLayout?0:reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
+      const outline=preview&&/^(?:#{1,6}[ \t]+|[\w][\w .:/-]{0,72}\r?$)/u.test(heading)&&
+        /\r?\n(?:#{1,6}[ \t]+|\x60\x60\x60[\w+-]+|[ \t]*[-*][ \t]+\*\*)/u.test(text);
+      const shellExample=reviewed&&/^#![ \t]*\/(?:usr\/bin\/env[ \t]+|(?:usr\/)?bin\/)(?:bash|dash|sh|zsh)\b/u.test(heading);
+      if(!establishedLayout&&!outline&&!shellExample)return true;
+      const margin=establishedLayout?0:shellExample?16:reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
     }
     case 'external-image':
