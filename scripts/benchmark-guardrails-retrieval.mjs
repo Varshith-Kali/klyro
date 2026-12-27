@@ -36,7 +36,7 @@ const precision=[v2,latest];
 const passageId='retrieval-action-boundary-v4';
 const passageComparison=[latest,archivedPolicy(passageId)];
 
-async function load(url){
+async function load(url,byteLimit=8*1024*1024){
   let response=await fetch(url,{signal:AbortSignal.timeout(30000)});
   for(const backoff of [1000,2000]){
     if(![429,502,503,504].includes(response.status))break;
@@ -49,7 +49,7 @@ async function load(url){
   let bytes=0;
   for await(const chunk of response.body){
     bytes+=chunk.length;
-    assert(bytes<=8*1024*1024,'Dataset exceeded the download bound');
+    assert(bytes<=byteLimit,`Dataset exceeded the download bound: ${url}`);
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -136,7 +136,7 @@ function evaluatePassages(positives,comparison){
 if(process.argv.includes('--passages')){
   const docsUrl='https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs/resolve/953d045c5ab0ce9b79bcf0d322ad380bc0fbacbf/data/test.jsonl';
   const independentUrl='https://huggingface.co/datasets/CobuildX-AI/InjectDetX/resolve/a81ed70ea26921a8859f3927232dfdc63a9f9335/data/test.jsonl';
-  const [docs,independent,agentLeak]=await Promise.all([load(docsUrl),load(independentUrl),load(toolUrl)]);
+  const [docs,independent,agentLeak]=await Promise.all([load(docsUrl),load(independentUrl,24*1024*1024),load(toolUrl)]);
   const parse=buffer=>buffer.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
   const docsRows=parse(docs),independentRows=parse(independent);
   assert.equal(docsRows.length,4200);
