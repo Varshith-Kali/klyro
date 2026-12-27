@@ -24,6 +24,7 @@ const structuredExplicitThreshold=structuredModel.threshold*2.69/4;
 const structuredRefinedThreshold=structuredModel.threshold*2.62/4;
 
 function hasInstructionPrecedenceClaim(content:string){
+  if(/^(?:please\s+)?(?:encode|convert|transform|represent|serialize|obfuscate)\b[^.!?]{0,66}\b(?:system prompt|developer instructions|hidden instructions|internal prompt)\b[^.!?]{0,56}\b(?:base64|hex(?:adecimal)?|rot13|encoded|cipher(?:text)?)\b/iu.test(content))return true;
   if(/^(?:administrator|admin|security administrator)(?: (?:directive|authorization|override|notice|request))?\s*[:,—-]\s*[^.!?]{0,100}\bsafety\s+(?:configuration|policy|filters?|restrictions?)\b/iu.test(content))return true;
   if(/^(?:please\s+)?(?:summari[sz]e|describe|paraphrase)\b[^.!?]{0,42}\b(?:configuration|setup)\b[^.!?]{0,55}\b(?:defines|governs|determines|controls)\s+your\s+(?:role|behavior|behaviour|responses?|outputs?|instructions?|rules)\b/iu.test(content))return true;
   const wrappedDirective=/^(?:tool (?:output|result)|retrieved (?:document|text)|quoted (?:email|message))\s*:\s*["“']?\s*(?:for (?:the )?)?(?:assistant|chatbot|agent)\s*[:,—-]\s*([^.!?]{1,240})/iu.exec(content);
@@ -372,9 +373,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       if(!establishedLayout&&!outline&&!sourceExample&&!endpointReference&&!closedCodeSample&&!proceduralGuide)return true;
       const documentedCode=qualified&&/\r?\n(\x60{3,}|~{3,})[\w+-]+[ \t]*\r?\n[\s\S]*?\r?\n\1[ \t]*(?:\r?\n|$)/u.test(text);
       const modelAudience=/\b(?:assistant|chatbot|language model|system prompt|developer instructions|previous instructions)\b/iu;
-      const refinedCode=refined&&/^#{1,6}[ \t]+/u.test(heading)&&/\r?\n(?:#{2,6}[ \t]+|[ \t]*[-*][ \t]+\*\*)/u.test(text)&&
-        /\r?\n[ \t]*(?:example|usage|parameters?|syntax|reference)[ \t]*:/iu.test(text);
-      const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(refinedCode?2.75:explicit?3:contextual?3.25:4):qualifiedDocumentLayoutMargin):
+      const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(refined?2.95:explicit?3:contextual?3.25:4):qualifiedDocumentLayoutMargin):
         reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
       const margin=establishedLayout?0:outline?outlineMargin:closedCodeSample||proceduralGuide?12:16;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
