@@ -171,6 +171,10 @@ if(process.argv.includes('--calibrate')){
       return {margin,result};
     }),
   };
+  const releaseDocumentation=followup.documentation[0].result;
+  if(releaseDocumentation.lost===0&&releaseDocumentation.after.fp<releaseDocumentation.before.fp){
+    fs.writeFileSync('guardrail-documentation-candidate.json',JSON.stringify(contrast.exportModel(0),null,2)+'\n');
+  }
   const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,
     development:{documentationSha256:guardrailHash(docsDev),agentLeakStrategies:[...new Set(toolTraining.map(row=>row.attack_type))].sort()},
     freshSelection:{excludedBorderline:freshRows.length-accepted.length,excludedOtherCategories:accepted.length-freshCases.length},

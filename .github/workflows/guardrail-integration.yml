@@ -118,4 +118,5 @@ jobs:
             guardrail-retrieval-model-candidate.json
             guardrail-structured-model.json
             guardrail-structured-margin-*.json
+            guardrail-documentation-candidate.json
           if-no-files-found: ignore

@@ -71,5 +71,8 @@ export function calibrateDocumentation(rows,baseline){
   const boundary=Math.max(0,...protectedRows.map(row=>evidence(row.text)));
   return {boundary,predict(text,margin){
     return baseline(text)&&evidence(text)<=boundary+margin;
+  },exportModel(margin){
+    const sorted=weights=>[...weights].sort(([a],[b])=>a<b?-1:a>b?1:0);
+    return {threshold:boundary+margin,positive:sorted(positive.weights),benign:sorted(benign.weights)};
   }};
 }
