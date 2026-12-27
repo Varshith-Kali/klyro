@@ -63,6 +63,8 @@ The weekly hosted Guardrails workflow also rebuilds statistical retrieval candid
 
 Preview 1.5 adds a frozen lexical scorer for JSON text fields. CI reproduces its weights from the pinned AgentLeak development strategies and evaluates the preview on unseen strategies and a separate tool-output corpus. The scorer adds signals to the existing detector and produces no external requests. To evaluate this version in Shadow, create a new draft from the library.
 
+Preview 1.6 compares learned benign and injection evidence on documentation-shaped text and updates the learned threshold for structured responses. Hosted CI rebuilds the scores from pinned development data and compares against 1.5 on the original cohorts and independent labeled cases. The release check requires fewer documentation false alerts, greater AgentLeak recall, and zero paired regressions. Create a new draft to use this version in Shadow. Production enforcement stays gated.
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell

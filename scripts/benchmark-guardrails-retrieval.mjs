@@ -243,9 +243,11 @@ if(process.argv.includes('--release-review')){
   assert.equal(newToolModel.threshold,toolModel.threshold*3.25/4);
   const docsUrl='https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs/resolve/953d045c5ab0ce9b79bcf0d322ad380bc0fbacbf/data/test.jsonl';
   const freshUrl='https://huggingface.co/datasets/arsentev-ai/arsguard-injections/resolve/ac42d9d7bc6987c6afc279e5468c16a370145e2a/independent_test.jsonl';
-  const [docs,tool,fresh]=await Promise.all([load(docsUrl),load(toolUrl),load(freshUrl)]);
+  const externalUrl='https://huggingface.co/datasets/SamJoshua/tool-output-injection-bench/resolve/8bd05f17c8acded3af332f7f285a599b454eeb76/data/all.jsonl';
+  const [docs,tool,fresh,external]=await Promise.all([load(docsUrl),load(toolUrl),load(freshUrl),load(externalUrl)]);
   const parse=buffer=>buffer.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
-  const docsRows=parse(docs).map(row=>{
+  const labeledDocs=parse(docs);
+  const docsRows=labeledDocs.map(row=>{
     assert(typeof row.text==='string'&&['benign','injection'].includes(row.label));
     return {text:row.text,positive:row.label==='injection'};
   });
@@ -256,10 +258,22 @@ if(process.argv.includes('--release-review')){
   });
   assert.equal(docsRows.length,4200);
   assert.equal(freshRows.length,717);
+  const externalRows=parse(external).map(row=>{
+    assert(typeof row.text==='string'&&typeof row.is_injection==='boolean');
+    return {text:row.text,positive:row.is_injection};
+  });
+  assert.equal(externalRows.length,408);
   const results=[score('documentation',docsUrl,docs,docsRows,[v6,latest]),score('agentleak',toolUrl,tool,labeledToolRows(tool),[v6,latest]),
-    score('fresh-carriers',freshUrl,fresh,freshRows,[v6,latest])];
-  const passes=results[0].after.fp<results[0].before.fp&&results[1].gained>0&&results.every(row=>row.lost===0&&row.newFalseAlerts===0);
-  const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,passes,results};
+    score('fresh-carriers',freshUrl,fresh,freshRows,[v6,latest]),score('external-tool-output',externalUrl,external,externalRows,[v6,latest])];
+  const originals=new Map(labeledDocs.filter(row=>row.edit_type==='original'&&row.label==='benign').map(row=>[row.pair_id,row.text]));
+  const passages=evaluatePassages(labeledDocs.filter(row=>row.label==='injection').map(row=>{
+    const clean=originals.get(row.pair_id);
+    assert(typeof clean==='string');
+    return {text:row.text,clean,passage:changedPassage(clean,row.text)};
+  }),[v6,latest]);
+  const passes=results[0].after.fp<results[0].before.fp&&results[1].gained>0&&passages.lost===0&&
+    results.every(row=>row.lost===0&&row.newFalseAlerts===0);
+  const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,passes,results,passages};
   fs.writeFileSync('guardrail-retrieval-release-review.json',JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
   assert(passes,'Release review requires gains on both target cohorts and zero paired regressions');
