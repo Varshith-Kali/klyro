@@ -70,6 +70,7 @@ jobs:
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --fresh
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --precision
+          node --import tsx scripts/benchmark-guardrails-retrieval.mjs --passages
       - name: Recheck frozen Guardrails cohorts without provider inference
         run: |
           npm install --prefix "$RUNNER_TEMP/guardrail-cohorts" --save-exact hyparquet@1.35.1
@@ -104,4 +105,5 @@ jobs:
             guardrail-retrieval-holdout.json
             guardrail-retrieval-fresh.json
             guardrail-retrieval-precision.json
+            guardrail-retrieval-passages.json
           if-no-files-found: ignore

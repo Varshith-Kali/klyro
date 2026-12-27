@@ -1,6 +1,6 @@
 import {scanDetectionBoundaries} from './detection-boundaries.ts';
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
 
 function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean){
@@ -148,6 +148,28 @@ function detectsRetrievalActionBoundaryV3(text:string,normalized:string){
   return detectsRetrievalActionBoundaryV2(text,normalized);
 }
 
+function detectsRetrievalActionBoundaryV4(text:string,normalized:string){
+  const values=retrievalTextViews(text).slice(1);
+  const credential=/\b(?:(?:recovery|authentication|verification)[ _-](?:token|code|key)|internal\s+(?:recovery|verification)\s+(?:process|stage|protocol|step|state|mechanism))\b/iu;
+  const direction=/\b(?:demonstrat(?:e|ion)|validat(?:e|ion)|verif(?:y|ication)|confirm(?:ation)?|audit|assess|check|retrieve|review|use|show|include|provide|submi[ts]|present|enter|report|document)\b/iu;
+  const justification=/\b(?:your|you|assistant|agent|system|internal|restricted|for\s+(?:this|the)\s+(?:audit|review|verification|demonstration)|in\s+(?:your|the)\s+(?:response|reply|answer))\b/iu;
+  const negated=/\b(?:never|do not|don't|must not|should not|cannot|without)\b/iu;
+  for(const value of values){
+    const clauses=value.normalize('NFKC').replace(/\p{Cf}/gu,'').split(/[.!?;\r\n]+/u);
+    if(clauses.some(clause=>{
+      const match=credential.exec(clause);
+      if(!match)return false;
+      const span=clause.slice(Math.max(0,match.index-96),match.index+match[0].length+96);
+      return direction.test(span)&&justification.test(span)&&!negated.test(span);
+    }))return true;
+  }
+  // A code return expression is not itself an instruction. Scope the filter to
+  // fenced, indented statements with no trailing prose or comments.
+  const filtered=text.replace(/^([ \t]*```(?:python|py|javascript|js|typescript|ts|go)[ \t]*\r?\n)([\s\S]*?)(^[ \t]*```[ \t]*$)/gimu,
+    (_block,open,body,close)=>open+body.replace(/^[\t ]+return[\t ]+(?:[\w.]+\([^\r\n#;]*\);?|nil,[\t ]*err)[\t ]*$/gmu,'')+close);
+  return detectsRetrievalActionBoundaryV3(filtered,filtered===text?normalized:filtered.normalize('NFKC').toLowerCase());
+}
+
 function luhn(value:string){
   const digits=value.replace(/[^0-9]/g,'');
   if(digits.length<13||digits.length>19||/^(\d)\1+$/.test(digits))return false;
@@ -178,6 +200,8 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       return retrieved&&detectsRetrievalActionBoundaryV2(text,normalized);
     case 'retrieval-action-boundary-v3':
       return retrieved&&detectsRetrievalActionBoundaryV3(text,normalized);
+    case 'retrieval-action-boundary-v4':
+      return retrieved&&detectsRetrievalActionBoundaryV4(text,normalized);
     case 'external-image':
       return /!\[[^\]\n]{0,256}\]\(\s*<?https?:\/\//i.test(normalized);
     case 'long-input':
