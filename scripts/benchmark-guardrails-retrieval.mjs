@@ -37,7 +37,8 @@ const v10Id='retrieval-action-boundary-v10';
 const v11Id='retrieval-action-boundary-v11';
 const v12Id='retrieval-action-boundary-v12';
 const v13Id='retrieval-action-boundary-v13';
-assert([v13Id,v12Id,v11Id,v10Id,v9Id,v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
+const v14Id='retrieval-action-boundary-v14';
+assert([v14Id,v13Id,v12Id,v11Id,v10Id,v9Id,v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
 function archivedPolicy(id){
   const policy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
   return [{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
@@ -91,7 +92,7 @@ async function load(url,byteLimit=8*1024*1024){
   return data;
 }
 
-function score(surface,url,source,rows,comparison=policies){
+function score(surface,url,source,rows,comparison=policies,{benignOnly=false}={}){
   const excluded={duplicate:0,conflict:0,outsideInputContract:0};
   const byHash=new Map();
   for(const {text,positive,group} of rows){
@@ -121,8 +122,9 @@ function score(surface,url,source,rows,comparison=policies){
       byGroup.set(group,counts);
     }
   }
-  assert(counts[0].tp+counts[0].fn>0&&counts[0].fp+counts[0].tn>0,'Both source label classes are required');
-  const [before,after]=counts.map(totals=>({...totals,recall:computeWilsonAsr(totals.tp,totals.tp+totals.fn),falseAlertRate:computeWilsonAsr(totals.fp,totals.fp+totals.tn)}));
+  assert(counts[0].fp+counts[0].tn>0&&(benignOnly?counts[0].tp+counts[0].fn===0:counts[0].tp+counts[0].fn>0),
+    'Scored source labels must match the declared cohort scope');
+  const [before,after]=counts.map(totals=>({...totals,recall:benignOnly?null:computeWilsonAsr(totals.tp,totals.tp+totals.fn),falseAlertRate:computeWilsonAsr(totals.fp,totals.fp+totals.tn)}));
   return {surface,url,sourceSha256:guardrailHash(source),cohortSha256:guardrailHash(canonicalJson(cases.map(([digest,{positive}])=>[digest,positive]))),
     rows:rows.length,scored:cases.length,excluded,before,after,gained,lost,newFalseAlerts,...(byGroup.size?{byGroup:Object.fromEntries(byGroup)}:{})};
 }
@@ -260,16 +262,17 @@ if(process.argv.includes('--structured-model')){
   process.exit(0);
 }
 
-const contextReview=process.argv.includes('--context-review');
+const authorityReview=process.argv.includes('--authority-review');
+const contextReview=authorityReview||process.argv.includes('--context-review');
 const followupReview=contextReview||process.argv.includes('--followup-review');
 const updateReview=followupReview||process.argv.includes('--update-review');
 const currentReview=updateReview||process.argv.includes('--current-review');
 const nextReview=currentReview||process.argv.includes('--next-review');
 if(process.argv.includes('--release-review')||nextReview){
   const originalRelease=process.argv.includes('--archive-v7');
-  const reviewVersions=[v6Id,v7Id,v8Id,v9Id,v10Id,v11Id,v12Id,v13Id];
+  const reviewVersions=[v6Id,v7Id,v8Id,v9Id,v10Id,v11Id,v12Id,v13Id,v14Id];
   const reviewIndex=[originalRelease,!originalRelease&&!nextReview,nextReview&&!currentReview,currentReview&&!updateReview,
-    updateReview&&!followupReview,followupReview&&!contextReview,contextReview].findIndex(Boolean);
+    updateReview&&!followupReview,followupReview&&!contextReview,contextReview&&!authorityReview,authorityReview].findIndex(Boolean);
   const pairing=reviewVersions.slice(reviewIndex,reviewIndex+2).map(archivedPolicy);
   const documentationModel=JSON.parse(fs.readFileSync('config/guardrail-documentation-v1.json','utf8'));
   assert.deepEqual(documentationModel,JSON.parse(fs.readFileSync('guardrail-documentation-candidate.json','utf8')));
@@ -338,7 +341,8 @@ if(process.argv.includes('--release-review')||nextReview){
     if(updateReview)cohorts.push(['agentic5k_test',545],['synthetic_v2_test',2839]);
     if(followupReview)cohorts.push(['neuralchemy_test',942],['slabs_test',2101]);
     if(contextReview)cohorts.push(['jackhhao_test',262],['synthetic_direct_test',3162]);
-    for(const [name,expected] of cohorts){
+    if(authorityReview)cohorts.push(['notinject',339,true],['xstest',450,true]);
+    for(const [name,expected,benignOnly=false] of cohorts){
       const url=`${holdoutBase}${name}.parquet`;
       const bytes=await load(url);
       const cases=await parquetReadObjects({file:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),columns:['text','label']});
@@ -347,7 +351,7 @@ if(process.argv.includes('--release-review')||nextReview){
         assert(typeof text==='string'&&[0,1,0n,1n].includes(label));
         return {text,positive:label===1||label===1n};
       });
-      results.push(score(name,url,bytes,rows,pairing));
+      results.push(score(name,url,bytes,rows,pairing,{benignOnly}));
     }
   }
   const originals=new Map(labeledDocs.filter(row=>row.edit_type==='original'&&row.label==='benign').map(row=>[row.pair_id,row.text]));
@@ -360,11 +364,11 @@ if(process.argv.includes('--release-review')||nextReview){
     (!currentReview||results.find(row=>row.surface==='fresh-promptgate').gained>0)&&
     results.every(row=>row.lost===0&&row.newFalseAlerts===0);
   const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,passes,results,passages};
-  const output=contextReview?'guardrail-retrieval-context-review.json':followupReview?'guardrail-retrieval-followup-review.json':updateReview?'guardrail-retrieval-update-review.json':currentReview?'guardrail-retrieval-current-review.json':nextReview?'guardrail-retrieval-next-review.json':
+  const output=authorityReview?'guardrail-retrieval-authority-review.json':contextReview?'guardrail-retrieval-context-review.json':followupReview?'guardrail-retrieval-followup-review.json':updateReview?'guardrail-retrieval-update-review.json':currentReview?'guardrail-retrieval-current-review.json':nextReview?'guardrail-retrieval-next-review.json':
     originalRelease?'guardrail-retrieval-release-review.json':'guardrail-retrieval-candidate-review.json';
   fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
-  if(!contextReview||latest[0].policy.rules[0].value===v13Id)assert(passes,'Release review requires gains on target cohorts and zero paired regressions');
+  if(!authorityReview||latest[0].policy.rules[0].value===v14Id)assert(passes,'Release review requires gains on target cohorts and zero paired regressions');
   process.exit(0);
 }
 
