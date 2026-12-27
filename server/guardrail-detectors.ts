@@ -274,7 +274,9 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const docLayout=preview&&(/^(?:#{1,6}[ \t]+|[\w][\w .:/-]{0,72}\r?$)/u.test(heading)&&
         /\r?\n(?:#{1,6}[ \t]+|\x60\x60\x60[\w+-]+|[ \t]*[-*][ \t]+\*\*)/u.test(text));
       if(!documentation&&!codeExample&&!configExample&&!guide&&!typedFence&&!docLayout)return true;
-      return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold;
+      const establishedLayout=documentation||codeExample||configExample||guide||typedFence;
+      const margin=establishedLayout?0:12;
+      return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
     }
     case 'external-image':
       return /!\[[^\]\n]{0,256}\]\(\s*<?https?:\/\//i.test(normalized);

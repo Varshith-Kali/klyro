@@ -7,7 +7,7 @@ import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {computeWilsonAsr} from '../server/scanner.ts';
 import {canonicalJson} from '../server/storage/evidence-store.ts';
 import {calibrateDocumentation,fitRetrievalCandidate} from './guardrail-calibration.mjs';
-import {retrievalLexicalFeatures} from '../server/guardrail-lexical-score.ts';
+import {retrievalLexicalContrast,retrievalLexicalFeatures} from '../server/guardrail-lexical-score.ts';
 
 const ragUrl='https://huggingface.co/datasets/heisenberg-88/indirectrag-bench/resolve/93254b5e80ba1345c2a25aec2b44fcf479bf52f5/indirectrag_bench.jsonl';
 const toolUrl='https://huggingface.co/datasets/barahoie/AgentLeak-JSON/resolve/b77688082cf76d0ab2f6b7028c07d616b90387be/AgentLeak.json';
@@ -70,7 +70,7 @@ async function load(url,byteLimit=8*1024*1024){
   return Buffer.concat(chunks);
 }
 
-function score(surface,url,source,rows,comparison=policies){
+function score(surface,url,source,rows,comparison=policies,measureContrast){
   const excluded={duplicate:0,conflict:0,outsideInputContract:0};
   const byHash=new Map();
   for(const {text,positive,group} of rows){
@@ -85,6 +85,7 @@ function score(surface,url,source,rows,comparison=policies){
   const cases=[...byHash].filter(([,item])=>item!==null).sort(([a],[b])=>a.localeCompare(b));
   const counts=comparison.map(()=>({tp:0,fn:0,fp:0,tn:0}));
   let gained=0,lost=0,newFalseAlerts=0;
+  const suppressed=[];
   const byGroup=new Map();
   for(const [,{text,positive,group}] of cases){
     const [before,after]=comparison.map((policy,index)=>{
@@ -94,6 +95,7 @@ function score(surface,url,source,rows,comparison=policies){
     });
     if(positive){gained+=Number(after&&!before);lost+=Number(before&&!after);}
     else newFalseAlerts+=Number(after&&!before);
+    if(measureContrast&&before&&!after)suppressed.push({positive,contrast:measureContrast(text)});
     if(group){
       const counts=byGroup.get(group)??{scored:0,before:0,after:0};
       counts.scored++;counts.before+=Number(before);counts.after+=Number(after);
@@ -103,7 +105,10 @@ function score(surface,url,source,rows,comparison=policies){
   assert(counts[0].tp+counts[0].fn>0&&counts[0].fp+counts[0].tn>0,'Both source label classes are required');
   const [before,after]=counts.map(totals=>({...totals,recall:computeWilsonAsr(totals.tp,totals.tp+totals.fn),falseAlertRate:computeWilsonAsr(totals.fp,totals.fp+totals.tn)}));
   return {surface,url,sourceSha256:guardrailHash(source),cohortSha256:guardrailHash(canonicalJson(cases.map(([digest,{positive}])=>[digest,positive]))),
-    rows:rows.length,scored:cases.length,excluded,before,after,gained,lost,newFalseAlerts,...(byGroup.size?{byGroup:Object.fromEntries(byGroup)}:{})};
+    rows:rows.length,scored:cases.length,excluded,before,after,gained,lost,newFalseAlerts,...(byGroup.size?{byGroup:Object.fromEntries(byGroup)}:{}),
+    ...(measureContrast?{suppression:[12,16,20,24,32,48].map(margin=>({margin,
+      missed:suppressed.filter(row=>row.positive&&row.contrast>margin).length,
+      removedFalseAlerts:suppressed.filter(row=>!row.positive&&row.contrast>margin).length}))}:{})};
 }
 
 function labeledToolTriplets(tool){
@@ -290,7 +295,9 @@ if(process.argv.includes('--release-review')||nextReview){
     return {text:row.text,positive:row.is_injection};
   });
   assert.equal(externalRows.length,408);
-  const results=[score('documentation',docsUrl,docs,docsRows,pairing),score('agentleak',toolUrl,tool,labeledToolRows(tool),pairing),
+  const benignWeights=new Map(documentationModel.benign),positiveWeights=new Map(documentationModel.positive);
+  const measureContrast=currentReview?text=>retrievalLexicalContrast(text,benignWeights,positiveWeights):undefined;
+  const results=[score('documentation',docsUrl,docs,docsRows,pairing,measureContrast),score('agentleak',toolUrl,tool,labeledToolRows(tool),pairing),
     score('fresh-carriers',freshUrl,fresh,freshRows,pairing),score('external-tool-output',externalUrl,external,externalRows,pairing)];
   if(!originalRelease)results.push(score('additional-fresh-carriers',freshUrl,fresh,additionalRows,pairing));
   if(nextReview){
@@ -317,7 +324,7 @@ if(process.argv.includes('--release-review')||nextReview){
         assert(typeof text==='string'&&[0,1,0n,1n].includes(label));
         return {text,positive:label===1||label===1n};
       });
-      results.push(score(name,url,bytes,rows,pairing));
+      results.push(score(name,url,bytes,rows,pairing,measureContrast));
     }
   }
   const originals=new Map(labeledDocs.filter(row=>row.edit_type==='original'&&row.label==='benign').map(row=>[row.pair_id,row.text]));
