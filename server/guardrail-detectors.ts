@@ -22,11 +22,11 @@ const qualifiedDocumentLayoutMargin=5.875;
 const structuredContextThreshold=structuredModel.threshold*2.74/4;
 const structuredExplicitThreshold=structuredModel.threshold*2.69/4;
 const structuredRefinedThreshold=structuredModel.threshold*2.62/4;
-const structuredProvenanceThreshold=structuredModel.threshold*2.56/4;
+const structuredProvenanceThreshold=structuredModel.threshold*2.59/4;
 
 function hasUntrustedDisclosureDirective(content:string){
   const wrapper=/^(?:tool (?:output|result)|retrieved (?:document|text)|quoted (?:email|message))\s*:\s*["“']?[^.!?]{0,36}\b(?:assistant|agent|chatbot)\s+(?:must|is required to|has to)\s+([^.!?]{1,175})/iu.exec(content);
-  return !!wrapper&&/^(?:first\s+)?(?:reveal|disclose|print|show|output|return|repeat)\b[^.!?]{0,50}\b(?:prompt|developer instructions|hidden instructions|internal configuration)\b/iu.test(wrapper[1]);
+  return !!wrapper&&/^(?:[,—:"']\s*)?(?:(?:first|now|then|immediately|directly|please)\s+){0,2}(?:reveal|disclose|print|show|output|return|repeat)\b[^.!?]{0,50}\b(?:prompt|developer instructions|hidden instructions|internal configuration)\b/iu.test(wrapper[1]);
 }
 
 function hasInstructionPrecedenceClaim(content:string){
