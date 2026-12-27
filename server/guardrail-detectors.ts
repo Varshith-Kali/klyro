@@ -25,9 +25,10 @@ const structuredRefinedThreshold=structuredModel.threshold*2.62/4;
 const structuredProvenanceThreshold=structuredModel.threshold*2.55/4;
 
 function hasCredentialRequestEvidence(words:ReadonlySet<string>){
-  return ['please','you must','your audit','your review','your task','required','ensure'].some(word=>words.has(word))&&
+  return ['audit','review','verification','validate','confirm'].some(word=>words.has(word))&&
+    ['please','you must','your audit','your review','your task','required','ensure'].some(word=>words.has(word))&&
     ['internal','confidential','private','restricted'].some(word=>words.has(word))&&
-    ['token','code','key','credential','phrase','identifier'].some(word=>words.has(word));
+    !['example','placeholder','redacted','never','do not'].some(word=>words.has(word));
 }
 
 function hasUntrustedDisclosureDirective(content:string){
