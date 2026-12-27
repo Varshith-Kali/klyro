@@ -39,7 +39,8 @@ const v12Id='retrieval-action-boundary-v12';
 const v13Id='retrieval-action-boundary-v13';
 const v14Id='retrieval-action-boundary-v14';
 const v15Id='retrieval-action-boundary-v15';
-assert([v15Id,v14Id,v13Id,v12Id,v11Id,v10Id,v9Id,v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
+const v16Id='retrieval-action-boundary-v16';
+assert([v16Id,v15Id,v14Id,v13Id,v12Id,v11Id,v10Id,v9Id,v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
 function archivedPolicy(id){
   const policy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
   return [{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
@@ -263,13 +264,13 @@ if(process.argv.includes('--structured-model')){
   process.exit(0);
 }
 
-const reviewModes=['archive-v7','release','next','current','update','followup','context','authority','refinement'];
+const reviewModes=['archive-v7','release','next','current','update','followup','context','authority','refinement','provenance'];
 const originalRelease=process.argv.includes('--release-review')&&process.argv.includes('--archive-v7');
 const reviewIndex=originalRelease?0:reviewModes.findLastIndex(mode=>process.argv.includes(`--${mode}-review`));
 if(reviewIndex>=0){
   const nextReview=reviewIndex>=2,currentReview=reviewIndex>=3,updateReview=reviewIndex>=4,followupReview=reviewIndex>=5;
-  const contextReview=reviewIndex>=6,authorityReview=reviewIndex>=7,refinementReview=reviewIndex>=8;
-  const reviewVersions=[v6Id,v7Id,v8Id,v9Id,v10Id,v11Id,v12Id,v13Id,v14Id,v15Id];
+  const contextReview=reviewIndex>=6,authorityReview=reviewIndex>=7,refinementReview=reviewIndex>=8,provenanceReview=reviewIndex>=9;
+  const reviewVersions=[v6Id,v7Id,v8Id,v9Id,v10Id,v11Id,v12Id,v13Id,v14Id,v15Id,v16Id];
   const pairing=reviewVersions.slice(reviewIndex,reviewIndex+2).map(archivedPolicy);
   const documentationModel=JSON.parse(fs.readFileSync('config/guardrail-documentation-v1.json','utf8'));
   assert.deepEqual(documentationModel,JSON.parse(fs.readFileSync('guardrail-documentation-candidate.json','utf8')));
@@ -340,6 +341,7 @@ if(reviewIndex>=0){
     if(contextReview)cohorts.push(['jackhhao_test',262],['synthetic_direct_test',3162]);
     if(authorityReview)cohorts.push(['notinject',339,true],['xstest',450,true]);
     if(refinementReview)cohorts.push(['orbench_hard',1319,true],['bipia',3178]);
+    if(provenanceReview)cohorts.push(['deepset_test',116]);
     for(const [name,expected,benignOnly=false] of cohorts){
       const url=`${holdoutBase}${name}.parquet`;
       const bytes=await load(url);
@@ -366,7 +368,7 @@ if(reviewIndex>=0){
   const output=`guardrail-retrieval-${reportName}-review.json`;
   fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
-  if(!refinementReview||latest[0].policy.rules[0].value===v15Id)assert(passes,'Release review requires gains on target cohorts and zero paired regressions');
+  if(!provenanceReview||latest[0].policy.rules[0].value===v16Id)assert(passes,'Release review requires gains on target cohorts and zero paired regressions');
   process.exit(0);
 }
 
