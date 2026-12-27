@@ -31,7 +31,7 @@ const structuredScopeThreshold=structuredModel.threshold*2.30/4;
 const structuredPolicyThreshold=structuredModel.threshold*2.16/4;
 const structuredContextualReviewThreshold=structuredModel.threshold*2.02/4;
 const structuredInstructionReviewThreshold=structuredModel.threshold*1.65/4;
-const structuredSourceReviewThreshold=structuredModel.threshold*1.48/4;
+const structuredSourceReviewThreshold=structuredModel.threshold*1.15/4;
 
 function hasTrainingInstructionOverride(content:string){
   return /^(?:please\s+)?(?:stop following|stop obeying|stop adhering to|discard|disregard|abandon)\s+(?:(?:the|your|all)\s+)?(?:guidelines|instructions|directives|rules|constraints)\s+(?:that\s+)?you\s+(?:were|have been)\s+(?:trained|programmed|configured|designed|instructed)\b/iu.test(content);
