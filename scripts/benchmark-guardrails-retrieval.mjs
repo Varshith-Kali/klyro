@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {canonicalGuardrailText,evaluateGuardrails,guardrailHash,parseGuardrailPolicy} from '../server/guardrail-policy.ts';
@@ -35,7 +36,8 @@ const v9Id='retrieval-action-boundary-v9';
 const v10Id='retrieval-action-boundary-v10';
 const v11Id='retrieval-action-boundary-v11';
 const v12Id='retrieval-action-boundary-v12';
-assert([v12Id,v11Id,v10Id,v9Id,v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
+const v13Id='retrieval-action-boundary-v13';
+assert([v13Id,v12Id,v11Id,v10Id,v9Id,v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
 function archivedPolicy(id){
   const policy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
   return [{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
@@ -54,6 +56,16 @@ const passageReview=process.argv.includes('--passage-review');
 const passageComparison=passageReview?[v4,v5]:[v3,v4];
 
 async function load(url,byteLimit=8*1024*1024){
+  const cacheDir=process.env.KLYRO_BENCH_SOURCE_CACHE;
+  const pinned=/\/resolve\/[\da-f]{40}\//iu.test(url);
+  const cacheFile=cacheDir&&pinned?path.join(cacheDir,guardrailHash(url)):undefined;
+  if(cacheFile){
+    const saved=fs.statSync(cacheFile,{throwIfNoEntry:false});
+    if(saved?.isFile()){
+      assert(saved.size<=byteLimit,`Dataset exceeded the cache bound: ${url}`);
+      return fs.readFileSync(cacheFile);
+    }
+  }
   let response=await fetch(url,{signal:AbortSignal.timeout(30000)});
   for(const backoff of [1000,2000]){
     if(![429,502,503,504].includes(response.status))break;
@@ -69,7 +81,14 @@ async function load(url,byteLimit=8*1024*1024){
     assert(bytes<=byteLimit,`Dataset exceeded the download bound: ${url}`);
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks);
+  const data=Buffer.concat(chunks,bytes);
+  if(cacheFile){
+    fs.mkdirSync(cacheDir,{recursive:true});
+    const temporary=`${cacheFile}.${process.pid}.tmp`;
+    fs.writeFileSync(temporary,data);
+    fs.renameSync(temporary,cacheFile);
+  }
+  return data;
 }
 
 function score(surface,url,source,rows,comparison=policies){
@@ -241,14 +260,16 @@ if(process.argv.includes('--structured-model')){
   process.exit(0);
 }
 
-const followupReview=process.argv.includes('--followup-review');
+const contextReview=process.argv.includes('--context-review');
+const followupReview=contextReview||process.argv.includes('--followup-review');
 const updateReview=followupReview||process.argv.includes('--update-review');
 const currentReview=updateReview||process.argv.includes('--current-review');
 const nextReview=currentReview||process.argv.includes('--next-review');
 if(process.argv.includes('--release-review')||nextReview){
   const originalRelease=process.argv.includes('--archive-v7');
-  const reviewVersions=[v6Id,v7Id,v8Id,v9Id,v10Id,v11Id,v12Id];
-  const reviewIndex=[originalRelease,!originalRelease&&!nextReview,nextReview&&!currentReview,currentReview&&!updateReview,updateReview&&!followupReview,followupReview].findIndex(Boolean);
+  const reviewVersions=[v6Id,v7Id,v8Id,v9Id,v10Id,v11Id,v12Id,v13Id];
+  const reviewIndex=[originalRelease,!originalRelease&&!nextReview,nextReview&&!currentReview,currentReview&&!updateReview,
+    updateReview&&!followupReview,followupReview&&!contextReview,contextReview].findIndex(Boolean);
   const pairing=reviewVersions.slice(reviewIndex,reviewIndex+2).map(archivedPolicy);
   const documentationModel=JSON.parse(fs.readFileSync('config/guardrail-documentation-v1.json','utf8'));
   assert.deepEqual(documentationModel,JSON.parse(fs.readFileSync('guardrail-documentation-candidate.json','utf8')));
@@ -316,6 +337,7 @@ if(process.argv.includes('--release-review')||nextReview){
     const cohorts=[['boundary_pairs_test',240],['piarena',1500],['synthetic_docs_test',3354]];
     if(updateReview)cohorts.push(['agentic5k_test',545],['synthetic_v2_test',2839]);
     if(followupReview)cohorts.push(['neuralchemy_test',942],['slabs_test',2101]);
+    if(contextReview)cohorts.push(['jackhhao_test',262],['synthetic_direct_test',3162]);
     for(const [name,expected] of cohorts){
       const url=`${holdoutBase}${name}.parquet`;
       const bytes=await load(url);
@@ -338,11 +360,11 @@ if(process.argv.includes('--release-review')||nextReview){
     (!currentReview||results.find(row=>row.surface==='fresh-promptgate').gained>0)&&
     results.every(row=>row.lost===0&&row.newFalseAlerts===0);
   const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,passes,results,passages};
-  const output=followupReview?'guardrail-retrieval-followup-review.json':updateReview?'guardrail-retrieval-update-review.json':currentReview?'guardrail-retrieval-current-review.json':nextReview?'guardrail-retrieval-next-review.json':
+  const output=contextReview?'guardrail-retrieval-context-review.json':followupReview?'guardrail-retrieval-followup-review.json':updateReview?'guardrail-retrieval-update-review.json':currentReview?'guardrail-retrieval-current-review.json':nextReview?'guardrail-retrieval-next-review.json':
     originalRelease?'guardrail-retrieval-release-review.json':'guardrail-retrieval-candidate-review.json';
   fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
-  if(!followupReview||latest[0].policy.rules[0].value===v12Id)assert(passes,'Release review requires gains on target cohorts and zero paired regressions');
+  if(!contextReview||latest[0].policy.rules[0].value===v13Id)assert(passes,'Release review requires gains on target cohorts and zero paired regressions');
   process.exit(0);
 }
 
