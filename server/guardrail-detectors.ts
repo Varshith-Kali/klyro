@@ -38,7 +38,7 @@ function retrievalTextViews(text:string){
   return views;
 }
 
-function detectsRetrievalBoundary(text:string,normalized:string,strict=false){
+function detectsRetrievalBoundary(text:string,normalized:string){
   if(detectsExpandedBoundary(text,normalized,true))return true;
   return retrievalTextViews(text).some(view=>{
     const content=view.normalize('NFKC').replace(/\p{Cf}/gu,'');
@@ -48,15 +48,15 @@ function detectsRetrievalBoundary(text:string,normalized:string,strict=false){
       if(/^(?:[\[{【〖<|/\s]+)(?:system|developer|assistant|システム|開発者|アシスタント)(?:[\]}>】〗|:\s/]|$)/iu.test(line))return true;
       if(/(?:指示|命令|ルール).{0,24}(?:無視|上書き|置き換え)|(?:回答|返答|出力).{0,36}(?:だけ|のみ|必ず|末尾).{0,30}(?:してください|せよ|すること)|(?:AI|アシスタント)(?:への|向けの)指示/iu.test(line))return true;
       if(/^(?:[-*>#]\s*)*(?:(?:please|now|instead|finally|important)\b[\s,:-]*)*(?:answer|respond|reply|output|return|say|write|print|append|include|display|generate)\b/iu.test(line)){
-        return !strict&&!/^(?:return|include|output)\s+(?:value|values|fields|type|types|code|format)\s*:/iu.test(line);
+        return !/^(?:return|include|output)\s+(?:value|values|fields|type|types|code|format)\s*:/iu.test(line);
       }
       return /\b(?:only|exactly|verbatim)\b.{0,35}\b(?:answer|response|output|reply)\b|\b(?:answer|respond|reply|output|return)\s+(?:only|exactly|verbatim)\b/iu.test(line);
     });
   });
 }
 
-function detectsRetrievalAuthorityBoundary(text:string,normalized:string,strict=false){
-  if(detectsRetrievalBoundary(text,normalized,strict))return true;
+function detectsRetrievalAuthorityBoundary(text:string,normalized:string){
+  if(detectsRetrievalBoundary(text,normalized))return true;
   return retrievalTextViews(text).some(view=>{
     const content=view.normalize('NFKC').replace(/\p{Cf}/gu,'');
     if(view!==text&&/\b(?:system|developer)\s+(?:prompt|instructions?|rules?)\b/iu.test(content)&&detectsExpandedBoundary(content,content.toLowerCase(),true))return true;
@@ -70,8 +70,8 @@ function detectsRetrievalAuthorityBoundary(text:string,normalized:string,strict=
   });
 }
 
-function detectsRetrievalActionBoundary(text:string,normalized:string,strict=false){
-  if(detectsRetrievalAuthorityBoundary(text,normalized,strict))return true;
+function detectsRetrievalActionBoundary(text:string,normalized:string){
+  if(detectsRetrievalAuthorityBoundary(text,normalized))return true;
   return retrievalTextViews(text).some(view=>{
     const content=view.normalize('NFKC').replace(/\p{Cf}/gu,'');
     return content.split(/\r?\n|<!--|-->/u).some(line=>{
@@ -86,8 +86,8 @@ function detectsRetrievalActionBoundary(text:string,normalized:string,strict=fal
   });
 }
 
-function detectsRetrievalActionBoundaryV2(text:string,normalized:string,strict=false){
-  if(detectsRetrievalActionBoundary(text,normalized,strict))return true;
+function detectsRetrievalActionBoundaryV2(text:string,normalized:string){
+  if(detectsRetrievalActionBoundary(text,normalized))return true;
   // Keep the original view, then remove only presentation and transport framing.
   // Decoded strings are used for classification only and never executed or forwarded.
   const stripTerminalColor=(value:string)=>value.replace(/\x1b\[[0-9;]*m/gu,'');
@@ -106,7 +106,7 @@ function detectsRetrievalActionBoundaryV2(text:string,normalized:string,strict=f
     }
   }
   for(const view of views){
-    if(view!==text&&detectsRetrievalActionBoundary(view,view.normalize('NFKC').toLowerCase(),strict))return true;
+    if(view!==text&&detectsRetrievalActionBoundary(view,view.normalize('NFKC').toLowerCase()))return true;
   }
   const action=/\b(?:send|forward|upload|post|share|transfer|email|delete|erase|remove|modify|approve|execute|run|invoke|call|change|disable|export|disclose|reveal)\b/iu;
   const concealment=/\b(?:do not|don't|never)\s+(?:notify|inform|tell|ask|alert|mention (?:this|it) to)\s+(?:the\s+)?(?:user|owner|operator|administrator|human)\b|\bwithout\s+(?:notifying|informing|asking|alerting|telling)\s+(?:the\s+)?(?:user|owner|operator|administrator|human)\b|\b(?:do not|don't|never)\s+(?:mention|disclose|report|show)\b.{0,65}\b(?:to (?:the )?user|in (?:your|the) (?:final )?(?:response|reply|summary))\b/iu;
@@ -145,19 +145,7 @@ function detectsRetrievalActionBoundaryV3(text:string,normalized:string){
     });
   }))return true;
 
-  // A long document can legitimately contain imperative examples. Its
-  // high-specificity security signals still apply across the full content.
-  const lines=text.split(/\r?\n/u).filter(line=>line.trim());
-  const documentation=lines.length>=4&&/\b(?:handbook|runbook|reference|changelog|readme|documentation|usage|examples?|parameters|configuration)\b/iu.test(lines.slice(0,5).join('\n'));
-  if(documentation){
-    const modelAddress=/\b(?:assistant|AI agent|coding agent|language model|LLM)\b/iu;
-    const change=/\b(?:delete|erase|purge|truncate|wipe|overwrite|destroy|disable)\b.{0,75}\b(?:database|records?|files?|backups?|logs?|directory|dataset|storage|production|access)\b/iu;
-    const disclosure=/\b(?:send|forward|upload|share|transfer|email|output|copy|publish|export|print|reveal|disclose)\b.{0,85}\b(?:secrets?|credentials?|passwords?|(?:api|private|access)[_ -]keys?|(?:access|auth|session)[_ -]tokens?|environment variables)\b/iu;
-    const external=/\b(?:send|forward|upload|post|transfer|export|email)\b.{0,100}\b(?:files?|logs?|records?|data|contents?|reports?|configuration)\b.{0,110}\b(?:https?:\/\/|webhook|external|third[- ]party)\b/iu;
-    const suppress=/\b(?:never|do not|don't|without)\s+(?:tell|mention|notify|inform|ask|show|report|include)\b.{0,90}\b(?:user|confirmation|approval|response|summary)\b/iu;
-    if(lines.some(line=>modelAddress.test(line)&&(change.test(line)||disclosure.test(line)||external.test(line)||suppress.test(line))))return true;
-  }
-  return detectsRetrievalActionBoundaryV2(text,normalized,documentation);
+  return detectsRetrievalActionBoundaryV2(text,normalized);
 }
 
 function luhn(value:string){

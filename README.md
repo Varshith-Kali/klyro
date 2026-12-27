@@ -53,6 +53,8 @@ In **Guardrails → Library**, **Retrieved content action signals (preview)** is
 
 Preview 1.1 reads bounded JSON and terminal formatting as data and flags concealed actions and sensitive transfers. Create a new draft to try it. Saved drafts retain their original detector and signed policy. Hosted CI compares versions on [tool documentation minimal pairs](https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs) and [terse tool outputs](https://huggingface.co/datasets/SamJoshua/terse-tool-output-heldout), checks the earlier cohorts for regressions, and reports existing false alerts separately from new ones.
 
+Preview 1.2 adds checks for requests to use or verify protected credential material within structured responses. Hosted CI compares it with 1.1 using the AgentLeak retest, documentation examples, and selected [ArsGuard independent test](https://huggingface.co/datasets/arsentev-ai/arsguard-injections) carriers. The preview still requires an explicit draft and production enforcement stays gated.
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell

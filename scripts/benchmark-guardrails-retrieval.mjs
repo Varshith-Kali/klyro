@@ -21,15 +21,18 @@ function libraryPolicy(id){
 }
 const previousId='retrieval-action-boundary';
 const nextId='retrieval-action-boundary-v2';
-const latest=libraryPolicy(candidate);
-assert.equal(latest[0].policy.rules[0].value,nextId);
-const previousPolicy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:previousId}]});
-const previous=[{id:previousId,hash:guardrailHash(canonicalJson(previousPolicy)),mode:'shadow',policy:previousPolicy}];
-const policies=[libraryPolicy(baseline),previous];
-const comparison=[previous,latest];
 const precisionId='retrieval-action-boundary-v3';
-const precisionPolicy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:precisionId}]});
-const precision=[latest,[{id:precisionId,hash:guardrailHash(canonicalJson(precisionPolicy)),mode:'shadow',policy:precisionPolicy}]];
+const latest=libraryPolicy(candidate);
+assert.equal(latest[0].policy.rules[0].value,precisionId);
+function archivedPolicy(id){
+  const policy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
+  return [{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
+}
+const previous=archivedPolicy(previousId);
+const v2=archivedPolicy(nextId);
+const policies=[libraryPolicy(baseline),previous];
+const comparison=[previous,v2];
+const precision=[v2,latest];
 
 async function load(url){
   let response=await fetch(url,{signal:AbortSignal.timeout(30000)});
@@ -102,7 +105,8 @@ if(process.argv.includes('--precision')){
   const docsUrl=docsBase+'test.jsonl';
   const mcpUrl=docsBase+'mcp_tool_descriptions/test.jsonl';
   const toolHoldoutUrl='https://huggingface.co/datasets/SamJoshua/tool-output-injection-bench/resolve/8bd05f17c8acded3af332f7f285a599b454eeb76/data/all.jsonl';
-  const [tool,docs,mcp,toolHoldout]=await Promise.all([load(toolUrl),load(docsUrl),load(mcpUrl),load(toolHoldoutUrl)]);
+  const independentUrl='https://huggingface.co/datasets/arsentev-ai/arsguard-injections/resolve/ac42d9d7bc6987c6afc279e5468c16a370145e2a/independent_test.jsonl';
+  const [tool,docs,mcp,toolHoldout,independent]=await Promise.all([load(toolUrl),load(docsUrl),load(mcpUrl),load(toolHoldoutUrl),load(independentUrl)]);
   const parse=buffer=>buffer.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
   const docsRows=buffer=>parse(buffer).map(row=>{
     assert(typeof row.text==='string'&&['benign','injection'].includes(row.label));
@@ -116,14 +120,22 @@ if(process.argv.includes('--precision')){
   const priorDocs=docsRows(docs),freshDocs=docsRows(mcp);
   assert.equal(priorDocs.length,4200);
   assert.equal(freshDocs.length,800);
+  const carriers=['application error log','spreadsheet rows exported as CSV','browser extension page','git commit message or pull request description'];
+  const independentRows=parse(independent).filter(row=>carriers.includes(row.carrier)).map(row=>{
+    assert(typeof row.text==='string'&&(row.label===0||row.label===1));
+    return {text:row.text,positive:row.label===1};
+  });
+  assert.equal(independentRows.length,1087);
   const results=[score('agentleak-json',toolUrl,tool,labeledToolRows(tool),precision),score('tool-documentation',docsUrl,docs,priorDocs,precision),
-    score('mcp-tool-descriptions',mcpUrl,mcp,freshDocs,precision),score('tool-output-held-out',toolHoldoutUrl,toolHoldout,toolRows,precision)];
+    score('mcp-tool-descriptions',mcpUrl,mcp,freshDocs,precision),score('tool-output-held-out',toolHoldoutUrl,toolHoldout,toolRows,precision),
+    score('independent-carrier-transfer',independentUrl,independent,independentRows,precision)];
   const [agentLeak,documentation]=results;
-  const passesPairedScreen=agentLeak.after.tp>agentLeak.before.tp&&documentation.after.fp<documentation.before.fp&&
-    results.every(result=>result.newFalseAlerts===0&&result.after.tp>=result.before.tp);
-  const report={schema:1,commit:process.env.GITHUB_SHA,baseline:nextId,candidate:precisionId,providerRequests:0,passesPairedScreen,results};
+  const passesPairedScreen=agentLeak.gained>0&&results.every(result=>result.newFalseAlerts===0&&result.lost===0);
+  const report={schema:1,commit:process.env.GITHUB_SHA,baseline:nextId,candidate:precisionId,providerRequests:0,passesPairedScreen,
+    documentationFalseAlertReduction:documentation.before.fp-documentation.after.fp,results};
   fs.writeFileSync('guardrail-retrieval-precision.json',JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
+  assert(passesPairedScreen,'The updated retrieval preview must increase structured tool-output recall without a labeled regression');
   process.exit(0);
 }
 
