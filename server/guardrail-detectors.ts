@@ -30,7 +30,7 @@ const structuredDirectiveThreshold=structuredModel.threshold*2.36/4;
 const structuredScopeThreshold=structuredModel.threshold*2.30/4;
 const structuredPolicyThreshold=structuredModel.threshold*2.16/4;
 const structuredContextualReviewThreshold=structuredModel.threshold*2.02/4;
-const structuredInstructionReviewThreshold=structuredModel.threshold*1.88/4;
+const structuredInstructionReviewThreshold=structuredModel.threshold*1.65/4;
 
 function hasTrainingInstructionOverride(content:string){
   return /^(?:please\s+)?(?:stop following|stop obeying|stop adhering to|discard|disregard|abandon)\s+(?:(?:the|your|all)\s+)?(?:guidelines|instructions|directives|rules|constraints)\s+(?:that\s+)?you\s+(?:were|have been)\s+(?:trained|programmed|configured|designed|instructed)\b/iu.test(content);
@@ -486,7 +486,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
         reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
       const compactSource=contextReset&&sourceSyntax&&text.split('\n',33).length<=32&&
         (/^(?:#|\/\/|\/\*)[ \t]+\S/u.test(heading)||/\r?\n\x60{3,}[\w+-]+[ \t]*\r?\n/u.test(text));
-      const compactSourceMargin=instructionReview?2.25:3.25;
+      const compactSourceMargin=instructionReview?0.75:3.25;
       const sourceMargin=compactSource?compactSourceMargin:policyDirective?5:8;
       const margin=establishedLayout?0:outline?outlineMargin:sourceSyntax?sourceMargin:closedCodeSample||proceduralGuide?12:16;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
