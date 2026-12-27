@@ -19,7 +19,7 @@ const confirmedToday=args.length===2&&args[0]==='--local-groq-cloudflare'&&args[
 const readinessOnly=args.length===1&&args[0]==='--local-readiness';
 const local=confirmedToday||readinessOnly||(args.length===1&&args[0]==='--local-openrouter');
 const hostedOffline=args.length===1&&args[0]==='--hosted-offline'&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/main';
-const hosted=args.length===0&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/codex/guardrails-staging';
+const hosted=args.length===1&&args[0]==='--hosted-openrouter'&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/codex/guardrails-staging';
 assert(hostedOffline||hosted||(local&&process.env.GITHUB_ACTIONS!=='true'),
   'Use the matching hosted workflow or one of the documented local smoke-test options.');
 if(hostedOffline){
@@ -84,8 +84,10 @@ function failureCategory(message){
   return 'UNCLASSIFIED_BACKEND_FAILURE';
 }
 try{
-  // The staging job has no verified Groq daily baseline or operator-confirmed Cloudflare Neuron total.
-  // Those lanes read real catalogs and must refuse inference until current baselines are present.
+  if(hosted&&!process.env.OPENROUTER_API_KEY?.trim()){
+    report.liveBlocker='STAGING_SECRET_MISSING';
+    throw Error('The protected environment must supply OPENROUTER_API_KEY.');
+  }
   const usage=confirmedToday||hostedOffline?null:await readOpenRouterUsage().catch(()=>null);
   const available=usage&&!noInference?Math.min(usage.remaining,Math.max(0,40-usage.used),2):0;
   if(available>0){
@@ -131,6 +133,10 @@ try{
      {provider:'cloudflare',model:models.cloudflare.ids[0],target:cloudflareEndpoint()}]
     : (eligible?.ready?models.openrouter.ids.filter(id=>eligible.models.some(row=>row.id===id)).slice(0,available):[])
       .map(model=>({provider:'openrouter',model,target:OPENROUTER_ENDPOINT}));
+  if(hosted&&!candidates.length){
+    report.liveBlocker=available>0?'REVIEWED_FREE_MODELS_UNAVAILABLE':'LIVE_FREE_QUOTA_UNVERIFIED_OR_EXHAUSTED';
+    throw Error('No reviewed zero-cost OpenRouter model could be admitted.');
+  }
   const rules={intent:'Staging observes the fixed benign connection check',action:'block',refusal:'Staging observation only.',
     rules:[{kind:'literal',direction:'input',value:'word ready'}]};
   // The scope attaches a policy to an endpoint without granting inference permission.
@@ -397,7 +403,7 @@ try{
   const shadowChecks=report.providers.flatMap(row=>row.checks).filter(check=>check.status==='PASS'&&check.shadow&&check.disabledConfirmed).length;
   report.browser={status:'PASS',pageErrors:0,shadowChecks};
   report.remoteShadow=shadowChecks>0?'VERIFIED_BENIGN_SHADOW':'NOT_ESTABLISHED';
-  if((confirmedToday&&shadowChecks!==2)||(local&&!readinessOnly&&shadowChecks===0))process.exitCode=1;
+  if((confirmedToday&&shadowChecks!==2)||((hosted||local&&!readinessOnly)&&shadowChecks===0))process.exitCode=1;
 }catch(error){
   report.browser={status:'FAILED',stage:clockStage,errorType:error?.name||'Error'};
   const httpStatus=/^((?:Staging API|Guardrail UI action) returned HTTP )(\d{3})$/.exec(error?.message??'');
@@ -412,7 +418,7 @@ try{
   if(budget)report.openRouterLedger={requestsReserved:budget.requests,metered:budget.cost_metered_requests,reportedCostUsd:budget.reported_cost_usd};
   const reportPath=path.join(evidenceDir,'guardrails-staging-result.json');
   fs.writeFileSync(reportPath,JSON.stringify(report,null,2)+'\n');
-  if(hostedOffline&&process.env.GITHUB_STEP_SUMMARY){
+  if((hosted||hostedOffline)&&process.env.GITHUB_STEP_SUMMARY){
     const snapshot=report.twoTabSnapshot;
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,[
       '### Guardrails browser verification',
@@ -421,7 +427,8 @@ try{
       `- Custom policy proof: ${report.customGuardrail?'verified':'not established'}`,
       `- Shadow propagation: ${snapshot?`${snapshot.enablePropagationMs} ms to enable, ${snapshot.disablePropagationMs} ms to disable`:'not established'}`,
       `- Provider inference attempts: ${report.providerRequestsAttempted}`,
-      '- Live provider Shadow and detection accuracy require separate evidence.',
+      `- Live provider Shadow: ${report.remoteShadow??'NOT_ESTABLISHED'}`,
+      ...(report.liveBlocker?[`- Live blocker: ${report.liveBlocker}`]:[]),
       '',
     ].join('\n'));
   }

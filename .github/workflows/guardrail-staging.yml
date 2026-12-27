@@ -45,21 +45,17 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/staging-browser" --save-exact playwright@1.66.0
           "$RUNNER_TEMP/staging-browser/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Verify benign provider checks and Shadow in the staging UI
+      - name: Verify live OpenRouter Shadow in the staging UI
         env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_ANALYTICS_API_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_API_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          CLOUDFLARE_WORKERS_PLAN: free
-        run: node --import tsx scripts/check-guardrail-hosted-staging.mjs
+        run: node --import tsx scripts/check-guardrail-hosted-staging.mjs --hosted-openrouter
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: guardrails-hosted-staging
           path: guardrails-staging-result.json
-          if-no-files-found: ignore
+          if-no-files-found: error
+          retention-days: 7
   hosted-offline:
     name: Credential-free Shadow browser checks
     if: github.ref == 'refs/heads/main'

@@ -65,6 +65,8 @@ jobs:
         run: node node_modules/vitest/vitest.mjs run src/tests/provider_policy.test.ts -t 'adversarial|permission records|before spawning'
       - name: Build production UI
         run: bun run build
+      - name: Measure the retrieval detector on fresh labeled holdouts
+        run: node --import tsx scripts/benchmark-guardrails-retrieval.mjs
       - name: Recheck frozen Guardrails cohorts without provider inference
         run: |
           npm install --prefix "$RUNNER_TEMP/guardrail-cohorts" --save-exact hyparquet@1.35.1
@@ -96,4 +98,5 @@ jobs:
             guardrail-campaign-ci.json
             guardrail-cohorts-positive.json
             guardrail-cohorts-v14.json
+            guardrail-retrieval-holdout.json
           if-no-files-found: ignore
