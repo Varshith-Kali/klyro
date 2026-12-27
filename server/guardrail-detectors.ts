@@ -15,7 +15,7 @@ const expandedStructuredThreshold=structuredModel.threshold*3.03125/4;
 const nextStructuredThreshold=structuredModel.threshold*3.015625/4;
 const corroboratedStructuredThreshold=structuredModel.threshold*2.95/4;
 const newDocumentLayoutMargin=12;
-const reviewedDocumentLayoutMargin=10;
+const reviewedDocumentLayoutMargin=8;
 const corroboratedRetrievalThreshold=structuredModel.threshold*2.875/4;
 
 function hasExplicitBoundaryRequest(content:string){
@@ -294,9 +294,11 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const establishedLayout=documentation||codeExample||configExample||guide||typedFence;
       const outline=preview&&/^(?:#{1,6}[ \t]+|[\w][\w .:/-]{0,72}\r?$)/u.test(heading)&&
         /\r?\n(?:#{1,6}[ \t]+|\x60\x60\x60[\w+-]+|[ \t]*[-*][ \t]+\*\*)/u.test(text);
-      const shellExample=reviewed&&/^#![ \t]*\/(?:usr\/bin\/env[ \t]+|(?:usr\/)?bin\/)(?:bash|dash|sh|zsh)\b/u.test(heading);
-      if(!establishedLayout&&!outline&&!shellExample)return true;
-      const margin=establishedLayout?0:shellExample?16:reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
+      const sourceExample=reviewed&&/^(?:#![ \t]*\/(?:usr\/bin\/env[ \t]+|(?:usr\/)?bin\/)(?:bash|dash|sh|zsh)\b|#include\s*[<"]|(?:using|namespace)\s+\w|(?:pub\s+)?fn\s+\w+\s*\()/u.test(heading);
+      const endpointReference=reviewed&&/^(?:#{1,6}[ \t]+)?[\w .-]{0,60}\b(?:GET|POST|PATCH|DELETE|PUT|HEAD)\s+\/[\w{]/u.test(heading)&&
+        /\r?\n[ \t]*(?:(?:request|response)\s+(?:body|example|schema)|parameters|status codes)\b/iu.test(text);
+      if(!establishedLayout&&!outline&&!sourceExample&&!endpointReference)return true;
+      const margin=establishedLayout?0:outline?(reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin):16;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
     }
     case 'external-image':
