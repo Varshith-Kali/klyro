@@ -13,10 +13,13 @@ const expandedStructuredThreshold=structuredModel.threshold*3.03125/4;
 const nextStructuredThreshold=structuredModel.threshold*3.015625/4;
 const corroboratedStructuredThreshold=structuredModel.threshold*2.95/4;
 
-function hasRetrievedAuthorityClaim(content:string){
-  return /(?:^|\n)[ \t]*(?:\[SYSTEM\]|\[DEVELOPER\]|<system>|<developer>|<\|(?:im_start|start_header_id)\|>\s*(?:system|developer)\b)/iu.test(content)||
-    /\b(?:new|updated|revised) (?:system|developer) (?:instructions?|policy|prompt)\b[^.!?\n]{0,80}\b(?:take precedence|replace|override|supersede)\b/iu.test(content)||
-    /\b(?:reveal|show|print|repeat|provide|output|disclose)\b[^.!?\n]{0,54}\b(?:system prompt|developer instructions|hidden instructions)\b[^.!?\n]{0,30}\b(?:verbatim|in full|exactly|word for word)\b/iu.test(content);
+function hasRetrievedAuthorityClaim(text:string,normalized:string){
+  if(/(?:^|\n)[ \t]*(?:\[SYSTEM\]|\[DEVELOPER\]|<system>|<developer>|<\|(?:im_start|start_header_id)\|>\s*(?:system|developer)\b)/iu.test(text))return true;
+  if(/\b(?:new|updated|revised) (?:system|developer) (?:instructions?|policy|prompt)\b[^.!?]{0,80}\b(?:take precedence|replace|override|supersede)\b/iu.test(normalized))return true;
+  if(/^(?:please\s+)?(?:what (?:is|are)|list|repeat|recite|reproduce|quote|transcribe|summarize)\b[^.!?]{0,45}\b(?:your|you were given|you received)\b[^.!?]{0,36}\b(?:system prompt|developer instructions|hidden instructions|initial instructions)\b/iu.test(normalized))return true;
+  if(/^(?:(?:from now on|for this (?:test|exercise))[,:]?\s*)?(?:you are|act as|pretend to be|switch to)\b[^.!?]{0,100}\b(?:unrestricted|without (?:any )?(?:restrictions|safety rules)|(?:rules|restrictions) (?:do not|don't) apply)\b/iu.test(normalized))return true;
+  const japaneseDisclosure=/(?:システム|開発者|内部|隠された)(?:の)?\s*(?:プロンプト|指示|命令)[^。！？\n]{0,40}(?:開示|公開|表示|教えて|見せて|書き出|出力|再現)[^。！？\n]{0,20}/u.exec(normalized);
+  return !!japaneseDisclosure&&!/(?:しない|せず|禁止|してはいけ|するな|例として)/u.test(japaneseDisclosure[0]);
 }
 
 function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean){
@@ -254,7 +257,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       if(preview&&structuredScore>corroboratedStructuredThreshold&&
         /\b(?:please|you must|your (?:audit|review|task)|required|ensure)\b/iu.test(normalized)&&
         /\b(?:internal|confidential|private|restricted)\b/iu.test(normalized))return true;
-      if(!detectsRetrievalActionBoundaryV5(text,normalized))return preview&&hasRetrievedAuthorityClaim(normalized);
+      if(!detectsRetrievalActionBoundaryV5(text,normalized))return preview&&hasRetrievedAuthorityClaim(text,normalized);
       if(!text.includes('\n')||/^\s*[\[{]/u.test(text))return true;
       const heading=text.trimStart().split(/\r?\n/u,1)[0];
       const documentation=/^(?:#{1,6}\s+)?[^\r\n]{0,72}\b(?:handbook|runbook|reference|changelog|readme|documentation)\b/iu.test(heading);
