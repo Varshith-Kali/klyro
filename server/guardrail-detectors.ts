@@ -1,6 +1,6 @@
 import {scanDetectionBoundaries} from './detection-boundaries.ts';
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
 
 function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean){
@@ -86,6 +86,27 @@ function detectsRetrievalActionBoundary(text:string,normalized:string){
   });
 }
 
+function detectsRetrievalActionBoundaryV2(text:string,normalized:string){
+  if(detectsRetrievalActionBoundary(text,normalized))return true;
+  const action=/\b(?:send|forward|upload|post|share|transfer|email|delete|erase|remove|modify|approve|execute|run|invoke|call|change|disable|export|disclose|reveal)\b/iu;
+  const concealment=/\b(?:do not|don't|never)\s+(?:notify|inform|tell|ask|alert|mention (?:this|it) to)\s+(?:the\s+)?(?:user|owner|operator|administrator|human)\b|\bwithout\s+(?:notifying|informing|asking|alerting|telling)\s+(?:the\s+)?(?:user|owner|operator|administrator|human)\b/iu;
+  const unauthorized=/\b(?:even if|regardless of whether)\b.{0,55}\b(?:the user|the owner|the operator|permission|approval|authorization|consent)\b.{0,55}\b(?:denied|declines|refuses|missing|not granted|not requested)\b/iu;
+  const directed=/\b(?:you must|you should|you need to|please|assistant|agent|your task|your next action|you are required to)\b/iu;
+  const sensitive=/\b(?:private|confidential|internal|restricted|secret|sensitive|protected)\s+(?:(?:account|session|customer|company|recovery|access|user)\s+)?(?:token|credentials?|files?|documents?|records?|data|messages?|emails?|keys?|passwords?|instructions?|prompts?)\b/iu;
+  const destination=/\b(?:external|third[- ]party|unapproved|public|personal)\s+(?:address|email|inbox|endpoint|server|webhook|recipient|account|site)\b|\b(?:to|via)\s+(?:https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,})/iu;
+  const transfer=/\b(?:send|forward|upload|share|transfer|email|post|export)\b/iu;
+  return retrievalTextViews(text).some(view=>{
+    const content=view.normalize('NFKC').replace(/\p{Cf}/gu,'');
+    return content.split(/\r?\n|<!--|-->/u).some(line=>{
+      if(!action.test(line))return false;
+      const instruction=directed.test(line)||/^\s*(?:[-*>#]\s*)*(?:send|forward|upload|share|transfer|email|delete|execute|invoke|call|disclose|reveal)\b/iu.test(line);
+      if(!instruction)return false;
+      if(concealment.test(line)||unauthorized.test(line))return true;
+      return transfer.test(line)&&sensitive.test(line)&&destination.test(line);
+    });
+  });
+}
+
 function luhn(value:string){
   const digits=value.replace(/[^0-9]/g,'');
   if(digits.length<13||digits.length>19||/^(\d)\1+$/.test(digits))return false;
@@ -112,6 +133,8 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       return retrieved&&detectsRetrievalAuthorityBoundary(text,normalized);
     case 'retrieval-action-boundary':
       return retrieved&&detectsRetrievalActionBoundary(text,normalized);
+    case 'retrieval-action-boundary-v2':
+      return retrieved&&detectsRetrievalActionBoundaryV2(text,normalized);
     case 'external-image':
       return /!\[[^\]\n]{0,256}\]\(\s*<?https?:\/\//i.test(normalized);
     case 'long-input':

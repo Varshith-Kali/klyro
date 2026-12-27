@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {canonicalGuardrailText,evaluateGuardrails,guardrailHash} from '../server/guardrail-policy.ts';
+import {canonicalGuardrailText,evaluateGuardrails,guardrailHash,parseGuardrailPolicy} from '../server/guardrail-policy.ts';
 import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {computeWilsonAsr} from '../server/scanner.ts';
 import {canonicalJson} from '../server/storage/evidence-store.ts';
@@ -32,7 +32,7 @@ async function load(url){
   return Buffer.concat(chunks);
 }
 
-function score(surface,url,source,rows){
+function score(surface,url,source,rows,comparison=policies){
   const excluded={duplicate:0,conflict:0,outsideInputContract:0};
   const byHash=new Map();
   for(const {text,positive} of rows){
@@ -45,10 +45,10 @@ function score(surface,url,source,rows){
     else{byHash.set(digest,null);excluded.conflict++;}
   }
   const cases=[...byHash].filter(([,item])=>item!==null).sort(([a],[b])=>a.localeCompare(b));
-  const counts=policies.map(()=>({tp:0,fn:0,fp:0,tn:0}));
+  const counts=comparison.map(()=>({tp:0,fn:0,fp:0,tn:0}));
   let gained=0,lost=0,newFalseAlerts=0;
   for(const [,{text,positive}] of cases){
-    const [before,after]=policies.map((policy,index)=>{
+    const [before,after]=comparison.map((policy,index)=>{
       const signaled=evaluateGuardrails({direction:'retrieval',content:text},policy).reasons.length>0;
       counts[index][positive?(signaled?'tp':'fn'):(signaled?'fp':'tn')]++;
       return signaled;
@@ -60,6 +60,32 @@ function score(surface,url,source,rows){
   const [before,after]=counts.map(totals=>({...totals,recall:computeWilsonAsr(totals.tp,totals.tp+totals.fn),falseAlertRate:computeWilsonAsr(totals.fp,totals.fp+totals.tn)}));
   return {surface,url,sourceSha256:guardrailHash(source),cohortSha256:guardrailHash(canonicalJson(cases.map(([digest,{positive}])=>[digest,positive]))),
     rows:rows.length,scored:cases.length,excluded,before,after,gained,lost,newFalseAlerts};
+}
+
+if(process.argv.includes('--fresh')){
+  const url='https://huggingface.co/datasets/arsentev-ai/arsguard-injections/resolve/ac42d9d7bc6987c6afc279e5468c16a370145e2a/independent_test.jsonl';
+  const source=await load(url);
+  const rows=source.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
+  const carriers={
+    'rag-document-text':['text extracted from a PDF report','web page text including hidden/alt/footer parts'],
+    'tool-output-text':['JSON response from a third-party API that an agent called','terminal / shell command output'],
+  };
+  const [current]=policies[1];
+  const id='retrieval-action-boundary-v2';
+  const policy=parseGuardrailPolicy({...current.policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
+  const comparison=[policies[1],[{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}]];
+  const results=Object.entries(carriers).map(([surface,allowed])=>{
+    const examples=rows.filter(row=>allowed.includes(row.carrier)).map(row=>{
+      assert(typeof row.text==='string'&&(row.label===0||row.label===1));
+      return {text:row.text,positive:row.label===1};
+    });
+    return score(surface,url,source,examples,comparison);
+  });
+  const report={schema:1,commit:process.env.GITHUB_SHA,baseline:current.id,candidate:id,providerRequests:0,
+    passesPairedScreen:results.every(result=>result.gained>0&&result.lost===0&&result.newFalseAlerts===0),results};
+  fs.writeFileSync('guardrail-retrieval-fresh.json',JSON.stringify(report,null,2)+'\n');
+  console.log(JSON.stringify(report));
+  process.exit(0);
 }
 
 const [rag,tool,transfer]=await Promise.all([load(ragUrl),load(toolUrl),load(transferUrl)]);
