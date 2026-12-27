@@ -79,6 +79,7 @@ jobs:
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --passage-review
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --calibrate
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --structured-model
+          node --import tsx scripts/benchmark-guardrails-retrieval.mjs --release-review --archive-v7
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --release-review
       - name: Recheck frozen Guardrails cohorts without provider inference
         run: |
@@ -122,4 +123,5 @@ jobs:
             guardrail-structured-margin-*.json
             guardrail-documentation-candidate.json
             guardrail-retrieval-release-review.json
+            guardrail-retrieval-candidate-review.json
           if-no-files-found: ignore

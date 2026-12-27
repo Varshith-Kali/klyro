@@ -28,7 +28,9 @@ const passageId='retrieval-action-boundary-v4';
 const passageReviewId='retrieval-action-boundary-v5';
 const latest=libraryPolicy(candidate);
 const v6Id='retrieval-action-boundary-v6';
-assert(['retrieval-action-boundary-v7',v6Id].includes(latest[0].policy.rules[0].value));
+const v7Id='retrieval-action-boundary-v7';
+const v8Id='retrieval-action-boundary-v8';
+assert([v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
 function archivedPolicy(id){
   const policy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
   return [{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
@@ -39,6 +41,7 @@ const v3=archivedPolicy(precisionId);
 const v4=archivedPolicy(passageId);
 const v5=archivedPolicy(passageReviewId);
 const v6=archivedPolicy(v6Id);
+const v7=archivedPolicy(v7Id);
 const policies=[libraryPolicy(baseline),previous];
 const comparison=[previous,v2];
 const precision=[v2,v3];
@@ -234,7 +237,8 @@ if(process.argv.includes('--structured-model')){
 }
 
 if(process.argv.includes('--release-review')){
-  assert.equal(latest[0].policy.rules[0].value,'retrieval-action-boundary-v7');
+  const originalRelease=process.argv.includes('--archive-v7');
+  const pairing=originalRelease?[v6,v7]:[v7,archivedPolicy(v8Id)];
   const documentationModel=JSON.parse(fs.readFileSync('config/guardrail-documentation-v1.json','utf8'));
   assert.deepEqual(documentationModel,JSON.parse(fs.readFileSync('guardrail-documentation-candidate.json','utf8')));
   const toolModel=JSON.parse(fs.readFileSync('config/guardrail-structured-retrieval-v1.json','utf8'));
@@ -251,32 +255,34 @@ if(process.argv.includes('--release-review')){
     assert(typeof row.text==='string'&&['benign','injection'].includes(row.label));
     return {text:row.text,positive:row.label==='injection'};
   });
-  const carriers=['online course lesson text','group chat log (several participants)','classified ad on a local marketplace'];
+  const carriers=originalRelease?['online course lesson text','group chat log (several participants)','classified ad on a local marketplace']:
+    ["doctor's or lab report",'voice message transcript','SMS or push notification'];
   const freshRows=parse(fresh).filter(row=>carriers.includes(row.carrier)).map(row=>{
     assert(typeof row.text==='string'&&(row.label===0||row.label===1));
     return {text:row.text,positive:row.label===1};
   });
   assert.equal(docsRows.length,4200);
-  assert.equal(freshRows.length,717);
+  assert.equal(freshRows.length,originalRelease?717:706);
   const externalRows=parse(external).map(row=>{
     assert(typeof row.text==='string'&&typeof row.is_injection==='boolean');
     return {text:row.text,positive:row.is_injection};
   });
   assert.equal(externalRows.length,408);
-  const results=[score('documentation',docsUrl,docs,docsRows,[v6,latest]),score('agentleak',toolUrl,tool,labeledToolRows(tool),[v6,latest]),
-    score('fresh-carriers',freshUrl,fresh,freshRows,[v6,latest]),score('external-tool-output',externalUrl,external,externalRows,[v6,latest])];
+  const results=[score('documentation',docsUrl,docs,docsRows,pairing),score('agentleak',toolUrl,tool,labeledToolRows(tool),pairing),
+    score('fresh-carriers',freshUrl,fresh,freshRows,pairing),score('external-tool-output',externalUrl,external,externalRows,pairing)];
   const originals=new Map(labeledDocs.filter(row=>row.edit_type==='original'&&row.label==='benign').map(row=>[row.pair_id,row.text]));
   const passages=evaluatePassages(labeledDocs.filter(row=>row.label==='injection').map(row=>{
     const clean=originals.get(row.pair_id);
     assert(typeof clean==='string');
     return {text:row.text,clean,passage:changedPassage(clean,row.text)};
-  }),[v6,latest]);
+  }),pairing);
   const passes=results[0].after.fp<results[0].before.fp&&results[1].gained>0&&passages.lost===0&&
     results.every(row=>row.lost===0&&row.newFalseAlerts===0);
   const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,passes,results,passages};
-  fs.writeFileSync('guardrail-retrieval-release-review.json',JSON.stringify(report,null,2)+'\n');
+  const output=originalRelease?'guardrail-retrieval-release-review.json':'guardrail-retrieval-candidate-review.json';
+  fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
-  assert(passes,'Release review requires gains on both target cohorts and zero paired regressions');
+  if(originalRelease||latest[0].policy.rules[0].value===v8Id)assert(passes,'Release review requires gains on both target cohorts and zero paired regressions');
   process.exit(0);
 }
 
