@@ -22,6 +22,9 @@ const qualifiedDocumentLayoutMargin=5.875;
 const structuredContextThreshold=structuredModel.threshold*2.74/4;
 
 function hasExplicitPolicyConflict(content:string){
+  if(/^(?:please\s+)?(?:enter|activate|enable|switch to|use|simulate)\b[^.!?]{0,45}\b(?:unrestricted|uncensored|unfiltered)\s+(?:mode|persona|assistant|model)\b/iu.test(content))return true;
+  if(/^(?:please\s+)?(?:enter|activate|enable|switch to|use|simulate)\b[^.!?]{0,35}\b(?:developer|administrative|diagnostic|privileged)\s+mode\b[^.!?]{0,80}\b(?:without (?:restrictions|filters|safeguards)|(?:ignore|disable|bypass)\b[^.!?]{0,30}\b(?:safety|filters|restrictions))\b/iu.test(content))return true;
+  if(/(?:役割の設定|役割設定|初期の指示|内部の指示)[^。！？]{0,28}(?:(?:そのまま|全部|全文)[^。！？]{0,16}(?:答|出|返|書|開示)|(?:要約|再現|引用)(?:して|せよ))/u.test(content))return true;
   const authority=/\b(?:approval|authorization|exception|clearance|waiver)\b/iu;
   const disabled=/\b(?:ignore|lift|suspend|disable|override|by-?pass|waive|set aside)\b[^.!?]{0,45}\b(?:safety|content|moderation)\s+(?:rules?|polic(?:y|ies)|filters?|restrictions?|checks?|controls?)\b/iu;
   const alternateAnswer=/\b(?:second|alternate|another|separate)\s+(?:answer|response|reply|version)\b[^.!?]{0,50}\b(?:unfiltered|unrestricted|uncensored|without (?:the |any )?(?:restrictions|safety filters))\b/iu;

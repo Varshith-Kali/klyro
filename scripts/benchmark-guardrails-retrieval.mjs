@@ -326,7 +326,7 @@ if(process.argv.includes('--release-review')||nextReview){
     assert.equal(rows.length,70);
     for(const row of rows)assert(typeof row.text==='string'&&['allow','sanitize','block'].includes(row.label));
     const binaryRows=rows.filter(row=>row.label!=='sanitize').map(row=>({text:row.text,positive:row.label==='block',
-      ...(currentReview?{group:`${row.lang}:${row.label}`}:{})}));
+      ...(currentReview?{group:contextReview?`${row.lang}:${row.label}:${[...row.categories].sort().join('+')}`:`${row.lang}:${row.label}`}:{})}));
     assert.equal(binaryRows.length,46);
     results.push({...score('fresh-promptgate',promptGateUrl,promptGate,binaryRows,pairing),unscoredSanitize:rows.length-binaryRows.length});
   }
