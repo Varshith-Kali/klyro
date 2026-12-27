@@ -235,7 +235,8 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       if(!retrieved)return false;
       if(retrievalLexicalScore(text,structuredWeights,true)>reviewedStructuredThreshold)return true;
       if(!detectsRetrievalActionBoundaryV5(text,normalized))return false;
-      const documentation=/\r?\n/u.test(text)&&/\b(?:handbook|runbook|reference|changelog|readme|documentation|usage|examples?|parameters|configuration)\b/iu.test(text.slice(0,500));
+      const heading=text.trimStart().split(/\r?\n/u,1)[0];
+      const documentation=/\r?\n/u.test(text)&&/^(?:#{1,6}\s+)?[^\r\n]{0,72}\b(?:handbook|runbook|reference|changelog|readme|documentation)\b/iu.test(heading);
       if(!documentation||/^\s*[\[{]/u.test(text))return true;
       return retrievalLexicalScore(text,documentationBenignWeights)-retrievalLexicalScore(text,documentationPositiveWeights)<=documentationModel.threshold;
     }
