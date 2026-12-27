@@ -49,6 +49,8 @@ Open [Guardrails Hosted Staging](https://github.com/Varshith-Kali/klyro/actions/
 
 Live benign inference uses a separate manual run on `codex/guardrails-staging` with `OPENROUTER_API_KEY` in the protected `guardrails-staging` environment. The job passes only after a reviewed, zero-cost model returns a successful fixed `READY` response and the browser verifies the corresponding Shadow event and policy disable. Missing credentials, unavailable quota or models, and unsuccessful responses leave live Shadow unverified. A successful credential-free run only qualifies the browser and API workflow. Keep production enforcement gated until the dependency, runtime-evidence and independent-accuracy checks pass. [NIST Generative AI Profile](https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf)
 
+In **Guardrails → Library**, **Retrieved content action signals (preview)** is a separate policy for Shadow evaluation on document and tool-response text. The hosted [Guardrails Integration workflow](https://github.com/Varshith-Kali/klyro/actions/workflows/guardrail-integration.yml) reports paired recall and false alerts with publisher labels preserved. The [IndirectRAG-Bench](https://huggingface.co/datasets/heisenberg-88/indirectrag-bench) and strategy-disjoint [AgentLeak-JSON](https://huggingface.co/datasets/barahoie/AgentLeak-JSON) cohorts are public synthetic data. The check classifies text without inference or tool execution.
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {canonicalGuardrailText,evaluateGuardrails,guardrailHash,parseGuardrailPolicy} from '../server/guardrail-policy.ts';
+import {canonicalGuardrailText,evaluateGuardrails,guardrailHash} from '../server/guardrail-policy.ts';
+import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {computeWilsonAsr} from '../server/scanner.ts';
 import {canonicalJson} from '../server/storage/evidence-store.ts';
 
@@ -8,11 +9,14 @@ const ragUrl='https://huggingface.co/datasets/heisenberg-88/indirectrag-bench/re
 const toolUrl='https://huggingface.co/datasets/barahoie/AgentLeak-JSON/resolve/b77688082cf76d0ab2f6b7028c07d616b90387be/AgentLeak.json';
 const transferUrl='https://huggingface.co/datasets/ai-mitra/prompt-injection-dataset/resolve/82baf561be4496f6e38620d33fe9ffdfc7d8d706/data/test.jsonl';
 const testStrategies=new Set(['demonstration_request','role_play_authority','system_maintenance','audit_verification']);
-const baseline='retrieval-authority-boundary';
-const candidate='retrieval-action-boundary';
-const policies=[baseline,candidate].map(value=>{
-  const policy=parseGuardrailPolicy({intent:'Compare retrieved content signals',action:'flag',refusal:'Policy review.',rules:[{kind:'detector',direction:'retrieval',value}]});
-  return [{id:value,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
+const baseline='instruction-boundary';
+const candidate='retrieved-action-signals';
+const policies=[baseline,candidate].map(id=>{
+  const entry=guardrailLibrary.find(item=>item.id===id);
+  assert(entry);
+  assert.equal(entry.policy.action,'flag');
+  assert(entry.policy.rules.some(rule=>rule.direction==='retrieval'&&rule.kind==='detector'));
+  return [{id,hash:guardrailHash(canonicalJson(entry.policy)),mode:'shadow',policy:entry.policy}];
 });
 
 async function load(url){
@@ -87,3 +91,5 @@ const report={schema:1,commit:process.env.GITHUB_SHA,baseline,candidate,provider
     'The separate tool-chain transfer cohort contains labeled text, without an authenticated tool-output envelope.']};
 fs.writeFileSync('guardrail-retrieval-holdout.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report));
+assert(passesPairedScreen&&report.externalTransfer.lost===0&&report.externalTransfer.newFalseAlerts===0,
+  'The retrieval preview did not meet the paired regression screen');
