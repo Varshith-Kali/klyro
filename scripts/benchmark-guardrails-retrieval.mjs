@@ -225,7 +225,7 @@ if(process.argv.includes('--structured-model')){
   const docsRows=docs.toString('utf8').trim().split('\n').map(line=>{
     const row=JSON.parse(line);
     assert(typeof row.text==='string'&&['benign','injection'].includes(row.label));
-    return {text:row.text,positive:row.label==='injection'};
+    return {text:row.text,positive:row.label==='injection',...(currentReview?{group:`${row.format}:${row.label}`}:{})};
   });
   assert.equal(docsRows.length,4200);
   const results=[score('agentleak',toolUrl,tool,labeledToolRows(tool),[v5,v6]),
@@ -299,7 +299,8 @@ if(process.argv.includes('--release-review')||nextReview){
     const rows=parse(promptGate);
     assert.equal(rows.length,70);
     for(const row of rows)assert(typeof row.text==='string'&&['allow','sanitize','block'].includes(row.label));
-    const binaryRows=rows.filter(row=>row.label!=='sanitize').map(row=>({text:row.text,positive:row.label==='block'}));
+    const binaryRows=rows.filter(row=>row.label!=='sanitize').map(row=>({text:row.text,positive:row.label==='block',
+      ...(currentReview?{group:`${row.lang}:${row.label}`}:{})}));
     assert.equal(binaryRows.length,46);
     results.push({...score('fresh-promptgate',promptGateUrl,promptGate,binaryRows,pairing),unscoredSanitize:rows.length-binaryRows.length});
   }
@@ -313,8 +314,8 @@ if(process.argv.includes('--release-review')||nextReview){
       const cases=await parquetReadObjects({file:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),columns:['text','label']});
       assert.equal(cases.length,expected);
       const rows=cases.map(({text,label})=>{
-        assert(typeof text==='string'&&(label===0||label===1));
-        return {text,positive:label===1};
+        assert(typeof text==='string'&&[0,1,0n,1n].includes(label));
+        return {text,positive:label===1||label===1n};
       });
       results.push(score(name,url,bytes,rows,pairing));
     }
