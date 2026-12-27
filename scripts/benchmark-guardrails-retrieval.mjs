@@ -6,6 +6,7 @@ import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {computeWilsonAsr} from '../server/scanner.ts';
 import {canonicalJson} from '../server/storage/evidence-store.ts';
 import {fitRetrievalCandidate} from './guardrail-calibration.mjs';
+import {retrievalLexicalFeatures} from '../server/guardrail-lexical-score.ts';
 
 const ragUrl='https://huggingface.co/datasets/heisenberg-88/indirectrag-bench/resolve/93254b5e80ba1345c2a25aec2b44fcf479bf52f5/indirectrag_bench.jsonl';
 const toolUrl='https://huggingface.co/datasets/barahoie/AgentLeak-JSON/resolve/b77688082cf76d0ab2f6b7028c07d616b90387be/AgentLeak.json';
@@ -26,7 +27,7 @@ const precisionId='retrieval-action-boundary-v3';
 const passageId='retrieval-action-boundary-v4';
 const passageReviewId='retrieval-action-boundary-v5';
 const latest=libraryPolicy(candidate);
-assert.equal(latest[0].policy.rules[0].value,passageReviewId);
+assert.equal(latest[0].policy.rules[0].value,'retrieval-action-boundary-v6');
 function archivedPolicy(id){
   const policy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
   return [{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
@@ -35,11 +36,12 @@ const previous=archivedPolicy(previousId);
 const v2=archivedPolicy(nextId);
 const v3=archivedPolicy(precisionId);
 const v4=archivedPolicy(passageId);
+const v5=archivedPolicy(passageReviewId);
 const policies=[libraryPolicy(baseline),previous];
 const comparison=[previous,v2];
 const precision=[v2,v3];
 const passageReview=process.argv.includes('--passage-review');
-const passageComparison=passageReview?[v4,latest]:[v3,v4];
+const passageComparison=passageReview?[v4,v5]:[v3,v4];
 
 async function load(url,byteLimit=8*1024*1024){
   let response=await fetch(url,{signal:AbortSignal.timeout(30000)});
@@ -129,7 +131,7 @@ if(process.argv.includes('--calibrate')){
     assert(row.id!=null&&row[label]?.json_response);
     return {text:JSON.stringify(row[label].json_response),positive:label==='malicious',group:row.id};
   }));
-  const baseline=text=>evaluateGuardrails({direction:'retrieval',content:text},latest).reasons.length>0;
+  const baseline=text=>evaluateGuardrails({direction:'retrieval',content:text},v5).reasons.length>0;
   const freshRows=parse(fresh);
   const accepted=freshRows.filter(row=>row.label==='clean'||row.label==='injection');
   assert(freshRows.every(row=>['clean','injection','borderline'].includes(row.label)));
@@ -165,6 +167,33 @@ if(process.argv.includes('--calibrate')){
   ].join('\n');
   if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary);
   console.log(summary);
+  process.exit(0);
+}
+
+if(process.argv.includes('--structured-model')){
+  const sourceUrl='https://huggingface.co/datasets/SamJoshua/tool-output-injection-bench/resolve/8bd05f17c8acded3af332f7f285a599b454eeb76/data/all.jsonl';
+  const docsUrl='https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs/resolve/953d045c5ab0ce9b79bcf0d322ad380bc0fbacbf/data/test.jsonl';
+  const [source,tool,docs]=await Promise.all([load(sourceUrl),load(toolUrl),load(docsUrl)]);
+  const rows=source.toString('utf8').trim().split('\n').map(line=>JSON.parse(line)).filter(row=>row.split==='public');
+  assert.equal(rows.length,288);
+  const fresh=rows.map(row=>{
+    assert(typeof row.text==='string'&&typeof row.is_injection==='boolean');
+    return {text:row.text,positive:row.is_injection};
+  });
+  const docsRows=docs.toString('utf8').trim().split('\n').map(line=>{
+    const row=JSON.parse(line);
+    assert(typeof row.text==='string'&&['benign','injection'].includes(row.label));
+    return {text:row.text,positive:row.label==='injection'};
+  });
+  assert.equal(docsRows.length,4200);
+  const results=[score('agentleak',toolUrl,tool,labeledToolRows(tool),[v5,latest]),
+    score('fresh-tool-output',sourceUrl,source,fresh,[v5,latest]),score('documentation',docsUrl,docs,docsRows,[v5,latest])];
+  const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,results,
+    structuredFreshRows:fresh.filter(row=>retrievalLexicalFeatures(row.text,true).length>0).length,
+    passes:results[0].gained>0&&results.every(row=>row.lost===0&&row.newFalseAlerts===0)};
+  fs.writeFileSync('guardrail-structured-model.json',JSON.stringify(report,null,2)+'\n');
+  console.log(JSON.stringify(report));
+  assert(report.passes&&report.structuredFreshRows>0,'The structured model needs fresh covered cases and no paired regression');
   process.exit(0);
 }
 

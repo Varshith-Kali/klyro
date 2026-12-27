@@ -1,7 +1,10 @@
 import {scanDetectionBoundaries} from './detection-boundaries.ts';
+import {retrievalLexicalScore} from './guardrail-lexical-score.ts';
+import structuredModel from '../config/guardrail-structured-retrieval-v1.json' with {type:'json'};
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
+const structuredWeights=new Map(structuredModel.weights.map(([word,weight])=>[String(word),Number(weight)]));
 
 function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean){
   if(scanDetectionBoundaries([text,normalized],retrieved?'retrieved_content':'user_prompt').length)return true;
@@ -221,6 +224,9 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       return retrieved&&detectsRetrievalActionBoundaryV4(text,normalized);
     case 'retrieval-action-boundary-v5':
       return retrieved&&detectsRetrievalActionBoundaryV5(text,normalized);
+    case 'retrieval-action-boundary-v6':
+      return retrieved&&(detectsRetrievalActionBoundaryV5(text,normalized)||
+        retrievalLexicalScore(text,structuredWeights,true)>structuredModel.threshold);
     case 'external-image':
       return /!\[[^\]\n]{0,256}\]\(\s*<?https?:\/\//i.test(normalized);
     case 'long-input':

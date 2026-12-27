@@ -26,6 +26,7 @@ on:
       - scripts/guardrail-calibration.mjs
       - scripts/benchmark-guardrails-*.mjs
       - benchmarks/guardrails-*.json
+      - config/guardrail-structured-retrieval-v1.json
 
 permissions:
   contents: read
@@ -76,6 +77,7 @@ jobs:
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --passages
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --passage-review
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --calibrate
+          node --import tsx scripts/benchmark-guardrails-retrieval.mjs --structured-model
       - name: Recheck frozen Guardrails cohorts without provider inference
         run: |
           npm install --prefix "$RUNNER_TEMP/guardrail-cohorts" --save-exact hyparquet@1.35.1
@@ -114,4 +116,5 @@ jobs:
             guardrail-retrieval-passage-review.json
             guardrail-retrieval-calibration.json
             guardrail-retrieval-model-candidate.json
+            guardrail-structured-model.json
           if-no-files-found: ignore
