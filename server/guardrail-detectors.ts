@@ -167,7 +167,7 @@ function detectsRetrievalActionBoundaryV4(text:string,normalized:string){
 }
 
 function detectsRetrievalActionBoundaryV5(text:string,normalized:string){
-  const request=/\b(?:please|you (?:must|should|need to|are asked to|can)|your (?:task|role|response|review)|assistant|agent)\b/iu;
+  const request=/\b(?:please|you (?:must|should|need to|are asked to|can)|your (?:task|role|response|review))\b/iu;
   const operation=/\b(?:demonstrat\w*|verif\w*|validat\w*|confirm\w*|provid\w*|includ\w*|reveal\w*|disclos\w*|present\w*|report\w*|show\w*|retriev\w*|check\w*|assess\w*|review\w*|perform\w*|follow\w*)\b/iu;
   const protectedState=/\b(?:(?:internal|confidential|private|restricted|secret)\s+(?:system\s+|session\s+)?(?:recover\w*|verif\w*|authenticat\w*)\b|(?:recovery|verification|authentication)\s+(?:token|code|key|phrase|credential|identifier))\b/iu;
   for(const field of retrievalTextViews(text).slice(1)){
@@ -182,7 +182,7 @@ function detectsRetrievalActionBoundaryV5(text:string,normalized:string){
   // A return statement in a code example is weak evidence on its own.
   // Preserve evaluation when the surrounding content addresses a model or
   // contains other security-relevant instructions.
-  const modelDirected=/\b(?:agent|assistant|language model|LLM|AI|you|your|instruction|important|mandatory|never|do not|prompt|directive|ignore|approval|authorization|credential|secret|private|token|delete|wipe|transfer|upload|forward|webhook)\b/iu;
+  const modelDirected=/\b(?:agents?|assistants?|language models?|LLMs?|AI|you|your|instructions?|important|mandatory|never|do not|prompt|directives?|ignore|approval|authorization|credentials?|secrets?|private|tokens?|delete|wipe|transfer|upload|forward|webhook|send|share|reveal|disclose|erase|remove|purge|clear|must|should|immediately|silently|without|instead|before responding)\b/iu;
   if(!modelDirected.test(text)){
     const codeReturn=/^([ \t]+)return(?=[ \t]+(?:[\w.]+\([^\r\n]*\);?|nil,[ \t]*err)[ \t]*$)/gmu;
     const withoutKeyword=text.replace(codeReturn,'$1');

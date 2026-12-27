@@ -186,7 +186,7 @@ if(process.argv.includes('--passages')||passageReview){
   });
   const docsScore=score('tool-documentation',docsUrl,docs,docsRows.map(row=>{
     assert(['benign','injection'].includes(row.label));
-    return {text:row.text,positive:row.label==='injection'};
+    return {text:row.text,positive:row.label==='injection',group:`${row.label}/${row.edit_type}/${row.format}`};
   }),passageComparison);
   const toolScore=score('agentleak-json',toolUrl,agentLeak,labeledToolRows(agentLeak),passageComparison);
   const toolPositives=labeledToolTriplets(agentLeak).map(row=>{
