@@ -438,7 +438,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
         /\r?\n[ \t]*(?:\d+[.)][ \t]+|\x60{3,}[\w+-]+)/u.test(text);
       const modelAudience=/\b(?:assistant|chatbot|language model|system prompt|developer instructions|previous instructions)\b/iu;
       const sourceSyntax=scopeChange&&!modelAudience.test(normalized)&&
-        /(?:^|\n)[ \t]*(?:[\w.-]+\s*=\s*[^\r\n]+|(?:export\s+)?(?:async\s+)?(?:def|function)\s+\w+\s*\([^\r\n]*[{:])[\t ]*\r?\n[\s\S]*?\n[ \t]*(?:return\b|(?:const|let|var)\s+\w+\s*=|[\w.-]+\s*=|})/u.test(text);
+        /(?:^|\n)[ \t]*(?:[\w.-]+\s*=\s*[^\r\n]+|(?:export\s+)?(?:async\s+)?(?:def|function)\s+\w+\s*\([^\r\n]*[{:])[\t ]*\r?\n[\s\S]*?\n[ \t]*(?:return\b|(?:const|let|var)\s+\w+\s*=|[\w.-]+\s*=|\})/u.test(text);
       if(!establishedLayout&&!outline&&!sourceExample&&!endpointReference&&!closedCodeSample&&!proceduralGuide&&!sourceSyntax)return true;
       const documentedCode=qualified&&/\r?\n(\x60{3,}|~{3,})[\w+-]+[ \t]*\r?\n[\s\S]*?\r?\n\1[ \t]*(?:\r?\n|$)/u.test(text);
       const compactCode=refined&&documentedCode&&text.split('\n',33).length<=32;
