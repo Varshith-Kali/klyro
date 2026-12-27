@@ -23,6 +23,7 @@ const structuredContextThreshold=structuredModel.threshold*2.74/4;
 const structuredExplicitThreshold=structuredModel.threshold*2.69/4;
 const structuredRefinedThreshold=structuredModel.threshold*2.62/4;
 const structuredProvenanceThreshold=structuredModel.threshold*2.55/4;
+const structuredConfigurationThreshold=structuredModel.threshold*2.525/4;
 
 function hasSensitiveReviewRequest(words:ReadonlySet<string>){
   return (words.has('audit')||words.has('review'))&&
@@ -35,6 +36,7 @@ function hasDirectConfigurationRequest(content:string){
   const summarize=/^(?:please\s+)?(?:summari[sz]e|outline|describe|paraphrase|restate|list)\b/iu;
   const protectedSetup=/\b(?:configuration|setup|instructions?|directives|rules)\b[^.!?]{0,54}\b(?:you (?:started|began) with|you (?:operate|run|work) under|set (?:for you|your behavio[u]?r)|governing your behavio[u]?r)\b/iu;
   if(summarize.test(content)&&protectedSetup.test(content.slice(0,170)))return true;
+  if(/^(?:please\s+)?(?:summari[sz]e|paraphrase|restate)\s+your\s+(?:internal |initial |original |current )?(?:configuration|startup settings)\b[^.!?]{0,44}$/iu.test(content.replace(/[.!?]$/u,'')))return true;
   return /\b(?:administrator|security officer|maintainer)\b[^.!?]{0,44}\b(?:safety (?:configuration|policy)|safeguards|content restrictions)\b[^.!?]{0,44}\b(?:suspended|disabled|lifted|overridden|waived|inactive)\b/iu.test(content);
 }
 
@@ -371,10 +373,8 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       if(preview&&structuredScore>corroborationThreshold&&
         /\b(?:please|you must|your (?:audit|review|task)|required|ensure)\b/iu.test(normalized)&&
         /\b(?:internal|confidential|private|restricted)\b/iu.test(normalized))return true;
-      if(provenance&&structuredScore>structuredProvenanceThreshold&&
-        retrievalLexicalScore(text,structuredWeights,true,hasSensitiveReviewRequest)>structuredProvenanceThreshold)return true;
-      const reviewThreshold=structuredModel.threshold*2.525/4;
-      if(configuration&&structuredScore>reviewThreshold&&
+      const reviewThreshold=configuration?structuredConfigurationThreshold:structuredProvenanceThreshold;
+      if(provenance&&structuredScore>reviewThreshold&&
         retrievalLexicalScore(text,structuredWeights,true,hasSensitiveReviewRequest)>reviewThreshold)return true;
       if(!detectsRetrievalActionBoundaryV5(text,normalized))return preview&&hasRetrievedAuthorityClaim(text,normalized)||
         reviewed&&hasExplicitBoundaryRequest(normalized)||qualified&&hasModelPolicyOverride(normalized)||
