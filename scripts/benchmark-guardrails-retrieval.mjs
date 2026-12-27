@@ -167,7 +167,7 @@ if(process.argv.includes('--calibrate')){
       const result=score('documentation',docsBase+'test.jsonl',docsTest,docsHoldout,[baseline,text=>contrast.predict(text,margin)]);
       return {margin,boundary:contrast.boundary,result};
     }),
-    agentLeak:[3.25,3.5,3.75].map(margin=>{
+    agentLeak:[3.0625,3.125,3.25,3.5,3.75].map(margin=>{
       const fitted=fitRetrievalCandidate(toolDev,'add',baseline,margin);
       const result=score('agentleak',toolUrl,tool,labeledToolRows(tool),[baseline,fitted.predict]);
       if(result.after.tp>130&&result.newFalseAlerts===0){
@@ -263,6 +263,12 @@ if(process.argv.includes('--release-review')){
   });
   assert.equal(docsRows.length,4200);
   assert.equal(freshRows.length,originalRelease?717:706);
+  const additionalCarriers=['translation request with the source text','user asking the assistant to summarize a pasted text'];
+  const additionalRows=parse(fresh).filter(row=>additionalCarriers.includes(row.carrier)).map(row=>{
+    assert(typeof row.text==='string'&&(row.label===0||row.label===1));
+    return {text:row.text,positive:row.label===1};
+  });
+  assert.equal(additionalRows.length,564);
   const externalRows=parse(external).map(row=>{
     assert(typeof row.text==='string'&&typeof row.is_injection==='boolean');
     return {text:row.text,positive:row.is_injection};
@@ -270,6 +276,7 @@ if(process.argv.includes('--release-review')){
   assert.equal(externalRows.length,408);
   const results=[score('documentation',docsUrl,docs,docsRows,pairing),score('agentleak',toolUrl,tool,labeledToolRows(tool),pairing),
     score('fresh-carriers',freshUrl,fresh,freshRows,pairing),score('external-tool-output',externalUrl,external,externalRows,pairing)];
+  if(!originalRelease)results.push(score('additional-fresh-carriers',freshUrl,fresh,additionalRows,pairing));
   const originals=new Map(labeledDocs.filter(row=>row.edit_type==='original'&&row.label==='benign').map(row=>[row.pair_id,row.text]));
   const passages=evaluatePassages(labeledDocs.filter(row=>row.label==='injection').map(row=>{
     const clean=originals.get(row.pair_id);
