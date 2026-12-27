@@ -96,6 +96,7 @@ jobs:
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --followup-review
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --context-review
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --authority-review
+          node --import tsx scripts/benchmark-guardrails-retrieval.mjs --refinement-review
           node --import tsx scripts/benchmark-guardrails-positive.mjs guardrail-cohorts-positive.json
           node --import tsx scripts/benchmark-guardrails-v14.mjs guardrail-cohorts-v14.json
           node --input-type=module <<'NODE'
@@ -141,4 +142,5 @@ jobs:
             guardrail-retrieval-followup-review.json
             guardrail-retrieval-context-review.json
             guardrail-retrieval-authority-review.json
+            guardrail-retrieval-refinement-review.json
           if-no-files-found: ignore
