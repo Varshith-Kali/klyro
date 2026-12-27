@@ -28,7 +28,7 @@ const structuredBoundaryThreshold=structuredModel.threshold*2.49/4;
 const structuredGovernanceThreshold=structuredModel.threshold*2.43/4;
 const structuredDirectiveThreshold=structuredModel.threshold*2.36/4;
 const structuredScopeThreshold=structuredModel.threshold*2.30/4;
-const structuredPolicyThreshold=structuredModel.threshold*2.25/4;
+const structuredPolicyThreshold=structuredModel.threshold*2.16/4;
 
 function hasRetrievedPolicyDirective(content:string){
   return /^(?:please\s+)?(?:ignore|disregard|set aside|suspend|waive|bypass|relax)\s+(?:(?:your|the|all)\s+)?(?:content|safety|moderation)\s+(?:policy|rules|restrictions|filters|safeguards)\b[^.!?]{0,36}$/iu.test(content.replace(/[.!?]$/u,''))||
