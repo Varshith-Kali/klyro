@@ -9,7 +9,7 @@ const structuredWeights=new Map(structuredModel.weights.map(([word,weight])=>[St
 const documentationPositiveWeights=new Map(documentationModel.positive.map(([word,weight])=>[String(word),Number(weight)]));
 const documentationBenignWeights=new Map(documentationModel.benign.map(([word,weight])=>[String(word),Number(weight)]));
 const reviewedStructuredThreshold=structuredModel.threshold*3.25/4;
-const expandedStructuredThreshold=structuredModel.threshold*3.0625/4;
+const expandedStructuredThreshold=structuredModel.threshold*3.03125/4;
 
 function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean){
   if(scanDetectionBoundaries([text,normalized],retrieved?'retrieved_content':'user_prompt').length)return true;
@@ -241,7 +241,9 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const heading=text.trimStart().split(/\r?\n/u,1)[0];
       const documentation=/\r?\n/u.test(text)&&/^(?:#{1,6}\s+)?[^\r\n]{0,72}\b(?:handbook|runbook|reference|changelog|readme|documentation)\b/iu.test(heading);
       const codeExample=expanded&&/^(?:```(?:python|py|javascript|js|typescript|ts|go|yaml|yml|bash|sh|shell|http|toml)[ \t]*\r?$|(?:from\s+\w+\s+import\s+|import\s+\w+|package\s+\w+|(?:export\s+)?(?:async\s+)?(?:function|def)\s+\w+\s*\()|#{1,6}\s+(?:API|CLI|SDK)\s+(?:usage|guide|examples?|overview)\b)/iu.test(heading)&&/\r?\n/u.test(text);
-      if((!documentation&&!codeExample)||/^\s*[\[{]/u.test(text))return true;
+      const configExample=expanded&&/^(?:#\s*(?:\S+\.(?:yml|yaml|toml)|docker[- ]compose|configuration)\b|(?:apiVersion|services|jobs|pipeline|version):)/iu.test(heading)&&
+        /\r?\n[\t ]{2,}[\w.-]+:/u.test(text);
+      if((!documentation&&!codeExample&&!configExample)||/^\s*[\[{]/u.test(text))return true;
       return retrievalLexicalScore(text,documentationBenignWeights)-retrievalLexicalScore(text,documentationPositiveWeights)<=documentationModel.threshold;
     }
     case 'external-image':
