@@ -13,6 +13,7 @@ const reviewedStructuredThreshold=structuredModel.threshold*3.25/4;
 const expandedStructuredThreshold=structuredModel.threshold*3.03125/4;
 const nextStructuredThreshold=structuredModel.threshold*3.015625/4;
 const corroboratedStructuredThreshold=structuredModel.threshold*2.95/4;
+const newDocumentLayoutMargin=12;
 
 function hasRetrievedAuthorityClaim(text:string,normalized:string){
   if(/(?:^|\n)[ \t]*(?:\[SYSTEM\]|\[DEVELOPER\]|<system>|<developer>|<\|(?:im_start|start_header_id)\|>\s*(?:system|developer)\b)/iu.test(text))return true;
@@ -271,11 +272,10 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
         /\r?\n[\t ]{2,}[\w.-]+:/u.test(text);
       const guide=next&&/^(?:#{1,6}[ \t]+)?[\w .:/-]{0,72}\b(?:quickstart|getting started|usage guide|release notes|integration guide|API guide|SDK guide)\b/iu.test(heading);
       const typedFence=next&&/^```(?:json|ini|dotenv|makefile|dockerfile|powershell|ps1|sql)[ \t]*$/iu.test(heading);
-      const docLayout=preview&&(/^(?:#{1,6}[ \t]+|[\w][\w .:/-]{0,72}\r?$)/u.test(heading)&&
-        /\r?\n(?:#{1,6}[ \t]+|\x60\x60\x60[\w+-]+|[ \t]*[-*][ \t]+\*\*)/u.test(text));
-      if(!documentation&&!codeExample&&!configExample&&!guide&&!typedFence&&!docLayout)return true;
       const establishedLayout=documentation||codeExample||configExample||guide||typedFence;
-      const margin=establishedLayout?0:12;
+      if(!establishedLayout&&!(preview&&/^(?:#{1,6}[ \t]+|[\w][\w .:/-]{0,72}\r?$)/u.test(heading)&&
+        /\r?\n(?:#{1,6}[ \t]+|\x60\x60\x60[\w+-]+|[ \t]*[-*][ \t]+\*\*)/u.test(text)))return true;
+      const margin=establishedLayout?0:newDocumentLayoutMargin;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
     }
     case 'external-image':
