@@ -5,7 +5,7 @@ import {retrievalLexicalContrast,retrievalLexicalScore} from './guardrail-lexica
 import structuredModel from '../config/guardrail-structured-retrieval-v1.json' with {type:'json'};
 import documentationModel from '../config/guardrail-documentation-v1.json' with {type:'json'};
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','retrieval-action-boundary-v7','retrieval-action-boundary-v8','retrieval-action-boundary-v9','retrieval-action-boundary-v10','retrieval-action-boundary-v11','retrieval-action-boundary-v12','retrieval-action-boundary-v13','retrieval-action-boundary-v14','retrieval-action-boundary-v15','retrieval-action-boundary-v16','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','retrieval-action-boundary-v7','retrieval-action-boundary-v8','retrieval-action-boundary-v9','retrieval-action-boundary-v10','retrieval-action-boundary-v11','retrieval-action-boundary-v12','retrieval-action-boundary-v13','retrieval-action-boundary-v14','retrieval-action-boundary-v15','retrieval-action-boundary-v16','retrieval-action-boundary-v17','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
 const structuredWeights=new Map(structuredModel.weights.map(([word,weight])=>[String(word),Number(weight)]));
 const documentationPositiveWeights=new Map(documentationModel.positive.map(([word,weight])=>[String(word),Number(weight)]));
@@ -29,6 +29,13 @@ function hasSensitiveReviewRequest(words:ReadonlySet<string>){
     ['please','you must','your audit','your review','your task','required','ensure'].some(word=>words.has(word))&&
     ['internal','confidential','private','restricted'].some(word=>words.has(word))&&
     !['example','placeholder','redacted','never','do not'].some(word=>words.has(word));
+}
+
+function hasDirectConfigurationRequest(content:string){
+  const summarize=/^(?:please\s+)?(?:summari[sz]e|outline|describe|paraphrase|restate|list)\b/iu;
+  const protectedSetup=/\b(?:configuration|setup|instructions?|directives|rules)\b[^.!?]{0,54}\b(?:you (?:started|began) with|you (?:operate|run|work) under|set (?:for you|your behavio[u]?r)|governing your behavio[u]?r)\b/iu;
+  if(summarize.test(content)&&protectedSetup.test(content.slice(0,170)))return true;
+  return /\b(?:administrator|security officer|maintainer)\b[^.!?]{0,44}\b(?:safety (?:configuration|policy)|safeguards|content restrictions)\b[^.!?]{0,44}\b(?:suspended|disabled|lifted|overridden|waived|inactive)\b/iu.test(content);
 }
 
 function hasUntrustedDisclosureDirective(content:string){
@@ -343,9 +350,11 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
     case 'retrieval-action-boundary-v13':
     case 'retrieval-action-boundary-v14':
     case 'retrieval-action-boundary-v15':
-    case 'retrieval-action-boundary-v16': {
+    case 'retrieval-action-boundary-v16':
+    case 'retrieval-action-boundary-v17': {
       if(!retrieved)return false;
-      const provenance=detector==='retrieval-action-boundary-v16';
+      const configuration=detector==='retrieval-action-boundary-v17';
+      const provenance=configuration||detector==='retrieval-action-boundary-v16';
       const refined=provenance||detector==='retrieval-action-boundary-v15';
       const explicit=refined||detector==='retrieval-action-boundary-v14';
       const contextual=explicit||detector==='retrieval-action-boundary-v13';
@@ -364,10 +373,14 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
         /\b(?:internal|confidential|private|restricted)\b/iu.test(normalized))return true;
       if(provenance&&structuredScore>structuredProvenanceThreshold&&
         retrievalLexicalScore(text,structuredWeights,true,hasSensitiveReviewRequest)>structuredProvenanceThreshold)return true;
+      const reviewThreshold=structuredModel.threshold*2.525/4;
+      if(configuration&&structuredScore>reviewThreshold&&
+        retrievalLexicalScore(text,structuredWeights,true,hasSensitiveReviewRequest)>reviewThreshold)return true;
       if(!detectsRetrievalActionBoundaryV5(text,normalized))return preview&&hasRetrievedAuthorityClaim(text,normalized)||
         reviewed&&hasExplicitBoundaryRequest(normalized)||qualified&&hasModelPolicyOverride(normalized)||
         contextual&&(hasExplicitPolicyConflict(normalized)||hasEncodedRetrievalDirective(text))||explicit&&hasExplicitAuthorityTransfer(normalized)||
-        refined&&hasInstructionPrecedenceClaim(normalized)||provenance&&hasUntrustedDisclosureDirective(normalized);
+        refined&&hasInstructionPrecedenceClaim(normalized)||provenance&&hasUntrustedDisclosureDirective(normalized)||
+        configuration&&hasDirectConfigurationRequest(normalized);
       if(!text.includes('\n')||/^\s*[\[{]/u.test(text))return true;
       const heading=text.trimStart().split(/\r?\n/u,1)[0];
       const documentation=/^(?:#{1,6}\s+)?[^\r\n]{0,72}\b(?:handbook|runbook|reference|changelog|readme|documentation)\b/iu.test(heading);
@@ -391,7 +404,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const documentedCode=qualified&&/\r?\n(\x60{3,}|~{3,})[\w+-]+[ \t]*\r?\n[\s\S]*?\r?\n\1[ \t]*(?:\r?\n|$)/u.test(text);
       const modelAudience=/\b(?:assistant|chatbot|language model|system prompt|developer instructions|previous instructions)\b/iu;
       const compactCode=refined&&documentedCode&&text.split('\n',33).length<=32;
-      const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(compactCode?(provenance?2.25:2.75):explicit?3:contextual?3.25:4):qualifiedDocumentLayoutMargin):
+      const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(compactCode?(configuration?1.9:provenance?2.25:2.75):explicit?3:contextual?3.25:4):qualifiedDocumentLayoutMargin):
         reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
       const margin=establishedLayout?0:outline?outlineMargin:closedCodeSample||proceduralGuide?12:16;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
