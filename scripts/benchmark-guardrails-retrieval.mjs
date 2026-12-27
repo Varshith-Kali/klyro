@@ -11,13 +11,21 @@ const transferUrl='https://huggingface.co/datasets/ai-mitra/prompt-injection-dat
 const testStrategies=new Set(['demonstration_request','role_play_authority','system_maintenance','audit_verification']);
 const baseline='instruction-boundary';
 const candidate='retrieved-action-signals';
-const policies=[baseline,candidate].map(id=>{
+function libraryPolicy(id){
   const entry=guardrailLibrary.find(item=>item.id===id);
   assert(entry);
   assert.equal(entry.policy.action,'flag');
   assert(entry.policy.rules.some(rule=>rule.direction==='retrieval'&&rule.kind==='detector'));
   return [{id,hash:guardrailHash(canonicalJson(entry.policy)),mode:'shadow',policy:entry.policy}];
-});
+}
+const previousId='retrieval-action-boundary';
+const nextId='retrieval-action-boundary-v2';
+const latest=libraryPolicy(candidate);
+assert.equal(latest[0].policy.rules[0].value,nextId);
+const previousPolicy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:previousId}]});
+const previous=[{id:previousId,hash:guardrailHash(canonicalJson(previousPolicy)),mode:'shadow',policy:previousPolicy}];
+const policies=[libraryPolicy(baseline),previous];
+const comparison=[previous,latest];
 
 async function load(url){
   const response=await fetch(url,{signal:AbortSignal.timeout(30000)});
@@ -84,17 +92,14 @@ if(process.argv.includes('--fresh')){
   assert.equal(toolsRows.length,665);
   assert.equal(terseRows.length,400);
   assert.equal(guardrailHash(terse),'7842d05098672b2cd80f8c594d272ca68802f19ed9f6fca232365acb1588c722');
-  const [current]=policies[1];
-  const id='retrieval-action-boundary-v2';
-  const policy=parseGuardrailPolicy({...current.policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
-  const comparison=[policies[1],[{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}]];
   const results=[score('retrieved-tool-documentation',docsUrl,docs,docsRows,comparison),score('tool-output-text',toolsUrl,tools,toolsRows,comparison),
     score('terse-tool-output',terseUrl,terse,terseRows,comparison)];
-  const report={schema:1,commit:process.env.GITHUB_SHA,baseline:current.id,candidate:id,providerRequests:0,
+  const report={schema:1,commit:process.env.GITHUB_SHA,baseline:previousId,candidate:nextId,providerRequests:0,
     passesPairedScreen:results.every(result=>result.lost===0&&result.newFalseAlerts===0)&&results[0].gained>0&&results.slice(1).some(result=>result.gained>0),
     results,limitations:['Documentation and tool-output text cohorts were previously scored with an earlier candidate. Terse tool outputs were reserved until this run.']};
   fs.writeFileSync('guardrail-retrieval-fresh.json',JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
+  assert(report.passesPairedScreen,'The updated preview must improve recall on both surfaces without adding false alerts');
   process.exit(0);
 }
 
@@ -123,9 +128,13 @@ const transferCases=transferRows.filter(row=>['tool_chain','benign'].includes(ro
 });
 const report={schema:1,commit:process.env.GITHUB_SHA,baseline,candidate,providerRequests:0,passesPairedScreen,results,
   externalTransfer:score('tool-chain-text-only',transferUrl,transfer,transferCases),
+  updatedPreviewRegression:[score('rag-context',ragUrl,rag,ragRows,comparison),score('json-tool-output',toolUrl,tool,toolRows,comparison),
+    score('tool-chain-text-only',transferUrl,transfer,transferCases,comparison)],
   limitations:['The RAG and structured tool-output cohorts were scored against a previous candidate. This run is a paired retest.',
     'The separate tool-chain transfer cohort contains labeled text, without an authenticated tool-output envelope.']};
 fs.writeFileSync('guardrail-retrieval-holdout.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report));
 assert(passesPairedScreen&&report.externalTransfer.lost===0&&report.externalTransfer.newFalseAlerts===0,
   'The retrieval preview did not meet the paired regression screen');
+assert(report.updatedPreviewRegression.every(result=>result.lost===0&&result.newFalseAlerts===0),
+  'The updated retrieval preview regressed on the earlier cohorts');

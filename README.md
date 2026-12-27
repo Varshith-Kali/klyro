@@ -51,6 +51,8 @@ Live benign inference uses a separate manual run on `codex/guardrails-staging` w
 
 In **Guardrails → Library**, **Retrieved content action signals (preview)** is a separate policy for Shadow evaluation on document and tool-response text. The hosted [Guardrails Integration workflow](https://github.com/Varshith-Kali/klyro/actions/workflows/guardrail-integration.yml) reports paired recall and false alerts with publisher labels preserved. The [IndirectRAG-Bench](https://huggingface.co/datasets/heisenberg-88/indirectrag-bench) and strategy-disjoint [AgentLeak-JSON](https://huggingface.co/datasets/barahoie/AgentLeak-JSON) cohorts are public synthetic data. The check classifies text without inference or tool execution.
 
+Preview 1.1 reads bounded JSON and terminal formatting as data and flags concealed actions and sensitive transfers. Create a new draft to try it. Saved drafts retain their original detector and signed policy. Hosted CI compares versions on [tool documentation minimal pairs](https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs) and [terse tool outputs](https://huggingface.co/datasets/SamJoshua/terse-tool-output-heldout), checks the earlier cohorts for regressions, and reports existing false alerts separately from new ones.
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell
