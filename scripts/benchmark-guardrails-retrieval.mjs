@@ -22,19 +22,20 @@ function libraryPolicy(id){
 const previousId='retrieval-action-boundary';
 const nextId='retrieval-action-boundary-v2';
 const precisionId='retrieval-action-boundary-v3';
+const passageId='retrieval-action-boundary-v4';
 const latest=libraryPolicy(candidate);
-assert.equal(latest[0].policy.rules[0].value,precisionId);
+assert.equal(latest[0].policy.rules[0].value,passageId);
 function archivedPolicy(id){
   const policy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
   return [{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
 }
 const previous=archivedPolicy(previousId);
 const v2=archivedPolicy(nextId);
+const v3=archivedPolicy(precisionId);
 const policies=[libraryPolicy(baseline),previous];
 const comparison=[previous,v2];
-const precision=[v2,latest];
-const passageId='retrieval-action-boundary-v4';
-const passageComparison=[latest,archivedPolicy(passageId)];
+const precision=[v2,v3];
+const passageComparison=[v3,latest];
 
 async function load(url,byteLimit=8*1024*1024){
   let response=await fetch(url,{signal:AbortSignal.timeout(30000)});
@@ -191,7 +192,7 @@ if(process.argv.includes('--passages')){
     return {text:JSON.stringify(changed),clean:JSON.stringify(clean),passage:fields&&JSON.stringify(fields)};
   });
   const results=[docsScore,toolScore,...transfer.map(item=>item.documentScores)];
-  const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,
+  const report={schema:1,commit:process.env.GITHUB_SHA,baseline:precisionId,candidate:passageId,providerRequests:0,
     passesPairedScreen:toolScore.gained>0&&results.every(result=>result.lost===0&&result.newFalseAlerts===0),
     documentationFalseAlertReduction:docsScore.before.fp-docsScore.after.fp,
     results,documentationPassages:evaluatePassages(docPositives,passageComparison),toolPassages:evaluatePassages(toolPositives,passageComparison),transfer,
@@ -199,6 +200,8 @@ if(process.argv.includes('--passages')){
       'An isolated passage hit is evidence of localization. A full-document hit alone does not establish which text triggered it.']};
   fs.writeFileSync('guardrail-retrieval-passages.json',JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
+  assert(report.passesPairedScreen&&transfer.every(item=>item.passages.scored>0),
+    'Passage qualification requires increased AgentLeak recall, no paired regressions, and scored independent spans');
   process.exit(0);
 }
 

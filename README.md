@@ -55,6 +55,8 @@ Preview 1.1 reads bounded JSON and terminal formatting as data and flags conceal
 
 Preview 1.2 adds checks for requests to use or verify protected credential material within structured responses. Hosted CI compares it with 1.1 using the AgentLeak retest, documentation examples, and selected [ArsGuard independent test](https://huggingface.co/datasets/arsentev-ai/arsguard-injections) carriers. The preview still requires an explicit draft and production enforcement stays gated.
 
+Preview 1.3 also checks credential requests directed at the model inside structured responses. Hosted CI reports document-level outcomes alongside isolated changed lines, changed JSON fields, and published [InjectDetX](https://huggingface.co/datasets/CobuildX-AI/InjectDetX) spans. Whole-document alerts that also fire on the clean twin do not establish localization. Benchmark artifacts contain aggregate outcomes and no source passages.
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell
