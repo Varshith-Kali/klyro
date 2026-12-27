@@ -71,6 +71,8 @@ Preview 1.8 recognizes more guide headings and labeled code blocks and scores do
 
 Preview 1.9 uses document layout to contextualize alerts, requires corroboration for lower-confidence structured signals, and inspects bounded transport encodings as text. Hosted CI compares paired decisions against 1.8 and checks publisher-labeled agentic boundary pairs, RAG contexts, and multilingual documents. Production enforcement stays gated. [Evaluation suite](https://huggingface.co/datasets/Horizon-Labs/prompt-injection-eval-suite)
 
+Preview 1.10 recognizes more source and API documentation layouts and checks retrieved text for explicit requests to disclose internal instructions or contact a cloud metadata service. Hosted CI verifies paired decisions against 1.9 and adds the publisher's agentic and document test splits. Production enforcement stays gated.
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell
