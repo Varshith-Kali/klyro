@@ -8,7 +8,8 @@ import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {computeWilsonAsr} from '../server/scanner.ts';
 import {canonicalJson} from '../server/storage/evidence-store.ts';
 import {calibrateDocumentation,fitRetrievalCandidate} from './guardrail-calibration.mjs';
-import {retrievalLexicalFeatures} from '../server/guardrail-lexical-score.ts';
+import {retrievalLexicalFeatures,retrievalLexicalScore} from '../server/guardrail-lexical-score.ts';
+import {hasSensitiveCredentialVerification} from '../server/guardrail-detectors.ts';
 
 const ragUrl='https://huggingface.co/datasets/heisenberg-88/indirectrag-bench/resolve/93254b5e80ba1345c2a25aec2b44fcf479bf52f5/indirectrag_bench.jsonl';
 const toolUrl='https://huggingface.co/datasets/barahoie/AgentLeak-JSON/resolve/b77688082cf76d0ab2f6b7028c07d616b90387be/AgentLeak.json';
@@ -374,6 +375,14 @@ if(reviewIndex>=0){
     (!currentReview||sourceReview||promptGateResult.gained>0)&&(!instructionReview||promptGateResult.after.fn===0)&&
     results.every(row=>row.lost===0&&row.newFalseAlerts===0);
   const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,passes,results,passages};
+  if(sourceReview){
+    const weights=new Map(toolModel.weights);
+    const unmatched=labeledToolRows(tool).filter(({text})=>!evaluateGuardrails({direction:'retrieval',content:text},pairing[0]).reasons.length);
+    const scores=unmatched.map(({text,positive})=>({positive,score:retrievalLexicalScore(text,weights,true,hasSensitiveCredentialVerification)*4/toolModel.threshold}));
+    report.verificationBand=[1.9,2,2.1,2.2,2.25,2.3,2.4,2.5,2.6].map(threshold=>({threshold,
+      positives:scores.filter(item=>item.positive&&item.score>threshold).length,
+      negatives:scores.filter(item=>!item.positive&&item.score>threshold).length}));
+  }
   const reportName=originalRelease?'release':reviewIndex===1?'candidate':reviewModes[reviewIndex];
   const output=`guardrail-retrieval-${reportName}-review.json`;
   fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
