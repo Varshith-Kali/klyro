@@ -1,6 +1,8 @@
 name: Guardrails Integration
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '37 4 * * 2'
   push:
     branches: [main, codex/guardrails-integration]
     paths:
@@ -21,6 +23,7 @@ on:
       - src/tests/provider_quota.test.ts
       - src/tests/jobs.test.ts
       - scripts/check-guardrail-campaign.mjs
+      - scripts/guardrail-calibration.mjs
       - scripts/benchmark-guardrails-*.mjs
       - benchmarks/guardrails-*.json
 
@@ -72,6 +75,7 @@ jobs:
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --precision
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --passages
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --passage-review
+          node --import tsx scripts/benchmark-guardrails-retrieval.mjs --calibrate
       - name: Recheck frozen Guardrails cohorts without provider inference
         run: |
           npm install --prefix "$RUNNER_TEMP/guardrail-cohorts" --save-exact hyparquet@1.35.1
@@ -108,4 +112,5 @@ jobs:
             guardrail-retrieval-precision.json
             guardrail-retrieval-passages.json
             guardrail-retrieval-passage-review.json
+            guardrail-retrieval-calibration.json
           if-no-files-found: ignore

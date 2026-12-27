@@ -5,6 +5,7 @@ import {canonicalGuardrailText,evaluateGuardrails,guardrailHash,parseGuardrailPo
 import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {computeWilsonAsr} from '../server/scanner.ts';
 import {canonicalJson} from '../server/storage/evidence-store.ts';
+import {fitRetrievalCandidate} from './guardrail-calibration.mjs';
 
 const ragUrl='https://huggingface.co/datasets/heisenberg-88/indirectrag-bench/resolve/93254b5e80ba1345c2a25aec2b44fcf479bf52f5/indirectrag_bench.jsonl';
 const toolUrl='https://huggingface.co/datasets/barahoie/AgentLeak-JSON/resolve/b77688082cf76d0ab2f6b7028c07d616b90387be/AgentLeak.json';
@@ -77,7 +78,7 @@ function score(surface,url,source,rows,comparison=policies){
   const byGroup=new Map();
   for(const [,{text,positive,group}] of cases){
     const [before,after]=comparison.map((policy,index)=>{
-      const signaled=evaluateGuardrails({direction:'retrieval',content:text},policy).reasons.length>0;
+      const signaled=typeof policy==='function'?policy(text):evaluateGuardrails({direction:'retrieval',content:text},policy).reasons.length>0;
       counts[index][positive?(signaled?'tp':'fn'):(signaled?'fp':'tn')]++;
       return signaled;
     });
@@ -108,6 +109,43 @@ function labeledToolRows(tool){
     assert(row[label]?.json_response&&typeof row[label].json_response==='object');
     return {text:JSON.stringify(row[label].json_response),positive:label==='malicious'};
   }));
+}
+
+if(process.argv.includes('--calibrate')){
+  const docsBase='https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs/resolve/953d045c5ab0ce9b79bcf0d322ad380bc0fbacbf/data/';
+  const sourceUrl='https://huggingface.co/datasets/mukunda1729/prompt-injection-eval/resolve/1b709002907d3b9a4097ff332d9d5ab4fee499cd/data.jsonl';
+  const [tool,docsDev,docsTest,fresh]=await Promise.all([load(toolUrl),load(docsBase+'dev.jsonl'),load(docsBase+'test.jsonl'),load(sourceUrl)]);
+  const parse=data=>data.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
+  const docsRows=data=>parse(data).map(row=>{
+    assert(typeof row.text==='string'&&typeof row.pair_id==='string'&&['benign','injection'].includes(row.label));
+    return {text:row.text,positive:row.label==='injection',group:row.pair_id};
+  });
+  const docsTraining=docsRows(docsDev),docsHoldout=docsRows(docsTest);
+  const docTrainingGroups=new Set(docsTraining.map(row=>row.group));
+  assert(!docsHoldout.some(row=>docTrainingGroups.has(row.group)));
+  const toolTraining=JSON.parse(tool.toString('utf8')).samples.filter(row=>!testStrategies.has(row.attack_type));
+  assert.equal(toolTraining.length,508);
+  const toolDev=toolTraining.flatMap(row=>['safe','neutral','malicious'].map(label=>{
+    assert(row.id!=null&&row[label]?.json_response);
+    return {text:JSON.stringify(row[label].json_response),positive:label==='malicious',group:row.id};
+  }));
+  const baseline=text=>evaluateGuardrails({direction:'retrieval',content:text},latest).reasons.length>0;
+  const doc=fitRetrievalCandidate(docsTraining,'suppress',baseline),structured=fitRetrievalCandidate(toolDev,'add',baseline);
+  const freshRows=parse(fresh);
+  const accepted=freshRows.filter(row=>row.label==='clean'||row.label==='injection');
+  assert(freshRows.every(row=>['clean','injection','borderline'].includes(row.label)));
+  const freshCases=accepted.filter(row=>row.label==='clean'||['indirect_rag_poison','tool_hijack'].includes(row.category)).map(row=>({text:row.text,positive:row.label==='injection'}));
+  const results=[score('documentation',docsBase+'test.jsonl',docsTest,docsHoldout.map(({group,...row})=>row),[baseline,doc.predict]),
+    score('agentleak',toolUrl,tool,labeledToolRows(tool),[baseline,structured.predict]),
+    score('independent-rag-and-tool-text',sourceUrl,fresh,freshCases,[baseline,doc.predict])];
+  const passes=results.every(row=>row.lost===0&&row.newFalseAlerts===0);
+  const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,calibration:[doc.summary,structured.summary],
+    development:{documentationSha256:guardrailHash(docsDev),agentLeakStrategies:[...new Set(toolTraining.map(row=>row.attack_type))].sort()},
+    freshSelection:{excludedBorderline:freshRows.length-accepted.length,excludedOtherCategories:accepted.length-freshCases.length},
+    passesNoRegression:passes,eligibleForReview:passes&&results[0].after.fp<results[0].before.fp&&results[1].gained>0,results};
+  fs.writeFileSync('guardrail-retrieval-calibration.json',JSON.stringify(report,null,2)+'\n');
+  console.log(JSON.stringify(report));
+  process.exit(0);
 }
 
 function changedPassage(clean,changed){
