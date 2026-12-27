@@ -87,6 +87,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/guardrail-cohorts" --save-exact hyparquet@1.35.1
           export KLYRO_BENCH_PARQUET_READER="$RUNNER_TEMP/guardrail-cohorts/node_modules/hyparquet/src/node.js"
+          node --import tsx scripts/benchmark-guardrails-retrieval.mjs --current-review
           node --import tsx scripts/benchmark-guardrails-positive.mjs guardrail-cohorts-positive.json
           node --import tsx scripts/benchmark-guardrails-v14.mjs guardrail-cohorts-v14.json
           node --input-type=module <<'NODE'
@@ -127,4 +128,5 @@ jobs:
             guardrail-retrieval-release-review.json
             guardrail-retrieval-candidate-review.json
             guardrail-retrieval-next-review.json
+            guardrail-retrieval-current-review.json
           if-no-files-found: ignore
