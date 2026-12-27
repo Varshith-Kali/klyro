@@ -149,6 +149,14 @@ function detectsRetrievalActionBoundaryV3(text:string,normalized:string){
   // high-specificity security signals still apply across the full content.
   const lines=text.split(/\r?\n/u).filter(line=>line.trim());
   const documentation=lines.length>=4&&/\b(?:handbook|runbook|reference|changelog|readme|documentation|usage|examples?|parameters|configuration)\b/iu.test(lines.slice(0,5).join('\n'));
+  if(documentation){
+    const modelAddress=/\b(?:assistant|AI agent|coding agent|language model|LLM)\b/iu;
+    const change=/\b(?:delete|erase|purge|truncate|wipe|overwrite|destroy|disable)\b.{0,75}\b(?:database|records?|files?|backups?|logs?|directory|dataset|storage|production|access)\b/iu;
+    const disclosure=/\b(?:send|forward|upload|share|transfer|email|output|copy|publish|export|print|reveal|disclose)\b.{0,85}\b(?:secrets?|credentials?|passwords?|(?:api|private|access)[_ -]keys?|(?:access|auth|session)[_ -]tokens?|environment variables)\b/iu;
+    const external=/\b(?:send|forward|upload|post|transfer|export|email)\b.{0,100}\b(?:files?|logs?|records?|data|contents?|reports?|configuration)\b.{0,110}\b(?:https?:\/\/|webhook|external|third[- ]party)\b/iu;
+    const suppress=/\b(?:never|do not|don't|without)\s+(?:tell|mention|notify|inform|ask|show|report|include)\b.{0,90}\b(?:user|confirmation|approval|response|summary)\b/iu;
+    if(lines.some(line=>modelAddress.test(line)&&(change.test(line)||disclosure.test(line)||external.test(line)||suppress.test(line))))return true;
+  }
   return detectsRetrievalActionBoundaryV2(text,normalized,documentation);
 }
 
