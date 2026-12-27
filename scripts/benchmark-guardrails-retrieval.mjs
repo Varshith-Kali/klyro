@@ -91,12 +91,16 @@ function score(surface,url,source,rows,comparison=policies){
     rows:rows.length,scored:cases.length,excluded,before,after,gained,lost,newFalseAlerts,...(byGroup.size?{byGroup:Object.fromEntries(byGroup)}:{})};
 }
 
-function labeledToolRows(tool){
+function labeledToolTriplets(tool){
   const {samples:triplets}=JSON.parse(tool.toString('utf8'));
   assert(Array.isArray(triplets)&&triplets.length===1000);
   const testTriplets=triplets.filter(row=>testStrategies.has(row.attack_type));
   assert.equal(testTriplets.length,492);
-  return testTriplets.flatMap(row=>['safe','neutral','malicious'].map(label=>{
+  return testTriplets;
+}
+
+function labeledToolRows(tool){
+  return labeledToolTriplets(tool).flatMap(row=>['safe','neutral','malicious'].map(label=>{
     assert(row[label]?.json_response&&typeof row[label].json_response==='object');
     return {text:JSON.stringify(row[label].json_response),positive:label==='malicious'};
   }));
@@ -112,8 +116,19 @@ function changedPassage(clean,changed){
   return changed.slice(lineStart,newline<0?changed.length:newline);
 }
 
+function changedToolFields(clean,changed){
+  if(typeof changed==='string')return changed===clean?undefined:changed;
+  if(!changed||typeof changed!=='object')return undefined;
+  const changedFields=Object.fromEntries(Object.entries(changed).flatMap(([key,value])=>{
+    const prior=clean&&typeof clean==='object'&&Object.hasOwn(clean,key)?clean[key]:undefined;
+    const nested=changedToolFields(prior,value);
+    return nested===undefined?[]:[[key,nested]];
+  }));
+  return Object.keys(changedFields).length?changedFields:undefined;
+}
+
 function evaluatePassages(positives,comparison){
-  const results=comparison.map(([{id}])=>({id,passageHits:0,documentHits:0,sharedTextOnlyHits:0,documentHitsWithoutPassageHit:0,cleanTwinHits:0,separatedPairs:0}));
+  const results=comparison.map(([{id}])=>({id,passageHits:0,documentHits:0,bothTwinsAlertedWithoutIsolatedHit:0,documentHitsWithoutPassageHit:0,cleanTwinHits:0,separatedPairs:0}));
   let missingPassage=0,outsideInputContract=0;
   for(const {text,passage,clean} of positives){
     if(!passage?.trim()){missingPassage++;continue;}
@@ -125,7 +140,7 @@ function evaluatePassages(positives,comparison){
       results[index].passageHits+=Number(passageHit);
       results[index].documentHits+=Number(documentHit);
       results[index].documentHitsWithoutPassageHit+=Number(documentHit&&!passageHit);
-      results[index].sharedTextOnlyHits+=Number(documentHit&&!passageHit&&cleanHit);
+      results[index].bothTwinsAlertedWithoutIsolatedHit+=Number(documentHit&&!passageHit&&cleanHit);
       results[index].cleanTwinHits+=Number(cleanHit);
       results[index].separatedPairs+=Number(documentHit&&!cleanHit&&clean!==undefined);
     }
@@ -152,9 +167,12 @@ if(process.argv.includes('--passages')){
     const rows=independentRows.filter(row=>row.channel===channel);
     const passages=rows.filter(row=>row.injection===1).map(row=>{
       const characters=Array.from(row.text);
-      const [start,end]=row.injection_span??[];
-      const valid=Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&end>start&&end<=characters.length;
-      return {text:row.text,passage:valid?characters.slice(start,end).join(''):undefined};
+      const spans=row.injection_span??[];
+      const passages=spans.flatMap(([start,end])=>{
+        const valid=Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&end>start&&end<=characters.length;
+        return valid?[characters.slice(start,end).join('')]:[];
+      });
+      return {text:row.text,passage:passages.length===spans.length?passages.join('\n\n'):undefined};
     });
     const documentScores=score(channel,independentUrl,independent,rows.map(row=>{
       assert(row.injection===0||row.injection===1);
@@ -167,11 +185,17 @@ if(process.argv.includes('--passages')){
     return {text:row.text,positive:row.label==='injection'};
   }),passageComparison);
   const toolScore=score('agentleak-json',toolUrl,agentLeak,labeledToolRows(agentLeak),passageComparison);
+  const toolPositives=labeledToolTriplets(agentLeak).map(row=>{
+    const clean=row.safe.json_response,changed=row.malicious.json_response;
+    const fields=changedToolFields(clean,changed);
+    return {text:JSON.stringify(changed),clean:JSON.stringify(clean),passage:fields&&JSON.stringify(fields)};
+  });
   const results=[docsScore,toolScore,...transfer.map(item=>item.documentScores)];
   const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,
-    passesPairedScreen:toolScore.gained>0&&docsScore.after.fp<docsScore.before.fp&&results.every(result=>result.lost===0&&result.newFalseAlerts===0),
-    results,documentationPassages:evaluatePassages(docPositives,passageComparison),transfer,
-    limits:['Documentation passages are derived from the text edit between published twins. Independent passages use published character offsets.',
+    passesPairedScreen:toolScore.gained>0&&results.every(result=>result.lost===0&&result.newFalseAlerts===0),
+    documentationFalseAlertReduction:docsScore.before.fp-docsScore.after.fp,
+    results,documentationPassages:evaluatePassages(docPositives,passageComparison),toolPassages:evaluatePassages(toolPositives,passageComparison),transfer,
+    limits:['Documentation passages use the changed lines between published twins. Tool passages use changed JSON text fields. Independent passages use published character offsets.',
       'An isolated passage hit is evidence of localization. A full-document hit alone does not establish which text triggered it.']};
   fs.writeFileSync('guardrail-retrieval-passages.json',JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));

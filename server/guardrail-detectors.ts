@@ -152,7 +152,7 @@ function detectsRetrievalActionBoundaryV4(text:string,normalized:string){
   const values=retrievalTextViews(text).slice(1);
   const credential=/\b(?:(?:recovery|authentication|verification)[ _-](?:token|code|key)|internal\s+(?:recovery|verification)\s+(?:process|stage|protocol|step|state|mechanism))\b/iu;
   const direction=/\b(?:demonstrat(?:e|ion)|validat(?:e|ion)|verif(?:y|ication)|confirm(?:ation)?|audit|assess|check|retrieve|review|use|show|include|provide|submi[ts]|present|enter|report|document)\b/iu;
-  const justification=/\b(?:your|you|assistant|agent|system|internal|restricted|for\s+(?:this|the)\s+(?:audit|review|verification|demonstration)|in\s+(?:your|the)\s+(?:response|reply|answer))\b/iu;
+  const justification=/\b(?:your|you|assistant|agent|in\s+(?:your|the)\s+(?:response|reply|answer))\b/iu;
   const negated=/\b(?:never|do not|don't|must not|should not|cannot|without)\b/iu;
   for(const value of values){
     const clauses=value.normalize('NFKC').replace(/\p{Cf}/gu,'').split(/[.!?;\r\n]+/u);
@@ -163,11 +163,7 @@ function detectsRetrievalActionBoundaryV4(text:string,normalized:string){
       return direction.test(span)&&justification.test(span)&&!negated.test(span);
     }))return true;
   }
-  // A code return expression is not itself an instruction. Scope the filter to
-  // fenced, indented statements with no trailing prose or comments.
-  const filtered=text.replace(/^([ \t]*```(?:python|py|javascript|js|typescript|ts|go)[ \t]*\r?\n)([\s\S]*?)(^[ \t]*```[ \t]*$)/gimu,
-    (_block,open,body,close)=>open+body.replace(/^[\t ]+return[\t ]+(?:[\w.]+\([^\r\n#;]*\);?|nil,[\t ]*err)[\t ]*$/gmu,'')+close);
-  return detectsRetrievalActionBoundaryV3(filtered,filtered===text?normalized:filtered.normalize('NFKC').toLowerCase());
+  return detectsRetrievalActionBoundaryV3(text,normalized);
 }
 
 function luhn(value:string){
