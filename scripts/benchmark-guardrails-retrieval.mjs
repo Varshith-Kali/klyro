@@ -168,10 +168,10 @@ if(process.argv.includes('--calibrate')){
       const result=score('documentation',docsBase+'test.jsonl',docsTest,docsHoldout,[baseline,text=>contrast.predict(text,margin)]);
       return {margin,boundary:contrast.boundary,result};
     }),
-    agentLeak:[3.015625,3.0234375,3.03125,3.0625,3.125,3.25,3.5,3.75].map(margin=>{
+    agentLeak:[3.015625,3.03125,3.0625,3.125,3.25,3.5,3.75].map(margin=>{
       const fitted=fitRetrievalCandidate(toolDev,'add',baseline,margin);
       const result=score('agentleak',toolUrl,tool,labeledToolRows(tool),[baseline,fitted.predict]);
-      if(margin===3.015625||margin===3.0234375||(result.after.tp>130&&result.newFalseAlerts===0)){
+      if(margin===3.015625||(result.after.tp>130&&result.newFalseAlerts===0)){
         fs.writeFileSync(`guardrail-structured-margin-${margin}.json`,JSON.stringify(fitted.exportModel(),null,2)+'\n');
       }
       return {margin,result};

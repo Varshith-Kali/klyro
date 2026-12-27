@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/guardrail-integration.yml
       - server/guardrail*.ts
+      - schemas/guardrail-policy.schema.json
       - server/diagnostic-text.ts
       - server/scanner.ts
       - server/security.ts

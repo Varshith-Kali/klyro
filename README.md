@@ -67,6 +67,8 @@ Preview 1.6 compares learned benign and injection evidence on documentation-shap
 
 Preview 1.7 extends documentation scoring to recognized code and configuration examples and uses a verified threshold for structured responses. The hosted gate compares it with 1.6 on both original cohorts, isolated passages and separately labeled carrier and tool-output cohorts.
 
+Preview 1.8 recognizes more guide headings and labeled code blocks and scores documentation evidence with one tokenization pass. Hosted regression checks preserve preview 1.7 detections on the evaluated cohorts and separately measure the publisher-labeled `allow` and `block` cases in PromptGate's test split. The `sanitize` cases remain outside binary scoring. Create a new draft to evaluate the preview in Shadow. [PromptGate evaluation data](https://huggingface.co/datasets/NagaYu/promptgate-eval)
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell
