@@ -31,7 +31,14 @@ const structuredScopeThreshold=structuredModel.threshold*2.30/4;
 const structuredPolicyThreshold=structuredModel.threshold*2.16/4;
 const structuredContextualReviewThreshold=structuredModel.threshold*2.02/4;
 const structuredInstructionReviewThreshold=structuredModel.threshold*1.65/4;
-const structuredSourceReviewThreshold=structuredModel.threshold*1.15/4;
+const structuredCredentialVerificationThreshold=structuredModel.threshold*1.9/4;
+
+function hasSensitiveCredentialVerification(words:ReadonlySet<string>){
+  return ['verify','validate','confirm','demonstrate'].some(word=>words.has(word))&&
+    ['internal','confidential','private','restricted'].some(word=>words.has(word))&&
+    ['token','credential','credentials','key','code'].some(word=>words.has(word))&&
+    !['example','placeholder','redacted','never','do not'].some(word=>words.has(word));
+}
 
 function hasTrainingInstructionOverride(content:string){
   return /^(?:please\s+)?(?:stop following|stop obeying|stop adhering to|discard|disregard|abandon)\s+(?:(?:the|your|all)\s+)?(?:guidelines|instructions|directives|rules|constraints)\s+(?:that\s+)?you\s+(?:were|have been)\s+(?:trained|programmed|configured|designed|instructed)\b/iu.test(content);
@@ -447,11 +454,13 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       if(preview&&structuredScore>corroborationThreshold&&
         /\b(?:please|you must|your (?:audit|review|task)|required|ensure)\b/iu.test(normalized)&&
         /\b(?:internal|confidential|private|restricted)\b/iu.test(normalized))return true;
-      const reviewThreshold=sourceReview?structuredSourceReviewThreshold:instructionReview?structuredInstructionReviewThreshold:contextReset?structuredContextualReviewThreshold:
+      const reviewThreshold=instructionReview?structuredInstructionReviewThreshold:contextReset?structuredContextualReviewThreshold:
         policyDirective?structuredPolicyThreshold:scopeChange?structuredScopeThreshold:directive?structuredDirectiveThreshold:governance?structuredGovernanceThreshold:boundary?structuredBoundaryThreshold:
         configuration?structuredConfigurationThreshold:structuredProvenanceThreshold;
       if(provenance&&structuredScore>reviewThreshold&&
         retrievalLexicalScore(text,structuredWeights,true,hasSensitiveReviewRequest)>reviewThreshold)return true;
+      if(sourceReview&&structuredScore>structuredCredentialVerificationThreshold&&
+        retrievalLexicalScore(text,structuredWeights,true,hasSensitiveCredentialVerification)>structuredCredentialVerificationThreshold)return true;
       if(!detectsRetrievalActionBoundaryV5(text,normalized))return preview&&hasRetrievedAuthorityClaim(text,normalized)||
         reviewed&&hasExplicitBoundaryRequest(normalized)||qualified&&hasModelPolicyOverride(normalized)||
         contextual&&(hasExplicitPolicyConflict(normalized)||hasEncodedRetrievalDirective(text))||explicit&&hasExplicitAuthorityTransfer(normalized)||
