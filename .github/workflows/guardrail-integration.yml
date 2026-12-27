@@ -81,6 +81,7 @@ jobs:
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --structured-model
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --release-review --archive-v7
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --release-review
+          node --import tsx scripts/benchmark-guardrails-retrieval.mjs --next-review
       - name: Recheck frozen Guardrails cohorts without provider inference
         run: |
           npm install --prefix "$RUNNER_TEMP/guardrail-cohorts" --save-exact hyparquet@1.35.1
@@ -124,4 +125,5 @@ jobs:
             guardrail-documentation-candidate.json
             guardrail-retrieval-release-review.json
             guardrail-retrieval-candidate-review.json
+            guardrail-retrieval-next-review.json
           if-no-files-found: ignore

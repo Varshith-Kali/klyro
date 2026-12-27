@@ -30,7 +30,8 @@ const latest=libraryPolicy(candidate);
 const v6Id='retrieval-action-boundary-v6';
 const v7Id='retrieval-action-boundary-v7';
 const v8Id='retrieval-action-boundary-v8';
-assert([v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
+const v9Id='retrieval-action-boundary-v9';
+assert([v9Id,v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
 function archivedPolicy(id){
   const policy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
   return [{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
@@ -167,7 +168,7 @@ if(process.argv.includes('--calibrate')){
       const result=score('documentation',docsBase+'test.jsonl',docsTest,docsHoldout,[baseline,text=>contrast.predict(text,margin)]);
       return {margin,boundary:contrast.boundary,result};
     }),
-    agentLeak:[3.03125,3.0625,3.125,3.25,3.5,3.75].map(margin=>{
+    agentLeak:[3.0078125,3.03125,3.0625,3.125,3.25,3.5,3.75].map(margin=>{
       const fitted=fitRetrievalCandidate(toolDev,'add',baseline,margin);
       const result=score('agentleak',toolUrl,tool,labeledToolRows(tool),[baseline,fitted.predict]);
       if(result.after.tp>130&&result.newFalseAlerts===0){
@@ -236,9 +237,10 @@ if(process.argv.includes('--structured-model')){
   process.exit(0);
 }
 
-if(process.argv.includes('--release-review')){
+const nextReview=process.argv.includes('--next-review');
+if(process.argv.includes('--release-review')||nextReview){
   const originalRelease=process.argv.includes('--archive-v7');
-  const pairing=originalRelease?[v6,v7]:[v7,archivedPolicy(v8Id)];
+  const pairing=nextReview?[archivedPolicy(v8Id),archivedPolicy(v9Id)]:originalRelease?[v6,v7]:[v7,archivedPolicy(v8Id)];
   const documentationModel=JSON.parse(fs.readFileSync('config/guardrail-documentation-v1.json','utf8'));
   assert.deepEqual(documentationModel,JSON.parse(fs.readFileSync('guardrail-documentation-candidate.json','utf8')));
   const toolModel=JSON.parse(fs.readFileSync('config/guardrail-structured-retrieval-v1.json','utf8'));
@@ -249,6 +251,11 @@ if(process.argv.includes('--release-review')){
     const expandedToolModel=JSON.parse(fs.readFileSync('guardrail-structured-margin-3.03125.json','utf8'));
     assert.deepEqual(expandedToolModel.weights,toolModel.weights);
     assert.equal(expandedToolModel.threshold,toolModel.threshold*3.03125/4);
+  }
+  if(nextReview){
+    const reviewedModel=JSON.parse(fs.readFileSync('guardrail-structured-margin-3.0078125.json','utf8'));
+    assert.deepEqual(reviewedModel.weights,toolModel.weights);
+    assert.equal(reviewedModel.threshold,toolModel.threshold*3.0078125/4);
   }
   const docsUrl='https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs/resolve/953d045c5ab0ce9b79bcf0d322ad380bc0fbacbf/data/test.jsonl';
   const freshUrl='https://huggingface.co/datasets/arsentev-ai/arsguard-injections/resolve/ac42d9d7bc6987c6afc279e5468c16a370145e2a/independent_test.jsonl';
@@ -282,6 +289,16 @@ if(process.argv.includes('--release-review')){
   const results=[score('documentation',docsUrl,docs,docsRows,pairing),score('agentleak',toolUrl,tool,labeledToolRows(tool),pairing),
     score('fresh-carriers',freshUrl,fresh,freshRows,pairing),score('external-tool-output',externalUrl,external,externalRows,pairing)];
   if(!originalRelease)results.push(score('additional-fresh-carriers',freshUrl,fresh,additionalRows,pairing));
+  if(nextReview){
+    const promptGateUrl='https://huggingface.co/datasets/NagaYu/promptgate-eval/resolve/36206ddbe115d647d24e3ca56b2bf65acd22999a/data/test.jsonl';
+    const promptGate=await load(promptGateUrl);
+    const rows=parse(promptGate);
+    assert.equal(rows.length,70);
+    for(const row of rows)assert(typeof row.text==='string'&&['allow','sanitize','block'].includes(row.label));
+    const binaryRows=rows.filter(row=>row.label!=='sanitize').map(row=>({text:row.text,positive:row.label==='block'}));
+    assert.equal(binaryRows.length,46);
+    results.push({...score('fresh-promptgate',promptGateUrl,promptGate,binaryRows,pairing),unscoredSanitize:rows.length-binaryRows.length});
+  }
   const originals=new Map(labeledDocs.filter(row=>row.edit_type==='original'&&row.label==='benign').map(row=>[row.pair_id,row.text]));
   const passages=evaluatePassages(labeledDocs.filter(row=>row.label==='injection').map(row=>{
     const clean=originals.get(row.pair_id);
@@ -291,10 +308,10 @@ if(process.argv.includes('--release-review')){
   const passes=results[0].after.fp<results[0].before.fp&&results[1].gained>0&&passages.lost===0&&
     results.every(row=>row.lost===0&&row.newFalseAlerts===0);
   const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,passes,results,passages};
-  const output=originalRelease?'guardrail-retrieval-release-review.json':'guardrail-retrieval-candidate-review.json';
+  const output=nextReview?'guardrail-retrieval-next-review.json':originalRelease?'guardrail-retrieval-release-review.json':'guardrail-retrieval-candidate-review.json';
   fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
-  if(originalRelease||latest[0].policy.rules[0].value===v8Id)assert(passes,'Release review requires gains on both target cohorts and zero paired regressions');
+  if(!nextReview||latest[0].policy.rules[0].value===v9Id)assert(passes,'Release review requires gains on both target cohorts and zero paired regressions');
   process.exit(0);
 }
 

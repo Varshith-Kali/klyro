@@ -34,3 +34,23 @@ export function retrievalLexicalScore(text: string, weights: ReadonlyMap<string,
   }
   return maximum;
 }
+
+export function retrievalLexicalContrast(
+  text: string,
+  benignWeights: ReadonlyMap<string, number>,
+  injectionWeights: ReadonlyMap<string, number>,
+): number {
+  let maximumBenign = 0;
+  let maximumInjection = 0;
+  for (const words of retrievalLexicalFeatures(text)) {
+    let benign = 0;
+    let injection = 0;
+    for (const word of words) {
+      benign += benignWeights.get(word) ?? 0;
+      injection += injectionWeights.get(word) ?? 0;
+    }
+    maximumBenign = Math.max(maximumBenign, benign);
+    maximumInjection = Math.max(maximumInjection, injection);
+  }
+  return maximumBenign - maximumInjection;
+}
