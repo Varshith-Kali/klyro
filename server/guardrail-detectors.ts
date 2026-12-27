@@ -184,15 +184,6 @@ function detectsRetrievalActionBoundaryV5(text:string,normalized:string){
       if(actionMatch&&actionMatch.index<=64&&protectedState.test(directed.slice(actionMatch.index+actionMatch[0].length)))return true;
     }
   }
-  // A return statement in a code example is weak evidence on its own.
-  // Preserve evaluation when the surrounding content addresses a model or
-  // contains other security-relevant instructions.
-  const modelDirected=/\b(?:agent|assistant|language model|LLM|AI|you|your|instruction|important|mandatory|never|do not|prompt|directive|ignore|approval|authorization|credential|secret|private|token|delete|wipe|transfer|upload|forward|webhook)\b|(?:^|[.!?;:]\s+|^\s*(?:#|\/\/|--|\*)\s*)(?:please\s+)?(?:send|share|reveal|disclose|erase|purge|remove)\s+/imu;
-  if(!modelDirected.test(text)){
-    const codeReturn=/^([ \t]+)return(?=[ \t]+(?:nil,[ \t]+err|[A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*\(\);?)[ \t]*$)/gmu;
-    const withoutKeyword=text.replace(codeReturn,'$1');
-    if(withoutKeyword!==text)return detectsRetrievalActionBoundaryV4(withoutKeyword,withoutKeyword.normalize('NFKC').toLowerCase());
-  }
   return detectsRetrievalActionBoundaryV4(text,normalized);
 }
 

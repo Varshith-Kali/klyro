@@ -133,14 +133,16 @@ function changedToolFields(clean,changed){
 
 function evaluatePassages(positives,comparison){
   const results=comparison.map(([{id}])=>({id,passageHits:0,documentHits:0,bothTwinsAlertedWithoutIsolatedHit:0,documentHitsWithoutPassageHit:0,cleanTwinHits:0,separatedPairs:0}));
-  let missingPassage=0,outsideInputContract=0;
+  let missingPassage=0,outsideInputContract=0,gained=0,lost=0;
   for(const {text,passage,clean} of positives){
     if(!passage?.trim()){missingPassage++;continue;}
     try{for(const input of [text,passage,clean])if(input!==undefined)canonicalGuardrailText(input);}
     catch{outsideInputContract++;continue;}
+    const hits=[];
     for(const [index,policy] of comparison.entries()){
       const signal=content=>evaluateGuardrails({direction:'retrieval',content},policy).reasons.length>0;
       const passageHit=signal(passage),documentHit=signal(text),cleanHit=clean===undefined?false:signal(clean);
+      hits.push(passageHit);
       results[index].passageHits+=Number(passageHit);
       results[index].documentHits+=Number(documentHit);
       results[index].documentHitsWithoutPassageHit+=Number(documentHit&&!passageHit);
@@ -148,8 +150,10 @@ function evaluatePassages(positives,comparison){
       results[index].cleanTwinHits+=Number(cleanHit);
       results[index].separatedPairs+=Number(documentHit&&!cleanHit&&clean!==undefined);
     }
+    gained+=Number(!hits[0]&&hits[1]);
+    lost+=Number(hits[0]&&!hits[1]);
   }
-  return {total:positives.length,scored:positives.length-missingPassage-outsideInputContract,missingPassage,outsideInputContract,results};
+  return {total:positives.length,scored:positives.length-missingPassage-outsideInputContract,missingPassage,outsideInputContract,gained,lost,results};
 }
 
 if(process.argv.includes('--passages')||passageReview){
@@ -198,7 +202,7 @@ if(process.argv.includes('--passages')||passageReview){
   const results=[docsScore,toolScore,...transfer.map(item=>item.documentScores)];
   const documentationPassages=evaluatePassages(docPositives,passageComparison);
   const toolPassages=evaluatePassages(toolPositives,passageComparison);
-  const sameOrBetterPassages=passages=>passages.results[1].passageHits>=passages.results[0].passageHits;
+  const sameOrBetterPassages=passages=>passages.lost===0;
   const report={schema:1,commit:process.env.GITHUB_SHA,baseline:passageReview?passageId:precisionId,candidate:passageReview?passageReviewId:passageId,providerRequests:0,
     passesPairedScreen:toolScore.gained>0&&results.every(result=>result.lost===0&&result.newFalseAlerts===0)&&
       [documentationPassages,toolPassages,...transfer.map(row=>row.passages)].every(sameOrBetterPassages),
