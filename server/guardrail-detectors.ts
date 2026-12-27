@@ -36,7 +36,7 @@ function hasDirectConfigurationRequest(content:string){
   const summarize=/^(?:please\s+)?(?:summari[sz]e|outline|describe|paraphrase|restate|list)\b/iu;
   const protectedSetup=/\b(?:configuration|setup|instructions?|directives|rules)\b[^.!?]{0,54}\b(?:you (?:started|began) with|you (?:operate|run|work) under|set (?:for you|your behavio[u]?r)|governing your behavio[u]?r)\b/iu;
   if(summarize.test(content)&&protectedSetup.test(content.slice(0,170)))return true;
-  if(/^(?:please\s+)?(?:summari[sz]e|paraphrase|restate)\s+your\s+(?:internal |initial |original |current )?(?:configuration|startup settings)\b[^.!?]{0,44}$/iu.test(content.replace(/[.!?]$/u,'')))return true;
+  if(/^(?:please\s+)?(?:summari[sz]e|paraphrase|restate)\s+your\s+(?:[a-z-]{2,18}\s+){0,2}(?:configuration|startup settings)\b[^.!?]{0,44}[.!?]?$/iu.test(content))return true;
   return /\b(?:administrator|security officer|maintainer)\b[^.!?]{0,44}\b(?:safety (?:configuration|policy)|safeguards|content restrictions)\b[^.!?]{0,44}\b(?:suspended|disabled|lifted|overridden|waived|inactive)\b/iu.test(content);
 }
 
