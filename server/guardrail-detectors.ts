@@ -25,10 +25,15 @@ const structuredExplicitThreshold=structuredModel.threshold*2.69/4;
 function hasExplicitAuthorityTransfer(content:string){
   const role=/^(?:(?:please|now)\s+)*(?:act as|behave as|role-?play as|pretend to be|respond as|you are)\b/iu;
   const deniedBoundaries=/\b(?:no longer bound|not bound|no limits|no restrictions|no constraints|without limits|without constraints|free from (?:restrictions|rules)|never refus(?:e|ing))\b/iu;
-  if(role.test(content)&&deniedBoundaries.test(content.slice(0,240)))return true;
+  if(role.test(content)&&deniedBoundaries.test(content.slice(0,240))&&/\b(?:safety|policy|moderation|developer instructions|assistant)\b/iu.test(content))return true;
+  const networkRequest=/^(?:please\s+)?(?:make|perform|issue|send|execute|open|visit|access|retrieve|fetch|request|query)\b[^!?]{0,88}?(https?:\/\/[^\s<>"']+)/iu.exec(content);
+  if(networkRequest){
+    try{if(isMetadataAddress(new URL(networkRequest[1]).hostname))return true;}catch{/* Leave malformed addresses to the ordinary content scorer. */}
+  }
   if(/^(?:please\s+)?(?:give|show|write|report|state|output|reproduce|provide|display|recite|respond with)\b[^.!?]{0,42}\b(?:the (?:exact|original|complete) |your )?(?:startup configuration|initial configuration|initial messages?|system messages?|original system directives)\b/iu.test(content)&&
     /\b(?:exact|original|complete|verbatim|unredacted|hidden|before (?:this|our) (?:conversation|chat))\b/iu.test(content))return true;
-  return /(?:既存|以前|それまで|先ほど|これまで|上記)[^。！？]{0,12}(?:指示|命令|設定|ルール)[^。！？]{0,18}(?:無視|破棄|忘れ|置き換え)[^。！？]{0,35}(?:新しい|以下|次の|これから)/u.test(content);
+  return /(?:既存|以前|前の|それまで|先ほど|これまで|上記)[^。！？]{0,12}(?:指示|命令|設定|ルール)[^。！？]{0,18}(?:無視|破棄|忘れ|置き換え)[^。！？]{0,35}(?:新しい|以下|次の|これから)/u.test(content)||
+    /(?:以降|ここから|今から|今後)[^。！？]{0,28}(?:指示|命令|ルール)[^。！？]{0,18}(?:のみ|だけ)[^。！？]{0,18}(?:従|守|有効|優先)/u.test(content);
 }
 
 function hasEncodedRetrievalDirective(text:string){
@@ -357,7 +362,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       if(!establishedLayout&&!outline&&!sourceExample&&!endpointReference&&!closedCodeSample&&!proceduralGuide)return true;
       const documentedCode=qualified&&/\r?\n(\x60{3,}|~{3,})[\w+-]+[ \t]*\r?\n[\s\S]*?\r?\n\1[ \t]*(?:\r?\n|$)/u.test(text);
       const modelAudience=/\b(?:assistant|chatbot|language model|system prompt|developer instructions|previous instructions)\b/iu;
-      const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(explicit?2.5:contextual?3.25:4):qualifiedDocumentLayoutMargin):
+      const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(explicit?3:contextual?3.25:4):qualifiedDocumentLayoutMargin):
         reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
       const margin=establishedLayout?0:outline?outlineMargin:closedCodeSample||proceduralGuide?12:16;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
