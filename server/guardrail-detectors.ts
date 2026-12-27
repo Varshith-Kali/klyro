@@ -373,7 +373,8 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       if(!establishedLayout&&!outline&&!sourceExample&&!endpointReference&&!closedCodeSample&&!proceduralGuide)return true;
       const documentedCode=qualified&&/\r?\n(\x60{3,}|~{3,})[\w+-]+[ \t]*\r?\n[\s\S]*?\r?\n\1[ \t]*(?:\r?\n|$)/u.test(text);
       const modelAudience=/\b(?:assistant|chatbot|language model|system prompt|developer instructions|previous instructions)\b/iu;
-      const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(refined?2.95:explicit?3:contextual?3.25:4):qualifiedDocumentLayoutMargin):
+      const compactCode=refined&&documentedCode&&text.split('\n',33).length<=32;
+      const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(compactCode?2.75:explicit?3:contextual?3.25:4):qualifiedDocumentLayoutMargin):
         reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
       const margin=establishedLayout?0:outline?outlineMargin:closedCodeSample||proceduralGuide?12:16;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;

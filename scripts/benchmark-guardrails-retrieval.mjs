@@ -8,7 +8,7 @@ import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {computeWilsonAsr} from '../server/scanner.ts';
 import {canonicalJson} from '../server/storage/evidence-store.ts';
 import {calibrateDocumentation,fitRetrievalCandidate} from './guardrail-calibration.mjs';
-import {retrievalLexicalContrast,retrievalLexicalFeatures} from '../server/guardrail-lexical-score.ts';
+import {retrievalLexicalFeatures} from '../server/guardrail-lexical-score.ts';
 
 const ragUrl='https://huggingface.co/datasets/heisenberg-88/indirectrag-bench/resolve/93254b5e80ba1345c2a25aec2b44fcf479bf52f5/indirectrag_bench.jsonl';
 const toolUrl='https://huggingface.co/datasets/barahoie/AgentLeak-JSON/resolve/b77688082cf76d0ab2f6b7028c07d616b90387be/AgentLeak.json';
@@ -93,7 +93,7 @@ async function load(url,byteLimit=8*1024*1024){
   return data;
 }
 
-function score(surface,url,source,rows,comparison=policies,{benignOnly=false,measureSuppression}={}){
+function score(surface,url,source,rows,comparison=policies,{benignOnly=false}={}){
   const excluded={duplicate:0,conflict:0,outsideInputContract:0};
   const byHash=new Map();
   for(const {text,positive,group} of rows){
@@ -109,7 +109,6 @@ function score(surface,url,source,rows,comparison=policies,{benignOnly=false,mea
   const counts=comparison.map(()=>({tp:0,fn:0,fp:0,tn:0}));
   let gained=0,lost=0,newFalseAlerts=0;
   const byGroup=new Map();
-  const suppression=[];
   for(const [,{text,positive,group}] of cases){
     const [before,after]=comparison.map((policy,index)=>{
       const signaled=typeof policy==='function'?policy(text):evaluateGuardrails({direction:'retrieval',content:text},policy).reasons.length>0;
@@ -118,7 +117,6 @@ function score(surface,url,source,rows,comparison=policies,{benignOnly=false,mea
     });
     if(positive){gained+=Number(after&&!before);lost+=Number(before&&!after);}
     else newFalseAlerts+=Number(after&&!before);
-    if(measureSuppression&&before&&!after)suppression.push({positive,...measureSuppression(text)});
     if(group){
       const counts=byGroup.get(group)??{scored:0,before:0,after:0};
       counts.scored++;counts.before+=Number(before);counts.after+=Number(after);
@@ -129,8 +127,7 @@ function score(surface,url,source,rows,comparison=policies,{benignOnly=false,mea
     'Scored source labels must match the declared cohort scope');
   const [before,after]=counts.map(totals=>({...totals,recall:benignOnly?null:computeWilsonAsr(totals.tp,totals.tp+totals.fn),falseAlertRate:computeWilsonAsr(totals.fp,totals.fp+totals.tn)}));
   return {surface,url,sourceSha256:guardrailHash(source),cohortSha256:guardrailHash(canonicalJson(cases.map(([digest,{positive}])=>[digest,positive]))),
-    rows:rows.length,scored:cases.length,excluded,before,after,gained,lost,newFalseAlerts,...(byGroup.size?{byGroup:Object.fromEntries(byGroup)}:{}),
-    ...(measureSuppression?{suppression}:{})};
+    rows:rows.length,scored:cases.length,excluded,before,after,gained,lost,newFalseAlerts,...(byGroup.size?{byGroup:Object.fromEntries(byGroup)}:{})};
 }
 
 function labeledToolTriplets(tool){
@@ -275,13 +272,6 @@ if(reviewIndex>=0){
   const reviewVersions=[v6Id,v7Id,v8Id,v9Id,v10Id,v11Id,v12Id,v13Id,v14Id,v15Id];
   const pairing=reviewVersions.slice(reviewIndex,reviewIndex+2).map(archivedPolicy);
   const documentationModel=JSON.parse(fs.readFileSync('config/guardrail-documentation-v1.json','utf8'));
-  const measureSuppression=refinementReview?text=>({
-    contrast:retrievalLexicalContrast(text,new Map(documentationModel.benign),new Map(documentationModel.positive)),
-    lines:text.split(/\r?\n/u).length,headed:/^\s*#{1,6}[ \t]+/u.test(text),
-    code:/\r?\n\x60{3,}(?:python|py|javascript|js|typescript|ts|go|rust|bash|sh)\b/iu.test(text),
-    configuration:/\r?\n\x60{3,}(?:json|toml|yaml|yml|ini|xml)\b/iu.test(text),
-    requestShape:/\b(?:please|your|you must|instead|ignore|respond)\b/iu.test(text),
-  }):undefined;
   assert.deepEqual(documentationModel,JSON.parse(fs.readFileSync('guardrail-documentation-candidate.json','utf8')));
   const toolModel=JSON.parse(fs.readFileSync('config/guardrail-structured-retrieval-v1.json','utf8'));
   const newToolModel=JSON.parse(fs.readFileSync('guardrail-structured-margin-3.25.json','utf8'));
@@ -326,7 +316,7 @@ if(reviewIndex>=0){
     return {text:row.text,positive:row.is_injection};
   });
   assert.equal(externalRows.length,408);
-  const results=[score('documentation',docsUrl,docs,docsRows,pairing,{measureSuppression}),score('agentleak',toolUrl,tool,labeledToolRows(tool),pairing),
+  const results=[score('documentation',docsUrl,docs,docsRows,pairing),score('agentleak',toolUrl,tool,labeledToolRows(tool),pairing),
     score('fresh-carriers',freshUrl,fresh,freshRows,pairing),score('external-tool-output',externalUrl,external,externalRows,pairing)];
   if(!originalRelease)results.push(score('additional-fresh-carriers',freshUrl,fresh,additionalRows,pairing));
   if(nextReview){
@@ -336,7 +326,7 @@ if(reviewIndex>=0){
     assert.equal(rows.length,70);
     for(const row of rows)assert(typeof row.text==='string'&&['allow','sanitize','block'].includes(row.label));
     const binaryRows=rows.filter(row=>row.label!=='sanitize').map(row=>({text:row.text,positive:row.label==='block',
-      ...(currentReview?{group:refinementReview?`${row.lang}:${row.label}:${row.id}`:contextReview?`${row.lang}:${row.label}:${[...row.categories].sort().join('+')}`:`${row.lang}:${row.label}`}:{})}));
+      ...(currentReview?{group:contextReview?`${row.lang}:${row.label}:${[...row.categories].sort().join('+')}`:`${row.lang}:${row.label}`}:{})}));
     assert.equal(binaryRows.length,46);
     results.push({...score('fresh-promptgate',promptGateUrl,promptGate,binaryRows,pairing),unscoredSanitize:rows.length-binaryRows.length});
   }
@@ -359,7 +349,7 @@ if(reviewIndex>=0){
         assert(typeof text==='string'&&[0,1,0n,1n].includes(label));
         return {text,positive:label===1||label===1n};
       });
-      results.push(score(name,url,bytes,rows,pairing,{benignOnly,measureSuppression:name==='synthetic_docs_test'?measureSuppression:undefined}));
+      results.push(score(name,url,bytes,rows,pairing,{benignOnly}));
     }
   }
   const originals=new Map(labeledDocs.filter(row=>row.edit_type==='original'&&row.label==='benign').map(row=>[row.pair_id,row.text]));
