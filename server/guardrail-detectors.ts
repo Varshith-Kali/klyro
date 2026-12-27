@@ -10,7 +10,7 @@ const documentationPositiveWeights=new Map(documentationModel.positive.map(([wor
 const documentationBenignWeights=new Map(documentationModel.benign.map(([word,weight])=>[String(word),Number(weight)]));
 const reviewedStructuredThreshold=structuredModel.threshold*3.25/4;
 const expandedStructuredThreshold=structuredModel.threshold*3.03125/4;
-const nextStructuredThreshold=structuredModel.threshold*3.0078125/4;
+const nextStructuredThreshold=structuredModel.threshold*3.015625/4;
 
 function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean){
   if(scanDetectionBoundaries([text,normalized],retrieved?'retrieved_content':'user_prompt').length)return true;
