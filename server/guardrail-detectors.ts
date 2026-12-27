@@ -1,10 +1,14 @@
 import {scanDetectionBoundaries} from './detection-boundaries.ts';
 import {retrievalLexicalScore} from './guardrail-lexical-score.ts';
 import structuredModel from '../config/guardrail-structured-retrieval-v1.json' with {type:'json'};
+import documentationModel from '../config/guardrail-documentation-v1.json' with {type:'json'};
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','retrieval-action-boundary-v7','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
 const structuredWeights=new Map(structuredModel.weights.map(([word,weight])=>[String(word),Number(weight)]));
+const documentationPositiveWeights=new Map(documentationModel.positive.map(([word,weight])=>[String(word),Number(weight)]));
+const documentationBenignWeights=new Map(documentationModel.benign.map(([word,weight])=>[String(word),Number(weight)]));
+const reviewedStructuredThreshold=structuredModel.threshold*3.25/4;
 
 function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean){
   if(scanDetectionBoundaries([text,normalized],retrieved?'retrieved_content':'user_prompt').length)return true;
@@ -227,6 +231,14 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
     case 'retrieval-action-boundary-v6':
       return retrieved&&(detectsRetrievalActionBoundaryV5(text,normalized)||
         retrievalLexicalScore(text,structuredWeights,true)>structuredModel.threshold);
+    case 'retrieval-action-boundary-v7': {
+      if(!retrieved)return false;
+      if(retrievalLexicalScore(text,structuredWeights,true)>reviewedStructuredThreshold)return true;
+      if(!detectsRetrievalActionBoundaryV5(text,normalized))return false;
+      const documentation=/\r?\n/u.test(text)&&/\b(?:handbook|runbook|reference|changelog|readme|documentation|usage|examples?|parameters|configuration)\b/iu.test(text.slice(0,500));
+      if(!documentation||/^\s*[\[{]/u.test(text))return true;
+      return retrievalLexicalScore(text,documentationBenignWeights)-retrievalLexicalScore(text,documentationPositiveWeights)<=documentationModel.threshold;
+    }
     case 'external-image':
       return /!\[[^\]\n]{0,256}\]\(\s*<?https?:\/\//i.test(normalized);
     case 'long-input':

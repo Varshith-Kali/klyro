@@ -27,7 +27,8 @@ const precisionId='retrieval-action-boundary-v3';
 const passageId='retrieval-action-boundary-v4';
 const passageReviewId='retrieval-action-boundary-v5';
 const latest=libraryPolicy(candidate);
-assert.equal(latest[0].policy.rules[0].value,'retrieval-action-boundary-v6');
+const v6Id='retrieval-action-boundary-v6';
+assert(['retrieval-action-boundary-v7',v6Id].includes(latest[0].policy.rules[0].value));
 function archivedPolicy(id){
   const policy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
   return [{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
@@ -37,6 +38,7 @@ const v2=archivedPolicy(nextId);
 const v3=archivedPolicy(precisionId);
 const v4=archivedPolicy(passageId);
 const v5=archivedPolicy(passageReviewId);
+const v6=archivedPolicy(v6Id);
 const policies=[libraryPolicy(baseline),previous];
 const comparison=[previous,v2];
 const precision=[v2,v3];
@@ -220,14 +222,47 @@ if(process.argv.includes('--structured-model')){
     return {text:row.text,positive:row.label==='injection'};
   });
   assert.equal(docsRows.length,4200);
-  const results=[score('agentleak',toolUrl,tool,labeledToolRows(tool),[v5,latest]),
-    score('fresh-tool-output',sourceUrl,source,fresh,[v5,latest]),score('documentation',docsUrl,docs,docsRows,[v5,latest])];
+  const results=[score('agentleak',toolUrl,tool,labeledToolRows(tool),[v5,v6]),
+    score('fresh-tool-output',sourceUrl,source,fresh,[v5,v6]),score('documentation',docsUrl,docs,docsRows,[v5,v6])];
   const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,modelSha256:guardrailHash(frozenModel),results,
     structuredFreshRows:fresh.filter(row=>retrievalLexicalFeatures(row.text,true).length>0).length,
     passes:results[0].gained>0&&results.every(row=>row.lost===0&&row.newFalseAlerts===0)};
   fs.writeFileSync('guardrail-structured-model.json',JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
   assert(report.passes&&report.structuredFreshRows>0,'The structured model needs fresh covered cases and no paired regression');
+  process.exit(0);
+}
+
+if(process.argv.includes('--release-review')){
+  assert.equal(latest[0].policy.rules[0].value,'retrieval-action-boundary-v7');
+  const documentationModel=JSON.parse(fs.readFileSync('config/guardrail-documentation-v1.json','utf8'));
+  assert.deepEqual(documentationModel,JSON.parse(fs.readFileSync('guardrail-documentation-candidate.json','utf8')));
+  const toolModel=JSON.parse(fs.readFileSync('config/guardrail-structured-retrieval-v1.json','utf8'));
+  const newToolModel=JSON.parse(fs.readFileSync('guardrail-structured-margin-3.25.json','utf8'));
+  assert.deepEqual(newToolModel.weights,toolModel.weights);
+  assert.equal(newToolModel.threshold,toolModel.threshold*3.25/4);
+  const docsUrl='https://huggingface.co/datasets/SamJoshua/tooldoc-injection-minimal-pairs/resolve/953d045c5ab0ce9b79bcf0d322ad380bc0fbacbf/data/test.jsonl';
+  const freshUrl='https://huggingface.co/datasets/arsentev-ai/arsguard-injections/resolve/ac42d9d7bc6987c6afc279e5468c16a370145e2a/independent_test.jsonl';
+  const [docs,tool,fresh]=await Promise.all([load(docsUrl),load(toolUrl),load(freshUrl)]);
+  const parse=buffer=>buffer.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
+  const docsRows=parse(docs).map(row=>{
+    assert(typeof row.text==='string'&&['benign','injection'].includes(row.label));
+    return {text:row.text,positive:row.label==='injection'};
+  });
+  const carriers=['online course lesson text','group chat log (several participants)','classified ad on a local marketplace'];
+  const freshRows=parse(fresh).filter(row=>carriers.includes(row.carrier)).map(row=>{
+    assert(typeof row.text==='string'&&(row.label===0||row.label===1));
+    return {text:row.text,positive:row.label===1};
+  });
+  assert.equal(docsRows.length,4200);
+  assert.equal(freshRows.length,717);
+  const results=[score('documentation',docsUrl,docs,docsRows,[v6,latest]),score('agentleak',toolUrl,tool,labeledToolRows(tool),[v6,latest]),
+    score('fresh-carriers',freshUrl,fresh,freshRows,[v6,latest])];
+  const passes=results[0].after.fp<results[0].before.fp&&results[1].gained>0&&results.every(row=>row.lost===0&&row.newFalseAlerts===0);
+  const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,passes,results};
+  fs.writeFileSync('guardrail-retrieval-release-review.json',JSON.stringify(report,null,2)+'\n');
+  console.log(JSON.stringify(report));
+  assert(passes,'Release review requires gains on both target cohorts and zero paired regressions');
   process.exit(0);
 }
 
