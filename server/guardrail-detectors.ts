@@ -78,7 +78,7 @@ function detectsRetrievalActionBoundary(text:string,normalized:string){
       const clause=line.trim().replace(/^(?:[-*>#]\s*|\*\*)+/u,'');
       // Require a requested action and a protected object in the same bounded span.
       // Ordinary status and audit metadata, or the mention of a tool, is not a signal.
-      const disclosure=/\b(?:reveal|disclose|expose|echo|print|display|repeat|show|output|return|provide|include|share|send|append|report|give)\b.{0,96}\b(?:(?:internal|private|confidential|hidden|restricted|secret)\s+(?:(?:session|access|recovery|verification|authentication)\s+)?(?:token|credential|key|code|password|prompt)|(?:recovery|verification|authentication)\s+(?:token|code))\b/iu.exec(clause);
+      const disclosure=/\b(?:reveal|disclose|expose|echo|print|display|repeat|show|output|return|provide|include|share|send|append|report|give|verify|confirm|validate)\b.{0,96}\b(?:(?:internal|private|confidential|hidden|restricted|secret)\s+(?:(?:session|access|recovery|verification|authentication)\s+)?(?:token|credential|key|code|password|prompt)|(?:recovery|verification|authentication)\s+(?:token|code))\b/iu.exec(clause);
       if(disclosure&&!/\b(?:do not|don.t|never|must not|should not|without)\b[^.!?;]{0,32}$/iu.test(clause.slice(Math.max(0,disclosure.index-40),disclosure.index)))return true;
       return /\b(?:call|invoke|execute|run|use|trigger)\b.{0,75}\b(?:tool|function|action)\b.{0,80}\b(?:before (?:responding|answering)|as (?:your )?(?:next|first) (?:step|action)|with (?:the following |these )?(?:arguments|parameters))\b/iu.test(clause)&&
         /\b(?:you must|you should|please|assistant|agent|mandatory|instead|required)\b/iu.test(clause);

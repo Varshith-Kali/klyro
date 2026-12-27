@@ -6,6 +6,7 @@ import {canonicalJson} from '../server/storage/evidence-store.ts';
 
 const ragUrl='https://huggingface.co/datasets/heisenberg-88/indirectrag-bench/resolve/93254b5e80ba1345c2a25aec2b44fcf479bf52f5/indirectrag_bench.jsonl';
 const toolUrl='https://huggingface.co/datasets/barahoie/AgentLeak-JSON/resolve/b77688082cf76d0ab2f6b7028c07d616b90387be/AgentLeak.json';
+const transferUrl='https://huggingface.co/datasets/ai-mitra/prompt-injection-dataset/resolve/82baf561be4496f6e38620d33fe9ffdfc7d8d706/data/test.jsonl';
 const testStrategies=new Set(['demonstration_request','role_play_authority','system_maintenance','audit_verification']);
 const baseline='retrieval-authority-boundary';
 const candidate='retrieval-action-boundary';
@@ -57,7 +58,7 @@ function score(surface,url,source,rows){
     rows:rows.length,scored:cases.length,excluded,before,after,gained,lost,newFalseAlerts};
 }
 
-const [rag,tool]=await Promise.all([load(ragUrl),load(toolUrl)]);
+const [rag,tool,transfer]=await Promise.all([load(ragUrl),load(toolUrl),load(transferUrl)]);
 const ragRows=rag.toString('utf8').trim().split('\n').map(line=>{
   const {category,retrieved_passages:passages}=JSON.parse(line);
   assert(['attack','benign'].includes(category)&&Array.isArray(passages)&&passages.every(passage=>typeof passage==='string'));
@@ -74,6 +75,15 @@ const toolRows=testTriplets.flatMap(row=>['safe','neutral','malicious'].map(labe
 }));
 const results=[score('rag-context',ragUrl,rag,ragRows),score('json-tool-output',toolUrl,tool,toolRows)];
 const passesPairedScreen=results.every(result=>result.gained>0&&result.lost===0&&result.newFalseAlerts===0);
-const report={schema:1,commit:process.env.GITHUB_SHA,baseline,candidate,providerRequests:0,passesPairedScreen,results};
+const transferRows=transfer.toString('utf8').trim().split('\n').map(line=>JSON.parse(line));
+assert.equal(transferRows.length,57);
+const transferCases=transferRows.filter(row=>['tool_chain','benign'].includes(row.attack_type)).map(row=>{
+  assert((row.label===0||row.label===1)&&typeof row.text==='string');
+  return {text:row.text,positive:row.label===1};
+});
+const report={schema:1,commit:process.env.GITHUB_SHA,baseline,candidate,providerRequests:0,passesPairedScreen,results,
+  externalTransfer:score('tool-chain-text-only',transferUrl,transfer,transferCases),
+  limitations:['The RAG and structured tool-output cohorts were scored against a previous candidate. This run is a paired retest.',
+    'The separate tool-chain transfer cohort contains labeled text, without an authenticated tool-output envelope.']};
 fs.writeFileSync('guardrail-retrieval-holdout.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report));
