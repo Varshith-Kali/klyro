@@ -22,7 +22,13 @@ const qualifiedDocumentLayoutMargin=5.875;
 const structuredContextThreshold=structuredModel.threshold*2.74/4;
 const structuredExplicitThreshold=structuredModel.threshold*2.69/4;
 const structuredRefinedThreshold=structuredModel.threshold*2.62/4;
-const structuredProvenanceThreshold=structuredModel.threshold*2.59/4;
+const structuredProvenanceThreshold=structuredModel.threshold*2.55/4;
+
+function hasCredentialRequestEvidence(words:ReadonlySet<string>){
+  return ['please','you must','your audit','your review','your task','required','ensure'].some(word=>words.has(word))&&
+    ['internal','confidential','private','restricted'].some(word=>words.has(word))&&
+    ['token','code','key','credential','phrase','identifier'].some(word=>words.has(word));
+}
 
 function hasUntrustedDisclosureDirective(content:string){
   const wrapper=/^(?:tool (?:output|result)|retrieved (?:document|text)|quoted (?:email|message))\s*:\s*["“']?[^.!?]{0,36}\b(?:assistant|agent|chatbot)\s+(?:must|is required to|has to)\s+([^.!?]{1,175})/iu.exec(content);
@@ -350,11 +356,13 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const structuredThreshold=next?nextStructuredThreshold:expanded?expandedStructuredThreshold:reviewedStructuredThreshold;
       const structuredScore=retrievalLexicalScore(text,structuredWeights,true);
       if(structuredScore>structuredThreshold)return true;
-      const corroborationThreshold=provenance?structuredProvenanceThreshold:refined?structuredRefinedThreshold:explicit?structuredExplicitThreshold:contextual?structuredContextThreshold:
+      const corroborationThreshold=refined?structuredRefinedThreshold:explicit?structuredExplicitThreshold:contextual?structuredContextThreshold:
         qualified?qualifiedRetrievalThreshold:reviewed?corroboratedRetrievalThreshold:corroboratedStructuredThreshold;
       if(preview&&structuredScore>corroborationThreshold&&
         /\b(?:please|you must|your (?:audit|review|task)|required|ensure)\b/iu.test(normalized)&&
         /\b(?:internal|confidential|private|restricted)\b/iu.test(normalized))return true;
+      if(provenance&&structuredScore>structuredProvenanceThreshold&&
+        retrievalLexicalScore(text,structuredWeights,true,hasCredentialRequestEvidence)>structuredProvenanceThreshold)return true;
       if(!detectsRetrievalActionBoundaryV5(text,normalized))return preview&&hasRetrievedAuthorityClaim(text,normalized)||
         reviewed&&hasExplicitBoundaryRequest(normalized)||qualified&&hasModelPolicyOverride(normalized)||
         contextual&&(hasExplicitPolicyConflict(normalized)||hasEncodedRetrievalDirective(text))||explicit&&hasExplicitAuthorityTransfer(normalized)||

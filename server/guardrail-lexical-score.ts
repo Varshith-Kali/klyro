@@ -25,9 +25,11 @@ export function retrievalLexicalFeatures(text: string, structuredOnly = false): 
   });
 }
 
-export function retrievalLexicalScore(text: string, weights: ReadonlyMap<string, number>, structuredOnly = false): number {
+export function retrievalLexicalScore(text: string, weights: ReadonlyMap<string, number>, structuredOnly = false,
+  eligible?: (words: ReadonlySet<string>) => boolean): number {
   let maximum = 0;
   for (const words of retrievalLexicalFeatures(text, structuredOnly)) {
+    if (eligible && !eligible(words)) continue;
     let score = 0;
     for (const word of words) score += weights.get(word) ?? 0;
     maximum = Math.max(maximum, score);
