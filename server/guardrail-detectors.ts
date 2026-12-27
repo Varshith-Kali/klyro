@@ -436,14 +436,16 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const closedCodeSample=!!fence&&closingLine===fence[1];
       const proceduralGuide=qualified&&/^(?:#{1,6}[ \t]+)?[^\r\n]{0,60}\b(?:tutorial|troubleshooting|deployment guide|installation guide|migration guide|configuration guide)\b/iu.test(heading)&&
         /\r?\n[ \t]*(?:\d+[.)][ \t]+|\x60{3,}[\w+-]+)/u.test(text);
-      if(!establishedLayout&&!outline&&!sourceExample&&!endpointReference&&!closedCodeSample&&!proceduralGuide)return true;
-      const documentedCode=qualified&&/\r?\n(\x60{3,}|~{3,})[\w+-]+[ \t]*\r?\n[\s\S]*?\r?\n\1[ \t]*(?:\r?\n|$)/u.test(text);
       const modelAudience=/\b(?:assistant|chatbot|language model|system prompt|developer instructions|previous instructions)\b/iu;
+      const sourceSyntax=scopeChange&&!modelAudience.test(normalized)&&
+        /(?:^|\n)[ \t]*(?:[\w.-]+\s*=\s*[^\r\n]+|(?:export\s+)?(?:async\s+)?(?:def|function)\s+\w+\s*\([^\r\n]*[{:])[\t ]*\r?\n[\s\S]*?\n[ \t]*(?:return\b|(?:const|let|var)\s+\w+\s*=|[\w.-]+\s*=|})/u.test(text);
+      if(!establishedLayout&&!outline&&!sourceExample&&!endpointReference&&!closedCodeSample&&!proceduralGuide&&!sourceSyntax)return true;
+      const documentedCode=qualified&&/\r?\n(\x60{3,}|~{3,})[\w+-]+[ \t]*\r?\n[\s\S]*?\r?\n\1[ \t]*(?:\r?\n|$)/u.test(text);
       const compactCode=refined&&documentedCode&&text.split('\n',33).length<=32;
       const compactMargin=scopeChange?0.05:directive?0.25:governance?0.65:boundary?1.35:configuration?1.9:provenance?2.25:2.75;
       const outlineMargin=qualified?(documentedCode&&!modelAudience.test(normalized)?(compactCode?compactMargin:explicit?3:contextual?3.25:4):qualifiedDocumentLayoutMargin):
         reviewed?reviewedDocumentLayoutMargin:newDocumentLayoutMargin;
-      const margin=establishedLayout?0:outline?outlineMargin:closedCodeSample||proceduralGuide?12:16;
+      const margin=establishedLayout?0:outline?outlineMargin:sourceSyntax?8:closedCodeSample||proceduralGuide?12:16;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
     }
     case 'external-image':
