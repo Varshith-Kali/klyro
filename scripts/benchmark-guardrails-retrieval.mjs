@@ -130,21 +130,38 @@ if(process.argv.includes('--calibrate')){
     return {text:JSON.stringify(row[label].json_response),positive:label==='malicious',group:row.id};
   }));
   const baseline=text=>evaluateGuardrails({direction:'retrieval',content:text},latest).reasons.length>0;
-  const doc=fitRetrievalCandidate(docsTraining,'suppress',baseline),structured=fitRetrievalCandidate(toolDev,'add',baseline);
   const freshRows=parse(fresh);
   const accepted=freshRows.filter(row=>row.label==='clean'||row.label==='injection');
   assert(freshRows.every(row=>['clean','injection','borderline'].includes(row.label)));
   const freshCases=accepted.filter(row=>row.label==='clean'||['indirect_rag_poison','tool_hijack'].includes(row.category)).map(row=>({text:row.text,positive:row.label==='injection'}));
-  const results=[score('documentation',docsBase+'test.jsonl',docsTest,docsHoldout.map(({group,...row})=>row),[baseline,doc.predict]),
-    score('agentleak',toolUrl,tool,labeledToolRows(tool),[baseline,structured.predict]),
-    score('independent-rag-and-tool-text',sourceUrl,fresh,freshCases,[baseline,doc.predict])];
-  const passes=results.every(row=>row.lost===0&&row.newFalseAlerts===0);
-  const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,calibration:[doc.summary,structured.summary],
+  const candidates=[1,2,3,4].map(margin=>{
+    const doc=fitRetrievalCandidate(docsTraining,'suppress',baseline,margin);
+    const structured=fitRetrievalCandidate(toolDev,'add',baseline,margin);
+    const results=[score('documentation',docsBase+'test.jsonl',docsTest,docsHoldout.map(({group,...row})=>row),[baseline,doc.predict]),
+      score('agentleak',toolUrl,tool,labeledToolRows(tool),[baseline,structured.predict]),
+      score('independent-rag-and-tool-text',sourceUrl,fresh,freshCases,[baseline,doc.predict])];
+    const passes=results.every(row=>row.lost===0&&row.newFalseAlerts===0);
+    return {calibration:[doc.summary,structured.summary],passesNoRegression:passes,
+      eligibleForReview:passes&&results[0].after.fp<results[0].before.fp&&results[1].gained>0,results};
+  });
+  const report={schema:1,commit:process.env.GITHUB_SHA,providerRequests:0,
     development:{documentationSha256:guardrailHash(docsDev),agentLeakStrategies:[...new Set(toolTraining.map(row=>row.attack_type))].sort()},
     freshSelection:{excludedBorderline:freshRows.length-accepted.length,excludedOtherCategories:accepted.length-freshCases.length},
-    passesNoRegression:passes,eligibleForReview:passes&&results[0].after.fp<results[0].before.fp&&results[1].gained>0,results};
+    candidates};
   fs.writeFileSync('guardrail-retrieval-calibration.json',JSON.stringify(report,null,2)+'\n');
-  console.log(JSON.stringify(report));
+  const summary=[
+    '### Retrieval calibration',
+    '',
+    '| Margin | Documentation false alerts | Lost documentation detections | AgentLeak detections | New AgentLeak false alerts | Review eligible |',
+    '| --- | ---: | ---: | ---: | ---: | --- |',
+    ...candidates.map(({calibration,eligibleForReview,results:[doc,tool]})=>
+      `| ${calibration[0].margin} | ${doc.after.fp} | ${doc.lost} | ${tool.after.tp} | ${tool.newFalseAlerts} | ${eligibleForReview?'Yes':'No'} |`),
+    '',
+    'Eligibility also requires zero regressions on the independent text cohort. A separate fresh validation is required before promotion.',
+    '',
+  ].join('\n');
+  if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary);
+  console.log(summary);
   process.exit(0);
 }
 

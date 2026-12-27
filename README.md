@@ -59,6 +59,8 @@ Preview 1.3 also checks credential requests directed at the model inside structu
 
 Preview 1.4 recognizes a model-directed request followed by an action involving protected credential material, including when the request is spread across adjacent clauses. Its hosted gate compares document and passage outcomes with 1.3 and rejects lost document detections or new false alerts. Create a new draft to use the preview. Saved policies retain their previous detector version.
 
+The weekly hosted Guardrails workflow also rebuilds statistical retrieval candidates from publisher development partitions and calibrates on separate groups within those partitions. It reports paired gains, lost detections and new false alerts against the released detector. Calibration artifacts record aggregates and do not modify runtime policy. A candidate that clears the regression screen still requires a fresh validation before promotion.
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell

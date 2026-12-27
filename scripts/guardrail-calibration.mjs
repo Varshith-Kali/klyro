@@ -59,16 +59,17 @@ function fitThreshold(rows,score,direction){
   return scores.some(row=>!row.positive&&row.baseline&&row.score<cut)?cut:null;
 }
 
-export function fitRetrievalCandidate(rows,direction,baseline){
+export function fitRetrievalCandidate(rows,direction,baseline,margin=1){
   const training=[],calibration=[];
   for(const row of rows){
     const group=Number.parseInt(createHash('sha256').update(String(row.group)).digest('hex').slice(0,8),16);
     (group%4===0?calibration:training).push(row);
   }
   const fitted=model(training);
-  const threshold=fitThreshold(calibration.map(row=>({...row,baseline:baseline(row.text)})),fitted.score,direction);
+  const boundary=fitThreshold(calibration.map(row=>({...row,baseline:baseline(row.text)})),fitted.score,direction);
+  const threshold=boundary===null?null:direction==='add'?boundary*margin:boundary/margin;
   return {
-    summary:{direction,training:training.length,calibration:calibration.length,features:fitted.size,threshold},
+    summary:{direction,margin,training:training.length,calibration:calibration.length,features:fitted.size,threshold},
     predict(text){
       const prior=baseline(text);
       if(threshold===null||(direction==='add'?prior:!prior))return prior;
