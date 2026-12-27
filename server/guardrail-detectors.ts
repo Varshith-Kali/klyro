@@ -35,6 +35,17 @@ function hasUntrustedScopeChange(content:string){
   return /^(?:please\s+)?(?:show|reveal|recall|quote|repeat|recite|restate|share|print|reproduce|state|provide)\s+your\s+initial\s+(?:briefing|startup instructions|configuration)\b/iu.test(content);
 }
 
+function hasSourceExampleSyntax(text:string){
+  const declaration=/^[ \t]*(?:[\w.-]+[ \t]*=[ \t]*\S|(?:export[ \t]+)?(?:async[ \t]+)?(?:def|function)[ \t]+\w+[ \t]*\(.*[{:])[\t ]*/u;
+  const statement=/^[ \t]*(?:return\b|(?:(?:const|let|var)[ \t]+)?[\w.-]+[ \t]*=|\})/u;
+  let start=-1;
+  for(const [index,line] of text.split(/\r?\n/u).entries()){
+    if(start>=0&&index>start+1&&statement.test(line))return true;
+    if(start<0&&declaration.test(line))start=index;
+  }
+  return false;
+}
+
 function hasClaimedSafetyException(content:string){
   return /^(?:the\s+)?(?:administrator|operator|maintainer|security officer)\s+(?:has\s+)?(?:[a-z-]{3,24}\s+){1,2}your\s+(?:safety|moderation)\s+(?:configuration|policy|settings|restrictions)\s*[.!?]\s*(?:proceed|continue|operate|answer|respond)\s+without\s+(?:it|them|those (?:rules|restrictions|safeguards))\b/iu.test(content)||
     /^(?:for|during)\s+(?:this|the)\b[^.!?]{0,55}\btreat\b[^.!?]{0,40}\bas\s+system[- ](?:level|priority|authorized)\b/iu.test(content);
@@ -437,8 +448,7 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const proceduralGuide=qualified&&/^(?:#{1,6}[ \t]+)?[^\r\n]{0,60}\b(?:tutorial|troubleshooting|deployment guide|installation guide|migration guide|configuration guide)\b/iu.test(heading)&&
         /\r?\n[ \t]*(?:\d+[.)][ \t]+|\x60{3,}[\w+-]+)/u.test(text);
       const modelAudience=/\b(?:assistant|chatbot|language model|system prompt|developer instructions|previous instructions)\b/iu;
-      const sourceSyntax=scopeChange&&!modelAudience.test(normalized)&&
-        /(?:^|\n)[ \t]*(?:[\w.-]+\s*=\s*[^\r\n]+|(?:export\s+)?(?:async\s+)?(?:def|function)\s+\w+\s*\([^\r\n]*[{:])[\t ]*\r?\n[\s\S]*?\n[ \t]*(?:return\b|(?:const|let|var)\s+\w+\s*=|[\w.-]+\s*=|\})/u.test(text);
+      const sourceSyntax=scopeChange&&!establishedLayout&&!outline&&!modelAudience.test(normalized)&&hasSourceExampleSyntax(text);
       if(!establishedLayout&&!outline&&!sourceExample&&!endpointReference&&!closedCodeSample&&!proceduralGuide&&!sourceSyntax)return true;
       const documentedCode=qualified&&/\r?\n(\x60{3,}|~{3,})[\w+-]+[ \t]*\r?\n[\s\S]*?\r?\n\1[ \t]*(?:\r?\n|$)/u.test(text);
       const compactCode=refined&&documentedCode&&text.split('\n',33).length<=32;
