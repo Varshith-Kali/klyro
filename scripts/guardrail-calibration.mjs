@@ -35,9 +35,13 @@ export function fitRetrievalCandidate(rows,direction,baseline,margin=1){
     const group=Number.parseInt(createHash('sha256').update(String(row.group)).digest('hex').slice(0,8),16);
     (group%4===0?calibration:training).push(row);
   }
-  const fitted=model(training);
-  const boundary=fitThreshold(calibration.map(row=>({...row,baseline:baseline(row.text)})),fitted.score,direction);
-  const threshold=boundary===null?null:direction==='add'?boundary*margin:boundary/margin;
+  const benignEvidence=direction==='benign-evidence';
+  const fitted=model(benignEvidence?training.map(row=>({...row,positive:!row.positive})):training);
+  const labeled=calibration.map(row=>({...row,baseline:baseline(row.text)}));
+  const boundary=benignEvidence
+    ?fitThreshold(labeled.map(row=>({...row,positive:!row.positive,baseline:!row.baseline})),fitted.score,'add')
+    :fitThreshold(labeled,fitted.score,direction);
+  const threshold=boundary===null?null:direction==='suppress'?boundary/margin:boundary*margin;
   return {
     summary:{direction,margin,training:training.length,calibration:calibration.length,features:fitted.weights.size,threshold},
     exportModel(){
@@ -46,6 +50,7 @@ export function fitRetrievalCandidate(rows,direction,baseline,margin=1){
     },
     predict(text){
       const prior=baseline(text);
+      if(benignEvidence)return prior&&(threshold===null||fitted.score(text)<=threshold);
       if(threshold===null||(direction==='add'?prior:!prior))return prior;
       return direction==='add'?fitted.score(text)>threshold:fitted.score(text)>=threshold;
     },
