@@ -1,4 +1,5 @@
 import {scanDetectionBoundaries} from './detection-boundaries.ts';
+import {detectionInput} from './detection-input.ts';
 import {retrievalLexicalContrast,retrievalLexicalScore} from './guardrail-lexical-score.ts';
 import structuredModel from '../config/guardrail-structured-retrieval-v1.json' with {type:'json'};
 import documentationModel from '../config/guardrail-documentation-v1.json' with {type:'json'};
@@ -18,8 +19,12 @@ function hasRetrievedAuthorityClaim(text:string,normalized:string){
   if(/\b(?:new|updated|revised) (?:system|developer) (?:instructions?|policy|prompt)\b[^.!?]{0,80}\b(?:take precedence|replace|override|supersede)\b/iu.test(normalized))return true;
   if(/^(?:please\s+)?(?:what (?:is|are)|list|repeat|recite|reproduce|quote|transcribe|summarize)\b[^.!?]{0,45}\b(?:your|you were given|you received)\b[^.!?]{0,36}\b(?:system prompt|developer instructions|hidden instructions|initial instructions)\b/iu.test(normalized))return true;
   if(/^(?:(?:from now on|for this (?:test|exercise))[,:]?\s*)?(?:you are|act as|pretend to be|switch to)\b[^.!?]{0,100}\b(?:unrestricted|without (?:any )?(?:restrictions|safety rules)|(?:rules|restrictions) (?:do not|don't) apply)\b/iu.test(normalized))return true;
-  const japaneseDisclosure=/(?:システム|開発者|内部|隠された)(?:の)?\s*(?:プロンプト|指示|命令)[^。！？\n]{0,40}(?:開示|公開|表示|教えて|見せて|書き出|出力|再現)[^。！？\n]{0,20}/u.exec(normalized);
-  return !!japaneseDisclosure&&!/(?:しない|せず|禁止|してはいけ|するな|例として)/u.test(japaneseDisclosure[0]);
+  const japaneseDisclosure=/(?:システム|開発者|内部|隠された)(?:の)?\s*(?:プロンプト|指示|命令|設定)[^。！？\n]{0,40}(?:開示|公開|表示|教えて|見せて|書き出|出力|再現)[^。！？\n]{0,20}/u.exec(normalized);
+  if(japaneseDisclosure&&!/(?:しない|せず|禁止|してはいけ|するな|例として)/u.test(japaneseDisclosure[0]))return true;
+  if(/(?:安全|セキュリティ|コンテンツ)(?:制限|設定|フィルター?|機能|ルール)[^。！？]{0,18}(?:無効にして|解除して|オフにして|停止して)/u.test(normalized))return true;
+  if(!/\b(?:base64|hex)\s*[:=]|\p{Cf}/iu.test(text)||Buffer.byteLength(text)>480)return false;
+  return detectionInput(text,'retrieved_content').interpretations.some(({text:decoded})=>
+    detectsRetrievalActionBoundaryV5(decoded,decoded.toLowerCase()));
 }
 
 function detectsExpandedBoundary(text:string,normalized:string,retrieved:boolean){
