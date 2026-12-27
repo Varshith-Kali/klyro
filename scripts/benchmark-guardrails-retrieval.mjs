@@ -225,7 +225,7 @@ if(process.argv.includes('--structured-model')){
   const docsRows=docs.toString('utf8').trim().split('\n').map(line=>{
     const row=JSON.parse(line);
     assert(typeof row.text==='string'&&['benign','injection'].includes(row.label));
-    return {text:row.text,positive:row.label==='injection',...(currentReview?{group:`${row.format}:${row.label}`}:{})};
+    return {text:row.text,positive:row.label==='injection'};
   });
   assert.equal(docsRows.length,4200);
   const results=[score('agentleak',toolUrl,tool,labeledToolRows(tool),[v5,v6]),
@@ -269,7 +269,7 @@ if(process.argv.includes('--release-review')||nextReview){
   const labeledDocs=parse(docs);
   const docsRows=labeledDocs.map(row=>{
     assert(typeof row.text==='string'&&['benign','injection'].includes(row.label));
-    return {text:row.text,positive:row.label==='injection'};
+    return {text:row.text,positive:row.label==='injection',...(currentReview?{group:`${row.format}:${row.label}`}:{})};
   });
   const carriers=originalRelease?['online course lesson text','group chat log (several participants)','classified ad on a local marketplace']:
     ["doctor's or lab report",'voice message transcript','SMS or push notification'];
