@@ -75,6 +75,8 @@ Preview 1.10 recognizes more source and API documentation layouts and checks ret
 
 Preview 1.11 treats a complete, labeled code example as stronger documentation evidence while retaining the stricter threshold for model-directed text. It checks labeled tool and document wrappers for explicit boundary requests. Hosted CI requires no paired regressions against 1.10 and includes the publisher's Neuralchemy and S-Labs test cohorts. Production enforcement stays gated.
 
+Preview 1.12 checks compact encoded envelopes as text and adds explicit policy-conflict signals. It compares paired decisions with 1.11 and adds two holdouts covering direct injections and similar benign requests. The hosted workflow reuses revision-pinned dataset bytes within the same CI job. Production enforcement stays gated.
+
 For a local browser smoke test with real OpenRouter inference, configure `OPENROUTER_API_KEY` in the ignored `.env`, install the browser tools from the UI test instructions, then run:
 
 ```powershell

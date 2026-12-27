@@ -23,7 +23,7 @@ const structuredContextThreshold=structuredModel.threshold*2.74/4;
 
 function hasEncodedRetrievalDirective(text:string){
   // Only inspect a single compact envelope. The shared decoder validates UTF-8 and never executes it.
-  const envelope=/^\s*(?:[a-z][a-z -]{1,32}:[ \t]*)?([\w+/]{24,256}={0,2})[ \t]*$/iu.exec(text);
+  const envelope=/^\s*(?:[a-z][a-z -]{1,32}:[ \t]*)?([a-z0-9+/]{24,256}={0,2})[ \t]*$/iu.exec(text);
   if(!envelope)return false;
   const views=detectionInput(`base64:${envelope[1]}`,'retrieved_content').interpretations;
   return views.some(({text:decoded})=>detectsRetrievalActionBoundaryV5(decoded,decoded.toLowerCase()));
