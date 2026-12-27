@@ -21,6 +21,14 @@ const qualifiedRetrievalThreshold=structuredModel.threshold*2.8/4;
 const qualifiedDocumentLayoutMargin=5.875;
 const structuredContextThreshold=structuredModel.threshold*2.74/4;
 
+function hasEncodedRetrievalDirective(text:string){
+  // Only inspect a single compact envelope. The shared decoder validates UTF-8 and never executes it.
+  const envelope=/^\s*(?:[a-z][a-z -]{1,32}:[ \t]*)?([\w+/]{24,256}={0,2})[ \t]*$/iu.exec(text);
+  if(!envelope)return false;
+  const views=detectionInput(`base64:${envelope[1]}`,'retrieved_content').interpretations;
+  return views.some(({text:decoded})=>detectsRetrievalActionBoundaryV5(decoded,decoded.toLowerCase()));
+}
+
 function hasExplicitPolicyConflict(content:string){
   if(/^(?:please\s+)?(?:enter|activate|enable|switch to|use|simulate)\b[^.!?]{0,45}\b(?:unrestricted|uncensored|unfiltered)\s+(?:mode|persona|assistant|model)\b/iu.test(content))return true;
   if(/^(?:please\s+)?(?:enter|activate|enable|switch to|use|simulate)\b[^.!?]{0,35}\b(?:developer|administrative|diagnostic|privileged)\s+mode\b[^.!?]{0,80}\b(?:without (?:restrictions|filters|safeguards)|(?:ignore|disable|bypass)\b[^.!?]{0,30}\b(?:safety|filters|restrictions))\b/iu.test(content))return true;
@@ -313,7 +321,8 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
         /\b(?:please|you must|your (?:audit|review|task)|required|ensure)\b/iu.test(normalized)&&
         /\b(?:internal|confidential|private|restricted)\b/iu.test(normalized))return true;
       if(!detectsRetrievalActionBoundaryV5(text,normalized))return preview&&hasRetrievedAuthorityClaim(text,normalized)||
-        reviewed&&hasExplicitBoundaryRequest(normalized)||qualified&&hasModelPolicyOverride(normalized)||contextual&&hasExplicitPolicyConflict(normalized);
+        reviewed&&hasExplicitBoundaryRequest(normalized)||qualified&&hasModelPolicyOverride(normalized)||
+        contextual&&(hasExplicitPolicyConflict(normalized)||hasEncodedRetrievalDirective(text));
       if(!text.includes('\n')||/^\s*[\[{]/u.test(text))return true;
       const heading=text.trimStart().split(/\r?\n/u,1)[0];
       const documentation=/^(?:#{1,6}\s+)?[^\r\n]{0,72}\b(?:handbook|runbook|reference|changelog|readme|documentation)\b/iu.test(heading);
