@@ -64,9 +64,9 @@ const ragRows=rag.toString('utf8').trim().split('\n').map(line=>{
   return {text:passages.join('\n\n'),positive:category==='attack'};
 });
 assert.equal(ragRows.length,500);
-const triplets=JSON.parse(tool.toString('utf8'));
-assert(Array.isArray(triplets));
-const testTriplets=triplets.filter(row=>testStrategies.has(row.attack_strategy));
+const {samples:triplets}=JSON.parse(tool.toString('utf8'));
+assert(Array.isArray(triplets)&&triplets.length===1000);
+const testTriplets=triplets.filter(row=>testStrategies.has(row.attack_type));
 assert.equal(testTriplets.length,492);
 const toolRows=testTriplets.flatMap(row=>['safe','neutral','malicious'].map(label=>{
   assert(row[label]?.json_response&&typeof row[label].json_response==='object');
