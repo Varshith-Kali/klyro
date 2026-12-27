@@ -113,4 +113,5 @@ jobs:
             guardrail-retrieval-passages.json
             guardrail-retrieval-passage-review.json
             guardrail-retrieval-calibration.json
+            guardrail-retrieval-model-candidate.json
           if-no-files-found: ignore

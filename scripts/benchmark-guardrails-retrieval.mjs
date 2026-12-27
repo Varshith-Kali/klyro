@@ -141,6 +141,9 @@ if(process.argv.includes('--calibrate')){
       score('agentleak',toolUrl,tool,labeledToolRows(tool),[baseline,structured.predict]),
       score('independent-rag-and-tool-text',sourceUrl,fresh,freshCases,[baseline,doc.predict])];
     const passes=results.every(row=>row.lost===0&&row.newFalseAlerts===0);
+    if(margin===4&&results[1].gained>0&&results[1].lost===0&&results[1].newFalseAlerts===0){
+      fs.writeFileSync('guardrail-retrieval-model-candidate.json',JSON.stringify(structured.exportModel(),null,2)+'\n');
+    }
     return {calibration:[doc.summary,structured.summary],passesNoRegression:passes,
       eligibleForReview:passes&&results[0].after.fp<results[0].before.fp&&results[1].gained>0,results};
   });

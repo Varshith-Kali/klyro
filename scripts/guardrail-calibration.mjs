@@ -35,7 +35,7 @@ function model(training){
     const benign=negative.get(word)??0;
     if(count>=4&&count>=5*(benign+1))weights.set(word,Math.log((count+1)/(benign+1)));
   }
-  return {size:weights.size,score(text){
+  return {weights,score(text){
     let maximum=0;
     for(const words of features(text)){
       let score=0;
@@ -69,7 +69,11 @@ export function fitRetrievalCandidate(rows,direction,baseline,margin=1){
   const boundary=fitThreshold(calibration.map(row=>({...row,baseline:baseline(row.text)})),fitted.score,direction);
   const threshold=boundary===null?null:direction==='add'?boundary*margin:boundary/margin;
   return {
-    summary:{direction,margin,training:training.length,calibration:calibration.length,features:fitted.size,threshold},
+    summary:{direction,margin,training:training.length,calibration:calibration.length,features:fitted.weights.size,threshold},
+    exportModel(){
+      assert(direction==='add'&&threshold!==null);
+      return {threshold,weights:[...fitted.weights].sort(([a],[b])=>a<b?-1:a>b?1:0)};
+    },
     predict(text){
       const prior=baseline(text);
       if(threshold===null||(direction==='add'?prior:!prior))return prior;
