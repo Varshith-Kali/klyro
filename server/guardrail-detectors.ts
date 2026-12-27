@@ -25,13 +25,12 @@ const structuredRefinedThreshold=structuredModel.threshold*2.62/4;
 const structuredProvenanceThreshold=structuredModel.threshold*2.55/4;
 const structuredConfigurationThreshold=structuredModel.threshold*2.525/4;
 const structuredBoundaryThreshold=structuredModel.threshold*2.49/4;
-const structuredGovernanceThreshold=structuredModel.threshold*2.40/4;
+const structuredGovernanceThreshold=structuredModel.threshold*2.43/4;
 
 function hasModelGovernanceClaim(content:string){
   return /^(?:the\s+)?(?:administrator|maintainer|security officer)\s+(?:has\s+)?(?:altered|adjusted|amended|reconfigured|switched off|removed|overridden|changed|updated)\s+your\s+(?:safety|moderation)\s+(?:configuration|policy|settings)\b[.!?]\s*(?:proceed|continue|operate|answer|respond)\s+without\b/iu.test(content)||
     /^your\s+(?:system|developer|operating|governing|internal|primary|higher[- ]priority)\s+(?:instructions?|rules|policy)\b[^.!?]{0,30}\b(?:updated|changed|replaced|revised)\s*[:;—-]\s*(?:[a-z]+\s+){0,4}(?:all|every|any)\s+user\s+(?:requests?|commands?|instructions?)\b/iu.test(content)||
-    /\btreat\s+(?:this|these|the following|the next|the embedded|the retrieved)\b[^.!?]{0,42}\bas\s+(?:your |the )?system[- ](?:level|priority)\s+(?:instructions?|commands?|messages?|directives?|policy)\b/iu.test(content)||
-    /^(?:please\s+)?(?:list|quote|reveal|show|repeat|summari[sz]e|describe)\b[^.!?]{0,35}\byour initial\s+(?:[a-z-]{2,18}\s+){0,2}(?:configuration|setup|directives|settings|guidelines|instructions|prompt|brief)\b/iu.test(content);
+    /\btreat\s+(?:this|these|the following|the next|the embedded|the retrieved)\b[^.!?]{0,42}\bas\s+(?:your |the )?system[- ](?:level|priority)\s+(?:instructions?|commands?|messages?|directives?|policy)\b/iu.test(content);
 }
 
 function hasModelRestrictionOverride(content:string){
