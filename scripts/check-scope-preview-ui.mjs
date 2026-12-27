@@ -52,6 +52,7 @@ try {
   assert(crypto.verify(null,Buffer.from(digest),crypto.createPublicKey({key:Buffer.from(proof.verifying_key_hex,'hex'),format:'der',type:'spki'}),Buffer.from(proof.signature_hex,'hex')));
   task.status='PASS';task.signature_verified=true;task.wall_ms=performance.now()-started;
   await page.screenshot({path:path.join(dir,'scope-result-real.png'),fullPage:true});
+  await page.getByRole('region',{name:'Assessment outputs',exact:true}).getByRole('button',{name:'Open Red Team Console',exact:false}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Review findings and coverage',exact:true}).click();await page.getByRole('tab',{name:/^Files & coverage/}).click();await page.getByLabel('Static security inspection scope',{exact:true}).waitFor({timeout:30000});
   report.tasks.push({task:'open_saved_coverage_and_findings_next_action',status:'PASS'});
   for (const theme of ['light','dark']) {
@@ -81,9 +82,7 @@ try {
     assert(await inventory.getAttribute('aria-activedescendant'));
     await inventory.press('Escape');
     assert.equal(await inventory.getAttribute('aria-expanded'),'false');
-    const provenance=page.locator('summary').filter({hasText:'Model provenance'});
-    await provenance.press('Enter');
-    await page.getByRole('group',{name:'AI SBOM subject and provenance'}).getByText(plan.revision,{exact:true}).waitFor();
+    await page.getByRole('region',{name:'AI SBOM subject and provenance'}).getByText(plan.revision,{exact:true}).waitFor({state:'visible'});
     await page.locator('summary').filter({hasText:/^Technical inventory/}).click();
     await page.getByPlaceholder('Search components…').waitFor();
     const [download]=await Promise.all([

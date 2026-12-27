@@ -6,10 +6,13 @@ import {execFileSync} from "node:child_process";
 /** Snapshot at process/app creation; never claims uncommitted code is identical to HEAD. */
 export function runtimeIdentity(root:string){
   let revision:string|null=null,dirty:boolean|null=null;
-  try{
-    revision=execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8",timeout:3000,windowsHide:true}).trim();
-    dirty=Boolean(execFileSync("git",["status","--porcelain","--untracked-files=normal"],{cwd:root,encoding:"utf8",timeout:3000,windowsHide:true}).trim());
-  }catch{ /* Source digest remains available when Git metadata is not shipped. */ }
+  if (fs.existsSync(path.join(root, ".git"))) {
+    const options = {cwd:root,encoding:"utf8" as const,timeout:3000,windowsHide:true,stdio:["ignore","pipe","ignore"] as ["ignore","pipe","ignore"]};
+    try {
+      revision=execFileSync("git",["rev-parse","HEAD"],options).trim();
+      dirty=Boolean(execFileSync("git",["status","--porcelain","--untracked-files=normal"],options).trim());
+    } catch { /* Source digest remains available when Git metadata cannot be read. */ }
+  }
   const files:string[]=[];
   const visit=(directory:string)=>{
     for(const entry of fs.readdirSync(directory,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){

@@ -459,7 +459,9 @@ export function ScanPage({
               {onNavigate && <button type="button" onClick={()=>onNavigate("sbom",hubResult.model_scan_summary.primary_scan_id)} className="btn-neutral px-3 py-2 text-xs">Open AI SBOM</button>}
             </div>
           </section>
-          <details className="surface-card workspace-disclosure"><summary>Assessment outputs<span>Scan record, inventory, and endpoint handoff</span></summary><div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4">
+          <section className="surface-card p-4 space-y-3" aria-label="Assessment outputs">
+            <h2 className="text-sm font-semibold">Assessment outputs</h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Pillar 1: Model Scan */}
             <div className="surface-card p-5 space-y-3 flex flex-col justify-between">
               <div className="space-y-2">
@@ -574,7 +576,8 @@ export function ScanPage({
                 </button>
               )}
             </div>
-          </div></details>
+            </div>
+          </section>
 
           <section className="surface-card overflow-hidden" aria-label="Model repository file coverage">
             <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 px-5 py-4 border-b border-[var(--border-hairline)]">

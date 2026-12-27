@@ -1,6 +1,7 @@
 #!/usr/bin/env pwsh
 # Native Windows launcher for the platform.
-# Mirrors run-native.sh preflight, single-lockfile install, doctor gate, build, and startup.
+# Launch the full native installation or a local preview with built-in tools.
+param([switch]$QuickStart)
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -11,13 +12,20 @@ $env:PROMPTFOO_DISABLE_TELEMETRY = "1"
 
 Write-Host "=== Platform Native Preflight (Windows) ===" -ForegroundColor Cyan
 
-# Use repository-pinned Node.js when present, otherwise verify system Node >= 22.15 < 25
+# Use repository-pinned runtimes when present.
 $pinnedNodeHome = Join-Path $PSScriptRoot ".tools\node-v24.24.0\node-v24.24.0-win-x64"
 $pinnedNodeExe = Join-Path $pinnedNodeHome "node.exe"
+$pinnedBunExe = Join-Path $PSScriptRoot ".tools\bun-1.4.5\bin\bun.exe"
+if ($QuickStart) {
+  $env:HOST = "127.0.0.1"
+  if (-not ((Test-Path -LiteralPath $pinnedNodeExe) -and (Test-Path -LiteralPath $pinnedBunExe))) {
+    & pwsh -NoProfile -File (Join-Path $PSScriptRoot "scripts/setup-windows.ps1") -RuntimeOnly
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  }
+}
 if (Test-Path -LiteralPath $pinnedNodeExe) {
   $env:PATH = "$pinnedNodeHome;$env:PATH"
 }
-$pinnedBunExe = Join-Path $PSScriptRoot ".tools\bun-1.4.5\bin\bun.exe"
 if (Test-Path -LiteralPath $pinnedBunExe) {
   $env:PATH = "$(Split-Path -Parent $pinnedBunExe);$env:PATH"
 }
@@ -40,10 +48,14 @@ if (-not (Test-Path (Join-Path $PSScriptRoot "node_modules"))) {
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-& node --import tsx scripts/doctor-native.mjs --port=$Port
-if ($LASTEXITCODE -ne 0) {
-  Write-Error "Native doctor engine gate failed with exit code $LASTEXITCODE"
-  exit $LASTEXITCODE
+if ($QuickStart) {
+  Write-Host "Local preview uses built-in tools. System Health shows which optional engines are installed."
+} else {
+  & node --import tsx scripts/doctor-native.mjs --port=$Port
+  if ($LASTEXITCODE -ne 0) {
+    Write-Error "Native doctor engine gate failed with exit code $LASTEXITCODE"
+    exit $LASTEXITCODE
+  }
 }
 
 Write-Host "Building production frontend bundle..."
@@ -53,3 +65,4 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "Starting the platform natively on http://127.0.0.1:$Port ..." -ForegroundColor Green
 $env:NODE_ENV = "production"
 & node --import tsx server.ts
+exit $LASTEXITCODE

@@ -198,7 +198,8 @@ export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSumm
           {error}
         </div>
       )}
-      {inventoryMode==='saved'&&detail?.sbom.model_subject&&<details className="surface-card workspace-disclosure" aria-label="AI SBOM subject and provenance"><summary>Model provenance<span>Source and pinned revision</span></summary><div className="p-4 space-y-3 text-xs">
+      {inventoryMode==='saved'&&detail?.sbom.model_subject&&<section className="surface-card p-4 space-y-3 text-xs" aria-label="AI SBOM subject and provenance">
+        <h2 className="text-sm font-semibold">Model provenance</h2>
         <dl className="grid gap-3 sm:grid-cols-2">
           <div><dt className="workspace-tile-label">Source</dt><dd className="mt-1 break-all">{detail.sbom.model_subject.name}</dd></div>
           <div><dt className="workspace-tile-label">Pinned revision</dt><dd className="mt-1 font-mono break-all">{detail.sbom.model_subject.revision}</dd></div>
@@ -206,7 +207,7 @@ export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSumm
           <div><dt className="workspace-tile-label">Declared task</dt><dd className="mt-1 break-words">{detail.sbom.model_subject.task||"Not provided"}</dd></div>
         </dl>
         <p className="text-[var(--text-secondary)]">This inventory covers repository files and declared dependencies. Model card information comes from the publisher. Training datasets, deployed packages, and model behavior are outside this report’s scope.</p>
-      </div></details>}
+      </section>}
       {inventoryMode==='saved'&&Boolean(detail?.sbom.sbom_tool_evidence?.length)&&<details className="surface-card workspace-disclosure" aria-label="AI SBOM tool evidence"><summary>Inventory tool evidence<span>Versions, execution and diagnostics</span></summary><div className="grid gap-3 md:grid-cols-2 p-4">{detail?.sbom.sbom_tool_evidence?.map(tool=><div key={tool.tool} className="rounded-xl border border-[var(--border-subtle)] p-3 text-xs space-y-1"><div className="flex justify-between gap-2"><strong>{tool.tool==='owasp-aibom'?'OWASP AI SBOM':tool.tool} {tool.version||''}</strong><span className="capitalize">{tool.status.replaceAll('_',' ')}</span></div><p className="text-[var(--text-secondary)]">{tool.tool==='owasp-aibom'?'Pinned model metadata extraction':'Dependency manifest and declared version comparison'} · {Math.round(tool.duration_ms)} ms</p>{tool.diagnostic&&<p className="break-words">{tool.diagnostic}</p>}{tool.output_sha256&&<details><summary className="cursor-pointer">Evidence digest</summary><p className="font-mono break-all">{tool.output_sha256}</p></details>}</div>)}</div></details>}
 
       {inventoryMode==="local"&&(<details className="surface-card group">

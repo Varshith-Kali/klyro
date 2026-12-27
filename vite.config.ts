@@ -8,6 +8,7 @@ import {configDefaults, defineConfig} from 'vitest/config';
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
+  let assetsOutputDir: string;
   return {
     plugins: [
       react(),
@@ -18,14 +19,16 @@ export default defineConfig(() => {
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
+        configResolved(config) {
+          assetsOutputDir = path.resolve(config.root, config.build.outDir);
+        },
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
-          const distDir = path.resolve(projectRoot, 'dist');
           const srcAssets = path.resolve(projectRoot, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
+          const distAssets = path.resolve(assetsOutputDir, 'src/assets');
+          if (fs.existsSync(assetsOutputDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
         },

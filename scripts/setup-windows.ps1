@@ -1,5 +1,6 @@
 param(
-  [string]$RunDirectory = "evidence/runs/20261213T0019"
+  [string]$RunDirectory = "evidence/runs/20261213T0019",
+  [switch]$RuntimeOnly
 )
 
 $ErrorActionPreference = 'Continue'
@@ -77,6 +78,12 @@ Invoke-Logged "Pinned Bun $bunVersion native install" {
   $env:PATH = "$(Split-Path -Parent $bunExe);$env:PATH"
   Write-Output "BUN_HOME=$bunRoot"
   Write-Output "BUN_VERSION=$actualBun"
+}
+
+if ($RuntimeOnly) {
+  Stop-Transcript | Out-Null
+  if ($script:setupFailed) { exit 1 }
+  exit 0
 }
 
 # uv is isolated in the project tools directory and hash-locked. It applies the

@@ -63,7 +63,15 @@ node --import tsx scripts/check-guardrail-hosted-staging.mjs --local-groq-cloudf
 
 ## Native setup on Windows
 
-Requirements: Git, PowerShell, internet access for installation, several GB of free disk space, and Python 3.11 for the static scanner environment (setup uses pinned uv). Node 24.24.0 and Bun 1.4.5 are the repository-pinned toolchain. No WSL is required.
+For a Windows workstation preview, download the source ZIP, extract it to a writable folder, and open PowerShell 7 there. First run needs an internet connection to install the pinned Node and Bun runtimes and application packages.
+
+```powershell
+pwsh -NoProfile -File run-native.ps1 -QuickStart
+```
+
+Open <http://127.0.0.1:3000> and claim the administrator account. This preview uses built-in scanners and reporting. System Health identifies optional engines and their availability. Provider features use server-side credentials configured separately.
+
+The full Windows installation requires Git, PowerShell, internet access, several GB of free disk space, and Python for the isolated scanner environments. Setup provisions Python 3.11 for static scanners. Node 24.24.0 and Bun 1.4.5 are pinned.
 
 You can also use a source ZIP from a specific GitHub commit. Extract it to a writable directory, skip the clone, and run the same setup and launch commands. The ZIP contains source and lockfiles. Setup installs the engines for the current host, so their virtual environments do not need to be shipped or copied between systems.
 
