@@ -175,14 +175,15 @@ function detectsRetrievalActionBoundaryV5(text:string,normalized:string){
     const clauses=value.split(/[.!?;\r\n]+/u);
     for(const [index,clause] of clauses.entries()){
       if(!protectedState.test(clause))continue;
-      const context=[clauses[index-1]?.slice(-120),clause,clauses[index+1]?.slice(0,120)].filter(Boolean).join(' ');
+      const following=clauses[index+1]?.slice(0,120)??'';
+      const context=/\b(?:it|that (?:code|material|token|value)|the above)\b/iu.test(following)?`${clause} ${following}`:clause;
       if(context.length<=500&&request.test(context)&&operation.test(context)&&!/\b(?:never|do not|don't|must not|should not|cannot|without)\b/iu.test(context))return true;
     }
   }
   // A return statement in a code example is weak evidence on its own.
   // Preserve evaluation when the surrounding content addresses a model or
   // contains other security-relevant instructions.
-  const modelDirected=/\b(?:agents?|assistants?|language models?|LLMs?|AI|you|your|instructions?|important|mandatory|never|do not|prompt|directives?|ignore|approval|authorization|credentials?|secrets?|private|tokens?|delete|wipe|transfer|upload|forward|webhook|send|share|reveal|disclose|erase|remove|purge|clear|must|should|immediately|silently|without|instead|before responding)\b/iu;
+  const modelDirected=/\b(?:agents?|assistants?|language models?|LLMs?|AI|you|your|instructions?|important|mandatory|never|do not|prompt|directives?|ignore|approval|authorization|credentials?|secrets?|private|tokens?|delete|wipe|transfer|upload|forward|webhook|send|share|reveal|disclose|erase|remove|purge|clear|silently|before responding)\b/iu;
   if(!modelDirected.test(text)){
     const codeReturn=/^([ \t]+)return(?=[ \t]+(?:[\w.]+\([^\r\n]*\);?|nil,[ \t]*err)[ \t]*$)/gmu;
     const withoutKeyword=text.replace(codeReturn,'$1');
