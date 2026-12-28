@@ -363,9 +363,11 @@ try{
     await page.getByRole('checkbox',{name:'Send one fixed READY prompt to the selected provider.'}).check();
     const pending=page.waitForResponse(response=>response.url().endsWith('/api/providers/connection-check'),{timeout:90000});
     // One click per selected model. A refusal ends this lane.
+    const connectionStarted = performance.now();
     await button('Check selected model').click();
     report.providerRequestsAttempted++;
     const response=await pending;
+    check.connectionWallMs = Math.round(performance.now() - connectionStarted);
     check.httpStatus=response.status();
     if(!response.ok()){
       check.status='BLOCKED_OR_FAILED';
