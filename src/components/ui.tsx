@@ -125,7 +125,7 @@ export function SegmentedControl<T extends string>({
           >
             <span>{opt.label}</span>
             {typeof opt.count === "number" && (
-              <span className="text-[11px] font-mono tabular-nums opacity-75">{opt.count}</span>
+              <span className="text-[11px] font-mono tabular-nums">{opt.count}</span>
             )}
           </button>
         );
