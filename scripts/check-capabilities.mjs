@@ -55,7 +55,9 @@ for (const item of catalog.capabilities ?? []) {
 }
 if(blockingCapabilities.length)errors.push(`${blockingCapabilities.length} capabilities lack qualified run-bound evidence`);
 const routeCoverage = runtime.routeCoverage;
-const coverageStatus = routeCoverage && routeCoverage.missing.length === 0 ? 'RUNTIME_INSTRUMENTED' : catalog.coverage_status;
+const coverageStatus = extended
+  ? (routeCoverage && routeCoverage.missing.length === 0 ? 'RUNTIME_INSTRUMENTED' : 'NOT_INSTRUMENTED')
+  : catalog.coverage_status;
 if (!inventoryOnly && coverageStatus !== "RUNTIME_INSTRUMENTED") {
   errors.push(routeCoverage ? `Required core API routes missing: ${routeCoverage.missing.join(', ')}` :
     `coverage_status=${coverageStatus}; runtime route/handler evidence was not collected`);
