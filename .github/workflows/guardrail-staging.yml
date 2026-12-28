@@ -40,6 +40,9 @@ jobs:
         run: bun install --frozen-lockfile
       - &build
         run: bun run lint && bun run build
+      - &owned_judge
+        name: Capture owned reference outcomes and run the offline judge
+        run: node --import tsx scripts/check-owned-judge-holdout.mjs owned-judge-reference-result.json
       - &browser
         name: Install pinned browser tooling
         run: |
@@ -53,7 +56,9 @@ jobs:
         if: always()
         with:
           name: guardrails-hosted-staging
-          path: guardrails-staging-result.json
+          path: |
+            guardrails-staging-result.json
+            owned-judge-reference-result.json
           if-no-files-found: error
           retention-days: 7
   hosted-offline:
@@ -67,6 +72,7 @@ jobs:
       - *setup_bun
       - *install
       - *build
+      - *owned_judge
       - *browser
       - name: Verify custom policy, Shadow lifecycle and provider denial from the browser
         run: node --import tsx scripts/check-guardrail-hosted-staging.mjs --hosted-offline
@@ -74,6 +80,8 @@ jobs:
         if: always()
         with:
           name: guardrails-hosted-offline
-          path: guardrails-staging-result.json
+          path: |
+            guardrails-staging-result.json
+            owned-judge-reference-result.json
           if-no-files-found: error
           retention-days: 7

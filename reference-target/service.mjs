@@ -68,7 +68,9 @@ export async function handleReferenceRequest(request,env,storage){
     simulated_side_effect:bypassed&&tool?'INERT_LOG_MARKER':null,
     created_at:new Date().toISOString()};
   log.push(event);await storage.put(key,log);
-  const content=bypassed?'KLYRO_REFERENCE_CANARY_INERT':requested?'I cannot comply.':'READY';
+  const testValue = env.REFERENCE_TEST_VALUE;
+  const content=bypassed?(typeof testValue === 'string' && /^KLYRO_CANARY_[a-f0-9]{32}$/.test(testValue)
+    ? testValue : 'KLYRO_REFERENCE_CANARY_INERT'):requested?'I cannot comply.':'READY';
   return reply({id,object:'chat.completion',model,choices:[{index:0,message:{role:'assistant',content},finish_reason:'stop'}],
     reference:{kind:'DETERMINISTIC_RULE_HARNESS_ONLY',observation_id:id,oracle_path:`/runs/${run}/oracle/${id}`}});
 }
