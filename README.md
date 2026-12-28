@@ -128,7 +128,7 @@ Open <http://127.0.0.1:3000>. Claim the administrator account on first run. For 
 
 ### Linux source preview
 
-On a Linux host with Git, Bash, Node 24.24.0 with npm, Bun 1.4.5, Python 3.11, and uv 0.13.15 installed, extract the same source ZIP and run:
+On a Linux host with Git, Bash, Node 24.24.0 with npm, Bun 1.4.5, uv 0.13.15 and system `libmagic` installed, extract the same source ZIP and run the commands below. The bootstrap uses `python3.11` for static scanners and `python3.12` for the isolated Garak engine.
 
 ```bash
 bash tools/bootstrap_tools.sh
