@@ -1,4 +1,5 @@
 import {describe,it,expect} from "vitest";
+import {readFileSync} from "node:fs";
 import {runBoundedProcess} from "../../server/bounded-process.ts";
 describe("generated process controls, not model benchmark evidence",()=>{
   it("preserves real nonzero exits and bounds excessive output",async()=>{
@@ -11,6 +12,18 @@ describe("generated process controls, not model benchmark evidence",()=>{
     const result=await runBoundedProcess(process.execPath,["-e","const {spawn}=require('node:child_process');const c=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{windowsHide:true,stdio:'ignore'});console.log(c.pid);setInterval(()=>{},1000)"],{env:process.env,timeoutMs:1200,maxBytes:4096});
     expect(result.failure).toContain("execution window");
     const grandchild=Number(result.stdout.trim());expect(grandchild).toBeGreaterThan(0);
-    expect(()=>process.kill(grandchild,0)).toThrow();
+    await expect.poll(() => {
+      try {
+        process.kill(grandchild, 0);
+        if (process.platform !== "linux") return false;
+        // A killed orphan can retain its PID until the runner's init process reaps it.
+        const stat = readFileSync(`/proc/${grandchild}/stat`, "utf8");
+        return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) === "Z";
+      } catch (error) {
+        const { code } = error as NodeJS.ErrnoException;
+        if (code === "ESRCH" || (process.platform === "linux" && code === "ENOENT")) return true;
+        throw error;
+      }
+    }, {timeout: 2000}).toBe(true);
   });
 });
