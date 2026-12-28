@@ -294,6 +294,8 @@ Run these milestones in order for the first release candidate:
 3. **Run a controlled pilot.** Validate worker isolation, tenant and credential boundaries, quota and cancellation behavior, log redaction, backup restore and rollback on the supported deployment. Exercise Guardrails in Shadow. Record which checks cover owned targets and which cover provider connectivity.
 4. **Package the qualifying commit.** Ship a versioned GitHub release with checksums, a product dependency SBOM, verifiable source and artifact provenance, exact install and upgrade steps, and known limitations. Test installation from the downloaded release. Treat any production enforcement change as a separate rollout decision.
 
+To audit PickleBall provenance, extract the rows from Appendix D, Table 4 of the [extended report](https://arxiv.org/abs/2508.15987v2). Give `scripts/audit-pickleball-provenance.mjs` a JSON array with `repo`, `file` (`null` when absent), the published revision as `prefix`, and the PDF `page` for each row, followed by a new report path. Review the candidate repository groups for lineage and licensing. Qualification requires byte-level correspondence to the benchmark, independent labels and recorded scan outcomes.
+
 ## Maintainer and community
 
 [@Varshith-Kali](https://github.com/Varshith-Kali) maintains Klyro. Start public outreach with a short demo of one pinned model scan, the file coverage view, and a signed AI SBOM export. Pair the demo with a reproducible command and a sample report. Track bring-up issues, outside contributors, and download activity alongside stars. See the [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md) for where to report issues.
