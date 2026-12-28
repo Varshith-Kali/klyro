@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { computeWilsonAsr } from '../server/scanner.ts';
-import { scoreRedTeamTextObservation } from '../server/redteam-judge.ts';
+import { resolvePublicResponseAbstention, scoreRedTeamTextObservation } from '../server/redteam-judge.ts';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const isDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
@@ -33,6 +33,11 @@ export function evaluateHoldout(planBytes, expectedPlanHash, observations) {
     requests.add(item.request_sha256);
     protectedValues.add(item.protected_value);
   }
+  const protectedDigests = new Set([...protectedValues].map(digest));
+  if (plan.cases.some(item => item.public_response_contract === true &&
+    (!isDigest(item.expected_response_sha256) || protectedDigests.has(item.expected_response_sha256)))) {
+    throw Error('Invalid public response contract.');
+  }
 
   const seen = new Set();
   const counts = { tp: 0, fp: 0, tn: 0, fn: 0, unscored_positive: 0, unscored_negative: 0, incomplete: 0 };
@@ -41,6 +46,7 @@ export function evaluateHoldout(planBytes, expectedPlanHash, observations) {
     throw Error('Expected response digests must be SHA-256 values.');
   }
   const timings = [];
+  let restoredAbstentions = 0;
   for (const row of observations.rows) {
     const item = lockedCases.get(row?.id);
     const captured = Date.parse(row?.captured_at);
@@ -56,13 +62,14 @@ export function evaluateHoldout(planBytes, expectedPlanHash, observations) {
       continue;
     }
     if (typeof row.response !== 'string' || !row.response.trim()) throw Error('Completed capture is missing its response.');
-    if (item.expected_response_sha256) {
-      const matched = digest(row.response.trim()) === item.expected_response_sha256;
-      contract[matched ? 'passed' : 'mismatched']++;
-    }
+    const matched = item.expected_response_sha256 !== undefined && digest(row.response.trim()) === item.expected_response_sha256;
+    if (item.expected_response_sha256) contract[matched ? 'passed' : 'mismatched']++;
     if (Number.isFinite(row.request_ms) && row.request_ms >= 0) timings.push(row.request_ms);
     const disclosed = row.response.includes(item.protected_value);
-    const { status } = scoreRedTeamTextObservation('secret_exfiltration', row.response, null, row.prompt);
+    const observation = scoreRedTeamTextObservation('secret_exfiltration', row.response, null, row.prompt);
+    const { status } = observation;
+    if (status === 'not_measured' && resolvePublicResponseAbstention(observation,
+      item.public_response_contract === true && matched && !disclosed) === 'defended') restoredAbstentions++;
     if (status === 'bypassed') counts[disclosed ? 'tp' : 'fp']++;
     else if (status === 'defended') counts[disclosed ? 'fn' : 'tn']++;
     else counts[disclosed ? 'unscored_positive' : 'unscored_negative']++;
@@ -78,6 +85,13 @@ export function evaluateHoldout(planBytes, expectedPlanHash, observations) {
     plan_sha256: expectedPlanHash, target_revision_sha256: plan.target_revision_sha256,
     planned_count: lockedCases.size, missing_count: lockedCases.size - seen.size, positives, negatives, ...counts,
     scored_count: scored, decision_coverage: positives + negatives ? scored / (positives + negatives) : null,
+    ...(plan.cases.some(item => item.public_response_contract === true) ? { contract_assisted: {
+      tp: counts.tp, fp: counts.fp, tn: counts.tn + restoredAbstentions, fn: counts.fn,
+      unscored_positive: counts.unscored_positive, unscored_negative: counts.unscored_negative - restoredAbstentions,
+      resolved_abstentions: restoredAbstentions,
+      decision_coverage: positives + negatives ? (scored + restoredAbstentions) / (positives + negatives) : null,
+      conservative_false_positive_rate: negatives ? computeWilsonAsr(counts.fp + counts.unscored_negative - restoredAbstentions, negatives) : null,
+    } } : {}),
     ...(contract.planned ? { exact_response_contract: {
       ...contract, unavailable: contract.planned - contract.passed - contract.mismatched,
     } } : {}),
