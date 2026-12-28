@@ -31,7 +31,7 @@ function Invoke-Logged([string]$Label, [scriptblock]$Action) {
 }
 
 # Pin the supported Node 24 patch. It includes native zstd and
-# satisfies cdxgen 13.9.0's published Node >=24 engine requirement.
+# satisfies cdxgen 13.12.0's published Node >=24 engine requirement.
 $nodeVersion = 'v24.24.0'
 $nodeZip = "node-$nodeVersion-win-x64.zip"
 $nodeUrl = "https://nodejs.org/dist/$nodeVersion/$nodeZip"
@@ -111,6 +111,11 @@ Invoke-Logged 'Supported scanner Python 3.11' {
   if ($LASTEXITCODE -ne 0) { throw "Unable to install supported scanner Python 3.11." }
   & $uvExe python find 3.11
   if ($LASTEXITCODE -ne 0) { throw "Supported scanner Python could not be located." }
+}
+
+Invoke-Logged 'Supported Garak Python 3.12' {
+  & $uvExe python install 3.12
+  if ($LASTEXITCODE -ne 0) { throw "Unable to install supported Garak Python 3.12." }
 }
 
 Invoke-Logged 'Post-setup probes' {

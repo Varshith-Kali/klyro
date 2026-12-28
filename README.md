@@ -15,8 +15,8 @@ The browser uses an Express REST API with authentication, tenant scoping, role a
 | Area | Implemented components |
 |---|---|
 | Frontend | React 19, Vite, existing Klyro theme; scan, result, AI SBOM, prompt safety and system administration views |
-| Model scanning | Native TypeScript static engine, ModelScan 0.8.8, Picklescan 1.0.5, Fickling 0.1.13, ModelAudit 0.3.0; format and file applicability |
-| AI SBOM | Native revision-pinned CycloneDX 1.6 inventory, OSV advisory lookup, cdxgen 13.9.0 manifest comparison and OWASP AIBOM generator 1.0.2 snapshot metadata extraction |
+| Model scanning | Native TypeScript static engine, ModelScan 0.8.8, Picklescan 1.0.5, Fickling 0.1.13, ModelAudit 0.3.3; format and file applicability |
+| AI SBOM | Native revision-pinned CycloneDX 1.6 inventory, OSV advisory lookup, cdxgen 13.12.0 manifest comparison and OWASP AIBOM generator 1.0.2 snapshot metadata extraction |
 | Endpoint evaluation | Garak 0.18.0 and Promptfoo 0.128.0, scoped framework integration, separate defensive input classification and read-only evidence lookup |
 | Outbound gateway | Reviewed provider policy, exact credential binding, DNS and redirect controls, shared quota ledger, bounded response and request sizes |
 | Persistence | SQLite evidence, jobs, policies and audit chain; local cache; Ed25519 signing and verification; optional separate worker queue |

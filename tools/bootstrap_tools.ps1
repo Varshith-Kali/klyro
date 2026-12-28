@@ -14,6 +14,10 @@ param(
 $ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent $PSScriptRoot
 $LockDir = Join-Path $RootDir "tools\locks"
+$pinnedNodeHome = Join-Path $RootDir ".tools\node-v24.24.0\node-v24.24.0-win-x64"
+if (Test-Path -LiteralPath (Join-Path $pinnedNodeHome 'node.exe')) {
+  $env:PATH = "$pinnedNodeHome;$env:PATH"
+}
 $VenvRoot = [IO.Path]::GetFullPath($VenvRoot)
 $workspacePrefix = [IO.Path]::GetFullPath($RootDir).TrimEnd('\') + '\'
 if (-not $VenvRoot.StartsWith($workspacePrefix, [StringComparison]::OrdinalIgnoreCase)) {
@@ -55,7 +59,7 @@ New-Item -ItemType Directory -Path $VenvRoot -Force | Out-Null
 
 $pythonCmd = Get-Command $PythonPath -ErrorAction Stop
 
-function Install-LockedVenv([string]$Name, [string]$LockFile) {
+function Install-LockedVenv([string]$Name, [string]$LockFile, [string]$Interpreter = $pythonCmd.Source) {
   $dir = Join-Path $VenvRoot $Name
   $py = Join-Path $dir "Scripts\python.exe"
   if ($Name -eq "venv-scan" -and $RebuildScanEnvironment -and (Test-Path -LiteralPath $dir)) {
@@ -68,11 +72,13 @@ function Install-LockedVenv([string]$Name, [string]$LockFile) {
     Write-Host "[tools] Previous scanner environment preserved at $backupDir"
   }
   if (-not (Test-Path $py)) {
-    & $uvExe venv --python $pythonCmd.Source $dir
+    & $uvExe venv --python $Interpreter $dir
     if ($LASTEXITCODE -ne 0) { throw "Environment creation failed: $Name" }
   }
   if ($Name -eq "venv-scan") {
     & $py -c "import sys; assert sys.version_info[:2] == (3, 11), 'Existing scanner environment needs rebuilding with Python 3.11'; print(sys.version)"
+  } elseif ($Name -eq "venv-redteam") {
+    & $py -c "import sys; assert sys.version_info >= (3, 12), 'Garak dependencies require Python 3.12 or newer'; print(sys.version)"
   } else {
     & $py -c "import sys; assert sys.version_info >= (3, 11), 'Python >=3.11 is required'; print(sys.version)"
   }
@@ -98,7 +104,9 @@ function Install-LockedVenv([string]$Name, [string]$LockFile) {
 Install-LockedVenv "venv-scan" "venv-scan.lock.txt"
 Install-LockedVenv "picklescan" "picklescan.lock.txt"
 if ($ScanOnly) { Write-Host "[tools] Scanner environment installation completed."; exit 0 }
-Install-LockedVenv "venv-redteam" "venv-redteam.lock.txt"
+$garakInterpreter = (& $uvExe python find 3.12 | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $garakInterpreter) { throw "Run scripts/setup-windows.ps1 to provision the isolated Garak Python 3.12 interpreter." }
+Install-LockedVenv "venv-redteam" "venv-redteam.lock.txt" $garakInterpreter
 & $uvExe pip check --python (Join-Path $VenvRoot 'venv-redteam/Scripts/python.exe')
 if ($LASTEXITCODE -ne 0) { throw "Garak's locked environment has incompatible or missing dependencies." }
 

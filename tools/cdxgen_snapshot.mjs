@@ -7,7 +7,7 @@ import {pathToFileURL} from "node:url";
 
 const [packageDirectory,inputPath,outputPath]=process.argv.slice(2);
 const pkg=JSON.parse(fs.readFileSync(path.join(packageDirectory,"package.json"),"utf8"));
-if(pkg.version!=="13.9.0")throw Error("Unexpected cdxgen version");
+if(pkg.version!=="13.12.0")throw Error("Unexpected cdxgen version");
 const input=JSON.parse(fs.readFileSync(inputPath,"utf8"));
 const deny=()=>{throw Error("Snapshot adapter prohibits network connections");};
 net.Socket.prototype.connect=deny;

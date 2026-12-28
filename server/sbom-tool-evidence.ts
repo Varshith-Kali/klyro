@@ -75,7 +75,7 @@ export function beginRepositorySbomToolEvidence(rootDir:string,artifacts:Artifac
     bounded.push(manifest);inputBytes+=entryBytes;
   }
   const cdxgen:Promise<SbomToolEvidence>=bounded.length?runAdapter("cdxgen",cdxScope,bounded,async(directory,inputPath,outputPath)=>runBoundedProcess(process.execPath,["--permission",`--allow-fs-read=${path.join(root,".venvs/npm-tools")}`,`--allow-fs-read=${path.join(root,"tools/cdxgen_snapshot.mjs")}`,`--allow-fs-read=${path.join(root,"package.json")}`,`--allow-fs-read=${directory}`,`--allow-fs-write=${directory}`,path.join(root,"tools/cdxgen_snapshot.mjs"),packageDirectory,inputPath,outputPath],{env:environment(directory),cwd:directory,timeoutMs:35000,maxBytes:256*1024}),raw=>{
-    if(raw.version!=="13.9.0"||!Array.isArray(raw.results)||raw.results.length!==bounded.length)throw Error("Unexpected cdxgen result manifest");
+    if(raw.version!=="13.12.0"||!Array.isArray(raw.results)||raw.results.length!==bounded.length)throw Error("Unexpected cdxgen result manifest");
     const adapterResults=raw.results;
     const results=bounded.map((input,index)=>{
       const result=adapterResults[index] as {source:string;status:string;versions?:Array<{name:string;version:string}>;declaredVersions?:Array<{name:string;version:string}>;unresolvedSources?:number;diagnostic?:string};

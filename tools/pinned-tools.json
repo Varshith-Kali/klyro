@@ -43,7 +43,7 @@
       "analysis_runtime": {"package":"torch","version":"2.16.0+cpu","backend":"cpu","index":"https://download.pytorch.org/whl/cpu","purpose":"Trusted scanner-side callable source; not model publisher/runtime attestation"},
       "ecosystem": "pypi",
       "package": "modelaudit",
-      "locked_version": "0.3.0",
+      "locked_version": "0.3.3",
       "min_version": "0.1.0",
       "venv": "venv-scan",
       "hash_lock_file": "tools/locks/venv-scan.lock.txt",
@@ -82,7 +82,7 @@
       ],
       "min_version": "13.7.0",
       "venv": "npm-tools",
-      "locked_version": "13.9.0",
+      "locked_version": "13.12.0",
       "lock_file": "tools/locks/npm-tools.package-lock.json",
       "source_repo": "https://github.com/cdxgen/cdxgen",
       "fix_command": "npm --prefix .venvs/npm-tools ci --ignore-scripts"
