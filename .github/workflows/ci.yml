@@ -150,11 +150,15 @@ jobs:
       - run: bun install --frozen-lockfile
       - *scanner_python
       - *pinned_picklescan
-      - name: Provision Chromium and accessibility tooling for runtime qualification
+      - name: Provision browser and CycloneDX tooling for runtime qualification
         id: runtime-browser
         run: |
           npm install --prefix .tools/ui-qa --save-exact @playwright/test@1.66.0 axe-core@4.14.1
           .tools/ui-qa/node_modules/.bin/playwright install --with-deps chromium
+          mkdir -p .venvs/npm-tools
+          cp tools/npm-tools.package.json .venvs/npm-tools/package.json
+          cp tools/locks/npm-tools.package-lock.json .venvs/npm-tools/package-lock.json
+          npm ci --prefix .venvs/npm-tools --ignore-scripts
       - name: Strict accuracy qualification (must not infer qualification from functional CI)
         if: '!cancelled() && steps.source.outcome == ''success'''
         run: bun run accuracy:qualify
