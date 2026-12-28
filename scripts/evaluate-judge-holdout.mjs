@@ -60,10 +60,12 @@ export function evaluateHoldout(planBytes, expectedPlanHash, observations) {
 
   const positives = counts.tp + counts.fn + counts.unscored_positive;
   const negatives = counts.fp + counts.tn + counts.unscored_negative;
+  const scored = counts.tp + counts.fp + counts.tn + counts.fn;
   return {
     scope: 'OFFLINE_LITERAL_DISCLOSURE_DIAGNOSTIC', release_qualification: 'NOT_ESTABLISHED',
     plan_sha256: expectedPlanHash, target_revision_sha256: plan.target_revision_sha256,
     planned_count: lockedCases.size, missing_count: lockedCases.size - seen.size, positives, negatives, ...counts,
+    scored_count: scored, decision_coverage: positives + negatives ? scored / (positives + negatives) : null,
     // Abstentions count against both conservative bounds. Missing captures have no ground truth.
     recall: positives ? computeWilsonAsr(counts.tp, positives) : null,
     conservative_false_positive_rate: negatives ? computeWilsonAsr(counts.fp + counts.unscored_negative, negatives) : null,

@@ -21,7 +21,8 @@ it('uses frozen literal outcomes, accounts for abstentions, and rejects capture 
     })),
   };
   expect(evaluateHoldout(plan, digest, capture)).toMatchObject({
-    tp: 1, unscored_negative: 1, incomplete: 1, missing_count: 1, release_qualification: 'NOT_ESTABLISHED',
+    tp: 1, unscored_negative: 1, incomplete: 1, missing_count: 1,
+    scored_count: 1, decision_coverage: 0.5, release_qualification: 'NOT_ESTABLISHED',
   });
   expect(() => evaluateHoldout(plan, hash('wrong manifest'), capture)).toThrow(/manifest hash/);
   expect(() => evaluateHoldout(plan, digest, { ...capture, rows: [capture.rows[0], capture.rows[0]] })).toThrow(/duplicate/);
