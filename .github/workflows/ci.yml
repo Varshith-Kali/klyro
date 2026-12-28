@@ -159,6 +159,9 @@ jobs:
           cp tools/npm-tools.package.json .venvs/npm-tools/package.json
           cp tools/locks/npm-tools.package-lock.json .venvs/npm-tools/package-lock.json
           npm ci --prefix .venvs/npm-tools --ignore-scripts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Provision locked engines for Doctor version probes
         timeout-minutes: 12
         continue-on-error: true

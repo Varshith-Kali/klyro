@@ -37,13 +37,18 @@ provision_venv() {
   local lockfile="$LOCK_DIR/${name}.lock.txt"
   shift
   local dir="$VENV_ROOT/$name"
+  local python_bin="${PYTHON_BIN:-python3.11}"
+  if [[ "$name" == "venv-redteam" ]]; then
+    python_bin="${GARAK_PYTHON_BIN:-python3.12}"
+    command -v "$python_bin" >/dev/null 2>&1 || die "Python 3.12 is required by the locked Garak dependency set."
+  fi
   log "Provisioning isolated environment: $name"
   if [[ ! -x "$dir/bin/python" ]]; then
-    uv venv --python "${PYTHON_BIN:-python3.11}" "$dir"
+    uv venv --python "$python_bin" "$dir"
   fi
   if [[ -f "$lockfile" && -s "$lockfile" ]] && grep -q -- '--hash=sha256:' "$lockfile"; then
     log "Installing $name with strict --require-hashes from $lockfile"
-    if [[ "$name" == "venv-scan" ]]; then
+    if [[ "$name" == "venv-scan" || "$name" == "venv-redteam" ]]; then
       command -v uv >/dev/null 2>&1 || die "Pinned uv is required for the official CPU Torch index"
       uv pip install --python "$dir/bin/python" --no-deps --require-hashes --torch-backend cpu -r "$lockfile"
     else
@@ -60,11 +65,7 @@ require_python
 provision_venv "venv-scan" "modelscan" "fickling>=0.1.13" "modelaudit"
 provision_venv "picklescan" "picklescan==1.0.5"
 
-# 2. venv-redteam: garak (NVIDIA/garak, floor >= 0.17.0)
-provision_venv "venv-redteam" "garak>=0.17.0"
-uv pip check --python "$VENV_ROOT/venv-redteam/bin/python" || die "Garak's locked environment has incompatible or missing dependencies."
-
-# 3. venv-aibom: OWASP AIBOM Generator from the canonical repository and exact commit.
+# 2. venv-aibom: OWASP AIBOM Generator from the canonical repository and exact commit.
 AIBOM_REPO="https://github.com/GenAI-Security-Project/aibom-generator.git"
 AIBOM_DIR="$SRC_DIR/owasp-aibom-generator"
 log "Provisioning venv-aibom from $AIBOM_REPO"
@@ -83,10 +84,10 @@ python3 "$ROOT_DIR/tools/aibom-dependency-overlay.py" "$AIBOM_DIR" || die "Revie
 [[ -s "$LOCK_DIR/aibom-generator.uv.lock" ]] || die "Missing OWASP AIBOM dependency lock"
 command -v uv >/dev/null 2>&1 || die "uv is required to apply the hashed OWASP AIBOM lock"
 cp "$LOCK_DIR/aibom-generator.uv.lock" "$AIBOM_DIR/uv.lock"
-UV_PROJECT_ENVIRONMENT="$VENV_ROOT/venv-aibom" uv sync --project "$AIBOM_DIR" --locked --python "$(command -v python3)" || die "Locked OWASP AIBOM dependency install failed"
+UV_PROJECT_ENVIRONMENT="$VENV_ROOT/venv-aibom" uv sync --project "$AIBOM_DIR" --locked --python "$(command -v "${PYTHON_BIN:-python3.11}")" || die "Locked OWASP AIBOM dependency install failed"
 log "Pinned OWASP AIBOM Generator commit SHA: $ACTUAL_AIBOM_SHA"
 
-# 4. Node isolated tools: @cdxgen/cdxgen (>= 13.7.0, NOT @cyclonedx/cdxgen) and promptfoo with --ignore-scripts
+# 3. Node isolated tools: @cdxgen/cdxgen (>= 13.7.0, NOT @cyclonedx/cdxgen) and promptfoo with --ignore-scripts
 if ! command -v npm >/dev/null 2>&1; then
   die "npm is required to install @cdxgen/cdxgen and promptfoo."
 fi
@@ -97,6 +98,10 @@ cp "$ROOT_DIR/tools/npm-tools.package.json" "$NPM_DIR/package.json"
 cp "$LOCK_DIR/npm-tools.package-lock.json" "$NPM_DIR/package-lock.json"
 log "Installing exact @cdxgen/cdxgen and promptfoo versions from npm lockfile..."
 npm --prefix "$NPM_DIR" ci --ignore-scripts --no-audit --no-fund
+
+# 4. venv-redteam: isolated Garak environment and official CPU Torch wheel.
+provision_venv "venv-redteam" "garak>=0.17.0"
+uv pip check --python "$VENV_ROOT/venv-redteam/bin/python" || die "Garak's locked environment has incompatible or missing dependencies."
 
 # 5. Optional Microsoft PyRIT archive status check
 PYRIT_STATUS="not_checked"
