@@ -2,6 +2,7 @@ import { inspectSafeTensorsHeader } from "./range-scan.ts";
 import {isPlainLicenseDocument,notebookCode} from './document-artifact.ts';
 import {runBoundedProcess} from "./bounded-process.ts";
 import {runVersionCommand} from "./version-probe.ts";
+import { garakPythonPath, inspectGarakDependencies } from "./garak-dependency-security.ts";
 import crypto from "node:crypto";
 import {projectOwaspLabel} from "../shared/owasp.ts";
 import {findingMayBlock,findingValidationTier,type FindingValidation} from "../shared/finding-validation.ts";
@@ -1423,12 +1424,8 @@ export async function probeExternalTools(
     },
     {
       tool: "garak",
-      paths: [
-        path.join(venvRoot, "venv-redteam", pythonScripts, `garak${pythonExe}`),
-        path.join(venvRoot, "garak", pythonScripts, `garak${pythonExe}`),
-        `garak${pythonExe}`,
-      ],
-      args: ["--version"],
+      paths: [garakPythonPath(rootDir)],
+      args: [],
       floor: "0.17.0",
       sourceRepo: "NVIDIA/garak",
       fixCommand: lockedInstaller,
@@ -1468,11 +1465,31 @@ export async function probeExternalTools(
 
   const probeCandidate=async (c:typeof candidates[number]):Promise<ToolHealthStatus> => {
       const t0 = performance.now();
+      if (c.tool === "garak") {
+        const executable = c.paths[0];
+        const installed = fs.existsSync(executable) ? await inspectGarakDependencies(executable) : null;
+        const reason = installed ? installed.blockedReason : "Garak's isolated Python environment is missing.";
+        if (reason) {
+          return {
+            tool: c.tool,
+            status: "tool_unavailable",
+            version: installed?.installed === "unverified" ? null : installed?.installed ?? null,
+            floor: c.floor || null,
+            executable: installed ? executable : null,
+            probe_latency_ms: Math.round((performance.now() - t0) * 100) / 100,
+            source_repo: c.sourceRepo,
+            fix_command: installed ? "bun run audit:python" : c.fixCommand,
+            reason,
+            checked_at: now,
+          };
+        }
+      }
+      const args = c.tool === "garak" ? ["-m", "garak", "--version"] : c.args;
       const failures:string[]=[];
       for (const bin of c.paths) {
         if (path.isAbsolute(bin) && !fs.existsSync(bin)) continue;
         try {
-          const { stdout, stderr, attempts } = await runVersionCommand(bin, c.args);
+          const { stdout, stderr, attempts } = await runVersionCommand(bin, args);
           if (attempts.length > 1) failures.push(`${path.basename(bin)}: recovered after retry; first attempt exit=${attempts[0].exit_code}, failure=${attempts[0].failure || 'nonzero exit'}`);
           const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
           let line = selectVersionOutputLine(`${stdout || ""}\n${stderr || ""}`);
@@ -1489,7 +1506,7 @@ export async function probeExternalTools(
           }
           line = line?.replace(/\u001b\[[0-9;]*m/g, "");
           const cleanVer = escapeLogControlChars(line || "installed");
-          if (c.args.includes("--version") && !parseSemverTuple(cleanVer)) {
+          if (args.includes("--version") && !parseSemverTuple(cleanVer)) {
             return {
               tool: c.tool,
               status: "tool_unavailable",

@@ -1,5 +1,4 @@
 import {runBoundedProcess} from "./bounded-process.ts";
-import {garakPythonPath,inspectGarakDependencies} from "./garak-dependency-security.ts";
 import {
   findSuggestedFreePort,
   isPortFree,
@@ -65,20 +64,6 @@ export async function runWardenDoctor(options?: {
   }));
   report.checks.push(...engineChecks);
   const probeEnvironment=Object.fromEntries(["PATH","Path","SystemRoot","WINDIR","TEMP","TMP","USERPROFILE"].filter(name=>process.env[name]).map(name=>[name,process.env[name]]));
-  const garakPython = garakPythonPath(input.rootDir || process.cwd());
-  if (fs.existsSync(garakPython)) {
-    const started = performance.now();
-    const { installed, blockedReason } = await inspectGarakDependencies(garakPython);
-    if (blockedReason) {
-      report.checks.push({
-        id: "garak-dependency-advisories", name: "Garak dependency security", category: "runtime",
-        status: "WARN", value: installed, reason: blockedReason,
-        fix_command: "bun run audit:python", failure_mode_id: "FM-GARAK-DEPENDENCY-SECURITY",
-        latency_ms: performance.now() - started,
-      });
-      report.warn_count++;
-    }
-  }
   const scannerConfig = path.join(input.rootDir || process.cwd(), ".venvs", "venv-scan", "pyvenv.cfg");
   if (fs.existsSync(scannerConfig)) {
     const config = fs.readFileSync(scannerConfig, "utf8");
