@@ -223,8 +223,7 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
     expect(pfEmptyValidation.errors.join(" ")).toMatch(/0 tests|at least 1 test/i);
 
     // Executing external Promptfoo with nonexistent binary must honestly return tool_unavailable
-    const extRes = await executeGatedExternalRedTeam({
-      tool: "promptfoo",
+    const externalOptions = {
       scope,
       verifier: keyring,
       targetUrl: `${upstream.url}/v1/chat/completions`,
@@ -232,12 +231,15 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
       model: "test",
       probeSpecs: ["prompt_injection"],
       budget: { max_requests: 5, max_tokens: 1000, max_usd: 1 },
-      executablePath: "/nonexistent/promptfoo-binary-xyz",
-    });
+      executablePath: "/nonexistent/redteam-binary-xyz",
+    };
+    const extRes = await executeGatedExternalRedTeam({ ...externalOptions, tool: "promptfoo" });
     expect(extRes.status).toBe("tool_unavailable");
     expect(extRes.reason).toMatch(/ENOENT|not installed|nonexistent/i);
     expect(extRes.gateway_stats.requests_used).toBe(0);
-    expect(extRes.invocations).toEqual([]);
+    const garak = await executeGatedExternalRedTeam({ ...externalOptions, tool: "garak" });
+    expect(garak).toMatchObject({ status: "tool_unavailable", invocations: [], gateway_stats: { requests_used: 0 } });
+    expect(garak.reason).toMatch(/dependency versions could not be verified/);
     db.close();
   });
 
