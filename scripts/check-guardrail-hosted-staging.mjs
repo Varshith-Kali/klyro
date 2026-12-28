@@ -134,10 +134,14 @@ try{
      {provider:'cloudflare',model:models.cloudflare.ids[0],target:cloudflareEndpoint()}]
     : (eligible?.ready?models.openrouter.ids.filter(id=>eligible.models.some(row=>row.id===id)).slice(0,available):[])
       .map(model=>({provider:'openrouter',model,target:OPENROUTER_ENDPOINT}));
-  if(hosted&&!candidates.length){
-    report.liveBlocker=available>0?'REVIEWED_FREE_MODELS_UNAVAILABLE':'LIVE_FREE_QUOTA_UNVERIFIED_OR_EXHAUSTED';
-    throw Error('No reviewed zero-cost OpenRouter model could be admitted.');
+  const hostedWithoutInference=hosted&&candidates.length===0;
+  if(hostedWithoutInference){
+    if(available>0) report.liveBlocker='REVIEWED_FREE_MODELS_UNAVAILABLE';
+    else if(!usage) report.liveBlocker='LIVE_FREE_QUOTA_UNVERIFIED';
+    else if(usage.remaining===0) report.liveBlocker='LIVE_FREE_QUOTA_EXHAUSTED';
+    else report.liveBlocker='STAGING_DAILY_CAP_REACHED';
   }
+  const offlineBrowser=noInference||hostedWithoutInference;
   const rules={intent:'Staging observes the fixed benign connection check',action:'block',refusal:'Staging observation only.',
     rules:[{kind:'literal',direction:'input',value:'word ready'}]};
   // The scope attaches a policy to an endpoint without granting inference permission.
@@ -162,7 +166,7 @@ try{
   browser=await chromium.launch({headless:true});
   const browserContext=await browser.newContext();
   let blockedInference=0;
-  if(noInference){
+  if(offlineBrowser){
     await browserContext.route('**/api/providers/connection-check',route=>{blockedInference++;return route.abort();});
     await browserContext.route('**/api/providers/openrouter/usage/refresh',route=>route.abort());
   }
@@ -413,7 +417,7 @@ try{
   }
   if(hostedOffline)assert(report.providers.length===Object.keys(models).length&&report.providers.every(row=>!row.configured&&row.browserBlockedUnavailableInference));
   assert.equal(pageErrors.length,0);
-  if(noInference)assert.equal(report.providerRequestsAttempted+blockedInference,0);
+  if(offlineBrowser)assert.equal(report.providerRequestsAttempted+blockedInference,0);
   const shadowChecks=report.providers.flatMap(row=>row.checks).filter(check=>check.status==='PASS'&&check.shadow&&check.disabledConfirmed).length;
   report.browser={status:'PASS',pageErrors:0,shadowChecks};
   report.remoteShadow=shadowChecks>0?'VERIFIED_BENIGN_SHADOW':'NOT_ESTABLISHED';
