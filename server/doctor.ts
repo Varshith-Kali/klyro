@@ -83,7 +83,7 @@ export async function runWardenDoctor(options?: {
   if (fs.existsSync(scannerConfig)) {
     const config = fs.readFileSync(scannerConfig, "utf8");
     const version = config.match(/^(?:version|version_info)\s*=\s*(\d+\.\d+(?:\.\d+)?)/m)?.[1];
-    if (version && !version.startsWith("3.11.")) {
+    if (version && version.split(".").slice(0, 2).join(".") !== "3.11") {
       report.checks.push({ id: "scanner-python-support", name: "Scanner Python compatibility", category: "runtime", status: "WARN", value: version,
         reason: "The shared scanner lock targets Python 3.11; ModelScan 0.8.8 does not support Python 3.13. Executable availability does not establish runtime support.",
         fix_command: "pwsh -File tools/bootstrap_tools.ps1 -RebuildScanEnvironment", failure_mode_id: "FM-SCANNER-PYTHON", latency_ms: 0 });
