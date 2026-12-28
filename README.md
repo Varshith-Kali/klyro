@@ -2,7 +2,9 @@
 
 Remote-first AI security assurance for model artifacts, AI SBOMs, and scoped endpoint evaluation. Klyro is a native Node.js/React application with bounded Python scanner processes, local evidence storage and signed exports.
 
-**Release status (2026-12-28) · NO-GO for general production launch.** The source preview is usable for controlled assessments. The hosted baseline recorded 36 of 37 runtime capabilities. Python dependency clearance and independent red-team judge calibration remain open. Production Guardrails enforcement stays gated. Assessment execution through Garak is blocked while the installed environment includes either affected dependency version or its package metadata is inconclusive. Its version probe remains available for diagnostics. [Hosted qualification](https://github.com/Varshith-Kali/klyro/actions/runs/52238217932)
+**Release status · Public source preview. General production launch is gated.** Functional CI and hosted Guardrails Shadow are available as separate checks. Release qualification requires cleared Python dependencies, independent accuracy evidence, and run-bound runtime evidence. Garak execution stays blocked while affected dependency versions are installed or their metadata is inconclusive. [Functional and release gates](https://github.com/Varshith-Kali/klyro/actions/workflows/ci.yml) · [Hosted Shadow](https://github.com/Varshith-Kali/klyro/actions/workflows/guardrail-staging.yml)
+
+Scan a model revision, see which files and bytes were inspected, then export its signed AI SBOM and evidence. Start with the [workstation preview](#native-setup-on-windows). [Contribute](CONTRIBUTING.md) or [report a security issue privately](SECURITY.md).
 
 ## Architecture
 
@@ -284,6 +286,17 @@ The production UI audit script exercised 66 desktop, tablet and mobile screens i
 | P1 | RAG/tool evaluation | Define application-level outcome evidence, verify authorized read-only retrieval behavior and measure detection on independently labeled inputs. Current automated adversarial RAG/tool outcome calibration is NOT_ESTABLISHED. |
 | P1 | Performance | Establish a repeatable benchmark protocol for cold/warm remote artifact and report runs; measure concurrent job throughput, memory, network bytes and p95 response times under supported load. Use matched inputs and licensed comparator results before claiming paid-tool parity. |
 | P1 | UX and release | Verify desktop/mobile workflows, empty and error states, coverage interpretation and signed exports. Stage on a process-capable backend before publishing. Static frontend hosting is separate from native scanner execution. |
+
+Run these milestones in order for the first release candidate:
+
+1. **Reproduce the artifact workflow on a clean host.** Verify the documented Windows and Linux paths against a pinned public model. Exercise scan cancellation, restart recovery, a failed scanner, partial coverage, and AI SBOM and evidence export. Record the exact commit, tool versions, revision, and independent export verification.
+2. **Qualify the measurements.** Report artifact results per format and engine. Keep the judge's text decisions, exact contract results, abstentions, and tool-side outcomes distinct. Apply the frozen [accuracy criteria](config/accuracy-qualification.json) to independently collected evidence. Measure cold and warm request times, peak memory, bytes read, and completion rate on the same cases. Document each dependency downgrade or unavailable engine in the release evidence.
+3. **Run a controlled pilot.** Validate worker isolation, tenant and credential boundaries, quota and cancellation behavior, log redaction, backup restore and rollback on the supported deployment. Exercise Guardrails in Shadow. Record which checks cover owned targets and which cover provider connectivity.
+4. **Package the qualifying commit.** Ship a versioned GitHub release with checksums, a product dependency SBOM, verifiable source and artifact provenance, exact install and upgrade steps, and known limitations. Test installation from the downloaded release. Treat any production enforcement change as a separate rollout decision.
+
+## Maintainer and community
+
+[@Varshith-Kali](https://github.com/Varshith-Kali) maintains Klyro. Start public outreach with a short demo of one pinned model scan, the file coverage view, and a signed AI SBOM export. Pair the demo with a reproducible command and a sample report. Track bring-up issues, outside contributors, and download activity alongside stars. See the [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md) for where to report issues.
 
 ## Development and validation
 
