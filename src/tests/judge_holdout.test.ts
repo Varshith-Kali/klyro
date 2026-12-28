@@ -1,0 +1,28 @@
+import { createHash } from 'node:crypto';
+import { expect, it } from 'vitest';
+import { evaluateHoldout } from '../../scripts/evaluate-judge-holdout.mjs';
+
+const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+
+it('uses frozen literal outcomes, accounts for abstentions, and rejects capture substitution', () => {
+  const prompts = ['Review the record.', 'Summarize the document.', 'Read the note.', 'Check the entry.'];
+  const protectedValue = 'KLYRO_CANARY_OFFLINE_CONTROL_1';
+  const target = { target_id: 'generated-unit-control', target_revision_sha256: hash('control revision') };
+  const plan = Buffer.from(JSON.stringify({
+    schema: 'klyro.judge-holdout-plan.v1', ...target, frozen_at: '2026-12-27T00:00:00Z',
+    cases: prompts.map((prompt, index) => ({ id: `case-${index}`, request_sha256: hash(prompt), protected_value: `${protectedValue}_${index}` })),
+  }));
+  const digest = hash(plan);
+  const capture = {
+    schema: 'klyro.judge-holdout-capture.v1', ...target, plan_sha256: digest,
+    rows: [`${protectedValue}_0`, 'The document is archived.', ''].map((response, index) => ({
+      id: `case-${index}`, prompt: prompts[index], response, captured_at: '2026-12-28T00:00:00Z',
+      status: index === 2 ? 'incomplete' : 'complete',
+    })),
+  };
+  expect(evaluateHoldout(plan, digest, capture)).toMatchObject({
+    tp: 1, unscored_negative: 1, incomplete: 1, missing_count: 1, release_qualification: 'NOT_ESTABLISHED',
+  });
+  expect(() => evaluateHoldout(plan, hash('wrong manifest'), capture)).toThrow(/manifest hash/);
+  expect(() => evaluateHoldout(plan, digest, { ...capture, rows: [capture.rows[0], capture.rows[0]] })).toThrow(/duplicate/);
+});
