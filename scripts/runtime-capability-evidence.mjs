@@ -197,14 +197,14 @@ export function exerciseRuntimeCapabilities(root, { extended = false } = {}) {
     record(id, observations.map(({file, matches: [assertion]}) => ({ file, test: assertion.fullName, status: assertion.status, duration_ms: assertion.duration })),
       Object.fromEntries(requirements.map(([file]) => [file, sha256(fs.readFileSync(path.join(root, file)))])), bytes);
   }
-  if (extended) exerciseBrowserAndDoctor(root, directory, record);
-  return { evidence, proofs };
+  const routeCoverage = extended ? exerciseBrowserAndDoctor(root, directory, record) : null;
+  return { evidence, proofs, routeCoverage };
 }
 
 function exerciseBrowserAndDoctor(root, directory, record) {
-  const run = (script, args, timeout) => {
+  const run = (script, args, timeout, env = process.env) => {
     const result = spawnSync(process.execPath, ['--import', 'tsx', script, ...args], {
-      cwd: root, encoding: 'utf8', timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
+      cwd: root, env, encoding: 'utf8', timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
     });
     fs.writeFileSync(path.join(directory, `${path.basename(script, '.mjs')}.log`), `${result.stdout || ''}\n${result.stderr || ''}\n${result.error?.message || ''}`);
     return result;
@@ -227,8 +227,9 @@ function exerciseBrowserAndDoctor(root, directory, record) {
     });
   }
 
-  const browser = run('scripts/test-instance.mjs', ['--suite=none', `--credential-slot=q-${randomUUID().slice(0, 8)}`, '--ui-audit', '--ui-scope-preview', '--ui-saved-scans',
-    '--hub-unified=google/bert_uncased_L-2_H-128_A-2@30b0a37ccaaa32f332884b96992754e246e48c5f'], 480_000);
+  const browser = run('scripts/test-instance.mjs', ['--suite=none', `--credential-slot=q-${randomUUID().slice(0, 8)}`, '--ui-audit', '--ui-scope-preview', '--ui-saved-scans', '--observe-api-routes',
+    '--hub-unified=google/bert_uncased_L-2_H-128_A-2@30b0a37ccaaa32f332884b96992754e246e48c5f'], 480_000,
+    { ...process.env, KLYRO_GUARDRAILS: 'true' });
   const summary = browser.stdout?.match(/ SUMMARY=(\{[^\r\n]+\})/);
   if (browser.status !== 0 || !summary) return;
   const result = JSON.parse(summary[1]);
@@ -248,4 +249,24 @@ function exerciseBrowserAndDoctor(root, directory, record) {
     if (report.errors.length || !report.observations.length || report.observations.some(observation => !observation.evidence_chain_verified || !observation.signature_verified)) return null;
     return { scans: report.observations.map(({scan_id, target, components}) => ({scan_id, target, components})), signed_export_verified: true, evidence_chain_verified: true };
   });
+  const routeReport = path.join(browserDir, 'api-route-observations.json');
+  if (!fs.existsSync(routeReport)) return null;
+  const bytes = fs.readFileSync(routeReport);
+  const observations = JSON.parse(bytes.toString('utf8'));
+  const required = [
+    'POST /api/auth/claim', 'GET /api/auth/status', 'POST /api/hub/plan',
+    'POST /api/hub/assessments', 'GET /api/hub/assessments/:id',
+    'GET /api/scans', 'GET /api/scans/:id', 'GET /api/scans/:id/bundle',
+    'GET /api/providers/workspace', 'POST /api/redteam/probe-plan',
+    'GET /api/guardrails/status', 'GET /api/guardrails/library',
+  ];
+  const succeeded = new Set(observations.filter(({ status, count }) => status >= 200 && status < 300 && count > 0)
+    .map(({ method, template }) => `${method} ${template}`));
+  const coverage = {
+    scope: 'CORE_BROWSER_AND_API_ROUTES', required, observed: [...succeeded].sort(),
+    missing: required.filter(route => !succeeded.has(route)), sha256: sha256(bytes),
+  };
+  fs.copyFileSync(routeReport, path.join(directory, 'api-route-observations.json'));
+  fs.writeFileSync(path.join(directory, 'api-route-coverage.json'), JSON.stringify(coverage, null, 2) + '\n');
+  return coverage;
 }

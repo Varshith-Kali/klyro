@@ -30,6 +30,14 @@ const runUiWorkflows = args.includes("--ui-workflows");
 const runRemoteWorkflowUi=args.includes('--ui-remote-workflow');
 const runUiAudit = args.includes("--ui-audit");
 const runUiScopePreview=args.includes('--ui-scope-preview');
+const collectApiRoutes = args.includes('--observe-api-routes');
+const apiRoutes = new Map();
+const routeObserver = collectApiRoutes ? { observeApiRoute({ method, template, status }) {
+  const key = JSON.stringify([method, template, status]);
+  const observation = apiRoutes.get(key) || { method, template, status, count: 0 };
+  observation.count++;
+  apiRoutes.set(key, observation);
+} } : {};
 const remoteAssessment = args.find(arg => arg.startsWith("--remote-assessment="))?.slice("--remote-assessment=".length);
 const runHubSmoke = args.includes("--hub-smoke");
 const runHubCorpus = args.includes("--hub-corpus");
@@ -245,7 +253,7 @@ try {
   inheritedApiKeys = { KLYRO_API_KEY: process.env.KLYRO_API_KEY, WARDEN_API_KEY: process.env.WARDEN_API_KEY };
   delete process.env.KLYRO_API_KEY;
   delete process.env.WARDEN_API_KEY;
-  warden = createWardenApp({ rootDir: root, dbPath, scanBaseDir: scanDir, redteamAllowlist: ["127.0.0.1", "localhost"] });
+  warden = createWardenApp({ rootDir: root, dbPath, scanBaseDir: scanDir, redteamAllowlist: ["127.0.0.1", "localhost"], ...routeObserver });
   mountProductionUi(warden.app,uiBuildDir);
   server = http.createServer(warden.app);
   await new Promise((resolve, reject) => {
@@ -298,6 +306,13 @@ try {
     throw new Error("Claimed test principal did not authenticate as admin through the normal API flow.");
   }
   log(`AUTHENTICATED_ROLE=${roleCheck.body.principal.role}`);
+  if (collectApiRoutes) {
+    const headers = { Authorization: `Bearer ${claim.body.token}` };
+    for (const route of ["/api/guardrails/status", "/api/guardrails/library"]) {
+      const result = await requestJson(`${instanceUrl}${route}`, { headers });
+      assert.equal(result.response.status, 200, `Guardrails route failed: ${route}`);
+    }
+  }
 
   const childEnv = {
     ...process.env,
@@ -405,7 +420,7 @@ try {
     const restored=path.join(tempRoot,"restored.sqlite");
     const restore=await runNode(["--import","tsx","scripts/restore-database.mjs",backup.backup_path,restored],childEnv,"RECOVERY_RESTORE");
     assert.equal(restore.code,0);
-    warden=createWardenApp({rootDir:root,dbPath:restored,scanBaseDir:scanDir,redteamAllowlist:["127.0.0.1","localhost"]});
+    warden=createWardenApp({rootDir:root,dbPath:restored,scanBaseDir:scanDir,redteamAllowlist:["127.0.0.1","localhost"],...routeObserver});
     mountProductionUi(warden.app,uiBuildDir);
     server=http.createServer(warden.app);
     await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,"127.0.0.1",resolve);});
@@ -453,6 +468,10 @@ try {
 
   const result = { status: "PASS", suite: suiteArg, remote_assessment: remoteAssessment || null, ui_audit: runUiAudit, ui_detector_model:uiDetectorModel||null, remote_workflow_ui:runRemoteWorkflowUi, integrated_assessment: runAssessment, endpoint_tools: runEndpointTools, hub_smoke: runHubSmoke, hub_target: hubTarget || null,hub_targets:hubTargets,hub_unified:unifiedTargets, hub_corpus: runHubCorpus, evidence_api_benchmark: runEvidenceApiBenchmark, instance: "fresh isolated production API + built UI", auth: "normal first-run claim flow", evidence: path.relative(root, rawPath) };
   fs.writeFileSync(path.join(evidenceDir, "instance-summary.json"), `${JSON.stringify(result, null, 2)}\n`);
+  if (collectApiRoutes) {
+    const observations = [...apiRoutes.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, value]) => value);
+    fs.writeFileSync(path.join(evidenceDir, "api-route-observations.json"), `${JSON.stringify(observations, null, 2)}\n`);
+  }
   log(`SUMMARY=${JSON.stringify(result)}`);
 } catch (error) {
   exitCode = 1;

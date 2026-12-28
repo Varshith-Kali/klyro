@@ -159,6 +159,13 @@ jobs:
           cp tools/npm-tools.package.json .venvs/npm-tools/package.json
           cp tools/locks/npm-tools.package-lock.json .venvs/npm-tools/package-lock.json
           npm ci --prefix .venvs/npm-tools --ignore-scripts
+      - name: Provision locked engines for Doctor version probes
+        timeout-minutes: 12
+        continue-on-error: true
+        run: |
+          python -m venv "$RUNNER_TEMP/klyro-uv"
+          "$RUNNER_TEMP/klyro-uv/bin/python" -m pip install --require-hashes --only-binary=:all: -r tools/locks/uv.lock.txt
+          PATH="$RUNNER_TEMP/klyro-uv/bin:$PATH" PYTHON_BIN=python3.11 bash tools/bootstrap_tools.sh
       - name: Strict accuracy qualification (must not infer qualification from functional CI)
         if: '!cancelled() && steps.source.outcome == ''success'''
         run: bun run accuracy:qualify

@@ -54,13 +54,17 @@ for (const item of catalog.capabilities ?? []) {
   }
 }
 if(blockingCapabilities.length)errors.push(`${blockingCapabilities.length} capabilities lack qualified run-bound evidence`);
-if (!inventoryOnly && catalog.coverage_status !== "RUNTIME_INSTRUMENTED") {
-  errors.push(`coverage_status=${catalog.coverage_status}; runtime route/handler evidence is not instrumented`);
+const routeCoverage = runtime.routeCoverage;
+const coverageStatus = routeCoverage && routeCoverage.missing.length === 0 ? 'RUNTIME_INSTRUMENTED' : catalog.coverage_status;
+if (!inventoryOnly && coverageStatus !== "RUNTIME_INSTRUMENTED") {
+  errors.push(routeCoverage ? `Required core API routes missing: ${routeCoverage.missing.join(', ')}` :
+    `coverage_status=${coverageStatus}; runtime route/handler evidence was not collected`);
 }
 console.log(JSON.stringify({
   status: errors.length ? "FAIL" : "PASS",
   capability_count: ids.size,
-  coverage_status: catalog.coverage_status,
+  coverage_status: coverageStatus,
+  ...(routeCoverage ? { route_coverage: routeCoverage } : {}),
   scope: inventoryOnly ? "SOURCE_INVENTORY_ONLY_NOT_RELEASE_QUALIFICATION" : "RELEASE_QUALIFICATION",
   runtime_evidence_directory:runtime.evidence,
   observed_capabilities:observedCapabilities,

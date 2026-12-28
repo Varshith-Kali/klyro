@@ -168,6 +168,7 @@ export interface WardenAppOptions {
   dbPath?: string;
   scanBaseDir?: string;
   redteamAllowlist?: string[];
+  observeApiRoute?: (observation: { method: string; template: string; status: number }) => void;
 }
 
 export interface ScanRecordFull {
@@ -737,7 +738,13 @@ export function createWardenApp(opts: WardenAppOptions) {
   app.use(securityHeadersMiddleware);
   app.use(brandAliasMiddleware);
   app.use((req, res, next) => {
-    res.on("finish", () => obs.recordHttpRequest(res.statusCode));
+    res.on("finish", () => {
+      obs.recordHttpRequest(res.statusCode);
+      const template = req.route?.path;
+      if (opts.observeApiRoute && typeof template === "string" && template.startsWith("/api/")) {
+        opts.observeApiRoute({ method: req.method, template, status: res.statusCode });
+      }
+    });
     next();
   });
   app.use("/api", csrfProtectionMiddleware);
