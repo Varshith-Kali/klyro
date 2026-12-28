@@ -62,11 +62,17 @@ try{
       const name=path.basename(original,".lock.txt");
       // Official CPU Torch local versions are indexed by PyTorch, not PyPI.
       // OSV accepts that exact version; do not strip +cpu or skip the package.
-      const service=name==="venv-scan"?["--vulnerability-service","osv"]:[];
-      const result=await run(python,["-m","pip_audit",...service,"--strict","--no-deps","--disable-pip","--require-hashes","--progress-spinner","off","-r",path.join(root,original),"--format","json","--output",path.join(out,`${name}.json`)],name);
-      result.advisory_service=name==="venv-scan"?"OSV_EXACT_CPU_VERSION":"PYPI";
+      const lock=path.join(root,original);
+      const hasCpuTorch=/^torch==[\d.]+\+cpu(?=\s|;|$)/m.test(fs.readFileSync(lock,"utf8"));
+      const service=hasCpuTorch?["--vulnerability-service","osv"]:[];
+      const result=await run(python,["-m","pip_audit",...service,"--strict","--no-deps","--disable-pip","--require-hashes","--progress-spinner","off","-r",lock,"--format","json","--output",path.join(out,`${name}.json`)],name);
+      result.advisory_service=hasCpuTorch?"OSV_EXACT_CPU_VERSION":"PYPI";
       report.runs.push(result);
-      result.inventory=validateInventory(path.join(out,`${name}.json`),"python");
+      try {
+        result.inventory=validateInventory(path.join(out,`${name}.json`),"python");
+      } catch (error) {
+        result.inventory_error=error.message;
+      }
     }
   }else{
     const executable=process.env.OSV_SCANNER_BIN;
@@ -76,7 +82,7 @@ try{
     report.runs.push(result);
     result.inventory=validateInventory(path.join(out,"osv.json"),"osv");
   }
-  report.status=report.runs.every(run=>run.exit_code===0&&!run.error)?"PASS":"FINDINGS_OR_INCOMPLETE";
+  report.status=report.runs.every(run=>run.exit_code===0&&!run.error&&!run.inventory_error)?"PASS":"FINDINGS_OR_INCOMPLETE";
 }catch(error){report.error=error.message;}
 finally{
   // Delete only the exact unique temporary directory this invocation created.
