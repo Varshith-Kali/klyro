@@ -150,13 +150,25 @@ jobs:
       - run: bun install --frozen-lockfile
       - *scanner_python
       - *pinned_picklescan
+      - name: Provision Chromium and accessibility tooling for runtime qualification
+        id: runtime-browser
+        run: |
+          npm install --prefix .tools/ui-qa --save-exact @playwright/test@1.66.0 axe-core@4.14.1
+          .tools/ui-qa/node_modules/.bin/playwright install --with-deps chromium
       - name: Strict accuracy qualification (must not infer qualification from functional CI)
+        if: '!cancelled() && steps.source.outcome == ''success'''
         run: bun run accuracy:qualify
       - name: Strict runtime capability qualification
         if: '!cancelled() && steps.source.outcome == ''success'''
         env:
           TEST_POSTGRES_URL: postgres://postgres:klyro-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-        run: node scripts/check-capabilities.mjs --exercise
+          TEST_INSTANCE_POSTGRES_URL: postgres://postgres:klyro-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+        run: |
+          if [ "${{ steps.runtime-browser.outcome }}" = success ]; then
+            node scripts/check-capabilities.mjs --exercise-extended
+          else
+            node scripts/check-capabilities.mjs --exercise
+          fi
       - name: Retain failed accuracy qualification evidence
         if: '!cancelled() && steps.source.outcome == ''success'''
         uses: actions/upload-artifact@v4
