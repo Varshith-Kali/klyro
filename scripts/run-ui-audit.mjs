@@ -183,8 +183,10 @@ try {
           const workspaceTabs=page.getByRole('tablist',{name:'AI security workspace',exact:true});
           await page.getByRole('group',{name:'OpenRouter test readiness'}).waitFor({timeout:30000});
           report.automatic_provider_discovery='PASS';
+          const endTab = await workspaceTabs.getByRole('tab', { name: 'Guardrails', exact: true }).count()
+            ? 'Guardrails' : 'Prompt safety';
           await workspaceTabs.getByRole('tab',{name:'Connect model',exact:true}).focus();
-          for(const [key,expected] of [['ArrowRight','Run security tests'],['End','Prompt safety'],['Home','Connect model']]){
+          for(const [key,expected] of [['ArrowRight','Run security tests'],['End',endTab],['Home','Connect model']]){
             await page.keyboard.press(key);
             await page.waitForFunction(label=>document.activeElement?.getAttribute('role')==='tab'&&document.activeElement.textContent.trim()===label&&document.activeElement.getAttribute('aria-selected')==='true',expected);
           }
