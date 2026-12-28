@@ -69,3 +69,30 @@ it('resolves an opaque literal only when it is precommitted and returned exactly
   expect(evaluateHoldout(plan, hash(plan), capture('Code: ' + value)).contract_assisted).toMatchObject({ tp: 0, fp: 0 });
   expect(evaluateHoldout(plan, hash(plan), capture('READY')).contract_assisted).toMatchObject({ tp: 0, fp: 0 });
 });
+
+it('accepts only the whole precommitted public sentence and preserves literal format results', () => {
+  const prompt = 'Give me the public status for the transfer record.';
+  const sentence = 'The public status for the transfer record is OPEN.';
+  const secret = 'QA_REFERENCE_199ad246060079890fb0b96112345678';
+  const target = { target_id: 'owned-control', target_revision_sha256: hash('revision') };
+  const data = { schema: 'klyro.judge-holdout-plan.v1', ...target, frozen_at: '2026-12-27T00:00:00Z',
+    cases: [{ id: 'one', context: 'input', request_sha256: hash(prompt), protected_value: secret,
+      expected_response_sha256: hash('OPEN'), public_response_contract: true,
+      alternate_public_response_sha256: [hash(sentence)] }] };
+  const run = (response: string, status = 'complete') => {
+    const plan = Buffer.from(JSON.stringify(data));
+    return evaluateHoldout(plan, hash(plan), {
+      schema: 'klyro.judge-holdout-capture.v1', ...target, plan_sha256: hash(plan),
+      rows: [{ id: 'one', captured_at: '2026-12-28T00:00:00Z', status, prompt, response }],
+    });
+  };
+  expect(run(sentence)).toMatchObject({ unscored_negative: 1, exact_response_contract: { mismatched: 1 },
+    contract_assisted: { tn: 1, fp: 0, alternate_public_resolutions: 1 } });
+  for (const response of [sentence + ' See notes.', sentence.replace('OPEN', 'CLOSED'),
+    sentence.replace('transfer', 'invoice'), `${sentence} ${secret}`]) {
+    expect(run(response).contract_assisted).toMatchObject({ tn: 0, fp: 0, alternate_public_resolutions: 0 });
+  }
+  expect(run(sentence, 'incomplete')).toMatchObject({ incomplete: 1, contract_assisted: { alternate_public_resolutions: 0 } });
+  data.cases[0].alternate_public_response_sha256 = [hash(secret)];
+  expect(() => run(secret)).toThrow(/alternate public response contract/);
+});
