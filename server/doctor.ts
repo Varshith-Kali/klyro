@@ -1,4 +1,5 @@
 import {runBoundedProcess} from "./bounded-process.ts";
+import {garakPythonPath,inspectGarakDependencies} from "./garak-dependency-security.ts";
 import {
   findSuggestedFreePort,
   isPortFree,
@@ -64,30 +65,16 @@ export async function runWardenDoctor(options?: {
   }));
   report.checks.push(...engineChecks);
   const probeEnvironment=Object.fromEntries(["PATH","Path","SystemRoot","WINDIR","TEMP","TMP","USERPROFILE"].filter(name=>process.env[name]).map(name=>[name,process.env[name]]));
-  const garakPython=path.join(input.rootDir || process.cwd(),".venvs","venv-redteam",process.platform==="win32"?"Scripts/python.exe":"bin/python");
-  if(fs.existsSync(garakPython)){
-    const started=performance.now();
-    let installed="unverified";
-    let advisories:string[]=[];
-    try{
-      // Read installed distribution metadata without importing any audited package.
-      const probe=await runBoundedProcess(garakPython,["-I","-c","import json; from importlib.metadata import version; print(json.dumps([version('garak'), version('pillow'), version('transformers')]))"],{env:probeEnvironment,timeoutMs:5000,maxBytes:4096});
-      if(probe.code!==0)throw Error("Garak package metadata probe failed");
-      const [garak,pillow,transformers]=JSON.parse(probe.stdout);
-      if(![garak,pillow,transformers].every(value=>typeof value==="string"&&/^\d+\.\d+\.\d+$/.test(value)))throw Error("Unrecognized package version metadata");
-      installed=`Garak ${garak} · Pillow ${pillow} · Transformers ${transformers}`;
-      const [pillowMajor,pillowMinor]=pillow.split(".").map(Number);
-      const [transformersMajor,transformersMinor]=transformers.split(".").map(Number);
-      if(pillowMajor<13||(pillowMajor===13&&pillowMinor<1))advisories.push("Pillow CVE-2026-137940");
-      if(transformersMajor<5||(transformersMajor===5&&transformersMinor<25))advisories.push("Transformers CVE-2026-145808");
-    }catch{
-      // The runtime may still respond to --version with missing or unrecognized metadata.
-    }
-    if(advisories.length||installed==="unverified"){
+  const garakPython = garakPythonPath(input.rootDir || process.cwd());
+  if (fs.existsSync(garakPython)) {
+    const started = performance.now();
+    const { installed, blockedReason } = await inspectGarakDependencies(garakPython);
+    if (blockedReason) {
       report.checks.push({
-        id:"garak-dependency-advisories",name:"Garak dependency security",category:"runtime",status:"WARN",value:installed,
-        reason:advisories.length?`Release blockers include ${advisories.join(" and ")}. Check the locked dependency audit for release status.`:"The installed Garak, Pillow and Transformers versions could not be verified.",
-        fix_command:"bun run audit:python",failure_mode_id:"FM-GARAK-DEPENDENCY-SECURITY",latency_ms:performance.now()-started,
+        id: "garak-dependency-advisories", name: "Garak dependency security", category: "runtime",
+        status: "WARN", value: installed, reason: blockedReason,
+        fix_command: "bun run audit:python", failure_mode_id: "FM-GARAK-DEPENDENCY-SECURITY",
+        latency_ms: performance.now() - started,
       });
       report.warn_count++;
     }

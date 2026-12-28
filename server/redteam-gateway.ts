@@ -10,6 +10,7 @@ import { canonicalizeHostname, isMetadataAddress, isPrivateOrInternalAddress } f
 import { assertProviderTestAllowed } from "./provider-policy.ts";
 import { postScopedEndpoint } from "./endpoint-transport.ts";
 import {guardRemoteInference} from './guardrail-runtime.ts';
+import {garakPythonPath,inspectGarakDependencies} from "./garak-dependency-security.ts";
 
 export interface SignedRedTeamScope {
   claims: {
@@ -633,6 +634,11 @@ export async function executeGatedExternalRedTeam(opts: {
     tool: opts.tool,
     budget: opts.budget,
   });
+  const garakPython = opts.executablePath || garakPythonPath(process.cwd());
+  if (opts.tool === "garak") {
+    const {blockedReason} = await inspectGarakDependencies(garakPython);
+    if (blockedReason) return { tool: "garak", status: "tool_unavailable", reason: blockedReason, gateway_stats: gateway.stats, audit_log: gateway.getAuditLog(), invocations: [] };
+  }
 
   const baseDir = opts.workDir || fs.mkdtempSync(path.join(os.tmpdir(), `rt-gated-${opts.tool}-`));
   const proxyUrl = await gateway.start();
@@ -641,7 +647,6 @@ export async function executeGatedExternalRedTeam(opts: {
 
   try {
     if (opts.tool === "garak") {
-      const exe = opts.executablePath || (process.platform === "win32" ? "python.exe" : "python3");
       const plan = buildGarakPerProbeInvocations({
         gatewayBaseUrl: proxyUrl,
         model: opts.model,
@@ -667,7 +672,7 @@ export async function executeGatedExternalRedTeam(opts: {
       for (const inv of plan) {
         const t0 = Date.now();
         const res = await runSubprocessBounded(
-          exe,
+          garakPython,
           inv.args,
           {
             OPENAI_API_KEY: "gateway-scoped-session",

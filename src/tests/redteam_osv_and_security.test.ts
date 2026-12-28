@@ -236,6 +236,8 @@ describe("Workstream 5, 6 & 7.5 — Red-Team Governance, OSV Persistence, Signed
     });
     expect(extRes.status).toBe("tool_unavailable");
     expect(extRes.reason).toMatch(/ENOENT|not installed|nonexistent/i);
+    expect(extRes.gateway_stats.requests_used).toBe(0);
+    expect(extRes.invocations).toEqual([]);
     db.close();
   });
 

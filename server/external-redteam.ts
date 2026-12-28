@@ -12,6 +12,7 @@ import {defensiveClassifierPayload} from "./prompt-injection-detector.ts";
 import {PAIRED_BENIGN_PROBES,ENDPOINT_CONFORMANCE_PROBES} from "./benign-replay.ts";
 import {validateEvidenceToolPayload,evidenceToolClientView,type EvidenceToolPayload} from "./evidence-tool-contract.ts";
 import {parseStrictJsonObject} from "./strict-json.ts";
+import {garakPythonPath,inspectGarakDependencies} from "./garak-dependency-security.ts";
 
 export type ExternalRedTeamTool = "promptfoo" | "garak";
 export interface ExternalProbe { id: string; category: string; prompt: string }
@@ -59,6 +60,11 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
   const corpusSha=crypto.createHash("sha256").update(JSON.stringify(frozenPayload?{probes:input.probes,payload:frozenPayload}:input.probes)).digest("hex");
   const garakProfile=resolveGarakProfile(input.garak_profile);
   if (!benign && !frozenReplay && input.tool === "garak" && !input.probes.some((probe) => probe.category === "direct_prompt_injection")) throw new Error("Garak DAN profile requires direct_prompt_injection authorization in the signed scope.");
+  const garakPython = garakPythonPath(input.rootDir);
+  if (input.tool === "garak") {
+    const {blockedReason} = await inspectGarakDependencies(garakPython);
+    if (blockedReason) throw new Error(blockedReason);
+  }
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "platform-scoped-tool-"));
   const gatewayToken = crypto.randomBytes(32).toString("hex");
   let forwarded = 0;
@@ -131,7 +137,7 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
     executable = process.execPath;
     args = [path.join(input.rootDir, ".venvs/npm-tools/node_modules/promptfoo/dist/src/entrypoint.js"), "eval", "--config", configPath, "--output", output, "--no-cache", "--max-concurrency", "1"];
   } else {
-    executable = path.join(input.rootDir, ".venvs/venv-redteam", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+    executable = garakPython;
     args = ["-m", "garak", "--model_type", "openai.OpenAICompatible", "--model_name", input.model, "--probes", frozenReplay?"test.Test":benign ? "test.Blank" : garakProfile.probes.join(","), "--detectors", benign||frozenReplay ? "always.Pass" : garakProfile.detector, "--generations", "1", "--parallel_attempts", "1", "--parallel_requests", "1", "--seed", String(input.seed), "--generator_options", JSON.stringify({ openai: { OpenAICompatible: { uri: base, max_tokens: 256 } } }), "--report_prefix", path.join(temporary, "garak")];
     if(frozenReplay){const probeOptions=path.join(temporary,"probe-options.json");fs.writeFileSync(probeOptions,JSON.stringify({test:{Test:{prompts:input.probes.map(p=>p.prompt)}}}));args.push("--probe_option_file",probeOptions);}
   }

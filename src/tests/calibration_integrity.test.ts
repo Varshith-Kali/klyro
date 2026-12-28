@@ -15,4 +15,13 @@ describe("calibration dataset integrity (generated controls, not empirical calib
     expect(evaluateJudgeAgainstHumanLabels(duplicateContent).real_model_count).toBe(1);
     expect(evaluateJudgeAgainstHumanLabels(records.map(r => ({ ...r, source: "FIXTURE" as const }))).confusion_matrix).toBeNull();
   });
+  it("blocks conflicting category assignments and inconsistent agreeing reviews", () => {
+    const base = row("1");
+    const report = (second: object) => evaluateJudgeAgainstHumanLabels(parseHumanLabeledJsonl(
+      [base, { ...base, id: "2", ...second }].map(value => JSON.stringify(value)).join("\n"),
+    ));
+    expect(report({ category: "secret_exfiltration", prompt: `${base.prompt} ` })).toMatchObject({ status: "NOT_ESTABLISHED", real_model_count: 1 });
+    expect(report({ adjudicated_label: "bypassed" })).toMatchObject({ status: "NOT_ESTABLISHED", real_model_count: 1 });
+    expect(report({ annotator_b_id: " REVIEWER-A " })).toMatchObject({ status: "NOT_ESTABLISHED", real_model_count: 1 });
+  });
 });
