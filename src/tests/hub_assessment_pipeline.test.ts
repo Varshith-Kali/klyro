@@ -20,6 +20,16 @@ import {collectRepositorySbomToolEvidence} from "../../server/sbom-tool-evidence
 import { summarizeStaticScope } from "../../server/static-security-scope.ts";
 
 describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI Red Teaming)", () => {
+  it("checks checkpoint companions only within a single path and rejects inconsistent totals", () => {
+    const paths = ["a/variables.index", "a/variables.data-00000-of-00002", "b/variables.data-00001-of-00002",
+      "ckpt-1.index", "ckpt-1.data-00000-of-00001", "ckpt-1.data-00001-of-00002"];
+    const plan = selectSecurityRelevantFiles(paths.map(path => ({ path, size: 100 })));
+    expect(plan.metadata_warnings).toEqual(expect.arrayContaining(["checkpoint_index_count:0:b/variables",
+      "checkpoint_incomplete_shards:1/2:a/variables", "checkpoint_inconsistent_shards:ckpt-1"]));
+    expect(plan.selected).toHaveLength(0);
+    expect(plan.skipped).toHaveLength(paths.length);
+  });
+
   it("reports uninspected TensorFlow checkpoint weights as format coverage gaps", () => {
     const files = ["bert_model.ckpt.index", "bert_model.ckpt.data-00000-of-00001", "config.json", "logo.png"];
     const plan = selectSecurityRelevantFiles(files.map(path => ({ path, size: 100 })));

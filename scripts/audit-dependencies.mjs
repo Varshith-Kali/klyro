@@ -1,3 +1,4 @@
+import {profileAudits} from "./release-profiles.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -42,10 +43,22 @@ function validateInventory(file,kind){
   }
   const sources=data.results||[];
   const key=value=>path.resolve(value).replaceAll("\\","/").toLowerCase();
-  for(const [,canonical]of locks){
+  const inventories={};
+  for(const [original,canonical]of locks){
     const source=sources.find(item=>key(item.source.path)===key(path.join(staging,canonical)));
     if(!source?.packages?.length)throw Error(`OSV did not inventory required lock ${canonical}`);
+    inventories[path.basename(original)]={
+      packages:source.packages.length,
+      findings:source.packages.flatMap(entry=>(entry.vulnerabilities||[]).map(v=>({
+        package:entry.package.name,version:entry.package.version,id:v.id,lock:original
+      })))
+    };
   }
+  if(report.runs[0].exit_code===0 && [0,1].includes(report.runs[1].exit_code) && !report.runs.some(run=>run.error||run.signal)){
+    const profiles=profileAudits(inventories);
+    if((profiles.full.findings.length>0)===(report.runs[1].exit_code===1))report.profiles=profiles;
+  }
+  if(!report.profiles)throw Error("OSV status disagrees with inventory or scanner failed");
   return {locks:locks.length,packages:sources.reduce((sum,source)=>sum+source.packages.length,0)};
 }
 const staging=fs.mkdtempSync(path.join(os.tmpdir(),"klyro-audit-locks-"));

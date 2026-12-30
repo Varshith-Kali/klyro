@@ -463,6 +463,7 @@ export function selectSecurityRelevantFiles(
     }
   }
 
+  const bundles = new Map<string, { indexes: number; total: number; shards: Set<number>; invalid: boolean }>();
   const autoMapFiles = extractAutoMapPythonFiles(configJson);
 
   for (const entry of working) {
@@ -487,7 +488,20 @@ export function selectSecurityRelevantFiles(
     const lowerFull = entry.path.toLowerCase();
 
     // TensorFlow checkpoint bundles require a dedicated index and shard parser.
-    if (/(?:\.ckpt(?:-\d+)?|^ckpt-\d+|^variables)\.(?:index|data-\d{5}-of-\d{5})$/.test(lowerBase)) {
+    const checkpoint = /(?:\.ckpt(?:-\d+)?|^ckpt-\d+|^variables)\.(index|data-(\d{5})-of-(\d{5}))$/.exec(lowerBase);
+    if (checkpoint) {
+      // Retain the exact repository path. A same-named shard in a different
+      // directory cannot complete this bundle. Never allocate by declared total.
+      const prefix = entry.path.slice(0, -checkpoint[1].length - 1);
+      const bundle = bundles.get(prefix) ?? { indexes: 0, total: 0, shards: new Set<number>(), invalid: false };
+      if (checkpoint[1] === "index") bundle.indexes++;
+      else {
+        const shard = Number(checkpoint[2]), total = Number(checkpoint[3]);
+        if (shard >= total || bundle.shards.has(shard) || (bundle.total && bundle.total !== total)) bundle.invalid = true;
+        bundle.total = total;
+        bundle.shards.add(shard);
+      }
+      bundles.set(prefix, bundle);
       skipped.push({
         path: entry.path,
         priority: "critical_weight",
@@ -650,6 +664,13 @@ export function selectSecurityRelevantFiles(
       reason: "unprioritized_auxiliary_file",
       size: entry.size ?? null,
     });
+  }
+
+  for (const [prefix, bundle] of bundles) {
+    if (bundle.indexes !== 1) metadataWarnings.push(`checkpoint_index_count:${bundle.indexes}:${prefix}`);
+    if (bundle.invalid) metadataWarnings.push(`checkpoint_inconsistent_shards:${prefix}`);
+    else if (!bundle.total || bundle.shards.size !== bundle.total)
+      metadataWarnings.push(`checkpoint_incomplete_shards:${bundle.shards.size}/${bundle.total || "unknown"}:${prefix}`);
   }
 
   // Deterministic security-priority ordering: weights -> custom code -> configs

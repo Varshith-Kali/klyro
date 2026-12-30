@@ -1,3 +1,4 @@
+import {profileInputs,profileArgument} from './release-profiles.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -13,11 +14,11 @@ export const RELEASE_INPUTS = [
   ['tools/locks/aibom-generator.uv.lock','aibom/uv.lock'],
   ...['venv-scan','venv-redteam','picklescan','audit','uv'].map(name=>[`tools/locks/${name}.lock.txt`,`${name}/requirements.txt`]),
 ];
-export function buildReleaseInventory(root, revision) {
+export function buildReleaseInventory(root, revision, profile='full') {
   if(!/^[a-f\d]{40,64}$/.test(revision)) throw Error('A full source revision is required');
   const stage=fs.mkdtempSync(path.join(os.tmpdir(),'klyro-release-inventory-'));
   try {
-    const inputs=RELEASE_INPUTS.map(([source,target])=>{
+    const inputs=profileInputs(RELEASE_INPUTS,profile).map(([source,target])=>{
       const bytes=fs.readFileSync(path.join(root,source));
       const dest=path.join(stage,target);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,bytes);
       return {path:source,sha256:crypto.createHash('sha256').update(bytes).digest('hex')};
@@ -27,6 +28,7 @@ export function buildReleaseInventory(root, revision) {
     bom.vulnerabilities=[];
     bom.properties=bom.properties.filter(property=>property.name!=='aibom:osv_cache_status');
     bom.properties.push(
+      {name:'klyro:release_profile',value:profile},
       {name:'klyro:inventory_scope',value:'DECLARED_CROSS_PLATFORM_BUILD_AND_TOOL_DEPENDENCY_UNION'},
       {name:'klyro:source_revision',value:revision},
       {name:'klyro:inventory_inputs',value:JSON.stringify(inputs)},
@@ -59,12 +61,13 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
   const revision=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8',windowsHide:true}).trim();
   const dirty=Boolean(execFileSync('git',['status','--porcelain','--untracked-files=normal'],{encoding:'utf8',windowsHide:true}).trim());
   if(dirty&&!ephemeral) throw Error('Operator release signing requires a clean source tree');
-  const {bom,inputs}=buildReleaseInventory(root,revision);
+  const profile=profileArgument(args);
+  const {bom,inputs}=buildReleaseInventory(root,revision,profile);
   bom.properties.push({name:'klyro:source_tree_dirty',value:String(dirty)});
   const privateKey=ephemeral?crypto.generateKeyPairSync('ed25519').privateKey:crypto.createPrivateKey(fs.readFileSync(path.resolve(keyFile)));
   const {envelope,trust}=signReleaseInventory(bom,privateKey,ephemeral?'EPHEMERAL_INTEGRITY_ONLY':'OPERATOR_KEY_IDENTITY_REQUIRES_PINNING');
   fs.mkdirSync(out,{recursive:true});
-  for(const [name,value] of [['product.cdx.json',bom],['product.signed.json',envelope],['summary.json',{revision,source_tree_dirty:dirty,components:bom.components.length,inputs,signature_verified:true,signer_trust:trust,scope:'DECLARED_DEPENDENCIES_NOT_DEPLOYMENT',unchecked_schema_formats:['iri-reference','idn-email']}]]) {
+  for(const [name,value] of [['product.cdx.json',bom],['product.signed.json',envelope],['summary.json',{profile,revision,source_tree_dirty:dirty,components:bom.components.length,inputs,signature_verified:true,signer_trust:trust,scope:'DECLARED_DEPENDENCIES_NOT_DEPLOYMENT',unchecked_schema_formats:['iri-reference','idn-email']}]]) {
     fs.writeFileSync(path.join(out,name),JSON.stringify(value,null,2)+'\n',{flag:'wx'});
   }
   console.log(JSON.stringify({status:'SIGNED_INVENTORY',revision,components:bom.components.length,signer_trust:trust,source_tree_dirty:dirty}));

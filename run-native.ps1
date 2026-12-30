@@ -1,7 +1,8 @@
 #!/usr/bin/env pwsh
 # Native Windows launcher for the platform.
 # Launch the full native installation or a local preview with built-in tools.
-param([switch]$QuickStart)
+param([switch]$QuickStart, [switch]$ModelSecurity)
+if ($QuickStart -and $ModelSecurity) { throw "Choose one launch profile." }
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -54,7 +55,8 @@ if (-not (Test-Path (Join-Path $PSScriptRoot "node_modules"))) {
 if ($QuickStart) {
   Write-Host "Local preview uses built-in tools. System Health shows which optional engines are installed."
 } else {
-  & node --import tsx scripts/doctor-native.mjs --port=$Port
+  $profileName = if ($ModelSecurity) { "model-security" } else { "full" }
+  & node --import tsx scripts/doctor-native.mjs --port=$Port --profile=$profileName
   if ($LASTEXITCODE -ne 0) {
     Write-Error "Native doctor engine gate failed with exit code $LASTEXITCODE"
     exit $LASTEXITCODE

@@ -34,7 +34,14 @@ if [ ! -d "node_modules" ]; then
   bun install --frozen-lockfile
 fi
 
-node --import tsx scripts/doctor-native.mjs --port="${PORT}"
+profile=full
+if [[ $# == 1 && "$1" == "--model-security" ]]; then
+  profile=model-security
+elif [[ $# != 0 ]]; then
+  echo "Usage: bash run-native.sh [--model-security]" >&2
+  exit 2
+fi
+node --import tsx scripts/doctor-native.mjs --port="${PORT}" --profile="$profile"
 
 echo "Building production frontend bundle..."
 bun run build

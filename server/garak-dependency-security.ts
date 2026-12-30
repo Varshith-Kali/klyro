@@ -32,7 +32,7 @@ export async function inspectGarakDependencies(executable: string) {
     return {
       installed: `Garak ${garak} · Pillow ${pillow} · Transformers ${transformers}`,
       blockedReason: advisories.length ? `Garak execution is blocked by ${advisories.join(" and ")}. Install a compatible, security-cleared tool lock.`
-        : garak === "0.18.0" ? "Garak 0.18.0 cannot run on the patched Transformers range declared by this security gate. Install a compatible Garak release." : null,
+        : garak === "0.18.0" ? "Garak 0.18.0 cannot run on the patched Transformers range declared by this security gate. Install a compatible Garak release." : "Unreviewed Garak dependency set. A security-cleared lock is required.",
     };
   } catch {
     return unverified;

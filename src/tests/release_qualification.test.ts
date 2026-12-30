@@ -37,7 +37,12 @@ describe.skipIf(!fs.existsSync(path.join(schemaDir,'bom-1.6.schema.json')))('rel
 });
 
 it('fails independent qualification without measurements rather than reusing the malformed corpus',()=>{
- const result=spawnSync(process.execPath,['scripts/qualify-independent-accuracy.mjs'],{encoding:'utf8',timeout:10000,windowsHide:true});
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'klyro-no-accuracy-'));
+ fs.mkdirSync(path.join(temp,'config'));
+ const policy=JSON.parse(fs.readFileSync('config/accuracy-qualification.json','utf8'));
+ fs.writeFileSync(path.join(temp,'config/accuracy-qualification.json'),JSON.stringify({...policy,trust:{}}));
+ const result=spawnSync(process.execPath,[path.resolve('scripts/qualify-independent-accuracy.mjs')],{cwd:temp,encoding:'utf8',timeout:10000,windowsHide:true});
+ fs.rmSync(temp,{recursive:true,force:true});
  expect(result.status).toBe(1);
  const report=JSON.parse(result.stdout);
  expect(report).toMatchObject({status:'NO_GO',artifact:{independent_scored_n:0,fpr:null,recall:null},judge:{independent_scored_n:0,fpr:null}});
@@ -99,4 +104,51 @@ it('rejects runtime proof reached through an out-of-repository directory link',(
   const local=spawnSync(process.execPath,[script],{encoding:'utf8',timeout:10000});
   expect(local.status).toBe(0);
  } finally {fs.rmSync(temp,{recursive:true,force:true});}
+});
+import {engineReadiness,profileArgument,profileInputs,profileAudits,profiles} from '../../scripts/release-profiles.mjs';
+import {verifyCohort} from '../../scripts/independent-accuracy.mjs';
+
+it('isolates scanner health and inventory without clearing evaluation or enforcement',()=>{
+  const checks=profiles['model-security'].engines.map((id:string)=>({id:'engine-'+id,category:'engine',status:'PASS'}));
+  expect(engineReadiness(checks,'model-security').passed).toBe(true);
+  expect(engineReadiness(checks,'full').passed).toBe(false);
+  expect(engineReadiness([...checks,checks[0]],'model-security').passed).toBe(false);
+  expect(profileArgument([])).toBe('full');
+  expect(()=>profileArgument(['--profile=unknown'])).toThrow();
+  expect(profileInputs(RELEASE_INPUTS,'model-security').flat().join()).not.toContain('venv-redteam');
+  expect(profileInputs(RELEASE_INPUTS,'evaluation').flat().join()).toContain('venv-redteam');
+  expect(profileAudits({}).full.dependency_status).toBe('INCOMPLETE');
+  expect(profileAudits({'bun.lock':{packages:1,findings:[]}}).enforcement.production_clearance).toBe(false);
+});
+
+it.each(['artifact','judge'])('validates signed %s contract and counts omissions conservatively',lane=>{
+  // Ephemeral contract test only. Never write these test keys or cases to the evidence store.
+  const policy=JSON.parse(fs.readFileSync('config/accuracy-qualification.json','utf8'));
+  const digest=(value:unknown)=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  const signer=()=>{
+    const pair=crypto.generateKeyPairSync('ed25519');
+    return {key:pair.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex'),
+      sign:(payload:unknown)=>({payload,signature:crypto.sign(null,Buffer.from(JSON.stringify(payload)),pair.privateKey).toString('hex')})};
+  };
+  const oracle=signer(),runner=signer(),source=digest('source');
+  const cases=Array.from({length:40+policy[lane].minimum_independent_negatives},(_,i)=>({
+    hash:digest(i),family_sha256:digest(['family',i]),oracle_sha256:digest(['oracle',i]),label:Number(i<40),engine:'test',format:'test'}));
+  const manifest={cases,lane,schema:'klyro.frozen.v1',independent:true,licensed:true,excluded_from_training:true,
+    oracle_validated:true,owned_target:true,loader_equivalence_verified:true,provenance_sha256:digest('test'),frozen_at:'2025-01-01T00:00:00Z'};
+  const run={schema:'klyro.observed.v1',lane,id:'test',manifest_sha256:digest(manifest),source_sha256:source,
+    started_at:'2025-01-02T00:00:00Z',finished_at:'2025-01-02T00:00:01Z',
+    observations:cases.map(item=>({...item,prediction:item.label,evidence_sha256:digest(item)}))};
+  const trust={oracle_key:oracle.key,runner_key:runner.key,manifest_sha256:digest(manifest)};
+  const bundle=()=>({manifest:oracle.sign(manifest),run:runner.sign(run)});
+  const check=()=>verifyCohort(lane,bundle(),trust,source,policy);
+  expect(check().status).toBe('PASS');
+  const altered=bundle();
+  run.observations[0].label=0;
+  expect(()=>verifyCohort(lane,altered,trust,source,policy)).toThrow('signature');
+  expect(()=>check()).toThrow('relabelled');
+  run.observations.shift();
+  expect(check()).toMatchObject({status:'BELOW_THRESHOLD',unscored_positive:1});
+  run.observations.push(run.observations[0]);
+  expect(()=>check()).toThrow('duplicate');
+  expect(()=>verifyCohort(lane,bundle(),trust,digest('different'),policy)).toThrow('Wrong source');
 });

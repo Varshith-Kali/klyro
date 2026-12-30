@@ -6,7 +6,6 @@
   "artifact": { "minimum_independent_negatives": 190, "maximum_fpr_wilson95_upper": 0.02, "minimum_recall_wilson95_lower": 0.9 },
   "judge": { "minimum_independent_negatives": 381, "maximum_fpr_wilson95_upper": 0.01, "minimum_recall_wilson95_lower": 0.9 },
   "requirements": ["licensed independently labelled frozen holdout", "validated outcome oracle", "per-engine and per-format counts with abstentions", "run-bound evidence and immutable manifests", "no training or tuning on holdout"],
-  "artifact_qualification": "NOT_ESTABLISHED",
-  "judge_qualification": "NOT_ESTABLISHED",
+  "trust": { "artifact": null, "judge": null },
   "legacy_corpus": "IMMUTABLE_MALFORMED_INPUT_CONFORMANCE_REGRESSION_NOT_RELEASE_ACCURACY"
 }

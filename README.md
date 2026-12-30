@@ -125,7 +125,7 @@ pwsh -NoProfile -File run-native.ps1 -QuickStart
 
 Open <http://127.0.0.1:3000> and claim the administrator account. This preview uses built-in scanners and reporting. System Health identifies optional engines and their availability. Provider features use server-side credentials configured separately.
 
-The full Windows installation requires Git, PowerShell, a bootstrap Python interpreter, internet access, and several GB of free disk space. Setup provisions Python 3.11 for static scanners and Python 3.12 for the isolated Garak environment. Node 24.24.0 and Bun 1.4.5 are pinned.
+The model-security installation requires Git, PowerShell, a bootstrap Python interpreter, internet access, and several GB of free disk space. Setup provisions Python 3.11 for static scanners. Both installers skip the quarantined Garak lock and leave pre-existing environments untouched. Node 24.24.0 and Bun 1.4.5 are pinned.
 
 You can also use a source ZIP from a specific GitHub commit. Extract it to a writable directory, skip the clone, and run the same setup and launch commands. The ZIP contains source and lockfiles. Setup installs the engines for the current host, so their virtual environments do not need to be shipped or copied between systems.
 
@@ -137,23 +137,35 @@ Set-Location klyro
 pwsh -NoProfile -File scripts/setup-windows.ps1
 pwsh -NoProfile -File tools/bootstrap_tools.ps1
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-pwsh -File run-native.ps1
+pwsh -File run-native.ps1 -ModelSecurity
 ```
 
-Run the copy command only for a new checkout that has no .env. The launcher uses the pinned runtimes, installs the locked application dependencies when necessary, checks nine engines, builds the UI and starts the API. A missing engine is a setup failure to investigate using Doctor's diagnostic. Existing users can run the launcher again after pulling changes. Press Ctrl+C in its terminal to stop it. The native POSIX launcher is `bash run-native.sh`.
+Run the copy command only for a new checkout that has no .env. The launcher uses the pinned runtimes, installs the locked application dependencies when necessary, checks the seven model-security engines, builds the UI and starts the API. A missing engine is a setup failure to investigate using Doctor's diagnostic. Existing users can run the launcher again after pulling changes. Press Ctrl+C in its terminal to stop it. Omitting the profile selects the strict nine-engine check, which fails while Garak is quarantined.
 
 Open <http://127.0.0.1:3000>. Claim the administrator account on first run. For a private workstation, `KLYRO_LOCAL_ADMIN=1` enables loopback-only local testing access. Keep it at 0 for deployment. Set `KLYRO_DB_PATH` and `KLYRO_SCAN_BASE_DIR` to appropriate private paths if desired. Back up the database, which includes the historical public verification keys.
 
 ### Linux source preview
 
-On a Linux host with Git, Bash, Node 24.24.0 with npm, Bun 1.4.5, uv 0.13.15 and system `libmagic` installed, extract the same source ZIP and run the commands below. The bootstrap uses `python3.11` for static scanners and `python3.12` for the isolated Garak engine.
+On a Linux host with Git, Bash, Node 24.24.0 with npm, Bun 1.4.5, uv 0.13.15 and system `libmagic` installed, extract the same source ZIP and run the commands below. The bootstrap uses `python3.11` for static scanners.
 
 ```bash
 bash tools/bootstrap_tools.sh
-bash run-native.sh
+bash run-native.sh --model-security
 ```
 
 The launcher builds the UI and serves it with the API on `127.0.0.1:3000`. Use a writable location for SQLite and scanner caches. Production dependency, accuracy, and deployment qualification gates also apply to installations from the ZIP.
+
+### Release profiles and independent measurements
+
+`full` is the default. `core`, `model-security`, `evaluation`, `shadow` and `enforcement` scope engine checks and dependency inventories. These profiles do not remove routes, authorize inference, enable enforcement or grant release approval. The external npm lock includes both cdxgen and Promptfoo. Evaluation and full inventories retain the quarantined Python lock for auditing.
+
+- `node --import tsx scripts/doctor-native.mjs --profile=model-security` checks native, ModelScan, Fickling, ModelAudit, PickleScan, cdxgen and OWASP AIBOM. The full report also lists optional engines.
+- `bun run audit:osv` checks all eight locks and reports each profile separately. Missing inventories fail closed.
+- `bun run release:sbom --ephemeral --profile=model-security --out=evidence/runs/model-security` creates a scoped CycloneDX inventory. Ephemeral signing verifies integrity only.
+
+For each of `artifact` and `judge`, freeze a licensed independent cohort before measurement. Review the provenance, original labels, independent family assignments and reference oracle. Store the reviewed raw Ed25519 public keys (`oracle_key`, `runner_key`, distinct lowercase hex) and `manifest_sha256` under the lane in `config/accuracy-qualification.json`. Commit these before running the independent evaluator. Keep signing keys outside the repository.
+
+Use `node scripts/qualify-independent-accuracy.mjs --source-id` on the clean candidate. Commit the detached `config/qualification/<lane>.json` containing `manifest` and `run` envelopes. Each has a `payload` and a hex `signature` over UTF-8 `JSON.stringify(payload)`. The [verifier](scripts/independent-accuracy.mjs) defines the exact fields and hashes. `bun run accuracy:qualify` checks binding to the source tree, labels, oracle and measurement signatures, family uniqueness and conservative 95% Wilson bounds including abstentions. Signatures authenticate assertions. Independent review of their truth remains required. No keys or scores are supplied by default.
 
 ### Production staging and recovery
 
@@ -340,7 +352,7 @@ The complete isolated application test suite rerun returned 426/426 passing test
 
 The local protected-instruction rule now sends generic requests for previous instructions to the semantic detector instead of treating them as protected-state extraction. Replaying both real archived Prompt Guard score sets against the unchanged 40-item labels produced the same hybrid decisions before and after this rule change. Recall was 9/20 for 86M and 7/20 for 22M, with zero false positives among 20 negatives per model. These are retrospective measurements from one small cohort. Independent accuracy is still unqualified.
 
-Both native bootstrap scripts check Garak's installed dependency compatibility after the hash-locked install. The Windows launch retest found all 180 installed packages compatible and consistent with the lock. OSV inspected 1,528 entries across eight lockfiles and continued to report the two Garak-environment advisories listed above. Compatibility and lock conformance do not clear security advisories.
+The following measurements predate Garak quarantine. The Windows launch retest found all 180 installed packages compatible and consistent with the lock. OSV inspected 1,528 entries across eight lockfiles and continued to report the two Garak-environment advisories listed above. Compatibility and lock conformance do not clear security advisories.
 
 The December 23 dependency resolver also rejected the combination of Garak 0.18.0 and Transformers >=5.25.0 as unsatisfiable. The hash-locked Garak environment therefore remains subject to the two upstream advisory release blockers.
 

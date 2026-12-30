@@ -1,3 +1,5 @@
+import {profiles,engineReadiness} from './release-profiles.mjs';
+import {qualify} from './independent-accuracy.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -188,6 +190,12 @@ export function exerciseRuntimeCapabilities(root, { extended = false } = {}) {
     proofs[id] = { path: proofPath, sha256: sha256(payload), run_id: runId };
   }
 
+  const judge = qualify(root).judge;
+  if (judge.status === 'PASS') {
+    const verifier = 'scripts/independent-accuracy.mjs';
+    record('CAP-REDTEAM-JUDGE', [judge], { [verifier]: sha256(fs.readFileSync(path.join(root, verifier))) },
+      fs.readFileSync(path.join(root, 'config/qualification/judge.json')));
+  }
   for (const [id, requirements] of contracts) {
     const observations = requirements.flatMap(([file, titles]) => {
       const suites = report.testResults.filter(candidate => path.relative(root, candidate.name).split(path.sep).join('/') === file);
@@ -219,7 +227,15 @@ function exerciseBrowserAndDoctor(root, directory, record) {
   };
   const doctor = 'scripts/doctor-native.mjs';
   const doctorReport = path.join(directory, 'native-doctor.json');
-  if (run(doctor, [`--out=${doctorReport}`], 90_000).status === 0) {
+  const doctorRun = run(doctor, [`--out=${doctorReport}`], 90_000);
+  if (fs.existsSync(doctorReport)) {
+    const {checks,fail_count} = JSON.parse(fs.readFileSync(doctorReport, 'utf8'));
+    const health = Object.fromEntries(Object.keys(profiles).map(name => [name, engineReadiness(checks, name)]));
+    fs.writeFileSync(path.join(directory, 'profile-health.json'), JSON.stringify({
+      scope: 'ENGINE_HEALTH_ONLY', production_clearance: false, fail_count, health,
+    }, null, 2));
+  }
+  if (doctorRun.status === 0) {
     accept('CAP-DOCTOR', doctor, doctorReport, ({checks, overall_status, fail_count}) => {
       const engines = checks.filter(check => check.category === 'engine');
       if (engines.length !== 9 || fail_count !== 0 || engines.some(engine => engine.status !== 'PASS')) return null;

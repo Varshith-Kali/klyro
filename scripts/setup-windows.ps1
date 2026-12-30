@@ -123,11 +123,6 @@ Invoke-Logged 'Supported scanner Python 3.11' {
   if ($LASTEXITCODE -ne 0) { throw "Supported scanner Python could not be located." }
 }
 
-Invoke-Logged 'Supported Garak Python 3.12' {
-  & $uvExe python install 3.12
-  if ($LASTEXITCODE -ne 0) { throw "Unable to install supported Garak Python 3.12." }
-}
-
 Invoke-Logged 'Post-setup probes' {
   where.exe node
   node --version

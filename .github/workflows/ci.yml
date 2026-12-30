@@ -116,16 +116,24 @@ jobs:
         run: |
           node scripts/install-osv.mjs
           OSV_SCANNER_BIN="$PWD/.tools/osv-scanner-2.8.0/osv-scanner" bun run audit:osv
+      - name: Generate scoped dependency inventories (integrity only)
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        run: |
+          for profile in core model-security evaluation shadow enforcement; do
+            bun run release:sbom --ephemeral --profile="$profile" --out="evidence/runs/profile-inventories/$profile"
+          done
       - name: Retain audit reports, including failed and incomplete results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: dependency-audits
-          path: evidence/runs/*-dependency-audit/
+          path: |
+            evidence/runs/*-dependency-audit/
+            evidence/runs/profile-inventories/
           if-no-files-found: ignore
 
   accuracy-qualification:
-    name: Independent accuracy qualification (currently NO-GO)
+    name: Independent accuracy qualification
     runs-on: ubuntu-latest
     services:
       postgres:

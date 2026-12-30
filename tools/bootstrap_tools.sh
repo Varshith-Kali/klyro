@@ -39,17 +39,14 @@ provision_venv() {
   shift
   local dir="$VENV_ROOT/$name"
   local python_bin="${PYTHON_BIN:-python3.11}"
-  if [[ "$name" == "venv-redteam" ]]; then
-    python_bin="${GARAK_PYTHON_BIN:-python3.12}"
-    command -v "$python_bin" >/dev/null 2>&1 || die "Python 3.12 is required by the locked Garak dependency set."
-  fi
+  [[ "$name" == "venv-scan" || "$name" == "picklescan" ]] || die "Unapproved environment: $name"
   log "Provisioning isolated environment: $name"
   if [[ ! -x "$dir/bin/python" ]]; then
     uv venv --python "$python_bin" "$dir"
   fi
   if [[ -f "$lockfile" && -s "$lockfile" ]] && grep -q -- '--hash=sha256:' "$lockfile"; then
     log "Installing $name with strict --require-hashes from $lockfile"
-    if [[ "$name" == "venv-scan" || "$name" == "venv-redteam" ]]; then
+    if [[ "$name" == "venv-scan" ]]; then
       command -v uv >/dev/null 2>&1 || die "Pinned uv is required for the official CPU Torch index"
       uv pip install --python "$dir/bin/python" --no-deps --require-hashes --torch-backend cpu -r "$lockfile"
     else
@@ -100,25 +97,9 @@ cp "$LOCK_DIR/npm-tools.package-lock.json" "$NPM_DIR/package-lock.json"
 log "Installing exact @cdxgen/cdxgen and promptfoo versions from npm lockfile..."
 npm --prefix "$NPM_DIR" ci --ignore-scripts --no-audit --no-fund
 
-# 4. venv-redteam: isolated Garak environment and official CPU Torch wheel.
-provision_venv "venv-redteam" "garak>=0.17.0"
-uv pip check --python "$VENV_ROOT/venv-redteam/bin/python" || die "Garak's locked environment has incompatible or missing dependencies."
+log "Garak quarantined. The reviewed lock contains affected Pillow and Transformers versions. Existing environments are left untouched."
 
-# 5. Optional Microsoft PyRIT archive status check
-PYRIT_STATUS="not_checked"
-if command -v curl >/dev/null 2>&1; then
-  PYRIT_ARCHIVED="$(curl -fsSL --max-time 5 https://api.github.com/repos/Azure/PyRIT 2>/dev/null | grep -Eo '"archived"[[:space:]]*:[[:space:]]*(true|false)' | head -n 1 || true)"
-  if [[ "$PYRIT_ARCHIVED" == *true* ]]; then
-    PYRIT_STATUS="SKIPPED: Azure/PyRIT is archived on GitHub"
-  elif [[ "$PYRIT_ARCHIVED" == *false* ]]; then
-    PYRIT_STATUS="OPTIONAL (active upstream; install manually into venv-redteam if desired)"
-  else
-    PYRIT_STATUS="SKIPPED: Unable to verify Azure/PyRIT archive status offline"
-  fi
-fi
-log "Microsoft PyRIT status: $PYRIT_STATUS"
-
-# 6. Strict version floor verification
+# Verify tool version floors
 verify_floor() {
   local label="$1"
   local bin="$2"
@@ -139,8 +120,6 @@ printf "%-18s-+-%-12s-+-%-12s-+-%s\n" "------------------" "------------" "-----
 verify_floor "modelscan"   "$VENV_ROOT/venv-scan/bin/modelscan"                 ""
 verify_floor "fickling"    "$VENV_ROOT/venv-scan/bin/fickling"                  "0.1.13"
 verify_floor "modelaudit"  "$VENV_ROOT/venv-scan/bin/modelaudit"                ""
-verify_floor "garak"       "$VENV_ROOT/venv-redteam/bin/garak"                  "0.17.0"
 verify_floor "cdxgen"      "$VENV_ROOT/npm-tools/node_modules/.bin/cdxgen"      "13.7.0"
 verify_floor "promptfoo"   "$VENV_ROOT/npm-tools/node_modules/.bin/promptfoo"   ""
 printf "%-18s | %-12s | %-12s | %s\n" "owasp-aibom" "VERIFIED" "${ACTUAL_AIBOM_SHA:0:12}" "$AIBOM_REPO"
-printf "%-18s | %-12s | %-12s | %s\n" "pyrit" "SKIPPED" "n/a" "$PYRIT_STATUS"

@@ -1492,7 +1492,7 @@ export async function probeExternalTools(
       if (c.tool === "garak") {
         const executable = c.paths[0];
         const installed = fs.existsSync(executable) ? await inspectGarakDependencies(executable) : null;
-        const reason = installed ? installed.blockedReason : "Garak's isolated Python environment is missing.";
+        const reason = installed ? installed.blockedReason : "Garak is quarantined. Provisioning is disabled pending a reviewed dependency lock.";
         if (reason) {
           return {
             tool: c.tool,
@@ -1502,7 +1502,7 @@ export async function probeExternalTools(
             executable: installed ? executable : null,
             probe_latency_ms: Math.round((performance.now() - t0) * 100) / 100,
             source_repo: c.sourceRepo,
-            fix_command: installed ? "bun run audit:python" : c.fixCommand,
+            fix_command: "bun run audit:python",
             reason,
             checked_at: now,
           };
