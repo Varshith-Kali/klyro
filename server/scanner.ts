@@ -1465,6 +1465,30 @@ export async function probeExternalTools(
 
   const probeCandidate=async (c:typeof candidates[number]):Promise<ToolHealthStatus> => {
       const t0 = performance.now();
+      if (c.tool === "cdxgen") {
+        const manifest = path.join(rootDir, "tools", "pinned-tools.json");
+        const installedManifest = path.join(venvRoot, "npm-tools", "node_modules", "@cdxgen", "cdxgen", "package.json");
+        let pin: string | undefined;
+        let installed: string | undefined;
+        try {
+          const tools = JSON.parse(fs.readFileSync(manifest, "utf8")).tools as Array<{name:string;locked_version:string}>;
+          pin = tools.find(tool => tool.name === c.tool)?.locked_version;
+          const pkg = JSON.parse(fs.readFileSync(installedManifest, "utf8")) as {name:string;version:string};
+          if (pkg.name === "@cdxgen/cdxgen" && /^\d+\.\d+\.\d+$/.test(pkg.version)) installed = pkg.version;
+        } catch {
+          // Report incomplete or unreadable installation metadata as unavailable.
+        }
+        if (!pin || installed !== pin) {
+          return {
+            tool: c.tool, status: "tool_unavailable", version: installed ?? null,
+            floor: c.floor ?? null, executable: null,
+            probe_latency_ms: Math.round((performance.now() - t0) * 100) / 100,
+            source_repo: c.sourceRepo, fix_command: c.fixCommand,
+            reason: pin ? `The AI SBOM adapter requires cdxgen ${pin}. Reinstall the locked npm tools.` : "The cdxgen version pin could not be read.",
+            checked_at: now,
+          };
+        }
+      }
       if (c.tool === "garak") {
         const executable = c.paths[0];
         const installed = fs.existsSync(executable) ? await inspectGarakDependencies(executable) : null;
