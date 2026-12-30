@@ -1351,6 +1351,19 @@ export function versionMeetsFloor(actualRaw: string, floorRaw: string): boolean 
   return a[2] >= f[2];
 }
 
+export const pairedToolNames=["garak","promptfoo"] as const;
+export function unavailablePairedTools(rows:ToolHealthStatus[]) {
+  return pairedToolNames.filter(name=>{
+    const matches=rows.filter(row=>row.tool===name);
+    return matches.length!==1 || matches[0].status!=="available";
+  });
+}
+export async function requirePairedToolHealth(rootDir:string) {
+  const groups=await Promise.all(pairedToolNames.map(name=>probeExternalTools(rootDir,name)));
+  const failures=unavailablePairedTools(groups.flat());
+  if(failures.length)throw Error(`Paired evaluation unavailable: ${failures.join(", ")}. No provider request was sent.`);
+}
+
 export async function probeExternalTools(
   rootDir: string,
   onlyTool?: string,

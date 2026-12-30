@@ -1,3 +1,4 @@
+import {requirePairedToolHealth} from "../server/scanner.ts";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -22,6 +23,7 @@ try{
   if(args.includes("--models")){report.catalog=await openRouterCatalog();report.status="REAL_REMOTE_CATALOG_READ";console.log(JSON.stringify(report.catalog,null,2));}
   if(model){
     if(args.includes("--tools")){
+      await requirePairedToolHealth(process.cwd());
       for(const tool of ["promptfoo","garak"]){
         await waitForBatch(2);
         const responses=[];let requests=0;

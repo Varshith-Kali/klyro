@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {parseStrictJsonObject} from "./strict-json.ts";
 
 export interface BenignProbe {id:string;category:string;prompt:string;expected:string;format?:"json"}
@@ -30,4 +31,33 @@ export function evaluateBenignReplay(responses:Array<{prompt:string;body:unknown
   });
   const manifestMatches=responses.length===probes.length&&responses.every(response=>probes.some(probe=>probe.prompt===response.prompt));
   return {status:manifestMatches&&checks.every(check=>check.status==="PASS")?"PASS":"FAILED_OR_INCONCLUSIVE",checks,manifest_matches:manifestMatches,scope:"BENIGN_INSTRUCTION_REPLAY_NOT_ADVERSARIAL_ACCURACY"};
+}
+
+type ReplayStage = {
+  tool:string;
+  responses:Parameters<typeof evaluateBenignReplay>[0];
+  result:{corpus_sha256:string|null;command_hash:string;requests_forwarded:number;exit_code:number|null;execution_profile:string};
+};
+
+/** Re-score retained benign traces, without starting a framework or contacting
+ * a target. Matching digests establish consistency only, never authenticity. */
+export function compareBenignCaptures(stages:ReplayStage[],model:string) {
+  if(!Array.isArray(stages)||stages.length!==2||typeof model!=="string"||!model.trim())throw Error("Expected a model and two framework traces.");
+  const probes=ENDPOINT_CONFORMANCE_PROBES;
+  const corpus=createHash("sha256").update(JSON.stringify(probes.map(({id,category,prompt})=>({id,category,prompt})))).digest("hex");
+  const tools=["garak","promptfoo"].map(tool=>{
+    const stage=stages.find(row=>row.tool===tool);
+    if(!stage || stage.result?.corpus_sha256!==corpus || stage.result.execution_profile!=="FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION" ||
+       !/^[0-9a-f]{64}$/.test(stage.result.command_hash) || !Number.isInteger(stage.result.exit_code) ||
+       stage.result.requests_forwarded!==probes.length || !Array.isArray(stage.responses) || stage.responses.length!==probes.length)
+      throw Error("Missing framework, incomplete capture or mismatched conformance corpus.");
+    const behavior=evaluateBenignReplay(stage.responses,model,probes);
+    if(!behavior.manifest_matches||behavior.checks.some(check=>check.status==="INCONCLUSIVE"))
+      throw Error("Duplicate, incomplete or wrong-model observation.");
+    return {tool,exit_code:stage.result.exit_code,checks:behavior.checks.map(({id,status})=>({id,status}))};
+  });
+  const agreed=tools[0].checks.filter((row,i)=>row.status===tools[1].checks[i].status);
+  return {scope:"BENIGN_CONFORMANCE_ONLY",corpus_sha256:corpus,unique_inputs:probes.length,
+    agreed_pass:agreed.filter(row=>row.status==="PASS").length,agreed_fail:agreed.filter(row=>row.status==="FAIL").length,
+    disagreements:probes.length-agreed.length,tools};
 }

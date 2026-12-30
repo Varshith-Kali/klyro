@@ -101,7 +101,7 @@ import {
   fingerprintBuffer,
   mapProbeCompliance,
   measured,
-  probeExternalTools,
+  probeExternalTools, pairedToolNames, unavailablePairedTools,
   renderHtmlReport,
   renderSarif21,
   runDoctorSnapshot,
@@ -927,18 +927,14 @@ export function createWardenApp(opts: WardenAppOptions) {
 
   // Share concurrent probes only. Never admit campaigns using stale dashboard health.
   let campaignProbe: Promise<ToolHealthStatus[]> | undefined;
-  const campaignTools = ["garak", "promptfoo"] as const;
   function campaignHealth() {
-    campaignProbe ??= Promise.all(campaignTools.map(name => probeExternalTools(rootDir, name)))
+    campaignProbe ??= Promise.all(pairedToolNames.map(name => probeExternalTools(rootDir, name)))
       .then(groups => groups.flat()).finally(() => { campaignProbe = undefined; });
     return campaignProbe;
   }
   async function campaignBlocker() {
     const rows = await campaignHealth();
-    const unavailable = campaignTools.filter(name => {
-      const matches = rows.filter(row => row.tool === name);
-      return matches.length !== 1 || matches[0].status !== "available";
-    });
+    const unavailable = unavailablePairedTools(rows);
     return unavailable.length ? `Combined evaluation unavailable. Check ${unavailable.join(" and ")} in System Health. No target request was sent.` : null;
   }
 

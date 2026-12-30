@@ -155,6 +155,12 @@ bash run-native.sh --model-security
 
 The launcher builds the UI and serves it with the API on `127.0.0.1:3000`. Use a writable location for SQLite and scanner caches. Production dependency, accuracy, and deployment qualification gates also apply to installations from the ZIP.
 
+### Paired tool checks and retrieval monitoring
+
+Both the UI and paired benchmark commands require healthy Garak and Promptfoo installations before sending a provider request. While Garak is quarantined, use `node --import tsx scripts/run-endpoint-conformance.mjs --compare-capture=<private-report-path>` to compare an existing six-input benign conformance report offline. The comparison checks the model, frozen prompt set, transport and framework records, and recomputes each answer. It retains process failures. Local captures are unauthenticated and cannot qualify a release.
+
+The **Retrieved content action signals** preview v1.25 adds checks for embedded response directives, concealed actions and corroborated credential requests. Existing signed policies retain their detector version. Evaluate a new version in Shadow before considering any rollout. CI compares v25 and v26 with unchanged labels, including paired RAG, tool-output and transfer checks.
+
 ### Release profiles and independent measurements
 
 `full` is the default. `core`, `model-security`, `evaluation`, `shadow` and `enforcement` scope engine checks and dependency inventories. These profiles do not remove routes, authorize inference, enable enforcement or grant release approval. The external npm lock includes both cdxgen and Promptfoo. Evaluation and full inventories retain the quarantined Python lock for auditing.

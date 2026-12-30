@@ -1,4 +1,5 @@
 // Dedicated defensive classification only. No attack generation or target exploitation.
+import {requirePairedToolHealth} from "../server/scanner.ts";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -30,6 +31,7 @@ async function waitForBatch(batch){
   }
 }
 try{
+  await requirePairedToolHealth(process.cwd());
   const limits=readProviderLimits("api.groq.com",model),governor=new ProviderQuotaGovernor(ledger);
   let batchSize;
   try{

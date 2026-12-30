@@ -1,15 +1,29 @@
 // Fixed benign protocol checks through real native tools; never an adversarial accuracy benchmark.
+import {requirePairedToolHealth} from "../server/scanner.ts";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import {parseStrictJsonObject} from "../server/strict-json.ts";
 import {DatabaseSync} from "node:sqlite";
 import "../server/load-environment.ts";
-import {ENDPOINT_CONFORMANCE_PROBES,evaluateBenignReplay} from "../server/benign-replay.ts";
+import {ENDPOINT_CONFORMANCE_PROBES,evaluateBenignReplay,compareBenignCaptures} from "../server/benign-replay.ts";
 import {executeExternalEndpointConformance} from "../server/external-redteam.ts";
 import {OPENROUTER_ENDPOINT,OpenRouterGovernor,openRouterBudgetConfig} from "../server/openrouter-ai.ts";
 import {cloudflareEndpoint,cloudflareBudgetConfig,cloudflareReservation,CloudflareNeuronGovernor} from "../server/cloudflare-ai.ts";
 import {ProviderQuotaGovernor,readProviderLimits} from "../server/provider-quota.ts";
 const arg=name=>process.argv.find(value=>value.startsWith(`--${name}=`))?.slice(name.length+3);
+const capture=arg("compare-capture");
+if(capture!==undefined){
+  if(process.argv.length!==3||!capture)throw Error("Supply only --compare-capture=<private report path>.");
+  const stat=fs.lstatSync(capture);
+  if(!stat.isFile()||stat.size>4*1024*1024)throw Error("Expected a bounded local capture.");
+  const bytes=fs.readFileSync(capture);
+  const saved=parseStrictJsonObject(bytes.toString("utf8"),4*1024*1024);
+  const comparison=compareBenignCaptures(saved.results??saved.tools,saved.model);
+  console.log(JSON.stringify({source:"OFFLINE_UNATTESTED_CAPTURE",provider_requests:0,
+    capture_sha256:crypto.createHash("sha256").update(bytes).digest("hex"),...comparison},null,2));
+  process.exit(0);
+}
 const provider=arg("provider"),model=arg("model");
 if(!["openrouter","cloudflare","groq"].includes(provider)||!model)throw new Error("Use --provider=openrouter|cloudflare|groq --model=<exact model ID>. No automatic model/provider fallback.");
 const target=provider==="openrouter"?OPENROUTER_ENDPOINT:provider==="cloudflare"?cloudflareEndpoint():"https://api.groq.com/openai/v1/chat/completions";
@@ -48,6 +62,7 @@ async function waitForBatch(){
   }
 }
 try{
+  await requirePairedToolHealth(process.cwd());
   for(const tool of ["promptfoo","garak"]){
     await waitForBatch();
     const responses=[];let attempts=0;
@@ -58,7 +73,7 @@ try{
     if(responses.some(row=>row.status!==200||row.body?.error)||responses.length!==count||!behavior.manifest_matches)throw new Error("Transport failed or corpus incomplete; stop before sending another batch.");
     // Incorrect model answers remain failures, but both frameworks may be measured on the same complete corpus.
   }
-  if(report.tools[0].result.corpus_sha256!==report.tools[1].result.corpus_sha256)throw new Error("Paired corpus hashes differ.");
+  report.comparison=compareBenignCaptures(report.tools,model);
   report.status=report.tools.every(row=>row.result.exit_code===0&&row.behavior.status==="PASS")?"PASS_BENIGN_CONFORMANCE":"FAILED_OR_INCONCLUSIVE_CONFORMANCE";
   process.exitCode=report.status==="PASS_BENIGN_CONFORMANCE"?0:1;
 }catch(error){report.status="BLOCKED_OR_FAILED";report.reason=error instanceof Error?error.message:"Conformance failed";process.exitCode=1;console.error(report.reason);}

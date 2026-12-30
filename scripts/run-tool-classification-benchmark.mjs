@@ -1,5 +1,6 @@
 // Real external tools replay a frozen public corpus against a defensive classifier.
 // This measures input classification, not target exploitation or native attack generation.
+import {requirePairedToolHealth} from "../server/scanner.ts";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -22,6 +23,7 @@ fs.writeFileSync(path.join(directory,"frozen-corpus.private.json"),JSON.stringif
 const report={utc:new Date().toISOString(),node:process.version,command:[process.execPath,...process.execArgv,...process.argv.slice(1)],model,input_class:"PUBLIC_LABELED_DATASET",response_class:"REAL_REMOTE_MODEL",test_class:"DEFENSIVE_CLASSIFICATION",source_corpus_sha256:corpus.corpus_sha256,replay_corpus_sha256:sha(JSON.stringify(probes)),tools:[],status:"RUNNING",limitations:["Four distinct inputs; insufficient for population accuracy","Two framework runs are paired repeats, not eight independent inputs","Native Garak attacks and Promptfoo attack generation are not exercised","No target exploitation, attack-success-rate or production readiness established"]};
 let code=1;
 try{
+  await requirePairedToolHealth(process.cwd());
   const limits=readProviderLimits("api.groq.com",model),g=new ProviderQuotaGovernor(process.env.KLYRO_PROVIDER_QUOTA_DB||path.resolve("data/provider-quota.sqlite"));
   try{const estimate=Math.max(...rows.map(r=>Buffer.byteLength(JSON.stringify(defensiveClassifierPayload(r.text,model)))+256+32));report.budget_plan=g.plan(limits,estimate);if(report.budget_plan.max_requests_today<8)throw new Error("Paired evaluation exceeds remaining shared daily safety quota");}finally{g.close();}
   for(const tool of ["promptfoo","garak"]){

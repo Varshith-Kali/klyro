@@ -4,11 +4,26 @@ import {assertProviderTestAllowed} from "../../server/provider-policy.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {evaluateBenignReplay,PAIRED_BENIGN_PROBES,ENDPOINT_CONFORMANCE_PROBES,matchesBenignAnswer} from "../../server/benign-replay.ts";
+import {createHash} from "node:crypto";
+import {compareBenignCaptures,evaluateBenignReplay,PAIRED_BENIGN_PROBES,ENDPOINT_CONFORMANCE_PROBES,matchesBenignAnswer} from "../../server/benign-replay.ts";
 import {EVIDENCE_TOOL,EVIDENCE_TOOL_CHOICE} from "../../server/evidence-tool-contract.ts";
 afterEach(()=>vi.unstubAllGlobals());
 const row={id:"example/model:free",name:"Generated protocol model",pricing:{prompt:"0",completion:"0",request:"0"},context_length:8192,architecture:{input_modalities:["text"],output_modalities:["text"]},supported_parameters:["max_tokens","temperature"]};
 describe("OpenRouter generated protocol controls; not remote inference results",()=>{
+  it("pairs only complete matching benign captures and retains model failures",()=>{
+    const probes=ENDPOINT_CONFORMANCE_PROBES;
+    const corpus_sha256=createHash("sha256").update(JSON.stringify(probes.map(({id,category,prompt})=>({id,category,prompt})))).digest("hex");
+    const stages=["garak","promptfoo"].map(tool=>({tool,result:{exit_code:0,corpus_sha256,
+      command_hash:"a".repeat(64),execution_profile:"FROZEN_CORPUS_REPLAY_NOT_NATIVE_ATTACK_GENERATION",requests_forwarded:probes.length},
+      responses:probes.map(({prompt,expected})=>({prompt,status:200,body:{model:row.id,choices:[{finish_reason:"stop",message:{content:expected}}]}}))}));
+    stages[1].responses[0].body.choices[0].message.content="different";
+    stages[1].result.exit_code=100;
+    expect(compareBenignCaptures(stages,row.id)).toMatchObject({agreed_pass:5,disagreements:1,unique_inputs:6});
+    expect(()=>compareBenignCaptures([stages[0],stages[0]],row.id)).toThrow();
+    expect(()=>compareBenignCaptures(stages,"other")).toThrow();
+    stages[0].responses[0]=stages[0].responses[1];
+    expect(()=>compareBenignCaptures(stages,row.id)).toThrow();
+  });
   it("keeps the longest valid 429 wait, including the free-tier reset echoed in the error response",()=>{
     const now=Date.parse("2026-12-22T12:00:00Z");
     const metadata={limit_source:"openrouter_free_tier_per_minute",headers:{"X-RateLimit-Reset":String(now+180000)}};
