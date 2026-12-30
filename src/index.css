@@ -547,27 +547,80 @@ button.picker-trigger { cursor: pointer; }
 .workflow-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem 2rem;
-  padding-block: .25rem 1.25rem;
-  border-bottom: 1px solid var(--border-hairline);
+  padding: clamp(1rem, 2.2vw, 1.6rem);
+  border: 1px solid var(--border-hairline);
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 100% 0%, var(--gold-soft), transparent 47%),
+    linear-gradient(105deg, var(--bg-surface) 50%, var(--accent-soft)),
+    var(--bg-surface);
+}
+.workflow-intro {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex: 1 1 28rem;
+  min-width: 0;
+}
+.workflow-emblem {
+  display: grid;
+  place-items: center;
+  flex: 0 0 54px;
+  height: 54px;
+  border-radius: 16px;
+  color: white;
+  background: linear-gradient(145deg, #932735, var(--accent-deep));
+  box-shadow: inset 0 1px 0 #ffffff38, 0 5px 12px #530c151c;
 }
 .workflow-header h1 {
   color: var(--text-primary);
-  font-size: clamp(1.65rem, 3.4vw, 2.25rem);
+  font-size: clamp(1.45rem, 2.6vw, 2rem);
   font-weight: 650;
   letter-spacing: -.045em;
   line-height: 1.15;
 }
 .workflow-header p {
-  max-width: 65ch;
-  margin-top: .5rem;
+  max-width: 84ch;
+  margin-top: .35rem;
   color: var(--text-secondary);
   font-size: .875rem;
   line-height: 1.55;
 }
-.workflow-header-action { flex: 0 0 auto; }
+.workflow-header-action { max-width: 100%; }
+.provider-choice { gap: 8px; }
+.provider-name { display:flex; width:100%; justify-content:space-between; align-items:center; gap:8px; color:var(--action-link); }
+.provider-name svg { flex-shrink:0; }
+.provider-choice[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--action-link); }
+.btn-maroon:not(:disabled) {
+  background-image: linear-gradient(170deg, #ffffff10, transparent 60%, #00000018);
+  box-shadow: inset 0 1px 0 #ffffff1a, 0 2px 4px #44091420;
+}
+.btn-neutral:not(:disabled) { box-shadow: 0 1px 2px #18091209; }
+.workspace-tabs > [aria-selected="true"] { box-shadow: 0 1px 5px #18091210, 0 0 0 1px var(--border-hairline); }
+.workspace-content :is(.btn-neutral,.btn-maroon,.picker-trigger) { min-height: 38px; }
+.workspace-content :is(.btn-neutral,.picker-trigger):hover:not(:disabled) { border-color: var(--action-link); }
+.workspace-content :is(.btn-neutral,.btn-maroon,.workspace-tile):active:not(:disabled) { translate: 0 1px; }
+.workspace-content :is(input,textarea):focus-visible { outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.btn-neutral,.btn-maroon,.picker-trigger,.workspace-tabs button,.workspace-tile,nav button,summary) {
+    transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, color 160ms ease, translate 160ms ease;
+  }
+  .btn-maroon:hover:not(:disabled,:active) { translate: 0 -1px; box-shadow: 0 4px 10px #570e1926; }
+  .workflow-emblem { animation: emblem-enter 260ms ease-out; }
+  .workspace-content details > summary::after { transition: transform 180ms ease; }
+  @keyframes emblem-enter { from { opacity: 0; transform: translateY(4px) scale(.94); } }
+}
+@media (max-width: 640px) {
+  .workflow-intro { display: block; }
+  .workflow-emblem { float: left; width: 32px; height: 32px; margin-right: 10px; border-radius: 10px; }
+  .workflow-emblem svg { width: 19px; }
+  .workflow-header h1 { min-height: 32px; display: flex; align-items: center; }
+  .workflow-header p { clear: both; margin-top: .65rem; }
+  .workspace-content :is(.btn-neutral,.btn-maroon,.picker-trigger,.workspace-tabs button) { min-height: 44px; }
+}
 .workflow-badge {
   display: inline-block;
   padding: .25rem .55rem;

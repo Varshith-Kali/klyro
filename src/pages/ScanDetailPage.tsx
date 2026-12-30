@@ -1,3 +1,4 @@
+import { FileSearch as SectionIcon } from "lucide-react";
 import { WorkflowHeader } from "../components/WorkflowHeader";
 import {WorkspaceLoading} from "../components/WorkspaceLoading";
 import {ScanExportLink} from "../components/ScanExportLink";
@@ -214,7 +215,7 @@ export function ScanDetailPage({
   if (!scan) {
     return (
       <div className="space-y-6">
-        <WorkflowHeader title="Scan results" description="Find a saved assessment by model, outcome, or scan ID. Each run keeps its own findings and coverage."
+        <WorkflowHeader icon={SectionIcon} title="Scan results" description="Find a saved assessment by model, outcome, or scan ID. Each run keeps its own findings and coverage."
           action={<button type="button" onClick={onStartScan||onBack} className="btn-maroon px-4 py-2 text-sm">Start a model scan</button>} />
         {allScans.length === 0 ? (
           <div className="surface-card p-10 text-center space-y-3">

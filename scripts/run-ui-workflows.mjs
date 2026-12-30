@@ -45,7 +45,7 @@ try {
   if (!process.env.UI_REDTEAM_ONLY) {
   await nav("Scan a Model");
   await page.getByRole("heading", { name: "Scan & Assess Models", exact: true }).waitFor();
-  await page.getByPlaceholder("https://huggingface.co/sshleifer/tiny-gpt2").fill(process.env.TEST_UI_HUB_TARGET||"https://huggingface.co/ibm-granite/granite-3.3-2b-instruct/tree/707f574c62054322f6b5b04b6d075f0a8f05e0f0");
+  await page.getByRole("textbox", { name: "Model repository reference", exact: true }).fill(process.env.TEST_UI_HUB_TARGET||"https://huggingface.co/ibm-granite/granite-3.3-2b-instruct/tree/707f574c62054322f6b5b04b6d075f0a8f05e0f0");
   const scanResponse = page.waitForResponse(r => /\/api\/hub\/assess(?:ments)?$/.test(new URL(r.url()).pathname) && r.request().method() === "POST", { timeout: 240000 });
   const completed=page.waitForResponse(async response=>{
     if(!response.url().includes("/api/hub/assessments/")||response.request().method()!=="GET")return false;

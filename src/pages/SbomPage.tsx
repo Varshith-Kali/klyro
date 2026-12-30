@@ -1,3 +1,4 @@
+import { PackageOpen as SectionIcon } from "lucide-react";
 import { WorkflowHeader } from "../components/WorkflowHeader";
 import {WorkspaceLoading} from "../components/WorkspaceLoading";
 import {ScanExportLink} from "../components/ScanExportLink";
@@ -133,7 +134,7 @@ export function SbomPage({ scans, initialScanId,onStartScan }: { scans: ScanSumm
 
   return (
     <div className="space-y-8">
-      <WorkflowHeader
+      <WorkflowHeader icon={SectionIcon}
         title="AI SBOM inventory"
         description="Review the files, declared dependencies, licenses, and advisory matches recorded by a model scan."
         action={<button type="button" className="btn-maroon px-4 py-2 text-sm" onClick={onStartScan}>Scan a model</button>}

@@ -1,3 +1,4 @@
+import { ScanLine as SectionIcon } from "lucide-react";
 import { resultLabel } from "../components/WorkspaceStart";
 import { WorkflowHeader } from "../components/WorkflowHeader";
 import {FileInspectionReceipt} from "../components/FileInspectionReceipt";
@@ -255,8 +256,8 @@ export function ScanPage({
         ];
 
   return (
-    <div className="space-y-8 max-w-5xl animate-fade-in">
-      <WorkflowHeader
+    <div className="space-y-8 animate-fade-in">
+      <WorkflowHeader icon={SectionIcon}
         title="Scan & Assess Models"
         description="Scan a model repository for security findings and generate its AI SBOM in the same assessment."
       />
@@ -296,7 +297,7 @@ export function ScanPage({
                     onChange={(e) => {setHubUrl(e.target.value);setAutoPreview(true);}}
                     disabled={running}
                     aria-label="Model repository reference"
-                  placeholder="https://huggingface.co/sshleifer/tiny-gpt2"
+                    placeholder="Paste a repository URL"
                     className="w-full pl-10 pr-3.5 py-2.5 text-sm font-mono rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
                   />
                 </div>
@@ -306,7 +307,10 @@ export function ScanPage({
               </div>
 
               <div className="space-y-3">
-                <div className="flex items-center gap-3"><button type="button" disabled={previewBusy||running||!isHfReference} onClick={()=>{void requestPreview(true);}} className="btn-neutral px-3 py-2 text-xs disabled:opacity-50">{previewBusy?'Resolving scope…':'Preview scope'}</button><span className="text-xs text-[var(--text-muted)]">Inventory and bounded configuration only. No weights fetched.</span></div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" disabled={previewBusy||running||!isHfReference} onClick={()=>{void requestPreview(true);}} className="btn-neutral px-3 py-2 text-xs disabled:opacity-50">{previewBusy?'Resolving scope…':'Preview scope'}</button>
+                  <span className="text-xs text-[var(--text-muted)]">Preview reads the file list and limited configuration. No weights fetched.</span>
+                </div>
                 {!!hubUrl.trim()&&!isHfReference&&<p className="text-xs text-[var(--text-secondary)]">Preview currently supports Hugging Face references. Other supported sources retain their existing scan workflow.</p>}
                 {previewError&&<p role="alert" className="text-xs text-[var(--text-secondary)]">Scope preview unavailable: {previewError}</p>}
                 {scopePlan&&loadedPreviewKey===previewKey&&<ScopePlanCard plan={scopePlan}/>}

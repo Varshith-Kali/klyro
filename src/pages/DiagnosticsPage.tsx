@@ -1,3 +1,4 @@
+import { Activity as SectionIcon } from "lucide-react";
 import { WorkflowHeader } from "../components/WorkflowHeader";
 import React, { useCallback, useEffect, useState } from "react";
 import { Select } from "../components/Dropdowns";
@@ -213,7 +214,7 @@ export function DiagnosticsPage({ onRequireAuth, onOpenBenchmarks }: { onRequire
 
   return (
     <div className="space-y-8 animate-fade-in">
-      <WorkflowHeader title="System health & access" description="Check scanner availability and background jobs, inspect telemetry, or manage scoped access." action={
+      <WorkflowHeader icon={SectionIcon} title="System health & access" description="Check scanner availability and background jobs, inspect telemetry, or manage scoped access." action={
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="btn-neutral px-3 py-2 text-xs" onClick={onOpenBenchmarks}>Performance benchmarks</button>
           <a

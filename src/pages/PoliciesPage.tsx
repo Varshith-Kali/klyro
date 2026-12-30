@@ -1,3 +1,4 @@
+import { ShieldCheck as SectionIcon } from "lucide-react";
 import { WorkflowHeader } from "../components/WorkflowHeader";
 import {ScanExportLink} from "../components/ScanExportLink";
 import React, { useEffect, useState } from "react";
@@ -179,7 +180,7 @@ export function PoliciesPage({
   const [policyView,setPolicyView]=useState('rules');
   return (
     <div className="space-y-8 animate-fade-in">
-      <WorkflowHeader title="Policies & Evidence" description="Release rules turn evidence from a saved scan into a Pass, Warn, or Fail decision. Preview a draft against a scan before applying it." />
+      <WorkflowHeader icon={SectionIcon} title="Policies & Evidence" description="Release rules turn evidence from a saved scan into a Pass, Warn, or Fail decision. Preview a draft against a scan before applying it." />
 
       <AnimatedTabs ariaLabel="Policy sections" value={policyView} onChange={setPolicyView} tabs={[{id:'rules',label:'Policy rules'},{id:'evidence',label:'Verify an export'}]}/>
       {policyView==='rules'&&<>

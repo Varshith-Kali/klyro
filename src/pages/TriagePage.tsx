@@ -1,3 +1,4 @@
+import { ListChecks as SectionIcon } from "lucide-react";
 import { WorkflowHeader } from "../components/WorkflowHeader";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { GitCompare, MessageSquare, ShieldOff, Search, Filter, CheckCircle2, AlertTriangle } from "lucide-react";
@@ -154,7 +155,7 @@ export function TriagePage({
 
   return (
     <div className="space-y-8">
-      <WorkflowHeader title="Findings & Triage" description="Prioritize findings from completed scans, record remediation, and compare runs for regressions." />
+      <WorkflowHeader icon={SectionIcon} title="Findings & Triage" description="Prioritize findings from completed scans, record remediation, and compare runs for regressions." />
 
       {error && (
         <div className="text-xs text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">

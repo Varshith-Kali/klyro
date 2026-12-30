@@ -1,3 +1,4 @@
+import { Fingerprint as SectionIcon } from "lucide-react";
 import { WorkflowHeader } from "../components/WorkflowHeader";
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { AlertTriangle, CheckCircle2, FileSearch, RefreshCw, ShieldCheck } from "lucide-react";
@@ -44,7 +45,7 @@ export function EvidencePage({ onNavigate,onOpenScan,scans=[] }: { onNavigate: (
   };
 
   return <section className="mx-auto max-w-7xl space-y-5 p-5 md:p-8" aria-label="Evidence and coverage">
-    <WorkflowHeader title="Evidence & Coverage" description="Look up artifacts and coverage gaps recorded by a scan or verify the signed evidence chain."
+    <WorkflowHeader icon={SectionIcon} title="Evidence & Coverage" description="Look up artifacts and coverage gaps recorded by a scan or verify the signed evidence chain."
       action={<button type="button" onClick={() => void load()} className="btn-neutral inline-flex items-center gap-2 px-3 py-2 text-sm"><RefreshCw size={15}/>Refresh</button>} />
     {overview?.scans === 0 && <button type="button" onClick={() => onNavigate("scan")} className="btn-neutral px-3 py-2 text-sm">Scan a model</button>}
     {overview && <div className="grid grid-cols-2 gap-3 md:grid-cols-5">{[["Scans",overview.scans],["Artifacts",overview.artifacts],["Coverage gaps",overview.coverage_gaps],["Findings",overview.findings],["Evidence records",overview.evidence_records]].map(([label,value])=><div key={label} className="surface-card p-4"><div className="text-xs text-[var(--text-muted)]">{label}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div></div>)}</div>}

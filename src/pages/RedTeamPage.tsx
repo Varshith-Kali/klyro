@@ -1,3 +1,4 @@
+import { Crosshair as SectionIcon } from "lucide-react";
 import { WorkflowHeader } from "../components/WorkflowHeader";
 import React, { useState,useEffect } from "react";
 import {GuardrailsPanel} from './GuardrailsPanel';
@@ -340,7 +341,7 @@ export function RedTeamPage({
 
   const selectedRemoteProvider=remoteState?.providers.find(row=>row.provider===evidenceProvider);
   const selectedRemoteModel=selectedRemoteProvider?.models.find(model=>model.id===evidenceModel);
-  const selectedRemoteReady=Boolean(selectedRemoteProvider?.ready&&selectedRemoteModel&&selectedRemoteModel.ready!==false);
+  const selectedRemoteReady=Boolean(selectedRemoteProvider?.configured&&selectedRemoteProvider.ready&&selectedRemoteModel&&selectedRemoteModel.ready!==false);
   const selectedRemoteStatus=selectedRemoteProvider?providerReadiness({...selectedRemoteProvider,ready:selectedRemoteReady,error:selectedRemoteModel?.error||selectedRemoteProvider.error}):null;
   const selectedBudget=selectedRemoteProvider?providerBudgetSummary(selectedRemoteProvider.provider,selectedRemoteModel?.budget||selectedRemoteProvider.budget):null;
   const chooseRemoteProvider=(provider:string)=>{
@@ -391,7 +392,7 @@ export function RedTeamPage({
 
   return (
     <div className="space-y-6">
-      <WorkflowHeader title="AI Red Teaming" description="Check a model connection, review saved evaluation evidence, or inspect prompt safety and Guardrails." />
+      <WorkflowHeader icon={SectionIcon} title="AI Red Teaming" description="Check a model connection, review saved evaluation evidence, or inspect prompt safety and Guardrails." />
 
       <div className="flex flex-wrap items-center justify-between gap-3">{workspace!=='setup'?<AnimatedTabs disabled={busy} ariaLabel="AI security workspace" value={workspace} onChange={value=>{if(!busy){setWorkspace(value);setUsageDraft(null);setMessage(null);setError(null);}}} tabs={[{id:'remote',label:'Connect model'},{id:'research',label:'Run security tests'},{id:'results',label:'Results'},{id:'detection',label:'Prompt safety'},...(guardrailsEnabled?[{id:'guardrails',label:'Guardrails'}]:[])]}/>:<h2 className="font-semibold">Provider settings</h2>}<button type="button" className="btn-neutral px-3 py-2 text-xs" disabled={busy} onClick={()=>{setWorkspace(workspace==='setup'?'remote':'setup');setUsageDraft(null);setMessage(null);setError(null);}}>{workspace==='setup'?'Back to connection':'Provider settings'}</button></div>
       {workspace!=='guardrails'&&<p className="text-sm text-[var(--text-secondary)]">{workspace==='remote'?'Choose a provider and model. Available quota information loads automatically.':workspace==='research'?'Authorize the target, inspect probe coverage and run a scoped test.':workspace==='results'?'Review run outcomes, framework evidence, and checks that could not be scored.':workspace==='detection'?'Check an input for prompt injection. Select its source context before classifying.':'Manage provider credentials and daily usage. Keys stay on the server.'}</p>}
@@ -400,7 +401,24 @@ export function RedTeamPage({
         <div><h2 className="text-base font-semibold">Choose a remote model</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Live model catalogs and free-tier usage. Refreshing sends no inference.</p></div>
         <div className="flex items-center gap-3"><button type="button" disabled={busy||remoteLoading} className="px-4 py-2 text-xs rounded-lg border border-[var(--border-hairline)]" onClick={()=>void discoverRemoteModels()}>Discover providers and models</button>{remoteLoading?<span role="status" className="text-xs text-[var(--text-muted)]">Checking providers…</span>:remoteState&&<span className="text-xs text-[var(--text-muted)]">Updated {formatShortTime(remoteState.checked_at)}</span>}</div>
         {remoteState&&<>
-          <div className="workspace-tiles" aria-label="Choose a provider">{remoteState.providers.map(row=>{const state=providerReadiness(row);return <div key={row.provider} role="group" aria-label={`${row.label} test readiness`}><button type="button" aria-pressed={row.provider===evidenceProvider} disabled={busy} onClick={()=>chooseRemoteProvider(row.provider)} className="workspace-tile"><strong className="workspace-tile-value">{row.label}</strong><span className="workspace-tile-label">{state.title}</span><span className="pt-1 text-xs text-[var(--text-muted)]">{row.configured?`${row.models.length} listed models`:'Credentials required'}</span></button></div>;})}</div>
+          <div className="workspace-tiles" aria-label="Choose a provider">
+            {remoteState.providers.map(row=>{
+              const state=providerReadiness(row);
+              const selected=row.provider===evidenceProvider;
+              const ready=row.configured && row.ready;
+              return <div key={row.provider} role="group" aria-label={`${row.label} test readiness`}>
+                <button type="button" aria-pressed={selected} disabled={busy || remoteLoading}
+                  onClick={()=>chooseRemoteProvider(row.provider)} className="workspace-tile provider-choice">
+                  <span className="provider-name">
+                    <strong className="workspace-tile-value">{row.label}</strong>
+                    {selected && <CheckCircle2 size={17} aria-hidden="true" />}
+                  </span>
+                  <span className="workflow-badge" data-tone={ready?'clear':row.configured?'review':'setup'}>{state.title}</span>
+                  {row.configured && <span className="text-xs text-[var(--text-muted)]">{row.models.length} listed models</span>}
+                </button>
+              </div>;
+            })}
+          </div>
           {selectedRemoteProvider&&selectedRemoteStatus&&<section className="surface-subtle rounded-xl p-4 space-y-3" aria-label="Selected provider status"><div><h3 className="text-sm font-semibold">{selectedRemoteProvider.label} · {selectedRemoteStatus.title}</h3><p className="text-xs text-[var(--text-secondary)] mt-1">{selectedRemoteStatus.detail}</p></div>
             <div className="flex flex-wrap gap-2">
             {selectedRemoteStatus.title==='Daily quota unverified'&&selectedRemoteProvider.provider!=='openrouter'&&<button type="button" disabled={busy||remoteLoading} className="btn-neutral px-3 py-2 text-xs" onClick={()=>beginUsageConfirmation(selectedRemoteProvider.provider)}>Confirm today's usage</button>}
@@ -409,10 +427,10 @@ export function RedTeamPage({
             </div><details className="text-xs"><summary className="cursor-pointer text-[var(--text-muted)]">Connection diagnostics & permissions</summary><div className="mt-2 space-y-2"><p>Credentials: {selectedRemoteProvider.configured?'configured':'missing'} · Allowed modes: {selectedRemoteProvider.allowed_test_classes.join(', ')||'none'}</p>{(selectedRemoteModel?.error||selectedRemoteProvider.error)&&<p className="break-words">{selectedRemoteModel?.error||selectedRemoteProvider.error}</p>}<p>A security campaign also requires provider permission and signed target scope.</p></div></details>
           </section>}
           {usageForm}
-          <div className="space-y-2 max-w-xl"><p className="text-xs font-medium">Model to check</p><Select className="w-full" disabled={busy} value={evidenceModel} ariaLabel="Remote test model" onChange={value=>{setUsageDraft(null);setMessage(null);setError(null);setEvidenceModel(value);setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={(remoteState.providers.find(row=>row.provider===evidenceProvider)?.models||[]).map(model=>({value:model.id,label:model.name+(model.ready===false?" · unavailable":""),hint:model.id===model.name?undefined:model.id}))} /></div>
+          <div className="space-y-2 max-w-xl"><p className="text-xs font-medium">Model to check</p><Select className="w-full" disabled={busy||remoteLoading||!selectedRemoteProvider?.configured} value={evidenceModel} ariaLabel="Remote test model" onChange={value=>{setUsageDraft(null);setMessage(null);setError(null);setEvidenceModel(value);setRemoteConsent(false);setEvidenceConsent(false);setRemoteResult(null);setEvidenceResult(null);}} options={(remoteState.providers.find(row=>row.provider===evidenceProvider)?.models||[]).map(model=>({value:model.id,label:model.name+(!selectedRemoteProvider?.configured||model.ready===false?" · unavailable":""),hint:model.id===model.name?undefined:model.id}))} /></div>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={busy} checked={remoteConsent} onChange={event=>setRemoteConsent(event.target.checked)} />Send one fixed READY prompt to the selected provider.</label>
           <button type="button" className="btn-maroon px-4 py-2 text-xs disabled:opacity-50" disabled={busy||remoteLoading||!remoteConsent||!evidenceModel||!selectedRemoteReady} onClick={async()=>{setBusy(true);setError(null);setRemoteResult(null);try{setRemoteResult(await api.remoteConnectionCheck({provider:evidenceProvider,model:evidenceModel,consent_remote_processing:remoteConsent}));}catch(err){setError(err instanceof Error?err.message:"Connection check failed");}finally{try{setRemoteState(await api.remoteWorkspace());}catch{setRemoteState(null);}setBusy(false);setRemoteConsent(false);}}}>Check selected model</button>
-          {!selectedRemoteReady&&<p role="status" className="text-xs text-[var(--text-secondary)]">Complete the usage or credential step above to enable this connection check.</p>}
+          {!selectedRemoteReady&&<p role="status" className="text-xs text-[var(--text-secondary)]">{!selectedRemoteProvider?.configured ? 'Add credentials to enable model selection.' : 'Check the selected model and available budget above.'}</p>}
           <p className="text-xs text-[var(--text-muted)]">This checks connectivity only. Use Run security tests for authorized Garak/Promptfoo campaigns.</p>
           {remoteResult&&<p role="status" className="text-sm">{remoteResult.behavior_check.status} · {remoteResult.model} · {Math.round(remoteResult.request_wall_ms)} ms · connection only</p>}
         </>}

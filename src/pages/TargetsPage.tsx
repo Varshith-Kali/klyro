@@ -1,3 +1,4 @@
+import { Radar as SectionIcon } from "lucide-react";
 import { WorkflowHeader } from "../components/WorkflowHeader";
 import React,{useEffect,useState} from 'react';
 import {api} from '../api/client';
@@ -9,7 +10,7 @@ export function TargetsPage({onEvaluate}:{onEvaluate:()=>void}){
   const [loading,setLoading]=useState(true);
   useEffect(()=>{let active=true;api.targets().then(value=>{if(active)setData(value);}).catch(reason=>{if(active)setError(reason instanceof Error?reason.message:'Target inventory unavailable');}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
   return <section className="space-y-6">
-      <WorkflowHeader title="Targets" description="Check which endpoints are configured and which still need setup or permission review." />
+      <WorkflowHeader icon={SectionIcon} title="Targets" description="Check which endpoints are configured and which still need setup or permission review." />
     {loading&&<WorkspaceLoading/>}
     {error&&<p role="alert" className="text-sm text-[var(--text-primary)]">{error}</p>}
     {data&&<>
