@@ -21,13 +21,15 @@ describe("host-only real-model range scan parity (UNVERIFIED_LOCAL in cloud)", (
     }
     const bytes = fs.readFileSync(file);
     const headerLength = Number(bytes.readBigUInt64LE(0));
-    const modelHeader = JSON.parse(bytes.subarray(8, 8 + headerLength).toString("utf8")) as Record<string, unknown>;
+    const modelHeader = bytes.subarray(8, 8 + headerLength);
     const server = await startVirtualRegistry({ totalBytes: bytes.length, header: modelHeader });
     servers.push(server);
     const range = await inspectRemoteSafeTensorsHeader(server.url, loopback);
     const full = inspectByTaxonomy("model.safetensors", bytes);
     expect(range.verdict).toBe(full.verdict);
     expect(range.coverage_class).toBe("HEADER_ONLY");
+    expect(range.bytes_inspected).toBe(8 + headerLength);
+    expect(server.bytes_served()).toBe(range.bytes_inspected);
     expect(range.bytes_inspected).toBeLessThan(bytes.length);
   });
 });

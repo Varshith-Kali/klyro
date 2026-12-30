@@ -2,7 +2,7 @@ import http from "node:http";
 
 export interface VirtualRegistryOptions {
   totalBytes: number;
-  header: Record<string, unknown>;
+  header: Record<string, unknown> | Buffer;
   mode?: "range" | "ignore-range" | "wrong-content-range" | "redirect";
 }
 
@@ -15,7 +15,8 @@ export interface VirtualRegistryHandle {
 
 /** Test-only range server. It synthesizes bytes on demand and never creates a file. */
 export async function startVirtualRegistry(options: VirtualRegistryOptions): Promise<VirtualRegistryHandle> {
-  const headerJson = Buffer.from(JSON.stringify(options.header), "utf8");
+  // Preserve padding in real headers. Re-encoding changes the payload offset.
+  const headerJson = Buffer.isBuffer(options.header) ? options.header : Buffer.from(JSON.stringify(options.header), "utf8");
   const prefix = Buffer.alloc(8);
   prefix.writeBigUInt64LE(BigInt(headerJson.length));
   const headerEnvelope = Buffer.concat([prefix, headerJson]);
