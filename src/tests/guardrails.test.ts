@@ -7,7 +7,7 @@ import {SigningKeyring} from '../../server/security.ts';
 import {EvidenceStore} from '../../server/storage/evidence-store.ts';
 import {GuardrailStore,guardrailModel} from '../../server/guardrail-store.ts';
 import {canonicalGuardrailText,evaluateGuardrails,guardrailHash,parseGuardrailPolicy} from '../../server/guardrail-policy.ts';
-import {bindGuardrailContext,guardRemoteInference,withGuardrailContext,type RunGuardrailDecision} from '../../server/guardrail-runtime.ts';
+import {mergeGuardrailDecisions,bindGuardrailContext,guardRemoteInference,withGuardrailContext,type RunGuardrailDecision} from '../../server/guardrail-runtime.ts';
 import {postScopedEndpoint} from '../../server/endpoint-transport.ts';
 import {compileGuardrailIntent,guardrailLibrary} from '../../server/guardrail-library.ts';
 import {readGuardrailCsv} from '../../server/guardrail-csv.ts';
@@ -155,6 +155,13 @@ describe('custom guardrails with benign local qualification controls',()=>{
       expect.objectContaining({direction:'output',phase:'response',status:'evaluated',action:'flag'}),
     ]));
     expect(JSON.stringify(event.mock.calls)).not.toContain(marker);
+    const first=structuredClone(decisions);
+    await send(target,request,dispatch);
+    expect(decisions).toHaveLength(first.length);
+    expect(decisions.find(item=>item.direction==='output')?.occurrences).toBe(2);
+    const merged=mergeGuardrailDecisions(first,decisions);
+    expect(merged.find(item=>item.direction==='output')?.occurrences).toBe(3);
+    expect(first.find(item=>item.direction==='output')?.occurrences).toBe(1);
   });
 
   it('binds Shadow groups to immutable tenant versions and disables failed revalidations',()=>{

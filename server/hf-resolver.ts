@@ -82,6 +82,13 @@ export const HF_MAX_REPO_FILES = 10_000;
 const WEIGHT_EXTENSIONS = new Set([
   ".pkl",
   ".pickle",
+  ".dill",
+  ".dat",
+  ".data",
+  ".zip",
+  ".pt2",
+  ".torchscript",
+  ".mar",
   ".bin",
   ".pt",
   ".pth",
@@ -176,6 +183,7 @@ export const SECURITY_RELEVANT_FILE_PATTERNS: ReadonlyArray<{
     category: "model_weights",
     priority: "critical_weight",
     patterns: [
+      "*.dill", "*.dat", "*.data", "*.zip", "*.pt2", "*.torchscript", "*.mar",
       "*.pkl", "*.pickle", "*.bin", "*.pt", "*.pth", "*.ckpt", "*.ot", "*.safetensors",
       "*.gguf", "*.ggml", "*.onnx", "*.h5", "*.hdf5", "*.keras", "*.tflite",
       "*.msgpack", "*.mlmodel", "*.joblib", "*.npy", "*.npz", "*.pb",
@@ -218,6 +226,7 @@ export const SECURITY_RELEVANT_FILE_PATTERNS: ReadonlyArray<{
     category: "supply_chain_and_infra",
     priority: "config_manifest",
     patterns: [
+      "requirements/*.txt", "requirements/*.in", "requirements.in",
       "*.index.json", "config.json", "adapter_config.json", "requirements.txt",
       "pyproject.toml", "poetry.lock", "uv.lock", "package.json", "package-lock.json",
       "yarn.lock", "pnpm-lock.yaml", "environment.yml", "conda.yaml",
@@ -463,6 +472,10 @@ export function selectSecurityRelevantFiles(
     }
   }
 
+  // TensorFlow permits arbitrary bundle prefixes. Match by full path so a
+  // checkpoint in one directory cannot make another directory look complete.
+  const shardPrefixes = new Set(working.flatMap(({path: file}) =>
+    /\.data-\d{5}-of-\d{5}$/i.test(file) ? [file.slice(0,file.lastIndexOf("."))] : []));
   const bundles = new Map<string, { indexes: number; total: number; shards: Set<number>; invalid: boolean }>();
   const autoMapFiles = extractAutoMapPythonFiles(configJson);
 
@@ -488,8 +501,14 @@ export function selectSecurityRelevantFiles(
     const lowerFull = entry.path.toLowerCase();
 
     // TensorFlow checkpoint bundles require a dedicated index and shard parser.
-    const checkpoint = /(?:\.ckpt(?:-\d+)?|^ckpt-\d+|^variables)\.(index|data-(\d{5})-of-(\d{5}))$/.exec(lowerBase);
-    if (checkpoint) {
+    const checkpoint = /\.(index|data-(\d{5})-of-(\d{5}))$/.exec(lowerBase);
+    const knownBundle = /(?:\.ckpt(?:-\d+)?|^ckpt-\d+|^variables)\.(?:index|meta)$/.test(lowerBase);
+    if (knownBundle && ext === ".meta") {
+      skipped.push({ path: entry.path, priority: "critical_weight", selected: false,
+        reason: "TensorFlow MetaGraph inspection is unsupported", size: entry.size ?? null });
+      continue;
+    }
+    if (checkpoint && (checkpoint[1] !== "index" || knownBundle || shardPrefixes.has(entry.path.slice(0,-6)))) {
       // Retain the exact repository path. A same-named shard in a different
       // directory cannot complete this bundle. Never allocate by declared total.
       const prefix = entry.path.slice(0, -checkpoint[1].length - 1);
@@ -586,7 +605,7 @@ export function selectSecurityRelevantFiles(
       isPromptAsset(entry.path) || isLicenseAsset(entry.path) ||
       isPublisherDocumentationAsset(entry.path) ||
       isAgentOrPluginManifest ||
-      isDependencyManifest(lowerBase) ||
+      isDependencyManifest(lowerFull) ||
       lowerBase.endsWith(".dockerfile") ||
       lowerBase === "package.json" ||
       lowerBase === "package-lock.json" ||

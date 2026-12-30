@@ -208,8 +208,17 @@ try {
           const savedScans=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/scans"&&response.request().method()==="GET");
           await page.getByRole("button",{name:"Load saved scans",exact:true}).click();
           if(!(await savedScans).ok())throw new Error("Evidence scan selection is not wired to the authenticated API");
+          const engineResponse=page.waitForResponse(response=>response.url().endsWith("/api/tools/health?scope=campaign"));
           await page.getByRole("tab",{name:"Run security tests",exact:true}).click();
-          if(!await page.getByText('Garak + Promptfoo · combined pipeline',{exact:true}).isVisible())throw new Error('Default UI did not select both frameworks');
+          const engines=(await (await engineResponse).json()).tools;
+          const health=page.getByRole("region",{name:"Combined engine health"});
+          for(const [tool,name] of [["garak","Garak"],["promptfoo","Promptfoo"]]){
+            const rows=engines.filter(row=>row.tool===tool);
+            if(rows.length!==1)throw Error("Missing or duplicate campaign health row");
+            await health.getByText(name+" · "+(rows[0].status==="available"?"Available":"Unavailable"),{exact:true}).waitFor();
+          }
+          if(engines.some(row=>row.status!=="available")&&await page.getByRole("button",{name:"Create endpoint test",exact:true}).isEnabled())throw Error("Combined campaign enabled with an unavailable engine");
+          report.campaign_health=engines.map(({tool,status})=>({tool,status}));
           await page.getByText("Target capabilities and probe coverage",{exact:true}).click();
           const coverageResponse=page.waitForResponse(response=>response.url().endsWith("/api/redteam/probe-plan")&&response.request().method()==="POST");
           await page.getByRole("button",{name:"Preview probe coverage · no inference",exact:true}).click();

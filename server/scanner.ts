@@ -2,6 +2,7 @@ import { inspectSafeTensorsHeader } from "./range-scan.ts";
 import {isPlainLicenseDocument,notebookCode} from './document-artifact.ts';
 import {runBoundedProcess} from "./bounded-process.ts";
 import {runVersionCommand} from "./version-probe.ts";
+import { npmToolIdentity, toolRoot } from "./tool-installation.ts";
 import { garakPythonPath, inspectGarakDependencies } from "./garak-dependency-security.ts";
 import crypto from "node:crypto";
 import {projectOwaspLabel} from "../shared/owasp.ts";
@@ -1354,7 +1355,7 @@ export async function probeExternalTools(
   rootDir: string,
   onlyTool?: string,
 ): Promise<ToolHealthStatus[]> {
-  const venvRoot = process.env.WARDEN_VENV_ROOT || path.join(rootDir, ".venvs");
+  const venvRoot = toolRoot(rootDir);
   const nodeExecutable = resolveNodeExecutable();
   const pythonScripts = process.platform === "win32" ? "Scripts" : "bin";
   const pythonExe = process.platform === "win32" ? ".exe" : "";
@@ -1465,26 +1466,15 @@ export async function probeExternalTools(
 
   const probeCandidate=async (c:typeof candidates[number]):Promise<ToolHealthStatus> => {
       const t0 = performance.now();
-      if (c.tool === "cdxgen") {
-        const manifest = path.join(rootDir, "tools", "pinned-tools.json");
-        const installedManifest = path.join(venvRoot, "npm-tools", "node_modules", "@cdxgen", "cdxgen", "package.json");
-        let pin: string | undefined;
-        let installed: string | undefined;
-        try {
-          const tools = JSON.parse(fs.readFileSync(manifest, "utf8")).tools as Array<{name:string;locked_version:string}>;
-          pin = tools.find(tool => tool.name === c.tool)?.locked_version;
-          const pkg = JSON.parse(fs.readFileSync(installedManifest, "utf8")) as {name:string;version:string};
-          if (pkg.name === "@cdxgen/cdxgen" && /^\d+\.\d+\.\d+$/.test(pkg.version)) installed = pkg.version;
-        } catch {
-          // Report incomplete or unreadable installation metadata as unavailable.
-        }
+      if (c.tool === "cdxgen" || c.tool === "promptfoo") {
+        const {packageName,pin,installed}=npmToolIdentity(rootDir,c.tool);
         if (!pin || installed !== pin) {
           return {
             tool: c.tool, status: "tool_unavailable", version: installed ?? null,
             floor: c.floor ?? null, executable: null,
             probe_latency_ms: Math.round((performance.now() - t0) * 100) / 100,
             source_repo: c.sourceRepo, fix_command: c.fixCommand,
-            reason: pin ? `The AI SBOM adapter requires cdxgen ${pin}. Reinstall the locked npm tools.` : "The cdxgen version pin could not be read.",
+            reason: pin ? `The ${c.tool} adapter requires ${packageName} ${pin}. Reinstall the locked npm tools.` : `The ${c.tool} version pin could not be read.`,
             checked_at: now,
           };
         }

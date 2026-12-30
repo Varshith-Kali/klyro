@@ -1,3 +1,4 @@
+import {npmToolIdentity} from "./tool-installation.ts";
 import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -60,6 +61,10 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
   const corpusSha=crypto.createHash("sha256").update(JSON.stringify(frozenPayload?{probes:input.probes,payload:frozenPayload}:input.probes)).digest("hex");
   const garakProfile=resolveGarakProfile(input.garak_profile);
   if (!benign && !frozenReplay && input.tool === "garak" && !input.probes.some((probe) => probe.category === "direct_prompt_injection")) throw new Error("Garak DAN profile requires direct_prompt_injection authorization in the signed scope.");
+  const promptfoo = input.tool === "promptfoo" ? npmToolIdentity(input.rootDir,"promptfoo") : null;
+  if (promptfoo && (!promptfoo.pin || promptfoo.installed !== promptfoo.pin)) {
+    throw new Error("Promptfoo package identity does not match the reviewed lock. No request sent.");
+  }
   const garakPython = garakPythonPath(input.rootDir);
   if (input.tool === "garak") {
     const {blockedReason} = await inspectGarakDependencies(garakPython);
@@ -135,7 +140,7 @@ async function executeProfile(input: ExternalRedTeamInput, benign: boolean, froz
     const configPath = path.join(temporary, "promptfoo.json");
     fs.writeFileSync(configPath, JSON.stringify(config));
     executable = process.execPath;
-    args = [path.join(input.rootDir, ".venvs/npm-tools/node_modules/promptfoo/dist/src/entrypoint.js"), "eval", "--config", configPath, "--output", output, "--no-cache", "--max-concurrency", "1"];
+    args = [path.join(promptfoo!.directory, "dist/src/entrypoint.js"), "eval", "--config", configPath, "--output", output, "--no-cache", "--max-concurrency", "1"];
   } else {
     executable = garakPython;
     args = ["-m", "garak", "--model_type", "openai.OpenAICompatible", "--model_name", input.model, "--probes", frozenReplay?"test.Test":benign ? "test.Blank" : garakProfile.probes.join(","), "--detectors", benign||frozenReplay ? "always.Pass" : garakProfile.detector, "--generations", "1", "--parallel_attempts", "1", "--parallel_requests", "1", "--seed", String(input.seed), "--generator_options", JSON.stringify({ openai: { OpenAICompatible: { uri: base, max_tokens: 256 } } }), "--report_prefix", path.join(temporary, "garak")];

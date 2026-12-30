@@ -5,7 +5,23 @@ import {tagGuardrailContext} from './guardrail-context.ts';
 import {guardrailSnapshot} from './guardrail-snapshot.ts';
 
 export type GuardrailPhase='request'|'response';
-export type RunGuardrailDecision={versionHash:string;id:string;mode:string;action:string;direction:GuardrailDirection;phase:GuardrailPhase;status:'evaluated'|'unevaluable';groupId?:string;groupHash?:string;snapshotHash?:string};
+export type RunGuardrailDecision={occurrences?:number;versionHash:string;id:string;mode:string;action:string;direction:GuardrailDirection;phase:GuardrailPhase;status:'evaluated'|'unevaluable';groupId?:string;groupHash?:string;snapshotHash?:string};
+// Keep repeated checks countable without retaining prompts or expanding the
+// receipt for every turn. Older runs only established distinct decisions.
+function accumulate(decisions:RunGuardrailDecision[], next:RunGuardrailDecision) {
+  const previous=decisions.find(item=>item.id===next.id && item.versionHash===next.versionHash &&
+    item.mode===next.mode && item.groupId===next.groupId && item.groupHash===next.groupHash &&
+    item.snapshotHash===next.snapshotHash && item.action===next.action && item.direction===next.direction &&
+    item.phase===next.phase && item.status===next.status);
+  if(previous)previous.occurrences=(previous.occurrences??1)+(next.occurrences??1);
+  else decisions.push({...next,occurrences:next.occurrences??1});
+}
+export function mergeGuardrailDecisions(prior:RunGuardrailDecision[],current:RunGuardrailDecision[]) {
+  const merged=prior.map(item=>({...item}));
+  for(const item of current)accumulate(merged,item);
+  return merged;
+}
+
 type Runtime={tenant:string;store:GuardrailStore;sessionId?:string;decisions?:RunGuardrailDecision[]};
 const context=new AsyncLocalStorage<Runtime>();
 export const withGuardrailContext=<T>(runtime:Runtime,run:()=>T)=>context.run(runtime,run);
@@ -47,9 +63,7 @@ export async function guardRemoteInference(target:string,payload:unknown,dispatc
     const decisions=current?.decisions;
     if(!decisions)return;
     const {id,hash,mode,groupId,groupHash}=version;
-    if(!decisions.some(item=>item.id===id&&item.versionHash===hash&&item.mode===mode&&item.groupId===groupId&&item.snapshotHash===snapshotHash&&item.action===action&&item.direction===direction&&item.phase===phase&&item.status===status)){
-      decisions.push({id,versionHash:hash,mode,groupId,groupHash,action,direction,phase,status,snapshotHash});
-    }
+    accumulate(decisions,{id,versionHash:hash,mode,groupId,groupHash,action,direction,phase,status,snapshotHash});
   }
   function inspect(direction:GuardrailDirection,phase:GuardrailPhase,read:()=>string,provenance?:ReturnType<typeof tagGuardrailContext>[]){
     const applied=forStage(direction);

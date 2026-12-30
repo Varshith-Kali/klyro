@@ -2,7 +2,7 @@ import { exportCycloneDx16 } from "./cyclonedx-export.ts";
 import {targetRegistry} from './target-registry.ts';
 import {GuardrailStore} from './guardrail-store.ts';
 import {registerGuardrailRoutes} from './guardrail-routes.ts';
-import {guardrailsRunSnapshot,withGuardrailContext,type RunGuardrailDecision} from './guardrail-runtime.ts';
+import {mergeGuardrailDecisions,guardrailsRunSnapshot,withGuardrailContext,type RunGuardrailDecision} from './guardrail-runtime.ts';
 import { providerPolicyProfiles } from "./provider-policy.ts";
 import { detectPromptInjection, detectPromptInjectionDocument, DEFENSIVE_DETECTOR_MODELS } from "./prompt-injection-detector.ts";
 import {repositoryResult} from './repository-result.ts';
@@ -925,9 +925,26 @@ export function createWardenApp(opts: WardenAppOptions) {
     });
   });
 
+  // Share concurrent probes only. Never admit campaigns using stale dashboard health.
+  let campaignProbe: Promise<ToolHealthStatus[]> | undefined;
+  const campaignTools = ["garak", "promptfoo"] as const;
+  function campaignHealth() {
+    campaignProbe ??= Promise.all(campaignTools.map(name => probeExternalTools(rootDir, name)))
+      .then(groups => groups.flat()).finally(() => { campaignProbe = undefined; });
+    return campaignProbe;
+  }
+  async function campaignBlocker() {
+    const rows = await campaignHealth();
+    const unavailable = campaignTools.filter(name => {
+      const matches = rows.filter(row => row.tool === name);
+      return matches.length !== 1 || matches[0].status !== "available";
+    });
+    return unavailable.length ? `Combined evaluation unavailable. Check ${unavailable.join(" and ")} in System Health. No target request was sent.` : null;
+  }
+
   app.get("/api/tools/health", async (req, res) => {
     const force = req.query.refresh === "1";
-    const tools = await getToolHealth(force);
+    const tools = req.query.scope === "campaign" ? await campaignHealth() : await getToolHealth(force);
     res.json({ tools, checked_at: new Date().toISOString() });
   });
 
@@ -2623,7 +2640,7 @@ export function createWardenApp(opts: WardenAppOptions) {
     res.json({ runs: listRedTeamV2Runs(db, p.tenant_id) });
   });
 
-  app.post("/api/redteam/v2/runs", requireAccess("admin", "run:redteam"), (req, res) => {
+  app.post("/api/redteam/v2/runs", requireAccess("admin", "run:redteam"), async (req, res) => {
     const p = (req as ReqWithPrincipal).principal;
     const scopeId = String(req.body?.scope_id || "").trim();
     const targetUrl = String(req.body?.target_url || "").trim();
@@ -2654,6 +2671,10 @@ export function createWardenApp(opts: WardenAppOptions) {
     }
 
     try {
+      if (req.body?.engine === "combined") {
+        const error = await campaignBlocker();
+        if (error) { res.status(503).json({error}); return; }
+      }
       const run = createRedTeamV2Run(
         db,
         {
@@ -2706,9 +2727,14 @@ export function createWardenApp(opts: WardenAppOptions) {
       const requestedTimeout = Number(req.body?.timeout_ms);
       const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(1000, Math.min(15_000, requestedTimeout)) : 4000;
       const runId=String(req.params.id);
+      if (["preflight", "recon", "attack", "retest"].includes(phase) &&
+          getRedTeamV2Run(db, p.tenant_id, runId)?.engine === "combined") {
+        const error = await campaignBlocker();
+        if (error) { res.status(503).json({error}); return; }
+      }
       const guardrailDecisions:NonNullable<RedTeamV2Run['guardrail_decisions']>=[];
       let updated = await guardrailsRunSnapshot(runId,guardrailDecisions,()=>executeRedTeamPhase(db, p.tenant_id, runId, phase, redteamAllowlist, { timeoutMs }));
-      if(guardrailDecisions.length)updated.guardrail_decisions=[...new Map([...(updated.guardrail_decisions||[]),...guardrailDecisions].map(item=>[JSON.stringify(item),item])).values()];
+      if(guardrailDecisions.length)updated.guardrail_decisions=mergeGuardrailDecisions(updated.guardrail_decisions||[],guardrailDecisions);
       if (updated.transcripts.length > 0) {
         const evidenceRecord = evidence.ingestRedTeamRun(updated);
         updated = attachEvidenceMetadataToRun(db, p.tenant_id, updated.run_id, evidenceRecord.record_id, evidenceRecord.record_hash,updated.guardrail_decisions) || updated;

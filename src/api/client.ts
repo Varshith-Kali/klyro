@@ -694,9 +694,9 @@ export const api = {
       { method: "POST", body: JSON.stringify({ username, password }) },
     ),
   overview: () => request<OverviewData>("/api/overview"),
-  toolsHealth: (refresh = false) =>
+  toolsHealth: (refresh = false, scope?: "campaign") =>
     request<{ tools: ToolHealthStatus[]; checked_at: string }>(
-      `/api/tools/health${refresh ? "?refresh=1" : ""}`,
+      scope === "campaign" ? "/api/tools/health?scope=campaign" : `/api/tools/health${refresh ? "?refresh=1" : ""}`,
     ),
   probeTool: (tool?: string) =>
     request<{ tool?: ToolHealthStatus; tools: ToolHealthStatus[]; checked_at: string }>(
@@ -1167,7 +1167,7 @@ export interface GuardrailEvent {
   id:string;target:string;model:string;direction:string;session_id:string|null;created_at:string;decision:{action:string;phase?:'request'|'response';status?:'evaluated'|'unevaluable';snapshotHash?:string;reasons?:GuardrailReason[];reason?:string};
 }
 export interface RedTeamV2RunRecord {
-  guardrail_decisions?:Array<{versionHash:string;id:string;mode:string;action:string;direction:string}>;
+  guardrail_decisions?:Array<{occurrences?:number;status?:string;phase?:string;versionHash:string;id:string;mode:string;action:string;direction:string}>;
   framework_results?:Array<{tool:'garak'|'promptfoo';phase:string;status:'completed'|'skipped'|'error';reason?:string;result?:{requests_forwarded:number;execution_profile:string;exit_code:number}}>;
   framework_observations?:Array<{tool:'garak'|'promptfoo';observations:number;text_signals:number;refusal_signals:number;errors:number;unscored:number}>;
   transcripts?:Array<{probe_id:string;category:string;status:string;error_kind:string|null;judge_reason:string;evidence_basis?:string;response_redacted:string;turn?:number}>;

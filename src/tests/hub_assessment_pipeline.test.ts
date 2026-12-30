@@ -20,6 +20,16 @@ import {collectRepositorySbomToolEvidence} from "../../server/sbom-tool-evidence
 import { summarizeStaticScope } from "../../server/static-security-scope.ts";
 
 describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI Red Teaming)", () => {
+  it("selects serialized artifacts and split dependency manifests and tracks custom checkpoint names", () => {
+    const files = ["weights.dill","bundle.zip","network.pt2","archive.mar","data.dat","shard.data",
+      "model.torchscript","deploy/requirements/base.txt","requirements.in","run/net.index",
+      "run/net.data-00000-of-00002","run/model.ckpt.meta"];
+    const plan = selectSecurityRelevantFiles(files.map(path=>({path,size:16})));
+    expect(plan.selected.map(file=>file.path)).toEqual(expect.arrayContaining(files.slice(0,9)));
+    expect(plan.skipped.filter(file=>file.priority==="critical_weight")).toHaveLength(3);
+    expect(plan.metadata_warnings).toEqual(["checkpoint_incomplete_shards:1/2:run/net"]);
+  });
+
   it("checks checkpoint companions only within a single path and rejects inconsistent totals", () => {
     const paths = ["a/variables.index", "a/variables.data-00000-of-00002", "b/variables.data-00001-of-00002",
       "ckpt-1.index", "ckpt-1.data-00000-of-00001", "ckpt-1.data-00001-of-00002"];
@@ -467,6 +477,17 @@ describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI 
     expect(warnings).toEqual([expect.stringContaining("requirements.txt"),expect.stringContaining("uv.lock")]);
     expect(selectSecurityRelevantFiles([{path:"requirements-dev.txt",size:12},{path:"Pipfile.lock",size:5}]).selected.map(file=>file.path)).toEqual(expect.arrayContaining(["requirements-dev.txt","Pipfile.lock"]));
   });
+
+  it.skipIf(!fs.existsSync('.venvs/npm-tools/node_modules/@cdxgen/cdxgen/package.json'))("corroborates split requirements beyond the old eight-file cutoff",async()=>{
+    const files=Array.from({length:12},(_,i)=>({path:`deploy/requirements/group-${i}.txt`, content:`package-${i}==1.0.0`}));
+    const dependencies=extractDependenciesFromRepoFiles(files,analyzeStaticRedTeamSurface([]).model_metadata,[]);
+    expect(dependencies).toHaveLength(12);
+    const [tool]=await collectRepositorySbomToolEvidence(process.cwd(),files,dependencies,null);
+    expect(tool.status,tool.diagnostic).toBe("completed");
+    expect(tool.details?.manifests).toHaveLength(12);
+    expect(tool.details?.omitted_manifest_count).toBe(0);
+    expect(tool.details?.manifests).toContainEqual(expect.objectContaining({source:files[11].path,matched_exact:1}));
+  },45000);
 
   it.skipIf(!fs.existsSync('.venvs/npm-tools/node_modules/@cdxgen/cdxgen/package.json'))("corroborates actual pinned OWASP Python lock entries through the bounded cdxgen adapter",async()=>{
     const artifacts=[{path:"uv.lock",content:fs.readFileSync("tools/locks/aibom-generator.uv.lock","utf8")}];

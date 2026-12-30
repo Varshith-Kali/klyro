@@ -1,8 +1,9 @@
+import {toolRoot} from "./tool-installation.ts";
 import path from "node:path";
 import { runBoundedProcess } from "./bounded-process.ts";
 
 export function garakPythonPath(rootDir: string) {
-  return path.join(rootDir, ".venvs", "venv-redteam", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+  return path.join(toolRoot(rootDir), "venv-redteam", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 }
 
 export async function inspectGarakDependencies(executable: string) {

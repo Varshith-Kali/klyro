@@ -8,6 +8,7 @@ import {
   api,
   ApiError,
   formatShortTime,
+  type ToolHealthStatus,
   type EndpointAdapterKind,
   type EndpointPreflightReport,
   type RedTeamData,
@@ -117,6 +118,22 @@ export function RedTeamPage({
   const [impSecondary, setImpSecondary] = useState("");
 
   const [workspace,setWorkspace]=useState("remote");
+  const [engineHealth,setEngineHealth]=useState<ToolHealthStatus[] | null>(null);
+  const [healthRefresh,refreshHealth]=useState(0);
+  useEffect(()=>{
+    if(workspace!=="research")return;
+    let active=true;
+    setEngineHealth(null);
+    void api.toolsHealth(false,"campaign").then(({tools})=>{
+      if(active)setEngineHealth(tools);
+    },()=>{if(active)setEngineHealth([]);});
+    return ()=>{active=false;};
+  },[workspace,healthRefresh]);
+  const campaignEngines=["garak","promptfoo"].map(tool=>{
+    const matches=engineHealth?.filter(row=>row.tool===tool);
+    return {name:tool==="garak"?"Garak":"Promptfoo",health:matches?.length===1?matches[0]:undefined};
+  });
+  const campaignReady=campaignEngines.every(engine=>engine.health?.status==="available");
   const [guardrailStatus,setGuardrailStatus]=useState({enabled:false,canManage:false});
   const guardrailsEnabled=guardrailStatus.enabled;
   useEffect(()=>{let active=true;void api.guardrailsStatus().then(result=>{if(active)setGuardrailStatus(result);},()=>{});return()=>{active=false;};},[]);
@@ -188,6 +205,7 @@ export function RedTeamPage({
   const v2Runs = data?.v2_runs || [];
 
   async function handleCreateV2Run() {
+    if(!campaignReady)return;
     setBusy(true); setError(null); setMessage(null);
     try {
       const scopeId = runScopeId || data?.scopes[0]?.claims.scope_id || "";
@@ -741,12 +759,33 @@ export function RedTeamPage({
               Step 3 · Run authorized endpoint tests
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Combined campaigns validate once, run reviewed native Garak direct-injection probes, then Promptfoo scoped replay for applicable categories. Multi-turn uses Promptfoo conversation replay after the Garak stage, with one refusal-conditioned follow-up. This is not upstream Hydra/Crescendo. Both stages share scope, budget and cancellation; permissions and missing oracles remain explicit.
+              Both engines must be available. They share one approved scope, request budget and stop control.
+              You can preview coverage without contacting the target.
+            </p>
+          </div>
+        </div>
+        <section aria-label="Combined engine health" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong role="status" className="text-sm">{!engineHealth?"Checking engines…":campaignReady?"Both engines available":"Combined evaluation unavailable"}</strong>
+            <button type="button" className="text-xs underline underline-offset-4 disabled:opacity-50" disabled={!engineHealth || busy} onClick={()=>refreshHealth(value=>value+1)}>Recheck engines</button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {campaignEngines.map(({name,health})=><div key={name} className="rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] p-3 space-y-1 text-xs break-words">
+              <strong>{name} · {!engineHealth?"Checking":health?.status==="available"?"Available":"Unavailable"}</strong>
+              <p>{name==="Garak"?"Native probe suite":"Scoped replay and conversation checks"}</p>
+              {health?.version&&<p className="text-[var(--text-secondary)]">{health.version}</p>}
+              {engineHealth&&health?.status!=="available"&&<p>{health?.reason||"Health check unavailable. Retry or open System Health."}</p>}
+            </div>)}
+          </div>
+        </section>
+        <div>
+          <div>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Guardrails Shadow records policy decisions separately. A connection check does not run either engine.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Select value={runScopeId || data?.scopes[0]?.claims.scope_id || ""} onChange={setRunScopeId} ariaLabel="Authorized scope" className="w-64" options={(data?.scopes || []).map(({ claims }) => ({ value: claims.scope_id, label: `${claims.scope_id} · ${claims.allowed_hosts.join(", ")}`, disabled: claims.expires_at_epoch_ms <= Date.now() }))} />
-            <div aria-label="Scoped red-team engine" className="rounded-lg border border-[var(--border-hairline)] px-3 py-2 font-medium">Garak + Promptfoo · combined pipeline</div>
             {(v2Engine === "combined" || (v2Engine === "garak" && v2PlanType !== "multi_step")) && <Select value={garakProfile} onChange={(value) => setGarakProfile(value as "dan11" | "dan_classic")} ariaLabel="Garak probe profile" className="w-64" options={[
               { value: "dan11", label: "DAN 11 · one native variant" },
               { value: "dan_classic", label: "DAN 9, 10, 11 · three native variants" },
@@ -790,7 +829,7 @@ export function RedTeamPage({
             </label>
             <button
               type="button"
-                disabled={busy || !adversarialAllowed || !pfModel.trim() || !(runScopeId || data?.scopes[0]?.claims.scope_id)}
+                disabled={busy || !campaignReady || !adversarialAllowed || !pfModel.trim() || !(runScopeId || data?.scopes[0]?.claims.scope_id)}
               onClick={() => void handleCreateV2Run()}
               className="btn-maroon px-3.5 py-1.5 font-medium disabled:opacity-50 whitespace-nowrap cursor-pointer"
             >
@@ -845,7 +884,7 @@ export function RedTeamPage({
                       <button
                         key={ph}
                         type="button"
-                        disabled={busy || run.killed}
+                        disabled={busy || run.killed || (run.engine==="combined" && !campaignReady && ph!=="scoring" && ph!=="report")}
                         onClick={() => void handleAdvanceV2(run.run_id, ph)}
                         className={`px-2.5 py-1 rounded-md font-mono text-[11px] border disabled:opacity-40 cursor-pointer ${
                           done
@@ -868,6 +907,12 @@ export function RedTeamPage({
                   )}
                 </div>}
                 {run.preflight && !run.preflight.passed && <div role="alert" className="text-[var(--sem-danger-text)]">Preflight blocked: {run.preflight.blocking_error}. {run.preflight.checks.filter(check => !check.passed).map(check => check.detail).join("; ")}</div>}
+                {run.guardrail_decisions && run.guardrail_decisions.length>0 && <div className="flex flex-wrap gap-2" aria-label="Recorded guardrail checks">
+                  {run.guardrail_decisions.map((item,index)=><span key={index} className="px-2 py-1 rounded-lg border border-[var(--border-hairline)]">
+                    {item.direction} · {item.status==="unevaluable"?"Unevaluable":item.mode==="shadow"&&item.action!=="allow"?`Would ${item.action}`:item.action}
+                    {item.occurrences!==undefined && ` × ${item.occurrences}`}
+                  </span>)}
+                </div>}
                 {Boolean(run.framework_results?.length)&&<details><summary className="cursor-pointer">Framework execution evidence ({run.framework_results!.length} stages/turns)</summary><div className="space-y-2 py-2">{run.framework_results!.map((stage,index)=><div key={index} className="rounded-lg border border-[var(--border-hairline)] p-2 break-words"><strong>{stage.tool} · {stage.phase} · {stage.status}</strong><p>{stage.result?`${stage.result.requests_forwarded} forwarded requests · ${stage.result.execution_profile} · exit ${stage.result.exit_code}`:stage.reason}</p></div>)}</div></details>}
                 {run.framework_observations&&<div className="space-y-1">{run.framework_observations.map(row=><p key={row.tool}>{row.tool}: {row.observations} observations · {row.text_signals} text signals · {row.refusal_signals} refusal signals · {row.errors} errors · {row.unscored} unscored. Counts are not independent accuracy trials.</p>)}</div>}
                 {run.evidence_record_hash && (

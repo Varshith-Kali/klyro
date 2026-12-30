@@ -628,7 +628,7 @@ export function extractDependenciesFromRepoFiles(
 
   for (const art of artifacts) {
     const base = path.posix.basename(art.path).toLowerCase();
-    if (isPythonRequirementsAsset(base)) {
+    if (isPythonRequirementsAsset(art.path)) {
       for (const rawLine of art.content.replace(/\\\r?\n[ \t]*/g," ").split(/\r?\n/)) {
         const line = rawLine.split("#")[0].replace(/(?:^|\s)--hash=(?:sha256|sha384|sha512):[a-f\d]+(?=\s|$)/gi," ").trim();
         if(!line)continue;

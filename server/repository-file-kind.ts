@@ -58,10 +58,12 @@ export function inspectJinjaTemplate(text:string):{unsafeExpression?:string;unte
 
 export function isPythonRequirementsAsset(filePath:string):boolean{
   const base=path.posix.basename(filePath).toLowerCase();
-  return base.endsWith("requirements.txt")||/^requirements[-_.][a-z0-9_.-]+\.txt$/.test(base);
+  return /(?:^|\/)requirements\/[a-z0-9_.-]+\.(?:txt|in)$/i.test(filePath)||
+    /^requirements(?:[-_.][a-z0-9_.-]+)?\.in$/i.test(base)||
+    base.endsWith("requirements.txt")||/^requirements[-_.][a-z0-9_.-]+\.txt$/.test(base);
 }
 
 export function isDependencyManifest(filePath:string):boolean{
   const base=path.posix.basename(filePath).toLowerCase();
-  return isPythonRequirementsAsset(base)||["package.json","package-lock.json","pyproject.toml","poetry.lock","uv.lock","yarn.lock","pnpm-lock.yaml","environment.yml","environment.yaml","conda.yaml","conda.yml","pipfile","pipfile.lock"].includes(base)||/^constraints(?:[-_.][a-z0-9_.-]+)?\.txt$/.test(base);
+  return isPythonRequirementsAsset(filePath)||["package.json","package-lock.json","pyproject.toml","poetry.lock","uv.lock","yarn.lock","pnpm-lock.yaml","environment.yml","environment.yaml","conda.yaml","conda.yml","pipfile","pipfile.lock"].includes(base)||/^constraints(?:[-_.][a-z0-9_.-]+)?\.txt$/.test(base);
 }

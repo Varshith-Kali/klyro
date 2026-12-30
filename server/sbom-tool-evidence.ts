@@ -1,3 +1,4 @@
+import {toolRoot} from "./tool-installation.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -54,7 +55,7 @@ async function runAdapter(tool:SbomToolEvidence["tool"],scope:string,input:unkno
 }
 
 export function beginRepositorySbomToolEvidence(rootDir:string,artifacts:Artifact[],declared:DeclaredDependency[],snapshot:Snapshot|null){
-  const root=path.resolve(rootDir),packageDirectory=path.join(root,".venvs/npm-tools/node_modules/@cdxgen/cdxgen");
+  const root=path.resolve(rootDir),venv=toolRoot(root),packageDirectory=path.join(venv,"npm-tools/node_modules/@cdxgen/cdxgen");
   const cdxScope="OFFLINE_CDXGEN_MANIFEST_COMPARISON";
   const manifests=artifacts.flatMap(artifact=>{
     const base=path.posix.basename(artifact.path).toLowerCase();
@@ -63,18 +64,21 @@ export function beginRepositorySbomToolEvidence(rootDir:string,artifacts:Artifac
   });
   const metadata=declared.filter(dep=>dep.ecosystem==="PyPI"&&dep.version_kind==="declared_metadata"&&/^[a-z\d-]+$/i.test(dep.name)&&/^[\d][\w.+-]*$/.test(dep.version));
   if(metadata.length)manifests.push({source:"publisher model configuration (normalized declaration)",kind:"requirements",content:metadata.map(dep=>`${dep.name}==${dep.version}`).join("\n")});
+  // Keep one offline process and the same serialized byte, output and time
+  // ceilings. Small manifests need not compete for eight slots.
+  const maxManifests=64;
   const bounded:typeof manifests=[];
   const omitted:Array<{source:string;reason:string}>=[];
   let inputBytes=2; // JSON array delimiters
   for(const manifest of manifests){
     const entryBytes=Buffer.byteLength(JSON.stringify(manifest))+(bounded.length?1:0);
-    if(bounded.length>=8||inputBytes+entryBytes>MAX_INPUT){
-      omitted.push({source:manifest.source,reason:bounded.length>=8?"manifest count limit":"serialized input byte limit"});
+    if(bounded.length>=maxManifests||inputBytes+entryBytes>MAX_INPUT){
+      omitted.push({source:manifest.source,reason:bounded.length>=maxManifests?"manifest count limit":"serialized input byte limit"});
       continue;
     }
     bounded.push(manifest);inputBytes+=entryBytes;
   }
-  const cdxgen:Promise<SbomToolEvidence>=bounded.length?runAdapter("cdxgen",cdxScope,bounded,async(directory,inputPath,outputPath)=>runBoundedProcess(process.execPath,["--permission",`--allow-fs-read=${path.join(root,".venvs/npm-tools")}`,`--allow-fs-read=${path.join(root,"tools/cdxgen_snapshot.mjs")}`,`--allow-fs-read=${path.join(root,"package.json")}`,`--allow-fs-read=${directory}`,`--allow-fs-write=${directory}`,path.join(root,"tools/cdxgen_snapshot.mjs"),packageDirectory,inputPath,outputPath],{env:environment(directory),cwd:directory,timeoutMs:35000,maxBytes:256*1024}),raw=>{
+  const cdxgen:Promise<SbomToolEvidence>=bounded.length?runAdapter("cdxgen",cdxScope,bounded,async(directory,inputPath,outputPath)=>runBoundedProcess(process.execPath,["--permission",`--allow-fs-read=${path.join(venv,"npm-tools")}`,`--allow-fs-read=${path.join(root,"tools/cdxgen_snapshot.mjs")}`,`--allow-fs-read=${path.join(root,"package.json")}`,`--allow-fs-read=${directory}`,`--allow-fs-write=${directory}`,path.join(root,"tools/cdxgen_snapshot.mjs"),packageDirectory,inputPath,outputPath],{env:environment(directory),cwd:directory,timeoutMs:35000,maxBytes:256*1024}),raw=>{
     if(raw.version!=="13.12.0"||!Array.isArray(raw.results)||raw.results.length!==bounded.length)throw Error("Unexpected cdxgen result manifest");
     const adapterResults=raw.results;
     const results=bounded.map((input,index)=>{
@@ -91,14 +95,14 @@ export function beginRepositorySbomToolEvidence(rootDir:string,artifacts:Artifac
   }):Promise.resolve({tool:"cdxgen",scope:cdxScope,status:omitted.length?"partial":"not_applicable",duration_ms:0,diagnostic:omitted.length?"All supported manifests exceed the adapter input budget":"No supported dependency manifest or versioned build metadata was retrieved",...(omitted.length?{details:{omitted_manifest_count:omitted.length,omitted_manifests:omitted}}:{})});
   const owaspScope="PINNED_RETRIEVED_METADATA_UPSTREAM_EXTRACTION";
   const owasp:Promise<SbomToolEvidence>=snapshot?runAdapter("owasp-aibom",owaspScope,{...snapshot,artifacts:Object.fromEntries(artifacts.filter(artifact=>["config.json","tokenizer_config.json","README.md"].includes(artifact.path)).map(artifact=>[artifact.path,artifact.content]))},async(directory,inputPath,outputPath)=>{
-    const checkout=["aibom-generator","owasp-aibom-generator"].map(name=>path.join(root,".venvs/src",name)).find(candidate=>fs.existsSync(path.join(candidate,"src/models/service.py")));
+    const checkout=["aibom-generator","owasp-aibom-generator"].map(name=>path.join(venv,"src",name)).find(candidate=>fs.existsSync(path.join(candidate,"src/models/service.py")));
     if(!checkout)throw Error("Pinned OWASP AIBOM source checkout unavailable");
     const pinned=fs.readFileSync(path.join(root,"tools/locks/owasp-aibom.commit"),"utf8").trim();
     const check=await runBoundedProcess("git",["-C",checkout,"rev-parse","HEAD"],{env:environment(directory),cwd:directory,timeoutMs:5000,maxBytes:4096});
     if(check.code!==0||check.stdout.trim()!==pinned)throw Error("OWASP AIBOM checkout does not match pinned commit");
     const drift=await runBoundedProcess("git",["-C",checkout,"status","--porcelain","--untracked-files=all","--","src"],{env:environment(directory),cwd:directory,timeoutMs:5000,maxBytes:4096});
     if(drift.code!==0||drift.stdout.trim())throw Error("OWASP AIBOM source has local changes");
-    const python=path.join(root,".venvs/venv-aibom",process.platform==="win32"?"Scripts/python.exe":"bin/python");
+    const python=path.join(venv,"venv-aibom",process.platform==="win32"?"Scripts/python.exe":"bin/python");
     return runBoundedProcess(python,[path.join(root,"tools/owasp_snapshot_aibom.py"),checkout,inputPath,outputPath],{env:environment(directory),cwd:directory,timeoutMs:35000,maxBytes:256*1024});
   },raw=>{
     const bom=raw.bom as {bomFormat?:string;specVersion?:string;components?:Array<{type:string;name:string;version:string;purl?:string}>};
