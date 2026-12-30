@@ -1,8 +1,13 @@
 export interface StaticScopeFile {path:string;coverage_class?:string;payload_analysis?:unknown;analysis_outcomes?:string[]}
 /** Completed format scope is distinct from detector recall or learned model behavior. */
-export function summarizeStaticScope(input:{listing_complete:boolean;inventory:Array<{path:string;disposition:string}>;scanned:StaticScopeFile[];skipped:Array<{path:string;reason:string}>;tool_gaps:Array<{path:string;tool:string}>;metadata_warnings:string[]}){
+export function summarizeStaticScope(input:{listing_complete:boolean;inventory:Array<{path:string;disposition:string;priority?:string;reason?:string}>;scanned:StaticScopeFile[];skipped:Array<{path:string;reason:string}>;tool_gaps:Array<{path:string;tool:string}>;metadata_warnings:string[]}){
  const selected=input.inventory.filter(file=>file.disposition==="selected"),scanned=new Map(input.scanned.map(file=>[file.path,file]));
  const gaps:Array<{path:string;reason:string}>=[];
+ for (const file of input.inventory) {
+  if (file.disposition === "skipped" && file.priority === "critical_weight") {
+   gaps.push({path:file.path, reason:file.reason || "Weight file was excluded from inspection"});
+  }
+ }
  for(const file of selected){const result=scanned.get(file.path);
   if(!result){gaps.push({path:file.path,reason:input.skipped.find(skip=>skip.path===file.path)?.reason||"Selected artifact was not inspected"});continue;}
   const payload=result.payload_analysis as {inspection_profile?:string;layout_status?:string}|undefined;

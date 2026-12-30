@@ -17,8 +17,26 @@ import { resolveHfRepository, selectSecurityRelevantFiles } from "../../server/h
 import {classifyInputTaxonomy,inspectByTaxonomy} from "../../server/taxonomy.ts";
 import {fingerprintBuffer} from "../../server/scanner.ts";
 import {collectRepositorySbomToolEvidence} from "../../server/sbom-tool-evidence.ts";
+import { summarizeStaticScope } from "../../server/static-security-scope.ts";
 
 describe("Unified Open-Source Hub Assessment Pipeline (Model Scan + AISBOM + AI Red Teaming)", () => {
+  it("reports uninspected TensorFlow checkpoint weights as format coverage gaps", () => {
+    const files = ["bert_model.ckpt.index", "bert_model.ckpt.data-00000-of-00001", "config.json", "logo.png"];
+    const plan = selectSecurityRelevantFiles(files.map(path => ({ path, size: 100 })));
+    expect(plan.selected.map(file => file.path)).toEqual(["config.json"]);
+    const inventory = [
+      ...plan.selected.map(file => ({ ...file, disposition: "selected" })),
+      ...plan.skipped.map(file => ({ ...file, disposition: "skipped" })),
+    ];
+    const scope = summarizeStaticScope({
+      inventory, listing_complete: true,
+      scanned: [{ path: "config.json", coverage_class: "FULL", analysis_outcomes: ["clean"] }],
+      skipped: plan.skipped, tool_gaps: [], metadata_warnings: [],
+    });
+    expect(scope.status).toBe("INCOMPLETE");
+    expect(scope.format_scope_gaps.map(gap => gap.path)).toEqual(files.slice(0, 2));
+    expect(scope.inspected_files).toBe(1);
+  });
   it('routes recognized license text through applicable static checks and distinguishes image decoding from execution',()=>{
     const license=fs.readFileSync(path.join(process.cwd(),'LICENSE'));
     const result=inspectByTaxonomy('LICENSE',license,fingerprintBuffer('LICENSE',license));

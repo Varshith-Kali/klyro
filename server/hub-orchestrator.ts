@@ -1336,14 +1336,15 @@ export async function runUnifiedHubAssessment(
       detail: `Resolved ${resolved.parsed.repo_id}@${resolved.resolved_sha.slice(0, 12)} · ${scannedFiles.length} file(s) pulled, ${skippedFiles.length} skipped.`,
     });
     const completedPayload=(file:HubScannedFileSummary)=>{const payload=file.payload_analysis as {status?:string;bytes_read?:number}|undefined;return !!payload&&['COMPLETE_STATIC_PAYLOAD_CHECKS','HASHED_OPAQUE_PAYLOAD','DIGEST_ONLY'].includes(payload.status||'')&&payload.bytes_read===file.size_bytes;};
+    const excludedWeightPaths = new Set(resolved.selection_plan.skipped.filter(isHfWeightFile).map(file => file.path));
+    const skippedWeightFiles = skippedFiles.filter(file => selectedWeightPaths.has(file.path) || excludedWeightPaths.has(file.path));
     stages.push({
       stage: "model_scan",
       label: "Multi-Format Static Scan & Policy Gate",
-      status: allScanRecords.length === 0 ? "failed" : externalLinks.some(link=>!["COMPLETE","LAYOUT_VALIDATED"].includes(link.status))||toolExecutionGaps.length||scannedFiles.some(file=>strategy.payloadPaths.has(file.path)&&file.coverage_class!=="FULL"&&!completedPayload(file))||skippedFiles.some(file=>selectedWeightPaths.has(file.path)||selectedNonWeightPaths.has(file.path))||shardIndexAudits.some(audit=>!audit.valid)?"partial":"completed",
+      status: allScanRecords.length === 0 ? "failed" : externalLinks.some(link=>!["COMPLETE","LAYOUT_VALIDATED"].includes(link.status))||toolExecutionGaps.length||scannedFiles.some(file=>strategy.payloadPaths.has(file.path)&&file.coverage_class!=="FULL"&&!completedPayload(file))||skippedWeightFiles.length||skippedFiles.some(file=>selectedNonWeightPaths.has(file.path))||shardIndexAudits.some(audit=>!audit.valid)?"partial":"completed",
       duration_ms: scanOnlyMs,
       detail: `Scanned ${scannedFiles.length} artifact(s) across weights, custom Python, configs, and chat templates.`,
     });
-    const skippedWeightFiles = skippedFiles.filter((file) => selectedWeightPaths.has(file.path));
     const skippedNonWeightFiles = skippedFiles.filter((file) => selectedNonWeightPaths.has(file.path));
     const scannedWeightFiles = scannedFiles.filter((file) => selectedWeightPaths.has(file.path));
     const scannedNonWeightFiles = scannedFiles.filter((file) => selectedNonWeightPaths.has(file.path));
@@ -1359,7 +1360,7 @@ export async function runUnifiedHubAssessment(
         ...resolved.selection_plan.rejected.map((file) => ({ path: file.path, disposition: "rejected" as const, priority: "rejected_malicious", size_bytes: file.size, reason: file.reason })),
       ].sort((a, b) => a.path.localeCompare(b.path)),
       bytes_range_read: repoByteBudget.used+weightBytesRead+payloadByteBudget.used,
-      expected_weight_files: weightFiles.length,
+      expected_weight_files: weightFiles.length + excludedWeightPaths.size,
       scanned_weight_files: scannedWeightFiles,
       skipped_weight_files: skippedWeightFiles,
       expected_non_weight_files: nonWeightFiles.length,
@@ -1369,7 +1370,7 @@ export async function runUnifiedHubAssessment(
       truncated: weightFiles.length > weightScanCap || nonWeightFiles.length > nonWeightScanCap || resolved.selection_plan.truncated_listing,
       weight_coverage_complete: skippedWeightFiles.length === 0 && weightFiles.length <= weightScanCap,
       weight_content_coverage_complete:skippedWeightFiles.length===0&&weightFiles.length<=weightScanCap&&scannedWeightFiles.every(file=>file.coverage_class==="FULL"||((file.payload_analysis as {status?:string;bytes_read?:number})?.status==="COMPLETE_STATIC_PAYLOAD_CHECKS"&&(file.payload_analysis as {bytes_read?:number}).bytes_read===file.size_bytes)),
-      payload_analysis_summary:{requested:strategy.payloadPaths.size>0||req.inspect_payload===true||req.verify_payload===true,automatic:strategy.auto,strategy:strategy.mode,reason:strategy.reason,planned_files:strategy.payloadPaths.size,payload_budget_bytes:strategy.budget,complete_files:scannedWeightFiles.filter(completedPayload).length,eligible_files:weightFiles.filter(file=>(/\.(safetensors|onnx|gguf)$/i.test(file.path)||externalTensorsByPath.has(file.path))).length,total_weight_files:weightFiles.length,bytes_streamed:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {bytes_read?:number})?.bytes_read||0),0),numerically_checked_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {numerically_checked_bytes?:number})?.numerically_checked_bytes||0),0),opaque_dtype_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {opaque_dtype_bytes?:number})?.opaque_dtype_bytes||0),0),behavioral_testing:"NOT_PERFORMED"},
+      payload_analysis_summary:{requested:strategy.payloadPaths.size>0||req.inspect_payload===true||req.verify_payload===true,automatic:strategy.auto,strategy:strategy.mode,reason:strategy.reason,planned_files:strategy.payloadPaths.size,payload_budget_bytes:strategy.budget,complete_files:scannedWeightFiles.filter(completedPayload).length,eligible_files:weightFiles.filter(file=>(/\.(safetensors|onnx|gguf)$/i.test(file.path)||externalTensorsByPath.has(file.path))).length,total_weight_files:weightFiles.length+excludedWeightPaths.size,bytes_streamed:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {bytes_read?:number})?.bytes_read||0),0),numerically_checked_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {numerically_checked_bytes?:number})?.numerically_checked_bytes||0),0),opaque_dtype_bytes:scannedWeightFiles.reduce((sum,file)=>sum+Number((file.payload_analysis as {opaque_dtype_bytes?:number})?.opaque_dtype_bytes||0),0),behavioral_testing:"NOT_PERFORMED"},
       config_and_code_coverage_complete: skippedNonWeightFiles.length === 0 && nonWeightFiles.length <= nonWeightScanCap,
       selected_non_weight_files_not_scanned: skippedNonWeightFiles.map((file) => file.path),
       rejected_file_count: resolved.selection_plan.rejected.length,

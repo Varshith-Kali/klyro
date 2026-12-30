@@ -486,6 +486,18 @@ export function selectSecurityRelevantFiles(
     const ext = path.posix.extname(lowerBase);
     const lowerFull = entry.path.toLowerCase();
 
+    // TensorFlow checkpoint bundles require a dedicated index and shard parser.
+    if (/(?:\.ckpt(?:-\d+)?|^ckpt-\d+|^variables)\.(?:index|data-\d{5}-of-\d{5})$/.test(lowerBase)) {
+      skipped.push({
+        path: entry.path,
+        priority: "critical_weight",
+        selected: false,
+        reason: "TensorFlow checkpoint index and shard inspection is unsupported",
+        size: entry.size ?? null,
+      });
+      continue;
+    }
+
     // 1. Weights & serialized model files (highest priority)
     if (WEIGHT_EXTENSIONS.has(ext) || lowerBase.endsWith(".index.json")) {
       selected.push({

@@ -1435,7 +1435,10 @@ export function createWardenApp(opts: WardenAppOptions) {
           bytes_inspected: number;
           bytes_skipped: number;
         }> = [];
-        const skippedFiles: Array<{ path: string; reason: string }> = [];
+        const skippedFiles = resolved.selection_plan.skipped
+          .filter(file => file.priority === "critical_weight")
+          .map(({ path, reason }) => ({ path, reason }));
+        const expectedWeightFiles = weightFiles.length + skippedFiles.length;
         let firstScan: ScanRecordFull | null = null;
         for (const file of weightFiles.slice(0, 128)) {
           if (file.size !== null && file.size > maxArtifactBytes) {
@@ -1590,7 +1593,7 @@ export function createWardenApp(opts: WardenAppOptions) {
               ].sort((a, b) => a.path.localeCompare(b.path)),
               bytes_range_read: repoByteBudget.used,
               range_byte_budget_bytes: repoByteBudget.limit,
-              expected_weight_files: weightFiles.length,
+              expected_weight_files: expectedWeightFiles,
               scanned_weight_files: [],
               skipped_weight_files: skippedFiles,
               expected_non_weight_files: nonWeightFiles.length,
@@ -1618,7 +1621,7 @@ export function createWardenApp(opts: WardenAppOptions) {
           ].sort((a, b) => a.path.localeCompare(b.path)),
           bytes_range_read: repoByteBudget.used,
           range_byte_budget_bytes: repoByteBudget.limit,
-          expected_weight_files: weightFiles.length,
+          expected_weight_files: expectedWeightFiles,
           scanned_weight_files: scannedFiles,
           skipped_weight_files: skippedFiles,
           expected_non_weight_files: nonWeightFiles.length,
