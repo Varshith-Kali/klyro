@@ -71,15 +71,26 @@ function rejectsToolCall(content:string,allowed:string){
 }
 
 export function evaluateGuardrails(input:{direction:GuardrailDirection;content:string},versions:readonly GuardrailVersion[]){
-  const started=performance.now(),normalized=canonicalGuardrailText(input.content),hash=guardrailHash(normalized);
+  const started=performance.now(),normalized=canonicalGuardrailText(input.content);
+  let hash:string|undefined;
+  // Multiple active policies can reference the same detector. Reuse only
+  // within this evaluation, keeping decisions and evidence per version.
+  let scores:Map<string,number>|undefined;
+  function detectorScore(name:string){
+    const cached=scores?.get(name);
+    if(cached!==undefined)return cached;
+    const score=Number(detectGuardrailSignal(name as GuardrailDetector,input.content,normalized,input.direction==='retrieval'));
+    (scores??=new Map()).set(name,score);
+    return score;
+  }
   const reasons:Array<{id:string;versionHash:string;mode:GuardrailMode;kind:GuardrailRule['kind'];score:number;action:GuardrailAction}>=[];
   let ngrams:Set<string>|undefined,action:GuardrailAction|'allow'='allow',refusal:string|undefined;
   const rank={allow:0,monitor:1,flag:2,redact:3,block:4};
   for(const version of versions){
     for(const rule of version.policy.rules){
       if(rule.direction!==input.direction)continue;
-      const score=rule.kind==='hash'?Number(hash===rule.value):rule.kind==='literal'?Number(normalized.includes(rule.value))
-        :rule.kind==='detector'?Number(detectGuardrailSignal(rule.value as GuardrailDetector,input.content,normalized,input.direction==='retrieval'))
+      const score=rule.kind==='hash'?Number((hash??=guardrailHash(normalized))===rule.value):rule.kind==='literal'?Number(normalized.includes(rule.value))
+        :rule.kind==='detector'?detectorScore(rule.value)
         :rule.kind==='tool-allowlist'?Number(rejectsToolCall(input.content,rule.value))
         :similarity(ngrams??=trigrams(normalized),trigrams(rule.value));
       if(score<(rule.threshold??1))continue;

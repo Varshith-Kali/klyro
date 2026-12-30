@@ -1098,7 +1098,14 @@ export async function scanRemoteLegacyPickleStream(
 /**
  * Unified production dispatcher selecting the right Tiered Range Strategy per file format.
  */
-export async function scanRemoteArtifactTiered(params: {
+export async function scanRemoteArtifactTiered(params: Parameters<typeof inspectArtifact>[0]): Promise<TieredFileScanResult> {
+  // Count dispatched requests instead of inferring them from the planned file size.
+  const requestCounter = { count: 0 };
+  const result = await inspectArtifact({ ...params, options: { ...params.options, requestCounter } });
+  return { ...result, range_requests: requestCounter.count };
+}
+
+async function inspectArtifact(params: {
   url: string;
   fileName: string;
   totalBytes: number;

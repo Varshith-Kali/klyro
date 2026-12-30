@@ -23,7 +23,7 @@ import path from "node:path";
 import { getEvidenceOutputDirectory, getRunLocation } from "./evidence-location.mjs";
 import { performance } from "node:perf_hooks";
 import { Pool } from "pg";
-import { generateProjectMlBom } from "../server/aibom-analyzer.ts";
+import { generateProjectMlBom, validateCycloneDx16Schema } from "../server/aibom-analyzer.ts";
 import { initDatabase } from "../server/db.ts";
 import { reserveScratchBytes } from "../server/disk-guard.ts";
 import { analyzePickleBytesStatic } from "../server/pickle-engine.ts";
@@ -60,6 +60,21 @@ function makeSafeTensorsFixture(payloadBytes = 256 * 1024) {
   return Buffer.concat([pref, hdr, Buffer.alloc(payloadBytes, 0x11)]);
 }
 
+// The header must describe the whole virtual file, including after a retry.
+function virtualHeader(totalBytes) {
+  const payloadBytes = totalBytes - 128;
+  const header = JSON.stringify({ w: { dtype: "F16", shape: [payloadBytes / 2], data_offsets: [0, payloadBytes] } });
+  if (header.length > 120 || payloadBytes <= 0 || payloadBytes % 2) throw Error("Invalid virtual tensor size");
+  const prefix = Buffer.alloc(8);
+  prefix.writeBigUInt64LE(120n);
+  return Buffer.concat([prefix, Buffer.from(header.padEnd(120))]);
+}
+
+function validHeaderScan(result, size) {
+  return result.coverage_class === "HEADER_ONLY" && result.severity_ladder === "CLEAN" &&
+    result.bytes_inspected === 128 && result.bytes_skipped === size - 128 && result.findings.length === 0;
+}
+
 async function runRampForBackend(backendName, benchmarkType, makeQueue, totalJobs, workerCounts, handlerFactory) {
   const results = [];
   for (const workers of workerCounts) {
@@ -70,6 +85,7 @@ async function runRampForBackend(backendName, benchmarkType, makeQueue, totalJob
       const runSamples = [];
       const processedSet = new Set();
       let duplicates = 0;
+      let invalidResults = 0;
 
       for (let i = 0; i < totalJobs; i++) {
         const lane = i % 10 === 0 ? "urgent" : i % 3 === 0 ? "bulk" : "normal";
@@ -98,6 +114,7 @@ async function runRampForBackend(backendName, benchmarkType, makeQueue, totalJob
         if (processedSet.has(job.job_id)) duplicates++;
         processedSet.add(job.job_id);
         const res = await executeWork(job);
+        if (res.valid === false) invalidResults++;
         runSamples.push(performance.now() - started);
         return res;
       });
@@ -121,6 +138,7 @@ async function runRampForBackend(backendName, benchmarkType, makeQueue, totalJob
         total_jobs: totalJobs,
         completed: m.jobs_completed,
         failed: m.jobs_failed,
+        invalid_results: invalidResults,
         duplicate_executions: duplicates,
         wall_ms: Math.round(wallMs * 100) / 100,
         throughput_jobs_per_sec: Math.round((m.jobs_completed / Math.max(0.001, wallMs / 1000)) * 100) / 100,
@@ -194,13 +212,10 @@ async function runFailureDrills(tmpDir, postgresProbe) {
   }
   }
 
-  const hdr = Buffer.from(JSON.stringify({ w: { dtype: "F16", shape: [4], data_offsets: [0, 8] } }), "utf8");
-  const pref = Buffer.alloc(8);
-  pref.writeBigUInt64LE(BigInt(hdr.length));
   const reg = await startMultiFormatVirtualRegistry({
     "burst.safetensors": {
       totalBytes: 1024 * 1024,
-      regions: [{ offset: 0, data: Buffer.concat([pref, hdr]) }],
+      regions: [{ offset: 0, data: virtualHeader(1024 * 1024) }],
       mode: "burst-429",
       fail429Count: 2,
     },
@@ -213,7 +228,9 @@ async function runFailureDrills(tmpDir, postgresProbe) {
       options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true, max429Retries: 3 },
     });
     drills.registry_429_burst_recovery = {
-      passed: r.coverage_class === "HEADER_ONLY" && r.severity_ladder === "CLEAN",
+      passed: validHeaderScan(r, 1024 * 1024) && reg.request_count() === 4 && r.range_requests === reg.request_count(),
+      findings: r.findings.map(f => f.code),
+      inspected: r.bytes_inspected,
       requests_made: reg.request_count(),
     };
   } finally {
@@ -249,16 +266,10 @@ async function main() {
   fs.mkdirSync(sbomDir, { recursive: true });
   fs.copyFileSync(path.join(ROOT, "package.json"), path.join(sbomDir, "package.json"));
 
-  const virtualHdr = Buffer.from(
-    JSON.stringify({ w: { dtype: "F16", shape: [4], data_offsets: [0, 8] } }),
-    "utf8",
-  );
-  const virtualPref = Buffer.alloc(8);
-  virtualPref.writeBigUInt64LE(BigInt(virtualHdr.length));
   const mixedReg = await startMultiFormatVirtualRegistry({
     "virtual-140gb.safetensors": {
       totalBytes: 140_000_000_000,
-      regions: [{ offset: 0, data: Buffer.concat([virtualPref, virtualHdr]) }],
+      regions: [{ offset: 0, data: virtualHeader(140_000_000_000) }],
     },
   });
 
@@ -322,7 +333,7 @@ async function main() {
       if (mod === 0) {
         const fp = fingerprintBuffer(`model-${job.payload.idx}.safetensors`, st256k);
         const findings = staticInspectBytes(fp, st256k);
-        return { kind: "native_256k_safetensors", sha256: fp.sha256, findings: findings.length };
+        return { kind: "native_256k_safetensors", sha256: fp.sha256, findings: findings.length, valid: findings.length === 0 };
       }
       if (mod === 1) {
         const ranged = await scanRemoteArtifactTiered({
@@ -331,10 +342,10 @@ async function main() {
           totalBytes: 140_000_000_000,
           options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true },
         });
-        return { kind: "virtual_140gb_range_scan", coverage: ranged.coverage_class, inspected: ranged.bytes_inspected };
+        return { kind: "virtual_140gb_range_scan", coverage: ranged.coverage_class, inspected: ranged.bytes_inspected, valid: validHeaderScan(ranged, 140_000_000_000) };
       }
       const bom = generateProjectMlBom(sbomDir);
-      return { kind: "cyclonedx_ml_bom", components: bom.components.length };
+      return { kind: "cyclonedx_ml_bom", components: bom.components.length, valid: bom.components.length > 0 && validateCycloneDx16Schema(bom).valid };
     };
 
     const mixedWorkloadRamp = await runRampForBackend(
@@ -364,6 +375,7 @@ async function main() {
 
     const failureDrills = await runFailureDrills(tmpDir, postgresProbe);
     const allPassed =
+      [...sqliteRamp, ...pgRamp, ...mixedWorkloadRamp].every(r => r.failed === 0 && r.invalid_results === 0) &&
       sqliteRamp.every((r) => r.completed === jobsPerStep && r.duplicate_executions === 0) &&
       (!postgresProbe.available || pgRamp.every((r) => r.completed === jobsPerStep && r.duplicate_executions === 0)) &&
       mixedWorkloadRamp.every((r) => r.completed === mixedJobsPerStep && r.duplicate_executions === 0) &&
@@ -394,7 +406,7 @@ async function main() {
     const outPath = path.join(OUT_DIR, "load-test.json");
     fs.writeFileSync(outPath, JSON.stringify(report, null, 2), "utf8");
     console.log(JSON.stringify(report, null, 2));
-    if (!allPassed) process.exit(1);
+    if (!allPassed) process.exitCode = 1;
   } finally {
     await mixedReg.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

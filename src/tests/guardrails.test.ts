@@ -20,6 +20,16 @@ const policy=parseGuardrailPolicy({intent:'Protect the workspace marker',action:
 afterEach(()=>vi.unstubAllEnvs());
 
 describe('custom guardrails with benign local qualification controls',()=>{
+  it('keeps shared detector evidence separate by version and isolated between requests',()=>{
+    const shared=parseGuardrailPolicy({...policy,rules:[{kind:'detector',direction:'input',value:'long-input'}]});
+    const versions=['first','second'].map(id=>({id,hash:guardrailHash(id),mode:'shadow' as const,policy:shared}));
+    const evaluate=(content:string)=>evaluateGuardrails({direction:'input',content},versions);
+    expect(evaluate('short').reasons).toEqual([]);
+    const result=evaluate('a'.repeat(4097));
+    expect(result.action).toBe('allow');
+    expect(result.reasons.map(reason=>reason.id)).toEqual(['first','second']);
+    expect(evaluate('short').reasons).toEqual([]);
+  });
   it('accepts exact Workers AI model IDs while rejecting other at-prefixed identifiers',()=>{
     expect(guardrailModel('@cf/ibm-granite/granite-4.0-h-micro')).toBe('@cf/ibm-granite/granite-4.0-h-micro');
     expect(guardrailModel('openai/gpt-oss-20b')).toBe('openai/gpt-oss-20b');

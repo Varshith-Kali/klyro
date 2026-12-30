@@ -14,6 +14,8 @@ export class RangeReadError extends Error {
 }
 
 export interface RangeReadOptions {
+  /** Per-scan transport attempts, including redirects and retries. */
+  requestCounter?: { count: number };
   allowedHosts: string[];
   verifyFullPayload?: boolean;
   inspectFullPayload?:boolean;
@@ -136,14 +138,21 @@ export async function readHttpRange(
     }, (res) => {
       headersReceived = true;
       if (res.statusCode === 429) {
-        const retryAfterSec = Number(res.headers["retry-after"] || 0);
+        const retryAfter = res.headers["retry-after"]?.trim() || "";
+        const retryAfterMs = /^\d+$/.test(retryAfter)
+          ? Number(retryAfter) * 1000
+          : Date.parse(retryAfter) - Date.now();
         res.destroy();
+        if (retryAfterMs > 5000) {
+          finishError(new RangeReadError("RATE_LIMITED", "Registry cooldown exceeds the retry window. Retry later."));
+          return;
+        }
         const maxRetries = options.max429Retries ?? 0;
         if (attempt < maxRetries) {
           const base = options.retryBaseMs ?? 100;
           const jitter = Math.floor(Math.random() * Math.max(10, base));
-          const delayMs = retryAfterSec > 0
-            ? Math.min(5_000, retryAfterSec * 1000)
+          const delayMs = retryAfterMs > 0
+            ? retryAfterMs
             : Math.min(5_000, base * Math.pow(2, attempt) + jitter);
           settled = true;
           sleepWithSignal(delayMs, options.signal)
@@ -165,9 +174,9 @@ export async function readHttpRange(
           finishError(new RangeReadError("REDIRECT_BLOCKED", "Registry range redirect target is outside the safe host allowlist.")); return;
         }
         settled = true;
-        // Strip Authorization header when redirecting to a different host (CDN)
+        // Never forward registry credentials or custom headers to another origin.
         const nextOptions = redirected.origin !== url.origin && options.headers
-          ? { ...options, headers: Object.fromEntries(Object.entries(options.headers).filter(([k]) => k.toLowerCase() !== "authorization")) }
+          ? { ...options, headers: undefined }
           : options;
         readHttpRange(redirected.toString(), start, end, nextOptions, redirectCount + 1, attempt).then(resolve, reject);
         return;
@@ -205,7 +214,8 @@ export async function readHttpRange(
     const abort = () => req.destroy(new Error("Range request cancelled"));
     options.signal?.addEventListener("abort", abort, { once: true });
     req.on("close", () => options.signal?.removeEventListener("abort", abort));
-    if (options.signal?.aborted) abort();
+    if (options.signal?.aborted) { abort(); return; }
+    if (options.requestCounter) options.requestCounter.count++;
     req.end();
   });
 }

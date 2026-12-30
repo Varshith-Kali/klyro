@@ -28,6 +28,39 @@ function virtualLargeSafeHeader(totalBytes: number) {
 
 const loopback = { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true, maxBytes: 16 * 1024 * 1024 };
 
+it("respects long cooldowns and keeps custom credentials on the registry origin", async () => {
+  let received: http.IncomingHttpHeaders = {};
+  const cdn = http.createServer((req, res) => {
+    received = req.headers;
+    res.writeHead(206, { "Content-Range": "bytes 0-3/4" }).end("test");
+  });
+  const listen = async (server: http.Server) => {
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    return "http://127.0.0.1:" + (server.address() as {port:number}).port;
+  };
+  const destination = await listen(cdn);
+  const registry = http.createServer((req, res) => {
+    if (req.url === "/file") res.writeHead(302, { Location: destination }).end();
+    else res.writeHead(429, { "Retry-After": req.url === "/date" ? new Date(Date.now()+60000).toUTCString() : "60" }).end();
+  });
+  try {
+    const origin = await listen(registry);
+    const requestCounter = { count: 0 };
+    const options = { ...loopback, requestCounter, max429Retries: 2,
+      headers: { Cookie: "private", Authorization: "private", "X-Api-Key": "private" } };
+    for (const path of ["/date", "/seconds"]) {
+      await expect(readHttpRange(origin+path, 0, 3, options)).rejects.toMatchObject({code:"RATE_LIMITED"});
+    }
+    expect(requestCounter.count).toBe(2);
+    await readHttpRange(origin+"/file", 0, 3, options);
+    expect(requestCounter.count).toBe(4);
+    expect(received.range).toBe("bytes=0-3");
+    for (const key of ["authorization","cookie","x-api-key"]) expect(received[key]).toBeUndefined();
+  } finally {
+    await Promise.all([registry, cdn].map(server => new Promise<void>(resolve => server.close(() => resolve()))));
+  }
+});
+
 it("retries a payload header timeout once without counting or processing the same bytes twice",async()=>{
   const ranges:(string|undefined)[]=[];
   const server=http.createServer((request,response)=>{

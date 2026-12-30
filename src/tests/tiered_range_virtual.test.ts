@@ -327,6 +327,8 @@ describe("Workstream 2 — Production Tiered Range Scanner & Zero-Disk Virtual R
       options: { allowedHosts: ["127.0.0.1"], allowLoopbackForTests: true, max429Retries: 3 },
     });
     expect(ok429.coverage_class).toBe("HEADER_ONLY");
+    expect(ok429.range_requests).toBe(reg.request_count());
+    expect(ok429.range_requests).toBe(4);
     expect(ok429.severity_ladder).toBe("CLEAN");
 
     // Hostile servers must fail closed
