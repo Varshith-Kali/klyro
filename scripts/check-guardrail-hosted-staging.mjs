@@ -17,8 +17,10 @@ import {resolvePublicResponseAbstention,scoreRedTeamTextObservation} from '../se
 const args=process.argv.slice(2);
 const day=new Date().toISOString().slice(0,10);
 const confirmedToday=args.length===2&&args[0]==='--local-groq-cloudflare'&&args[1]===`--confirm-zero-usage=${day}`;
+const reuseLedger=args.length===2&&args[0]==='--local-groq-cloudflare'&&args[1]==='--reuse-current-ledger';
+const groqCloudflare=confirmedToday||reuseLedger;
 const readinessOnly=args.length===1&&args[0]==='--local-readiness';
-const local=confirmedToday||readinessOnly||(args.length===1&&args[0]==='--local-openrouter');
+const local=groqCloudflare||readinessOnly||(args.length===1&&args[0]==='--local-openrouter');
 const hostedOffline=args.length===1&&args[0]==='--hosted-offline'&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/main';
 const hosted=args.length===1&&args[0]==='--hosted-openrouter'&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/codex/guardrails-staging';
 assert(hostedOffline||hosted||(local&&process.env.GITHUB_ACTIONS!=='true'),
@@ -32,7 +34,7 @@ const noInference=readinessOnly||hostedOffline;
 const evidenceDir=local?path.resolve('evidence/runs',`guardrails-remote-${randomBytes(6).toString('hex')}`):process.cwd();
 if(local){
   const config=dotenv.parse(fs.readFileSync('.env'));
-  if(confirmedToday){
+  if(groqCloudflare){
     assert(config.GROQ_API_KEY?.trim()&&config.CLOUDFLARE_API_TOKEN?.trim()&&config.CLOUDFLARE_WORKERS_PLAN==='free',
       'This smoke test requires the configured Groq credential and Cloudflare Workers Free credentials.');
     delete process.env.OPENROUTER_API_KEY;
@@ -60,7 +62,7 @@ if(local){
 const staging=fs.mkdtempSync(path.join(local?os.tmpdir():process.env.RUNNER_TEMP,'klyro-guardrails-'));
 Object.assign(process.env,{
   HOST:'127.0.0.1',NODE_ENV:'production',KLYRO_LOCAL_ADMIN:'0',KLYRO_GUARDRAILS:'true',
-  ...(confirmedToday||readinessOnly?{}:{KLYRO_PROVIDER_QUOTA_DB:path.join(staging,'provider-quota.sqlite')}),
+  ...(groqCloudflare||readinessOnly?{}:{KLYRO_PROVIDER_QUOTA_DB:path.join(staging,'provider-quota.sqlite')}),
   ...(readinessOnly?{}:{OPENROUTER_REQUESTS_PER_MINUTE:'2',OPENROUTER_USAGE_DATE:'',OPENROUTER_REQUESTS_USED_TODAY:''}),
 });
 const models={
@@ -89,7 +91,7 @@ try{
     report.liveBlocker='STAGING_SECRET_MISSING';
     throw Error('The protected environment must supply OPENROUTER_API_KEY.');
   }
-  const usage=confirmedToday||hostedOffline?null:await readOpenRouterUsage().catch(()=>null);
+  const usage=groqCloudflare||hostedOffline?null:await readOpenRouterUsage().catch(()=>null);
   const available=usage&&!noInference?Math.min(usage.remaining,Math.max(0,40-usage.used),2):0;
   if(available>0){
     process.env.OPENROUTER_USAGE_DATE=usage.date;
@@ -129,7 +131,7 @@ try{
       checks:modelsForProvider.ids.map(model=>({model,status:'SKIPPED',reason:missingBaseline}))});
   }
   const eligible=discovered.providers.find(row=>row.provider==='openrouter');
-  const candidates=confirmedToday?
+  const candidates=groqCloudflare?
     [{provider:'groq',model:models.groq.ids[0],target:'https://api.groq.com/openai/v1/chat/completions'},
      {provider:'cloudflare',model:models.cloudflare.ids[0],target:cloudflareEndpoint()}]
     : (eligible?.ready?models.openrouter.ids.filter(id=>eligible.models.some(row=>row.id===id)).slice(0,available):[])
@@ -306,10 +308,10 @@ try{
     clockStage=`quota-${provider}`;
     await tab('Connect model');
     await page.getByRole('group',{name:models[provider].label+' test readiness'}).getByRole('button').click();
-    if(confirmedToday){
+    if(groqCloudflare){
       const providerRow=discovered.providers.find(row=>row.provider===provider);
       if(!providerRow.models.some(row=>row.id===model)){check.reason='Reviewed model absent from live catalog';continue;}
-      if(!providerRow.ready&&await button("Confirm today's usage").isVisible()){
+      if(confirmedToday&&!providerRow.ready&&await button("Confirm today's usage").isVisible()){
         await button("Confirm today's usage").click();
         const form=page.getByRole('form',{name:'Confirm daily provider usage',exact:true});
         await form.getByRole('heading').filter({hasText:`${day} UTC`}).waitFor();
@@ -335,7 +337,7 @@ try{
         {requests:budget.requests,neuronsRemaining:budget.remaining_neurons};
       const alreadyUsed=provider==='groq'?budget.requests_used>0||budget.tokens_used>0:
         budget.requests>0||budget.prior_account_neurons>0||budget.reserved_neurons>0;
-      if(alreadyUsed){check.reason='Existing ledger usage conflicts with the zero-usage smoke test';continue;}
+      if(confirmedToday&&alreadyUsed){check.reason='Existing ledger usage conflicts with the zero-usage smoke test';continue;}
       if(provider==='cloudflare'){
         const config=cloudflareBudgetConfig();
         const reservation=cloudflareReservation({model,messages:[{role:'user',content:'Reply with the word READY.'}],max_tokens:64,stream:false,temperature:0});
@@ -413,7 +415,7 @@ try{
     await page.getByText('All workspace guardrails disabled.',{exact:true}).waitFor();
     assert.equal((await api('/api/guardrails/snapshot',{target,model})).config.versions.length,0);
     check.disabledConfirmed=true;
-    if(!response.ok()&&!confirmedToday)break;
+    if(!response.ok()&&!groqCloudflare)break;
   }
   if(hostedOffline)assert(report.providers.length===Object.keys(models).length&&report.providers.every(row=>!row.configured&&row.browserBlockedUnavailableInference));
   assert.equal(pageErrors.length,0);
@@ -421,7 +423,7 @@ try{
   const shadowChecks=report.providers.flatMap(row=>row.checks).filter(check=>check.status==='PASS'&&check.shadow&&check.disabledConfirmed).length;
   report.browser={status:'PASS',pageErrors:0,shadowChecks};
   report.remoteShadow=shadowChecks>0?'VERIFIED_BENIGN_SHADOW':'NOT_ESTABLISHED';
-  if((confirmedToday&&shadowChecks!==2)||((hosted||local&&!readinessOnly)&&shadowChecks===0))process.exitCode=1;
+  if((groqCloudflare&&shadowChecks!==2)||((hosted||local&&!readinessOnly)&&shadowChecks===0))process.exitCode=1;
 }catch(error){
   report.browser={status:'FAILED',stage:clockStage,errorType:error?.name||'Error'};
   const httpStatus=/^((?:Staging API|Guardrail UI action) returned HTTP )(\d{3})$/.exec(error?.message??'');
