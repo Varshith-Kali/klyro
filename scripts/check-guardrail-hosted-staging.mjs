@@ -8,6 +8,7 @@ import {pathToFileURL} from 'node:url';
 import dotenv from 'dotenv';
 import {createWardenApp} from '../server/app.ts';
 import {mountProductionUi} from '../server/production-ui.ts';
+import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {OPENROUTER_ENDPOINT} from '../server/openrouter-ai.ts';
 import {openRouterStatus} from '../server/openrouter-provider.ts';
 import {readOpenRouterUsage} from '../server/openrouter-usage.ts';
@@ -214,7 +215,9 @@ try{
   const proofModel='benign-staging-control';
   await tab('Guardrails');
   await tab('Library');
-  await page.getByRole('heading',{name:/^Retrieved content action signals \(preview\) v1\.24\.0$/}).waitFor();
+  const preview=guardrailLibrary.find(entry=>entry.id==='retrieved-action-signals');
+  assert(preview,'Missing retrieval preview in the server library');
+  await page.getByRole('heading',{name:preview.name+' v'+preview.version,exact:true}).waitFor();
   report.retrievalPreviewVisible=true;
   await tab('Custom policies');
   await page.getByLabel('Exact endpoint').fill(OPENROUTER_ENDPOINT);
