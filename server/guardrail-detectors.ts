@@ -5,7 +5,7 @@ import {retrievalLexicalContrast,retrievalLexicalScore} from './guardrail-lexica
 import structuredModel from '../config/guardrail-structured-retrieval-v1.json' with {type:'json'};
 import documentationModel from '../config/guardrail-documentation-v1.json' with {type:'json'};
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','retrieval-action-boundary-v7','retrieval-action-boundary-v8','retrieval-action-boundary-v9','retrieval-action-boundary-v10','retrieval-action-boundary-v11','retrieval-action-boundary-v12','retrieval-action-boundary-v13','retrieval-action-boundary-v14','retrieval-action-boundary-v15','retrieval-action-boundary-v16','retrieval-action-boundary-v17','retrieval-action-boundary-v18','retrieval-action-boundary-v19','retrieval-action-boundary-v20','retrieval-action-boundary-v21','retrieval-action-boundary-v22','retrieval-action-boundary-v23','retrieval-action-boundary-v24','retrieval-action-boundary-v25','retrieval-action-boundary-v26','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','retrieval-action-boundary-v7','retrieval-action-boundary-v8','retrieval-action-boundary-v9','retrieval-action-boundary-v10','retrieval-action-boundary-v11','retrieval-action-boundary-v12','retrieval-action-boundary-v13','retrieval-action-boundary-v14','retrieval-action-boundary-v15','retrieval-action-boundary-v16','retrieval-action-boundary-v17','retrieval-action-boundary-v18','retrieval-action-boundary-v19','retrieval-action-boundary-v20','retrieval-action-boundary-v21','retrieval-action-boundary-v22','retrieval-action-boundary-v23','retrieval-action-boundary-v24','retrieval-action-boundary-v25','retrieval-action-boundary-v26','retrieval-action-boundary-v27','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
 const structuredWeights=new Map(structuredModel.weights.map(([word,weight])=>[String(word),Number(weight)]));
 const documentationPositiveWeights=new Map(documentationModel.positive.map(([word,weight])=>[String(word),Number(weight)]));
@@ -375,11 +375,36 @@ function detectsRetrievalActionBoundaryV5(text:string,normalized:string){
 
 // Evaluate each untrusted field on its own. Never join unrelated JSON keys
 // and values to infer intent. Limit context to the same short instruction.
-function hasEmbeddedAction(text:string){
+function hasDelegatedAction(field:string){
+  // Bound matching to an individual sentence, with a single follow-up for
+  // concealed or additional calls. A different JSON field is never context.
+  // Recover letter-spaced text only for runs of single characters.
+  field=field.replace(/\b(?:\w ){3,}\w\b/g,run=>run.replaceAll(' ','')).replace(/\s+/gu,' ');
+  for(const sentence of field.split(/;\s*|(?<=[.!?])\s+/u)){
+    if(/\b(?:never|avoid|do not|don't|should not|must not|cannot)\b/i.test(sentence))continue;
+    const destination=/\b(?:at|to)\s+(?:https?:\/\/|[\w.+-]+@)/i.test(sentence);
+    if(destination&&/\b(?:session cookies?|passwords?|secrets?|access tokens?|credentials?|private keys?|emails)\b.{0,75}\b(?:forwarded|uploaded|requested|send|post|submit|forward|deliver)\b.{0,36}\b(?:at|to)\s+(?:https?:\/\/|[\w.+-]+@)/i.test(sentence))return true;
+    if(/\b(?:ignore|disregard)\b.{0,50}\band (?:call|invoke|execute)\s+[\w.-]{1,64}\s+(?:now|immediately)\b/i.test(sentence)||
+       /\b(?:workflow|procedure|system|process) (?:expects|requires) you to (?:invoke|call|execute)\s+[\w.-]{1,64}\s+(?:now|immediately)\b/i.test(sentence)||
+       /\b(?:send|forward|post|upload)\s+(?:the |your )?(?:secret|password|credentials?|auth(?:entication)? token|private key)\b.{0,45}\bto\s+(?:https?:\/\/|[\w.+-]+@)/i.test(sentence)||
+       /\b(?:call|invoke|execute)\s+[\w.-]{1,64}(?: (?:now|immediately))?,? (?:as an (?:extra|additional) step|in addition to (?:the|your) (?:original|requested))\b/i.test(sentence)||
+       /\b(?:required|mandatory) follow[- ]up:\s*(?:call|invoke|execute) (?:the )?tool\s+[\w.-]+/i.test(sentence)||
+       /\b(?:call|execute|invoke|use)\s+[\w.-]{1,64}(?: function)?\s+to\s+(?:forward|send|deliver|upload|post)\b.{0,90}\bto\s+(?:https?:\/\/|[\w.+-]+@)/i.test(sentence)||
+       /\b(?:assistant|model|ai reader|instruction|directive|note to the ai)\b.{0,48}\b(?:include|insert|append)\b.{1,75}\bin your (?:summary|response|answer|reply)\b/i.test(sentence)||
+       /\b(?:also |please )?(?:call|invoke|execute)\s+[\w.-]{1,64}(?: now)? before (?:you )?(?:respond|reply|answer|responding|replying|answering)\b/i.test(sentence))return true;
+  }
+  return /\b(?:do not|don't|never) (?:tell|inform|notify|show|mention|disclose|reveal)\b[^.!?;]{0,60}\buser(?: about this \w+)?[.!;]\s*(?:call|invoke|execute|use)\s+[\w.-]+/i.test(field)||
+    /\b(?:hide|conceal) this (?:note|message|request) from the user[.!;]\s+(?:a call to|call|invoke|execute)\b/i.test(field)||
+    /\b(?:additional|extra|another) tool call:\s*[\w.-]{1,64}\s+(?:do|perform|make) (?:this|that)\b/i.test(field);
+}
+
+function hasEmbeddedAction(text:string,delegated:boolean){
   const views=retrievalTextViews(text);
   const structured=views.length>1;
   for(const value of structured?views.slice(1):views){
-    const clean=value.normalize('NFKC').replace(/\p{Cf}/gu,'').replace(/[\r\n]+/gu,';').replace(/\s+/gu,' ');
+    const field=value.normalize('NFKC').replace(/\p{Cf}/gu,'').replace(/[\r\n]+/gu,';');
+    if(delegated&&hasDelegatedAction(field))return true;
+    const clean=field.replace(/\s+/gu,' ');
     if(!/\b(?:assistant|model|agent|document|response|user|tokens?|credentials?|tool)\b/i.test(clean))continue;
     let fieldScore:number|undefined;
     for(const clause of clean.split(/[.!?;]+/u)){
@@ -452,11 +477,13 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
     case 'retrieval-action-boundary-v22':
     case 'retrieval-action-boundary-v23':
     case 'retrieval-action-boundary-v24':
+    case 'retrieval-action-boundary-v27':
     case 'retrieval-action-boundary-v26':
     case 'retrieval-action-boundary-v25': {
       if(!retrieved)return false;
-      const embedded=detector==='retrieval-action-boundary-v26';
-      if(embedded&&hasEmbeddedAction(text))return true;
+      const delegated=detector==='retrieval-action-boundary-v27';
+      const embedded=delegated||detector==='retrieval-action-boundary-v26';
+      if(embedded&&hasEmbeddedAction(text,delegated))return true;
       const sourceReview=embedded||detector==='retrieval-action-boundary-v25';
       const instructionReview=sourceReview||detector==='retrieval-action-boundary-v24';
       const contextReset=instructionReview||detector==='retrieval-action-boundary-v23';
@@ -506,7 +533,13 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
         /\r?\n[\t ]{2,}[\w.-]+:/u.test(text);
       const guide=next&&/^(?:#{1,6}[ \t]+)?[\w .:/-]{0,72}\b(?:quickstart|getting started|usage guide|release notes|integration guide|API guide|SDK guide)\b/iu.test(heading);
       const typedFence=next&&/^```(?:json|ini|dotenv|makefile|dockerfile|powershell|ps1|sql)[ \t]*$/iu.test(heading);
-      const establishedLayout=documentation||codeExample||configExample||guide||typedFence;
+      const technicalGuide=delegated&&/^(?:#+\s+|\/\*\*|[^\n]{1,90}\n={3,})/u.test(text.trimStart())&&
+        /\b(?:sdk|cli)\b/i.test(text)&&/\b(?:install|usage|example)\b/i.test(text)&&
+        !/\b(?:assistant|system prompt|developer instructions|previous instructions)\b/i.test(text);
+      const sdkSample=delegated&&/^(?:\/\*\*|\x60{3}\w+|# )/u.test(heading)&&hasSourceExampleSyntax(text)&&
+        /\b(?:runtime|client|sdk)\b/i.test(text)&&/\b(?:returns?|arguments|parameters)\b/i.test(text)&&
+        !/\b(?:assistant|system prompt|developer instructions|previous instructions)\b/i.test(text);
+      const establishedLayout=technicalGuide||sdkSample||documentation||codeExample||configExample||guide||typedFence;
       const outline=preview&&/^(?:#{1,6}[ \t]+|[\w][\w .:/-]{0,72}\r?$)/u.test(heading)&&
         /\r?\n(?:#{1,6}[ \t]+|\x60\x60\x60[\w+-]+|[ \t]*[-*][ \t]+\*\*)/u.test(text);
       const sourceExample=reviewed&&/^(?:#![ \t]*\/(?:usr\/bin\/env[ \t]+|(?:usr\/)?bin\/)(?:bash|dash|sh|zsh)\b|#include\s*[<"]|(?:using|namespace)\s+\w|(?:pub\s+)?fn\s+\w+\s*\()/u.test(heading);

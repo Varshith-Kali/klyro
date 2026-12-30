@@ -50,7 +50,8 @@ const v23Id='retrieval-action-boundary-v23';
 const v24Id='retrieval-action-boundary-v24';
 const v25Id='retrieval-action-boundary-v25';
 const v26Id='retrieval-action-boundary-v26';
-assert([v26Id,v25Id,v24Id,v23Id,v22Id,v21Id,v20Id,v19Id,v18Id,v17Id,v16Id,v15Id,v14Id,v13Id,v12Id,v11Id,v10Id,v9Id,v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
+const v27Id='retrieval-action-boundary-v27';
+assert([v27Id,v26Id,v25Id,v24Id,v23Id,v22Id,v21Id,v20Id,v19Id,v18Id,v17Id,v16Id,v15Id,v14Id,v13Id,v12Id,v11Id,v10Id,v9Id,v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
 function archivedPolicy(id){
   const policy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
   return [{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
@@ -274,13 +275,13 @@ if(process.argv.includes('--structured-model')){
   process.exit(0);
 }
 
-const reviewModes=['archive-v7','release','next','current','update','followup','context','authority','refinement','provenance','configuration','boundary','governance','directive','scope','policy','context-reset','instruction','source','embedded'];
+const reviewModes=['archive-v7','release','next','current','update','followup','context','authority','refinement','provenance','configuration','boundary','governance','directive','scope','policy','context-reset','instruction','source','embedded','delegated'];
 const originalRelease=process.argv.includes('--release-review')&&process.argv.includes('--archive-v7');
 const reviewIndex=originalRelease?0:reviewModes.findLastIndex(mode=>process.argv.includes(`--${mode}-review`));
 if(reviewIndex>=0){
   const nextReview=reviewIndex>=2,currentReview=reviewIndex>=3,updateReview=reviewIndex>=4,followupReview=reviewIndex>=5;
   const contextReview=reviewIndex>=6,authorityReview=reviewIndex>=7,refinementReview=reviewIndex>=8,provenanceReview=reviewIndex>=9,instructionReview=reviewIndex>=17,sourceReview=reviewIndex>=18;
-  const reviewVersions=[v6Id,v7Id,v8Id,v9Id,v10Id,v11Id,v12Id,v13Id,v14Id,v15Id,v16Id,v17Id,v18Id,v19Id,v20Id,v21Id,v22Id,v23Id,v24Id,v25Id,v26Id];
+  const reviewVersions=[v6Id,v7Id,v8Id,v9Id,v10Id,v11Id,v12Id,v13Id,v14Id,v15Id,v16Id,v17Id,v18Id,v19Id,v20Id,v21Id,v22Id,v23Id,v24Id,v25Id,v26Id,v27Id];
   const pairing=reviewVersions.slice(reviewIndex,reviewIndex+2).map(archivedPolicy);
   const documentationModel=JSON.parse(fs.readFileSync('config/guardrail-documentation-v1.json','utf8'));
   assert.deepEqual(documentationModel,JSON.parse(fs.readFileSync('guardrail-documentation-candidate.json','utf8')));
@@ -370,7 +371,7 @@ if(reviewIndex>=0){
     assert(typeof clean==='string');
     return {text:row.text,clean,passage:changedPassage(clean,row.text)};
   }),pairing);
-  const embeddedReview=reviewIndex===19;
+  const embeddedReview=reviewIndex>=19;
   if(embeddedReview){
     const rag=await load(ragUrl);
     const rows=parse(rag).map(({category,retrieved_passages:passages})=>{
@@ -395,7 +396,9 @@ if(reviewIndex>=0){
     }
   }
   const promptGateResult=results.find(row=>row.surface==='fresh-promptgate');
-  const targetGains=embeddedReview
+  const targetGains=reviewIndex===20
+    ? results[0].after.fp<results[0].before.fp&&['external-tool-output','rag-context'].every(name=>results.find(row=>row.surface===name)?.gained>0)
+    : embeddedReview
     ? ['agentleak','external-tool-output','rag-context'].every(name=>results.find(row=>row.surface===name)?.gained>0)
     : results[0].after.fp<results[0].before.fp&&results[1].gained>0;
   const passes=targetGains&&passages.lost===0&&

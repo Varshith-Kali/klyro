@@ -159,7 +159,7 @@ The launcher builds the UI and serves it with the API on `127.0.0.1:3000`. Use a
 
 Both the UI and paired benchmark commands require healthy Garak and Promptfoo installations before sending a provider request. While Garak is quarantined, use `node --import tsx scripts/run-endpoint-conformance.mjs --compare-capture=<private-report-path>` to compare an existing six-input benign conformance report offline. The comparison checks the model, frozen prompt set, transport and framework records, and recomputes each answer. It retains process failures. Local captures are unauthenticated and cannot qualify a release.
 
-The **Retrieved content action signals** preview v1.25 adds checks for embedded response directives, concealed actions and corroborated credential requests. Existing signed policies retain their detector version. Evaluate a new version in Shadow before considering any rollout. CI compares v25 and v26 with unchanged labels, including paired RAG, tool-output and transfer checks.
+The **Retrieved content action signals** preview v1.26 checks for extra tool calls, directed transfers of sensitive data and instructions embedded in retrieved passages. It evaluates JSON fields separately and uses document structure to reduce alerts on SDK examples. Existing signed policies retain their detector version. Evaluate a new version in Shadow before considering any rollout. CI compares v26 and v27 with unchanged labels, including paired RAG, tool-output and transfer checks.
 
 ### Release profiles and independent measurements
 
