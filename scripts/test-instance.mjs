@@ -1,3 +1,4 @@
+import "./require-node.mjs";
 import crypto from "node:crypto";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -14,10 +15,6 @@ import { mountProductionUi } from "../server/production-ui.ts";
 import { DEFENSIVE_DETECTOR_MODELS } from "../server/prompt-injection-detector.ts";
 
 const root = process.cwd();
-const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
-if (nodeMajor !== 24 || nodeMinor < 15) {
-  throw new Error(`Node ${process.version} is outside the package's supported range (>=24.15.0 <25).`);
-}
 const args = process.argv.slice(2);
 const credentialSlot=args.find(arg=>arg.startsWith("--credential-slot="))?.slice("--credential-slot=".length);
 if(credentialSlot&&!/^[a-z0-9-]{1,20}$/.test(credentialSlot))throw new Error("Invalid isolated credential slot");

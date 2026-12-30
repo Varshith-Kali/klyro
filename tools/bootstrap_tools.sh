@@ -5,6 +5,7 @@ set -euo pipefail
 # Installs exact versions from reviewed lockfiles and verifies upstream provenance.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+node "$ROOT_DIR/scripts/require-node.mjs"
 VENV_ROOT="${WARDEN_VENV_ROOT:-$ROOT_DIR/.venvs}"
 LOCK_DIR="$ROOT_DIR/tools/locks"
 SRC_DIR="$VENV_ROOT/src"

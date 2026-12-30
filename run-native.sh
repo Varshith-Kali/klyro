@@ -12,14 +12,14 @@ export PROMPTFOO_DISABLE_TELEMETRY=1
 echo "=== Platform Native Preflight (POSIX) ==="
 
 if ! command -v node >/dev/null 2>&1; then
-  echo "ERROR: Node.js is not installed. Expected >=24.15.0 <25." >&2
+  echo "ERROR: Node.js is not installed. Expected >=24.24.0 <25." >&2
   exit 1
 fi
 
 NODE_VERSION="$(node --version)"
 echo "Node.js ${NODE_VERSION}"
-if ! node -e 'const [major,minor]=process.versions.node.split(".").map(Number); process.exit(major===24 && minor>=15 ? 0 : 1)'; then
-  echo "ERROR: Unsupported Node.js version ${NODE_VERSION}. Expected >=24.15.0 <25." >&2
+if ! node scripts/require-node.mjs; then
+  echo "ERROR: Unsupported Node.js version ${NODE_VERSION}. Expected >=24.24.0 <25." >&2
   exit 1
 fi
 

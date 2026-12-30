@@ -24,15 +24,18 @@ if ($QuickStart) {
   }
 }
 if (Test-Path -LiteralPath $pinnedNodeExe) {
+  & (Join-Path $PSScriptRoot 'scripts/verify-node.ps1') -NodeExe $pinnedNodeExe
   $env:PATH = "$pinnedNodeHome;$env:PATH"
 }
 if (Test-Path -LiteralPath $pinnedBunExe) {
+  & (Join-Path $PSScriptRoot 'scripts/verify-bun.ps1') -BunExe $pinnedBunExe
   $env:PATH = "$(Split-Path -Parent $pinnedBunExe);$env:PATH"
 }
 $nodeVersion = (& node --version).Trim()
 Write-Host "Node.js $nodeVersion"
-if (-not ($nodeVersion -match '^v24\.(\d+)\.') -or [int]$Matches[1] -lt 15) {
-  Write-Error "Unsupported Node.js version $nodeVersion. Expected >=24.15.0 <25. Run scripts/setup-windows.ps1."
+& node scripts/require-node.mjs
+if ($LASTEXITCODE -ne 0) {
+  Write-Error "Unsupported Node.js version $nodeVersion. Expected >=24.24.0 <25. Run scripts/setup-windows.ps1."
   exit 1
 }
 

@@ -9,12 +9,22 @@ import { initDatabase } from "../../server/db.ts";
 import {createScopedApiKey} from "../../server/security.ts";
 import {dispatchWebhooks,registerWebhook,verifyWebhookSignature} from "../../server/integrations.ts";
 import { findSuggestedFreePort, runWardenDoctor } from "../../server/doctor.ts";
+import { supportsNode } from "../../server/node-runtime.mjs";
 import { fingerprintBuffer } from "../../server/scanner.ts";
 import {
   execBoundedSubprocess,
   inspectShardedModelIndex,
   staticInspectBytesV2,
 } from "../../server/verdict.ts";
+
+it("keeps the launcher and package Node security floor aligned", () => {
+  const manifest = JSON.parse(fs.readFileSync("package.json", "utf8"));
+  expect(manifest.engines.node).toBe(">=24.24.0 <25");
+  for (const version of ["22.23.5", "24.15.0", "24.23.9", "24.24.0-rc.1", "25.0.0"]) {
+    expect(supportsNode(version)).toBe(false);
+  }
+  for (const version of ["24.24.0", "24.24.1", "24.25.0"]) expect(supportsNode(version)).toBe(true);
+});
 
 function relativeLuminance(hex: string): number {
   const clean = hex.replace("#", "");

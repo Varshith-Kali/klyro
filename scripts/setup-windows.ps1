@@ -55,7 +55,8 @@ Invoke-Logged 'Pinned Node.js 24.24.0 archive download and official checksum ver
     New-Item -ItemType Directory -Path $nodeHome -Force | Out-Null
     Expand-Archive -LiteralPath $zipPath -DestinationPath $nodeHome -Force
     Write-Output "NODE_ARCHIVE_SHA256=$actual"
-  } else { Write-Output 'NODE_ARCHIVE_SHA256=verified on prior invocation; extracted binary exists' }
+  }
+  & (Join-Path $PSScriptRoot 'verify-node.ps1') -NodeExe (Join-Path $nodeBin 'node.exe')
   $env:PATH = "$nodeBin;$env:PATH"
   node --version
   npm --version
@@ -65,14 +66,23 @@ Invoke-Logged 'Pinned Node.js 24.24.0 archive download and official checksum ver
 $bunVersion = '1.4.5'
 $bunRoot = Join-Path $toolsRoot "bun-$bunVersion"
 $bunExe = Join-Path $bunRoot 'bin\bun.exe'
-$bunInstaller = Join-Path $downloadRoot 'bun-install.ps1'
+$bunArchive = Join-Path $downloadRoot "bun-windows-x64-$bunVersion.zip"
 Invoke-Logged "Pinned Bun $bunVersion native install" {
   if (-not (Test-Path -LiteralPath $bunExe)) {
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://bun.sh/install.ps1' -OutFile $bunInstaller
-    $env:BUN_INSTALL = $bunRoot
-    & $bunInstaller -Version $bunVersion -NoPathUpdate -NoRegisterInstallation -NoCompletions
+    if (-not (Test-Path -LiteralPath $bunArchive)) {
+      Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/oven-sh/bun/releases/download/bun-v$bunVersion/bun-windows-x64.zip" -OutFile $bunArchive -ErrorAction Stop
+    }
+    if ((Get-FileHash -LiteralPath $bunArchive -Algorithm SHA256).Hash -ne '815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30') {
+      throw "Bun archive checksum failed. Replace $bunArchive with the official Windows x64 release."
+    }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $bunExe) -Force -ErrorAction Stop | Out-Null
+    $zip = [IO.Compression.ZipFile]::OpenRead($bunArchive)
+    try {
+      [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('bun-windows-x64/bun.exe'), $bunExe)
+    } finally { $zip.Dispose() }
+    Copy-Item -LiteralPath $bunExe -Destination (Join-Path $bunRoot 'bin/bunx.exe') -Force -ErrorAction Stop
   }
-  if (-not (Test-Path -LiteralPath $bunExe)) { throw "Pinned Bun executable was not created at $bunExe" }
+  & (Join-Path $PSScriptRoot 'verify-bun.ps1') -BunExe $bunExe
   $actualBun = (& $bunExe --version).Trim()
   if ($actualBun -ne $bunVersion) { throw "Expected Bun $bunVersion, found $actualBun" }
   $env:PATH = "$(Split-Path -Parent $bunExe);$env:PATH"

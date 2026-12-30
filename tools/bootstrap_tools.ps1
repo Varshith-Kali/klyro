@@ -16,8 +16,11 @@ $RootDir = Split-Path -Parent $PSScriptRoot
 $LockDir = Join-Path $RootDir "tools\locks"
 $pinnedNodeHome = Join-Path $RootDir ".tools\node-v24.24.0\node-v24.24.0-win-x64"
 if (Test-Path -LiteralPath (Join-Path $pinnedNodeHome 'node.exe')) {
+  & (Join-Path $RootDir 'scripts/verify-node.ps1') -NodeExe (Join-Path $pinnedNodeHome 'node.exe')
   $env:PATH = "$pinnedNodeHome;$env:PATH"
 }
+& node (Join-Path $RootDir 'scripts/require-node.mjs')
+if ($LASTEXITCODE -ne 0) { throw "Unsupported Node.js runtime" }
 $VenvRoot = [IO.Path]::GetFullPath($VenvRoot)
 $workspacePrefix = [IO.Path]::GetFullPath($RootDir).TrimEnd('\') + '\'
 if (-not $VenvRoot.StartsWith($workspacePrefix, [StringComparison]::OrdinalIgnoreCase)) {

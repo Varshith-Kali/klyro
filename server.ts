@@ -1,3 +1,4 @@
+import "./scripts/require-node.mjs";
 import "./server/load-environment.ts";
 import fs from "node:fs";
 import http from "node:http";

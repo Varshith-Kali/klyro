@@ -3,11 +3,11 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { runWardenDoctor } from "../server/doctor.ts";
+import { supportsNode } from "../server/node-runtime.mjs";
 
 const rootDir = process.cwd();
 const args = process.argv.slice(2);
-const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
-const supportedNode = nodeMajor === 24 && nodeMinor >= 15;
+const supportedNode = supportsNode();
 if (!supportedNode) {
   const pinnedNode = process.platform === "win32"
     ? path.join(rootDir, ".tools", "node-v24.24.0", "node-v24.24.0-win-x64", "node.exe")

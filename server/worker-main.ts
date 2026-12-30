@@ -1,3 +1,4 @@
+import "../scripts/require-node.mjs";
 import "./load-environment.ts";
 import path from "node:path";
 import { Pool } from "pg";

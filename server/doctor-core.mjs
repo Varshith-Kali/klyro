@@ -1,6 +1,7 @@
 // Pure zero-dependency ESM preflight engine shared by `bin/warden-doctor.mjs` (works before npm install)
 // and `server/doctor.ts` (mounted live at GET /api/doctor and displayed in the Diagnostics console).
 
+import { supportsNode } from "./node-runtime.mjs";
 import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -264,17 +265,16 @@ export async function runWardenDoctor(options = {}) {
   }
 
   // 4. Native Toolchains (Node and Python)
-  const nodeVer = extractSemver(process.version);
-  const nodeSupported = semverGte(nodeVer, "24.15.0") && !semverGte(nodeVer, "25.0.0");
+  const nodeSupported = supportsNode();
   push({
     id: "node-runtime",
-    name: "Node.js Runtime (>=24.15.0 <25)",
+    name: "Node.js Runtime (>=24.24.0 <25)",
     category: "toolchain",
     status: nodeSupported ? "PASS" : "FAIL",
     value: process.version,
     reason: nodeSupported
       ? `Node ${process.version} is within the supported Node 24 LTS range.`
-      : `Node ${process.version} is outside the supported >=24.15.0 <25 range.`,
+      : `Node ${process.version} is outside the supported >=24.24.0 <25 range.`,
     fix_command: nodeSupported ? "" : "Install pinned Node.js LTS 24.24.0 from https://nodejs.org",
     failure_mode_id: "FM-INST-05",
   });
@@ -370,7 +370,7 @@ export async function runWardenDoctor(options = {}) {
     name: "Proxy & Corporate CA Environment",
     category: "network",
     status: "PASS",
-    value: `${proxyConfigured ? "Proxy set" : "Direct"} · ${caConfigured ? "Custom CA set" : "System CA"}`,
+    value: `${proxyConfigured ? "Proxy set" : "Direct"} Â· ${caConfigured ? "Custom CA set" : "System CA"}`,
     reason: proxyConfigured
       ? "Standard HTTP(S)_PROXY variables detected and forwarded automatically to Docker and scanners."
       : "No proxy override set; using direct system TLS trust store.",
