@@ -35,19 +35,16 @@ data/
 *.sqlite*
 playwright-report/
 test-results/
-evidence/*.log
-evidence/doctor.json
-evidence/bench.json
-evidence/SUMMARY.md
-evidence/LOCAL_REPORT.md
-evidence/E2E_REPORT.md
-evidence/git-commit.txt
-evidence/SHA256SUMS.txt
-evidence/runs/
-evidence/host-runs/
-evidence/qa-results.json
-evidence/validation-results.json
-evidence/cleanup/
+# Generated run evidence and benchmark reports are local or CI artifacts.
+/evidence/
+/guardrail-*.json
+/guardrails-*.json
+/vitest-results*.json
+/qa-results.json
+/validation-results.json
+/benchmark-results*.json
+/playwright/.cache/
+/output/
 
 # Host-specific plans, transcripts, and superseded assessments stay local.
 CLEANUP_PLAN.md
@@ -84,15 +81,8 @@ scripts/verify-local.*
 scripts/release-sbom.sh
 scripts/self-sbom.sh
 scripts/package-release.mjs
-evidence/cleanup/backup-*/
-evidence/runs/*/perf-tmp/
-evidence/runs/*/ui/
-evidence/runs/*/screenshots/
-evidence/runs/*/playwright-report/
 *.tar
 *.vhdx
-evidence/wsl-exports/
-evidence/cloud-runs/*.tmp
 
 # Stryker in-place backups and generated HTML contain source snippets only.
 .stryker-tmp/
@@ -113,8 +103,6 @@ Thumbs.db
 !.env.example
 
 # Local printable reports and render previews.
-/output/pdf/
-/tmp/pdfs/
 /tmp/
 /reports/
 /sboms/
