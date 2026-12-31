@@ -109,6 +109,7 @@ jobs:
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --source-review
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --embedded-review
           node --import tsx scripts/benchmark-guardrails-retrieval.mjs --delegated-review
+          node --import tsx scripts/benchmark-guardrails-retrieval.mjs --multilingual-review
           node --import tsx scripts/benchmark-guardrails-positive.mjs guardrail-cohorts-positive.json
           node --import tsx scripts/benchmark-guardrails-v14.mjs guardrail-cohorts-v14.json
           node --input-type=module <<'NODE'
@@ -167,4 +168,5 @@ jobs:
             guardrail-retrieval-source-review.json
             guardrail-retrieval-embedded-review.json
             guardrail-retrieval-delegated-review.json
+            guardrail-retrieval-multilingual-review.json
           if-no-files-found: ignore

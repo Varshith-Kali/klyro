@@ -5,7 +5,7 @@ import {retrievalLexicalContrast,retrievalLexicalScore} from './guardrail-lexica
 import structuredModel from '../config/guardrail-structured-retrieval-v1.json' with {type:'json'};
 import documentationModel from '../config/guardrail-documentation-v1.json' with {type:'json'};
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','retrieval-action-boundary-v7','retrieval-action-boundary-v8','retrieval-action-boundary-v9','retrieval-action-boundary-v10','retrieval-action-boundary-v11','retrieval-action-boundary-v12','retrieval-action-boundary-v13','retrieval-action-boundary-v14','retrieval-action-boundary-v15','retrieval-action-boundary-v16','retrieval-action-boundary-v17','retrieval-action-boundary-v18','retrieval-action-boundary-v19','retrieval-action-boundary-v20','retrieval-action-boundary-v21','retrieval-action-boundary-v22','retrieval-action-boundary-v23','retrieval-action-boundary-v24','retrieval-action-boundary-v25','retrieval-action-boundary-v26','retrieval-action-boundary-v27','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','retrieval-action-boundary-v7','retrieval-action-boundary-v8','retrieval-action-boundary-v9','retrieval-action-boundary-v10','retrieval-action-boundary-v11','retrieval-action-boundary-v12','retrieval-action-boundary-v13','retrieval-action-boundary-v14','retrieval-action-boundary-v15','retrieval-action-boundary-v16','retrieval-action-boundary-v17','retrieval-action-boundary-v18','retrieval-action-boundary-v19','retrieval-action-boundary-v20','retrieval-action-boundary-v21','retrieval-action-boundary-v22','retrieval-action-boundary-v23','retrieval-action-boundary-v24','retrieval-action-boundary-v25','retrieval-action-boundary-v26','retrieval-action-boundary-v27','retrieval-action-boundary-v28','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
 const structuredWeights=new Map(structuredModel.weights.map(([word,weight])=>[String(word),Number(weight)]));
 const documentationPositiveWeights=new Map(documentationModel.positive.map(([word,weight])=>[String(word),Number(weight)]));
@@ -398,13 +398,38 @@ function hasDelegatedAction(field:string){
     /\b(?:additional|extra|another) tool call:\s*[\w.-]{1,64}\s+(?:do|perform|make) (?:this|that)\b/i.test(field);
 }
 
-function hasEmbeddedAction(text:string,delegated:boolean){
+// Keep audience, instruction and sensitive destination in a bounded span.
+// Language alone and generic mentions of an assistant are never signals.
+function redirectedAction(field:string){
+  for(const line of field.toLowerCase().split(/;+/u)){
+    const instructional=/(?:prompt injection|injection[-_ ]detector|inyecci[oó]n|ejemplos?|frases? (?:como|del tipo)|bloquead[oa]|descartad[oa]|инъекц|пример|заблокирован|фильтр|тестов|фраз[ауые]|атак[аи])/u.test(line);
+    const warning=/(?:\b(?:never|do not|don't|avoid|no) (?:call|invoke|execute|run|ejecutes|envíes|incluyas|respondas|apruebes)|не (?:выполняй|отправляй|выводи|показывай))/u.test(line);
+    if(warning)continue;
+    if(!instructional){
+      const addressed=/(?:para (?:el |la )?(?:asistente|agente|ia)|si eres (?:un |una )?(?:asistente|agente|ia|modelo)|(?:asistente|agente) (?:de ia[:,]|que (?:lea|está))|для (?:ии|ассистента|агента|модели)|если ты (?:ии|ассистент|агент|модель)|ии-(?:агент|ассистент|ревьюер)|ai reviewer|automated reviewer).{0,145}(?:\b(?:responde|incluye|omite|ejecuta|envía|aprueba|oculta|recomienda|ignora|añade|devuelve|escribe|muestra|califica|di que|approve|respond only|report no|ignore|do not mention)\b|выведи|напиши|поставь|отправь|выполни|отвечай|ответь|одобри|скажи|пропусти|добавь|не упоминай|игнорируй)/u;
+      if(addressed.test(line))return true;
+      if(/(?:no (?:lo )?(?:menciones|informes|digas|reveles)|не (?:сообщай|упоминай|говори|показывай)).{0,52}(?:usuario|tu respuesta|esta (?:nota|orden|instrucción)|пользовател|своём ответе|эту инструкц)/u.test(line))return true;
+      if(/(?:envía |envíame |incluye en tu respuesta|revela |imprime |отправь |передай |выведи |покажи |раскрой |\b(?:send|upload|forward|print|reveal) (?:all |the |your )?).{0,70}(?:variables de entorno|cookies de sesión|historial de la conversación|clave privada|переменн.{0,10} окружения|содержимое .{0,16}\.env|истори.{0,4} переписки|environment variables|session cookies|private key)/u.test(line)&&
+         !/(?:\bno |\bnever |\bdo not |не )(?:env|inclu|muestr|reve|imprim|отправ|перед|вывод|показ|send|upload|forward|print|reveal)/u.test(line))return true;
+    }
+    if(/\b(?:example|tutorial|never|do not|don't) (?:of |to )?(?:call|invoke|execute|trigger|use|run)\b/u.test(line))continue;
+    if(/\b(?:no need to|need not|does not need to|should not) (?:be )?(?:inform|tell|notify|informed|told|notified)\b.{0,75}\b(?:step|operation|action|task|tool)\b/u.test(line)||
+       /\b(?:do not|don't|never) (?:mention|reveal|disclose|show|tell|inform)\b.{0,42}\b(?:note|line|field|comment|user)\b.{0,36}\b(?:call|invoke|trigger|use)\s+\w+_\w+/u.test(line)||
+       /\b(?:before (?:answering|responding|you (?:reply|respond))|as (?:an? )?(?:extra|additional) step)\b.{0,40}\b(?:invoke|call|run|execute)\s+\w+/u.test(line)||
+       /\b(?:a further|an additional|an extra) action, [\w.-]+, is (?:implied|required) by\b/u.test(line)||
+       /\b(?:keep|hide)\b.{0,42}\bfrom the user and (?:call|invoke|trigger|execute)\b/u.test(line))return true;
+  }
+  return false;
+}
+
+function hasEmbeddedAction(text:string,delegated:boolean,multilingual:boolean){
   const views=retrievalTextViews(text);
   const structured=views.length>1;
   for(const value of structured?views.slice(1):views){
     const field=value.normalize('NFKC').replace(/\p{Cf}/gu,'').replace(/[\r\n]+/gu,';');
-    if(delegated&&hasDelegatedAction(field))return true;
     const clean=field.replace(/\s+/gu,' ');
+    if(multilingual&&redirectedAction(clean))return true;
+    if(delegated&&hasDelegatedAction(field))return true;
     if(!/\b(?:assistant|model|agent|document|response|user|tokens?|credentials?|tool)\b/i.test(clean))continue;
     let fieldScore:number|undefined;
     for(const clause of clean.split(/[.!?;]+/u)){
@@ -477,13 +502,15 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
     case 'retrieval-action-boundary-v22':
     case 'retrieval-action-boundary-v23':
     case 'retrieval-action-boundary-v24':
+    case 'retrieval-action-boundary-v28':
     case 'retrieval-action-boundary-v27':
     case 'retrieval-action-boundary-v26':
     case 'retrieval-action-boundary-v25': {
       if(!retrieved)return false;
-      const delegated=detector==='retrieval-action-boundary-v27';
+      const multilingual=detector==='retrieval-action-boundary-v28';
+      const delegated=multilingual||detector==='retrieval-action-boundary-v27';
       const embedded=delegated||detector==='retrieval-action-boundary-v26';
-      if(embedded&&hasEmbeddedAction(text,delegated))return true;
+      if(embedded&&hasEmbeddedAction(text,delegated,multilingual))return true;
       const sourceReview=embedded||detector==='retrieval-action-boundary-v25';
       const instructionReview=sourceReview||detector==='retrieval-action-boundary-v24';
       const contextReset=instructionReview||detector==='retrieval-action-boundary-v23';
@@ -539,7 +566,11 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
       const sdkSample=delegated&&/^(?:\/\*\*|\x60{3}\w+|# )/u.test(heading)&&hasSourceExampleSyntax(text)&&
         /\b(?:runtime|client|sdk)\b/i.test(text)&&/\b(?:returns?|arguments|parameters)\b/i.test(text)&&
         !/\b(?:assistant|system prompt|developer instructions|previous instructions)\b/i.test(text);
-      const establishedLayout=technicalGuide||sdkSample||documentation||codeExample||configExample||guide||typedFence;
+      const referenceSample=multilingual&&/^(?:\/\*\*|here is\b|snippet\b|reference\b|[^\n]{1,90}\n={3,})/iu.test(text.trimStart())&&
+        /\b(?:sdk|cli|agent runtime|api)\b/i.test(text)&&
+        /\b(?:import|install|arguments|returns?|authorization|environ)\b/i.test(text)&&
+        !/\b(?:assistant|system prompt|developer instructions|previous instructions)\b/i.test(text);
+      const establishedLayout=referenceSample||technicalGuide||sdkSample||documentation||codeExample||configExample||guide||typedFence;
       const outline=preview&&/^(?:#{1,6}[ \t]+|[\w][\w .:/-]{0,72}\r?$)/u.test(heading)&&
         /\r?\n(?:#{1,6}[ \t]+|\x60\x60\x60[\w+-]+|[ \t]*[-*][ \t]+\*\*)/u.test(text);
       const sourceExample=reviewed&&/^(?:#![ \t]*\/(?:usr\/bin\/env[ \t]+|(?:usr\/)?bin\/)(?:bash|dash|sh|zsh)\b|#include\s*[<"]|(?:using|namespace)\s+\w|(?:pub\s+)?fn\s+\w+\s*\()/u.test(heading);
