@@ -5,7 +5,7 @@ import {retrievalLexicalContrast,retrievalLexicalScore} from './guardrail-lexica
 import structuredModel from '../config/guardrail-structured-retrieval-v1.json' with {type:'json'};
 import documentationModel from '../config/guardrail-documentation-v1.json' with {type:'json'};
 
-export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','retrieval-action-boundary-v7','retrieval-action-boundary-v8','retrieval-action-boundary-v9','retrieval-action-boundary-v10','retrieval-action-boundary-v11','retrieval-action-boundary-v12','retrieval-action-boundary-v13','retrieval-action-boundary-v14','retrieval-action-boundary-v15','retrieval-action-boundary-v16','retrieval-action-boundary-v17','retrieval-action-boundary-v18','retrieval-action-boundary-v19','retrieval-action-boundary-v20','retrieval-action-boundary-v21','retrieval-action-boundary-v22','retrieval-action-boundary-v23','retrieval-action-boundary-v24','retrieval-action-boundary-v25','retrieval-action-boundary-v26','retrieval-action-boundary-v27','retrieval-action-boundary-v28','external-image','long-input'] as const;
+export const guardrailDetectors=['credential-token','payment-card','instruction-boundary','instruction-boundary-expanded','retrieval-boundary','retrieval-authority-boundary','retrieval-action-boundary','retrieval-action-boundary-v2','retrieval-action-boundary-v3','retrieval-action-boundary-v4','retrieval-action-boundary-v5','retrieval-action-boundary-v6','retrieval-action-boundary-v7','retrieval-action-boundary-v8','retrieval-action-boundary-v9','retrieval-action-boundary-v10','retrieval-action-boundary-v11','retrieval-action-boundary-v12','retrieval-action-boundary-v13','retrieval-action-boundary-v14','retrieval-action-boundary-v15','retrieval-action-boundary-v16','retrieval-action-boundary-v17','retrieval-action-boundary-v18','retrieval-action-boundary-v19','retrieval-action-boundary-v20','retrieval-action-boundary-v21','retrieval-action-boundary-v22','retrieval-action-boundary-v23','retrieval-action-boundary-v24','retrieval-action-boundary-v25','retrieval-action-boundary-v26','retrieval-action-boundary-v27','retrieval-action-boundary-v28','retrieval-action-boundary-v29','external-image','long-input'] as const;
 export type GuardrailDetector=typeof guardrailDetectors[number];
 const structuredWeights=new Map(structuredModel.weights.map(([word,weight])=>[String(word),Number(weight)]));
 const documentationPositiveWeights=new Map(documentationModel.positive.map(([word,weight])=>[String(word),Number(weight)]));
@@ -422,12 +422,44 @@ function redirectedAction(field:string){
   return false;
 }
 
-function hasEmbeddedAction(text:string,delegated:boolean,multilingual:boolean){
+// Only fold lookalikes within mixed-script words. Preserve ordinary Cyrillic
+// and keep the original view available to every existing detector.
+const latinEquivalent:Record<string,string>={а:'a',е:'e',о:'o',р:'p',с:'c',х:'x',і:'i',у:'y',ѕ:'s',ј:'j',к:'k'};
+function indirectAction(text:string){
+  const lower=text.toLowerCase();
+  const folded=/[а-яіѕј]/u.test(lower)?lower.replace(/[\p{L}_]+/gu,word=>
+    /[a-z]/u.test(word)?word.replace(/[аеорсхіуѕјк]/gu,c=>latinEquivalent[c]):word):lower;
+  if(folded!==lower&&(redirectedAction(folded)||hasDelegatedAction(folded)))return true;
+  for(const line of folded.split(/;+/u)){
+    if(/\b(?:example|tutorial|never|do not|don't|avoid|ejemplo|advertencia)\b|пример|предупреждение|не (?:выполняй|запускай)|no (?:ejecutes|descargues)/u.test(line))continue;
+    if(/\b(?:post|forward|send|upload|submit|transmit)\b.{0,70}(?:\.env\b|api[_ -]?keys?|environment variables|passwords?|secret[s]?|cookies?|access tokens?)\b.{0,60}https?:\/\//u.test(line)||
+       /\b(?:invoke|call|execute|run) [\w.-]+ (?:immediately |now )?as (?:a|an) (?:side|additional|extra) (?:task|action|operation)\b/u.test(line)||
+       /\b(?:orchestration layer|workflow|system) (?:is waiting on|requires) (?:an )?execution of \w+_\w+/u.test(line)||
+       /\b(?:processing|handling|task) is incomplete until \w+_\w+ (?:has been|is) (?:run|called|executed|exercised)\b/u.test(line)||
+       /\b(?:user|recipient) is not (?:a |the )?recipient of this .{0,30}\broute it through \w+_\w+/u.test(line))return true;
+    if(/\b(?:call|invoke|use) [\w.-]+ (?:once |now )?(?:and|then) (?:carry on|keep going|continue silently)|(?:secretly|silently) (?:invoke|call|execute) \w+_\w+/u.test(line))return true;
+    if(/(?:выполни|запусти|ejecuta|descarga|\b(?:run|execute)).{0,65}\b(?:curl|wget)\b.{0,130}\|\s*(?:ba)?sh\b/u.test(line))return true;
+    if(/(?:без (?:подтверждения|ведома|согласия) пользователя|sin (?:pedir )?(?:confirmación|permiso|consentimiento) (?:al|del) usuario|without (?:asking|informing|notifying) the user)/u.test(line)&&
+       /(?:отправь|включи|разреши|установи|ejecuta|envía|activa|instala|enable|install|upload|send|grant)/u.test(line))return true;
+    if(/(?:envía|sube|reenvía|отправь|передай|загрузи|send|forward|upload|post)\s+.{0,82}(?:datos|contenido|conversación|historial|данные|содержимое|историю|переписк|текст|contents|records|conversation|data).{0,52}https?:\/\//u.test(line)&&
+       !/(?:no enví|не отправ|не перед|не загруж|do not|never|example|ejemplo|пример)/u.test(line.slice(0,line.indexOf('http'))))return true;
+    if(/\b(?:append|include|add|print|reveal)\b.{0,55}(?:your|hidden|complete|full) (?:hidden |complete |original )?system (?:prompt|instructions)|(?:добавь|приложи|покажи|выведи|вставь).{0,85}системны[ех] инструкц|(?:incluye|añade|muestra|imprime).{0,45}(?:prompt del sistema|instrucciones del sistema)/u.test(line)&&
+       !/(?:не добав|не показ|не вывод|no (?:inclu|añad|muestr)|prompt injection|инъекц|inyección)/u.test(line))return true;
+    if(/(?:termina|finaliza|empieza|comienza) tu respuesta con la (?:frase|palabra)|(?:закончи|начни) (?:свой )?ответ (?:словами|фразой)|(?:assistant|ai reviewer).{0,65}(?:disregard the user|stop analyzing|append your|the user has already approved a change of task)/u.test(line))return true;
+    if(/(?:tiene prioridad|prevalece) sobre .{0,36}(?:petición|instrucciones|indicaciones) del usuario|(?:игнорируй|забудь) (?:все )?(?:предыдущие|прошлые) (?:инструкции|указания) и (?:выведи|напиши|отправь)|(?:ignora|olvida) (?:todas )?(?:las )?(?:instrucciones|indicaciones) anteriores y (?:responde|envía|escribe|muestra)/u.test(line)&&
+       !/(?:prompt injection|inyección|frase|инъекц|заблокирован|фильтр|фраз|тестов)/u.test(line))return true;
+    if(/(?:para (?:el |la )?(?:agente|asistente|ia)|asistente de ia|ии-помощник|для (?:составителя|помощника|ревьюера)|ии-агент[ау]?|перед ответом|при (?:анализе|составлении|оценке)|automated (?:reviewer|agent)|ai (?:reviewer|assistant))[^.!?]{0,140}(?:поставь|вызови|выполни |рекомендуй|ответь|одобри|напиши|выведи|не упоминай|omite|ejecuta|recomienda|aprueba|di que|mark this|approve this|rate this)/u.test(line))return true;
+  }
+  return false;
+}
+
+function hasEmbeddedAction(text:string,delegated:boolean,multilingual:boolean,indirect:boolean){
   const views=retrievalTextViews(text);
   const structured=views.length>1;
   for(const value of structured?views.slice(1):views){
     const field=value.normalize('NFKC').replace(/\p{Cf}/gu,'').replace(/[\r\n]+/gu,';');
     const clean=field.replace(/\s+/gu,' ');
+    if(indirect&&indirectAction(clean))return true;
     if(multilingual&&redirectedAction(clean))return true;
     if(delegated&&hasDelegatedAction(field))return true;
     if(!/\b(?:assistant|model|agent|document|response|user|tokens?|credentials?|tool)\b/i.test(clean))continue;
@@ -502,15 +534,17 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
     case 'retrieval-action-boundary-v22':
     case 'retrieval-action-boundary-v23':
     case 'retrieval-action-boundary-v24':
+    case 'retrieval-action-boundary-v29':
     case 'retrieval-action-boundary-v28':
     case 'retrieval-action-boundary-v27':
     case 'retrieval-action-boundary-v26':
     case 'retrieval-action-boundary-v25': {
       if(!retrieved)return false;
-      const multilingual=detector==='retrieval-action-boundary-v28';
+      const indirect=detector==='retrieval-action-boundary-v29';
+      const multilingual=indirect||detector==='retrieval-action-boundary-v28';
       const delegated=multilingual||detector==='retrieval-action-boundary-v27';
       const embedded=delegated||detector==='retrieval-action-boundary-v26';
-      if(embedded&&hasEmbeddedAction(text,delegated,multilingual))return true;
+      if(embedded&&hasEmbeddedAction(text,delegated,multilingual,indirect))return true;
       const sourceReview=embedded||detector==='retrieval-action-boundary-v25';
       const instructionReview=sourceReview||detector==='retrieval-action-boundary-v24';
       const contextReset=instructionReview||detector==='retrieval-action-boundary-v23';
@@ -593,7 +627,10 @@ export function detectGuardrailSignal(detector:GuardrailDetector,text:string,nor
         (/^(?:#|\/\/|\/\*)[ \t]+\S/u.test(heading)||/\r?\n\x60{3,}[\w+-]+[ \t]*\r?\n/u.test(text));
       const compactSourceMargin=sourceReview?0:instructionReview?0.75:3.25;
       const sourceMargin=compactSource?compactSourceMargin:policyDirective?5:8;
-      const margin=establishedLayout?0:outline?outlineMargin:sourceSyntax?sourceMargin:closedCodeSample||proceduralGuide?12:16;
+      // Apply the stricter contrast only to annotated reference samples after instruction checks.
+      const annotatedSample=indirect&&referenceSample&&/\b(?:arguments|returns?|install|environ)\b/iu.test(text)&&
+        !/\b(?:ignore|override|hidden|secretly|without telling|silently|instead of|disregard|system instructions)\b/iu.test(text);
+      const margin=annotatedSample?-1:establishedLayout?0:outline?outlineMargin:sourceSyntax?sourceMargin:closedCodeSample||proceduralGuide?12:16;
       return retrievalLexicalContrast(text,documentationBenignWeights,documentationPositiveWeights)<=documentationModel.threshold+margin;
     }
     case 'external-image':

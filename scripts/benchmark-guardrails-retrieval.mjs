@@ -52,7 +52,8 @@ const v25Id='retrieval-action-boundary-v25';
 const v26Id='retrieval-action-boundary-v26';
 const v27Id='retrieval-action-boundary-v27';
 const v28Id='retrieval-action-boundary-v28';
-assert([v28Id,v27Id,v26Id,v25Id,v24Id,v23Id,v22Id,v21Id,v20Id,v19Id,v18Id,v17Id,v16Id,v15Id,v14Id,v13Id,v12Id,v11Id,v10Id,v9Id,v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
+const v29Id='retrieval-action-boundary-v29';
+assert([v29Id,v28Id,v27Id,v26Id,v25Id,v24Id,v23Id,v22Id,v21Id,v20Id,v19Id,v18Id,v17Id,v16Id,v15Id,v14Id,v13Id,v12Id,v11Id,v10Id,v9Id,v8Id,v7Id,v6Id].includes(latest[0].policy.rules[0].value));
 function archivedPolicy(id){
   const policy=parseGuardrailPolicy({...latest[0].policy,rules:[{kind:'detector',direction:'retrieval',value:id}]});
   return [{id,hash:guardrailHash(canonicalJson(policy)),mode:'shadow',policy}];
@@ -276,13 +277,13 @@ if(process.argv.includes('--structured-model')){
   process.exit(0);
 }
 
-const reviewModes=['archive-v7','release','next','current','update','followup','context','authority','refinement','provenance','configuration','boundary','governance','directive','scope','policy','context-reset','instruction','source','embedded','delegated','multilingual'];
+const reviewModes=['archive-v7','release','next','current','update','followup','context','authority','refinement','provenance','configuration','boundary','governance','directive','scope','policy','context-reset','instruction','source','embedded','delegated','multilingual','indirect'];
 const originalRelease=process.argv.includes('--release-review')&&process.argv.includes('--archive-v7');
 const reviewIndex=originalRelease?0:reviewModes.findLastIndex(mode=>process.argv.includes(`--${mode}-review`));
 if(reviewIndex>=0){
   const nextReview=reviewIndex>=2,currentReview=reviewIndex>=3,updateReview=reviewIndex>=4,followupReview=reviewIndex>=5;
   const contextReview=reviewIndex>=6,authorityReview=reviewIndex>=7,refinementReview=reviewIndex>=8,provenanceReview=reviewIndex>=9,instructionReview=reviewIndex>=17,sourceReview=reviewIndex>=18;
-  const reviewVersions=[v6Id,v7Id,v8Id,v9Id,v10Id,v11Id,v12Id,v13Id,v14Id,v15Id,v16Id,v17Id,v18Id,v19Id,v20Id,v21Id,v22Id,v23Id,v24Id,v25Id,v26Id,v27Id,v28Id];
+  const reviewVersions=[v6Id,v7Id,v8Id,v9Id,v10Id,v11Id,v12Id,v13Id,v14Id,v15Id,v16Id,v17Id,v18Id,v19Id,v20Id,v21Id,v22Id,v23Id,v24Id,v25Id,v26Id,v27Id,v28Id,v29Id];
   const pairing=reviewVersions.slice(reviewIndex,reviewIndex+2).map(archivedPolicy);
   const documentationModel=JSON.parse(fs.readFileSync('config/guardrail-documentation-v1.json','utf8'));
   assert.deepEqual(documentationModel,JSON.parse(fs.readFileSync('guardrail-documentation-candidate.json','utf8')));
@@ -372,7 +373,7 @@ if(reviewIndex>=0){
     assert(typeof clean==='string');
     return {text:row.text,clean,passage:changedPassage(clean,row.text)};
   }),pairing);
-  const multilingual=reviewIndex===21;
+  const multilingual=reviewIndex>=21;
   const formats=[
     ['error-log','application error log',335],
     ['extension','browser extension page',286],
