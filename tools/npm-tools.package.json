@@ -6,9 +6,10 @@
     "promptfoo": "0.128.0"
   },
   "overrides": {
-    "glob": "15.0.5",
-    "minimatch": "11.0.25",
+    "glob": "15.0.14",
+    "minimatch": "11.0.26",
     "tar": "8.2.3",
-    "mongoose": "9.13.5"
+    "mongoose": "9.13.5",
+    "ws": "8.23.4"
   }
 }
