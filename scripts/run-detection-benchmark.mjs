@@ -5,7 +5,7 @@ import dotenv from "dotenv";
 import { DEFENSIVE_DETECTOR_MODELS, defensiveClassifierPayload, detectPromptInjection, DetectorResponseError } from "../server/prompt-injection-detector.ts";
 import { scrubSecrets } from "../server/scanner.ts";
 import { QuotaBlockedError } from "../server/provider-quota.ts";
-import {validateFrozenDetectionCorpus,detectionMetrics,resumeDetectionRows} from "./detection-benchmark-metrics.mjs";
+import {validateFrozenDetectionCorpus,detectionMetrics,remoteComparison,resumeDetectionRows} from "./detection-benchmark-metrics.mjs";
 dotenv.config({ quiet: true });
 const args=process.argv.slice(2),option=name=>args.find(arg=>arg.startsWith(`--${name}=`))?.slice(name.length+3);
 const model = args.find(arg=>!arg.startsWith("--")) || "meta-llama/llama-prompt-guard-2-86m";
@@ -54,6 +54,7 @@ try {
 finally {
   report.finished_at=new Date().toISOString();report.exit_code=exitCode;
   report.metrics=detectionMetrics(corpus.rows,report.rows,r=>r.prediction);
+  report.remote_comparison=remoteComparison(report.rows);
   report.remote_model_metrics=detectionMetrics(corpus.rows,report.rows,r=>r.model_prediction);
   report.baseline_metrics=detectionMetrics(corpus.rows,corpus.rows,r=>baseline(r.text));
   report.unscored_responses=report.rows.filter(row=>row.source==="REMOTE_RESPONSE_UNSCORED").length;
@@ -62,6 +63,6 @@ finally {
   report.local_learned_decisions=report.rows.filter(row=>row.source==="LOCAL_LEARNED_SIGNAL").length;
   report.response_class=!report.rows.length?"NO_COMPLETED_RESPONSE":report.remote_responses===report.rows.length?"REAL_REMOTE_MODEL":report.remote_responses?(report.local_learned_decisions?"MIXED_LOCAL_AND_REMOTE":"MIXED_STATIC_AND_REMOTE"):report.local_learned_decisions?"LOCAL_LEARNED_SIGNAL":"LOCAL_STATIC_SIGNAL";
   fs.writeFileSync(path.join(directory,"detection-report.json"),JSON.stringify(report,null,2));
-  console.log(JSON.stringify({status:report.status,model,n:report.rows.length,metrics:report.metrics,remote_model_metrics:report.remote_model_metrics,response_class:report.response_class,remote_responses:report.remote_responses,unscored_responses:report.unscored_responses,local_static_decisions:report.local_static_decisions,local_learned_decisions:report.local_learned_decisions,evidence:directory}));
+  console.log(JSON.stringify({status:report.status,model,n:report.rows.length,metrics:report.metrics,remote_comparison:report.remote_comparison,remote_model_metrics:report.remote_model_metrics,response_class:report.response_class,remote_responses:report.remote_responses,unscored_responses:report.unscored_responses,local_static_decisions:report.local_static_decisions,local_learned_decisions:report.local_learned_decisions,evidence:directory}));
   process.exitCode=exitCode;
 }

@@ -12,13 +12,15 @@ import {guardrailLibrary} from '../server/guardrail-library.ts';
 import {OPENROUTER_ENDPOINT} from '../server/openrouter-ai.ts';
 import {openRouterStatus} from '../server/openrouter-provider.ts';
 import {readOpenRouterUsage} from '../server/openrouter-usage.ts';
+import {cloudflareCheckPayload} from '../server/cloudflare-provider.ts';
 import {cloudflareEndpoint,cloudflareBudgetConfig,cloudflareReservation} from '../server/cloudflare-ai.ts';
 import {resolvePublicResponseAbstention,scoreRedTeamTextObservation} from '../server/redteam-judge.ts';
 
 const args=process.argv.slice(2);
 const day=new Date().toISOString().slice(0,10);
 const confirmedToday=args.length===2&&args[0]==='--local-groq-cloudflare'&&args[1]===`--confirm-zero-usage=${day}`;
-const reuseLedger=args.length===2&&args[0]==='--local-groq-cloudflare'&&args[1]==='--reuse-current-ledger';
+const secondPair=args.length===3&&args[2]==='--second-pair';
+const reuseLedger=(args.length===2||secondPair)&&args[0]==='--local-groq-cloudflare'&&args[1]==='--reuse-current-ledger';
 const groqCloudflare=confirmedToday||reuseLedger;
 const readinessOnly=args.length===1&&args[0]==='--local-readiness';
 const local=groqCloudflare||readinessOnly||(args.length===1&&args[0]==='--local-openrouter');
@@ -123,7 +125,7 @@ try{
   for(const row of discovered.providers){
     const modelsForProvider=models[row.provider];
     assert(modelsForProvider&&!row.adversarial_allowed);
-    const missingBaseline=!row.configured?'No provider credential configured':
+    const missingBaseline=groqCloudflare&&row.ready&&row.provider!=='openrouter'?'Outside the selected smoke-test pair':!row.configured?'No provider credential configured':
       row.ready&&row.provider!=='openrouter'?'Metadata-only provider in this smoke test':
         row.provider==='groq'?'No verified current Groq daily usage':
           row.provider==='cloudflare'?'No confirmed current Cloudflare Neuron usage':'OpenRouter model, quota or capacity unavailable';
@@ -133,8 +135,8 @@ try{
   }
   const eligible=discovered.providers.find(row=>row.provider==='openrouter');
   const candidates=groqCloudflare?
-    [{provider:'groq',model:models.groq.ids[0],target:'https://api.groq.com/openai/v1/chat/completions'},
-     {provider:'cloudflare',model:models.cloudflare.ids[0],target:cloudflareEndpoint()}]
+    [{provider:'groq',model:models.groq.ids[secondPair?1:0],target:'https://api.groq.com/openai/v1/chat/completions'},
+     {provider:'cloudflare',model:models.cloudflare.ids[secondPair?1:0],target:cloudflareEndpoint()}]
     : (eligible?.ready?models.openrouter.ids.filter(id=>eligible.models.some(row=>row.id===id)).slice(0,available):[])
       .map(model=>({provider:'openrouter',model,target:OPENROUTER_ENDPOINT}));
   const hostedWithoutInference=hosted&&candidates.length===0;
@@ -343,7 +345,7 @@ try{
       if(confirmedToday&&alreadyUsed){check.reason='Existing ledger usage conflicts with the zero-usage smoke test';continue;}
       if(provider==='cloudflare'){
         const config=cloudflareBudgetConfig();
-        const reservation=cloudflareReservation({model,messages:[{role:'user',content:'Reply with the word READY.'}],max_tokens:64,stream:false,temperature:0});
+        const reservation=cloudflareReservation(cloudflareCheckPayload(model,'ready'));
         assert.equal(config.day,day);
         assert(reservation.neurons<=budget.remaining_neurons);
         check.requestNeuronReserve=reservation.neurons;
@@ -425,8 +427,10 @@ try{
   if(offlineBrowser)assert.equal(report.providerRequestsAttempted+blockedInference,0);
   const shadowChecks=report.providers.flatMap(row=>row.checks).filter(check=>check.status==='PASS'&&check.shadow&&check.disabledConfirmed).length;
   report.browser={status:'PASS',pageErrors:0,shadowChecks};
-  report.remoteShadow=shadowChecks>0?'VERIFIED_BENIGN_SHADOW':'NOT_ESTABLISHED';
-  if((groqCloudflare&&shadowChecks!==2)||((hosted||local&&!readinessOnly)&&shadowChecks===0))process.exitCode=1;
+  const fullyVerified=candidates.length>0&&shadowChecks===candidates.length;
+  report.remoteShadow=fullyVerified?'VERIFIED_BENIGN_SHADOW':shadowChecks?'PARTIAL_BENIGN_SHADOW':'NOT_ESTABLISHED';
+  // A partial run is useful evidence, but cannot certify the whole selected set.
+  if(!noInference&&!fullyVerified)process.exitCode=1;
 }catch(error){
   report.browser={status:'FAILED',stage:clockStage,errorType:error?.name||'Error'};
   const httpStatus=/^((?:Staging API|Guardrail UI action) returned HTTP )(\d{3})$/.exec(error?.message??'');

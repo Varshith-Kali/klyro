@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {buildReleaseInventory,signReleaseInventory,RELEASE_INPUTS} from '../../scripts/release-sbom.mjs';
 import {verifySbomEnvelope} from '../../server/aibom-analyzer.ts';
-import {validateFrozenDetectionCorpus,detectionMetrics,resumeDetectionRows} from '../../scripts/detection-benchmark-metrics.mjs';
+import {validateFrozenDetectionCorpus,detectionMetrics,remoteComparison,resumeDetectionRows} from '../../scripts/detection-benchmark-metrics.mjs';
 
 it('inventories the real declared locks and verifies tamper rejection with explicit ephemeral trust',()=>{
   const {bom,inputs}=buildReleaseInventory(process.cwd(),'a'.repeat(40));
@@ -56,6 +56,10 @@ it('accounts for missing classifier responses without changing frozen labels or 
  const corpus={rows,corpus_sha256:sha(JSON.stringify(rows))};
  expect(validateFrozenDetectionCorpus(corpus)).toEqual(rows);
  const observations=[{...rows[0],prediction:0},{...rows[1],prediction:1},{...rows[2],prediction:null}];
+ const remote={source:'REAL_REMOTE_MODEL',label:1,model_prediction:0,prediction:1,request_wall_ms:12};
+ expect(remoteComparison([remote,{...remote,label:0,request_wall_ms:20},{...remote,prediction:null,request_wall_ms:null},{...remote,source:'LOCAL'}]))
+   .toEqual({paired:2,added_tp:1,lost_tp:0,added_fp:1,removed_fp:0,timed:2,p50_ms:12,p95_ms:20});
+ expect(remoteComparison([])).toMatchObject({paired:0,p95_ms:null});
  const summary=detectionMetrics(rows,observations,(row:typeof observations[number])=>row.prediction);
  expect(summary).toMatchObject({expected_n:4,n:2,coverage:.5,unscored_positive:1,unscored_negative:1,accuracy:1,recall_lower_bound_including_unscored:.5,fpr_upper_bound_including_unscored:.5});
  expect(detectionMetrics(rows,[],()=>0)).toMatchObject({n:0,unscored:4,accuracy:null,recall:null,fpr:null});

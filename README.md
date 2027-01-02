@@ -87,6 +87,8 @@ $utcDay = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
 node --import tsx scripts/check-guardrail-hosted-staging.mjs --local-groq-cloudflare "--confirm-zero-usage=$utcDay"
 ```
 
+To check the second reviewed Groq and Cloudflare models, use `node --import tsx scripts/check-guardrail-hosted-staging.mjs --local-groq-cloudflare --reuse-current-ledger --second-pair`. This uses existing quotas and sends at most one fixed benign connection request per model. Confirm the second Groq model's usage in the provider UI first if its record is stale. The browser check requires all selected models to complete Shadow and disable successfully.
+
 ## Native setup on Windows
 
 For a Windows workstation preview, download the source ZIP, extract it to a writable folder, and open PowerShell 7 there. First run needs an internet connection to install the pinned Node and Bun runtimes and application packages.
@@ -195,7 +197,7 @@ The latest offline Guardrails recheck reproduced the frozen benign cohorts and o
 
 The segmented detector now continues local inspection after the first provider failure. It sends no further remote requests and still marks incomplete coverage as inconclusive. On a fresh, balanced slice of the pinned deepset test split, the offline outage check recovered 1 of 12 positive signals versus 0 before the fix, with zero signals among 12 negative labels. The other 23 cases were unscored. To repeat the check, run `node --import tsx scripts/benchmark-detector-outage.mjs <frozen-corpus.json>`. The check preserves the original inputs and labels and uses a fixed benign prefix to put them after the unavailable window.
 
-Functional CI and dependency audits run independently so a failed advisory check still leaves functional results. The product SBOM and source attestation job requires functional, dependency security, independent accuracy, and runtime qualification checks to pass. Pillow 13.0.0 and Garak 0.18.0's Transformers constraint are still blocked by the published advisories.
+Functional CI and dependency audits run independently so a failed advisory check still leaves functional results. The product SBOM and source attestation job requires functional, dependency security, independent accuracy, and runtime qualification checks to pass. The quarantined lock pins Pillow 13.1.0. Garak 0.18.0 requires Transformers below 5.20.0 and remains blocked.
 
 On the pinned [Safe Guard Prompt Injection test split](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection/tree/a3a877d608f37b7d20d9945671902df895ecdb46), the local boundary detector identified 60 of 554 positive labels, up from 44. Both versions raised zero signals across 1,197 negative labels. The evaluation retained original labels, excluded previously evaluated input hashes, deduplicated inputs, and applied the detector's 480-byte input limit. This measures the local rule path without remote inference. Production enforcement remains gated.
 
@@ -230,7 +232,7 @@ Use [Platform CI](https://github.com/Varshith-Kali/klyro/actions/workflows/ci.ym
 
 | Priority | Milestone | Acceptance criterion |
 |---|---|---|
-| P0 | Dependency security | Upgrade compatible canonical Garak/Transformers/Pillow releases; regenerate hash locks, re-audit and retest. Current [Pillow advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) has no published fixed release; [Transformers advisory](https://github.com/advisories/GHSA-p9cj-vqc4-6qf6) requires a version outside Garak 0.18.0's constraint. |
+| P0 | Dependency security | Upgrade compatible canonical Garak/Transformers/Pillow releases; regenerate hash locks, re-audit and retest. The [Transformers advisory](https://github.com/advisories/GHSA-p9cj-vqc4-6qf6) requires a version outside Garak 0.18.0's constraint. |
 | P0 | Accuracy and coverage qualification | Preserve original dataset labels; independently reviewed, held-out labeled static and classifier measurements with precision, recall, false-positive rates, abstentions and confidence intervals. Record unsupported format, retrieval and tool outcome coverage explicitly. |
 | P0 | Deployment security | Qualify production authentication, tenant isolation, scanner process isolation, credential boundaries, resource limits, backups, restore, key management and operational monitoring. Independent review is required before general launch. |
 | P1 | RAG/tool evaluation | Define application-level outcome evidence, verify authorized read-only retrieval behavior and measure detection on independently labeled inputs. Current automated adversarial RAG/tool outcome calibration is NOT_ESTABLISHED. |

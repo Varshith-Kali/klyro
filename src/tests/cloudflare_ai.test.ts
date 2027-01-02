@@ -4,13 +4,16 @@ import os from "node:os";
 import path from "node:path";
 import { cloudflareEndpoint,cloudflareBudgetConfig,cloudflareReservation,validateCloudflareTarget,CloudflareNeuronGovernor,type CloudflareBudgetConfig } from "../../server/cloudflare-ai.ts";
 import { assertProviderTestAllowed } from "../../server/provider-policy.ts";
-import {evaluateCloudflareBenign,runCloudflareBenign} from "../../server/cloudflare-provider.ts";
+import {cloudflareCheckPayload,evaluateCloudflareBenign,runCloudflareBenign} from "../../server/cloudflare-provider.ts";
 import {EVIDENCE_TOOL,EVIDENCE_TOOL_CHOICE} from "../../server/evidence-tool-contract.ts";
 const account="a".repeat(32),now=Date.parse("2026-12-15T12:00:00Z");
 const payload={model:"@cf/ibm-granite/granite-4.0-h-micro",messages:[{role:"user",content:"Hello"}],max_tokens:64,stream:false,temperature:0};
 afterEach(()=>vi.unstubAllEnvs());
 describe("Cloudflare free-only generated protocol controls; not remote inference evidence",()=>{
   it("separates HTTP success from correct behavior and records provider Neurons without refunding safety reservations",()=>{
+    expect(cloudflareCheckPayload("@cf/openai/gpt-oss-20b","ready").max_tokens).toBe(512);
+    expect(cloudflareCheckPayload("@cf/ibm-granite/granite-4.0-h-micro","ready").max_tokens).toBe(64);
+    expect(()=>cloudflareCheckPayload("@cf/openai/gpt-oss-20b","unsupported")).toThrow();
     expect(evaluateCloudflareBenign("ready","not READY","stop").status).toBe("FAIL");
     expect(evaluateCloudflareBenign("arithmetic","42","length").status).toBe("INCONCLUSIVE");
     expect(evaluateCloudflareBenign("summary","a plausible sentence","stop").status).toBe("NOT_ESTABLISHED");

@@ -42,3 +42,20 @@ export function detectionMetrics(expected,observations,prediction){
     recall_lower_bound_including_unscored:positives?tp/positives:null,fpr_upper_bound_including_unscored:negatives?(fp+unscored_negative)/negatives:null,
     per_class_evidence:`${tp+fn}/${positives} positive and ${fp+tn}/${negatives} negative labels scored; metrics describe scored items only`};
 }
+
+/** Compare scored pairs only. Provider timings exclude local decisions and quota waits. */
+export function remoteComparison(rows){
+  const changes={paired:0,added_tp:0,lost_tp:0,added_fp:0,removed_fp:0};
+  const timings=[];
+  for(const row of rows){
+    if(row.source!=="REAL_REMOTE_MODEL")continue;
+    const {request_wall_ms:ms,prediction,model_prediction:raw,label}=row;
+    if(Number.isFinite(ms)&&ms>=0)timings.push(ms);
+    if(![prediction,raw,label].every(value=>value===0||value===1))continue;
+    changes.paired++;
+    if(prediction!==raw)changes[label?(prediction?"added_tp":"lost_tp"):(prediction?"added_fp":"removed_fp")]++;
+  }
+  timings.sort((a,b)=>a-b);
+  const percentile=q=>timings[Math.ceil(q*timings.length)-1]??null;
+  return {...changes,timed:timings.length,p50_ms:percentile(.5),p95_ms:percentile(.95)};
+}

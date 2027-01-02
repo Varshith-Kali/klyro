@@ -97,7 +97,7 @@ cp "$LOCK_DIR/npm-tools.package-lock.json" "$NPM_DIR/package-lock.json"
 log "Installing exact @cdxgen/cdxgen and promptfoo versions from npm lockfile..."
 npm --prefix "$NPM_DIR" ci --ignore-scripts --no-audit --no-fund
 
-log "Garak quarantined. The reviewed lock contains affected Pillow and Transformers versions. Existing environments are left untouched."
+log "Garak quarantined. The reviewed lock contains an affected Transformers version. Existing environments are left untouched."
 
 # Verify tool version floors
 verify_floor() {

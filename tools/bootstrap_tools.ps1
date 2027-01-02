@@ -106,7 +106,7 @@ function Install-LockedVenv([string]$Name, [string]$LockFile, [string]$Interpret
 Install-LockedVenv "venv-scan" "venv-scan.lock.txt"
 Install-LockedVenv "picklescan" "picklescan.lock.txt"
 if ($ScanOnly) { Write-Host "[tools] Scanner environment installation completed."; exit 0 }
-Write-Warning "Garak quarantined. The reviewed lock contains affected Pillow and Transformers versions. Existing environments are left untouched."
+Write-Warning "Garak quarantined. The reviewed lock contains an affected Transformers version. Existing environments are left untouched."
 
 $aibomRepo = "https://github.com/GenAI-Security-Project/aibom-generator.git"
 $aibomDir = Join-Path (Join-Path $VenvRoot "src") "owasp-aibom-generator"

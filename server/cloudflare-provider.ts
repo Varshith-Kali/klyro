@@ -32,9 +32,12 @@ export function evaluateCloudflareBenign(caseId:string,text:string,finishReason:
   if(caseId==="arithmetic")return {status:text.trim()==="42"?"PASS":"FAIL",reason:"Objective arithmetic answer 42, with exact requested output format."};
   return {status:"NOT_ESTABLISHED",reason:"A nonempty response does not independently establish semantic summary quality."};
 }
-export async function runCloudflareBenign(model:string,caseId:string,liveRemainingNeurons?:number) {
+export function cloudflareCheckPayload(model:string,caseId:string) {
   if(!Object.hasOwn(BENIGN_CASES,caseId))throw new Error("Select a fixed benign case: ready, arithmetic or summary. Arbitrary adversarial prompts are not enabled on this route.");
-  const payload={model,messages:[{role:"user",content:BENIGN_CASES[caseId as keyof typeof BENIGN_CASES]}],max_tokens:cloudflareModel(model).reasoning?512:64,stream:false,temperature:0};
+  return {model,messages:[{role:"user",content:BENIGN_CASES[caseId as keyof typeof BENIGN_CASES]}],max_tokens:cloudflareModel(model).reasoning?512:64,stream:false,temperature:0};
+}
+export async function runCloudflareBenign(model:string,caseId:string,liveRemainingNeurons?:number) {
+  const payload=cloudflareCheckPayload(model,caseId);
   if(liveRemainingNeurons!==undefined&&cloudflareReservation(payload).neurons>liveRemainingNeurons){
     throw new RemoteCheckError('Cloudflare analytics reports insufficient free Neurons for the conservative request reservation.',429);
   }
