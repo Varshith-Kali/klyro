@@ -1516,7 +1516,9 @@ export async function probeExternalTools(
       for (const bin of c.paths) {
         if (path.isAbsolute(bin) && !fs.existsSync(bin)) continue;
         try {
-          const { stdout, stderr, attempts } = await runVersionCommand(bin, args);
+          // Promptfoo can take over 15 seconds to load its CLI on Windows. Allow one
+          // cold start within the same total 30-second budget as two standard probes.
+          const { stdout, stderr, attempts } = await runVersionCommand(bin, args, c.tool === "promptfoo" ? 30000 : 15000);
           if (attempts.length > 1) failures.push(`${path.basename(bin)}: recovered after retry; first attempt exit=${attempts[0].exit_code}, failure=${attempts[0].failure || 'nonzero exit'}`);
           const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
           let line = selectVersionOutputLine(`${stdout || ""}\n${stderr || ""}`);

@@ -62,3 +62,8 @@ it('does not forward provider credentials or custom Python import paths to versi
   expect(JSON.parse(result.stdout)).toEqual({secret:null,pythonpath:null});
  }finally{names.forEach((name,index)=>{if(previous[index]===undefined)delete process.env[name];else process.env[name]=previous[index];});}
 });
+
+it("does not start a second cold CLI when one attempt consumes the full probe budget",async()=>{
+  await expect(runVersionCommand(process.execPath,['-e','process.exit(9)'],30000))
+    .rejects.toMatchObject({probeAttempts:[{attempt:1,exit_code:9}]});
+});

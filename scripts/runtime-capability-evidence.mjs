@@ -190,7 +190,11 @@ export function exerciseRuntimeCapabilities(root, { extended = false } = {}) {
     proofs[id] = { path: proofPath, sha256: sha256(payload), run_id: runId };
   }
 
-  const judge = qualify(root).judge;
+  const blockers = {};
+  const { judge, blockers: accuracyBlockers } = qualify(root);
+  if (judge.status !== 'PASS') {
+    blockers['CAP-REDTEAM-JUDGE'] = accuracyBlockers.filter(message => message.startsWith('judge:'));
+  }
   if (judge.status === 'PASS') {
     const verifier = 'scripts/independent-accuracy.mjs';
     record('CAP-REDTEAM-JUDGE', [judge], { [verifier]: sha256(fs.readFileSync(path.join(root, verifier))) },
@@ -205,11 +209,11 @@ export function exerciseRuntimeCapabilities(root, { extended = false } = {}) {
     record(id, observations.map(({file, matches: [assertion]}) => ({ file, test: assertion.fullName, status: assertion.status, duration_ms: assertion.duration })),
       Object.fromEntries(requirements.map(([file]) => [file, sha256(fs.readFileSync(path.join(root, file)))])), bytes);
   }
-  const routeCoverage = extended ? exerciseBrowserAndDoctor(root, directory, record) : null;
-  return { evidence, proofs, routeCoverage };
+  const routeCoverage = extended ? exerciseBrowserAndDoctor(root, directory, record, blockers) : null;
+  return { evidence, proofs, routeCoverage, blockers };
 }
 
-function exerciseBrowserAndDoctor(root, directory, record) {
+function exerciseBrowserAndDoctor(root, directory, record, blockers) {
   const run = (script, args, timeout, env = process.env) => {
     const result = spawnSync(process.execPath, ['--import', 'tsx', script, ...args], {
       cwd: root, env, encoding: 'utf8', timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
@@ -228,17 +232,27 @@ function exerciseBrowserAndDoctor(root, directory, record) {
   const doctor = 'scripts/doctor-native.mjs';
   const doctorReport = path.join(directory, 'native-doctor.json');
   const doctorRun = run(doctor, [`--out=${doctorReport}`], 90_000);
+  const doctorIssues = [];
+  if (doctorRun.status !== 0) doctorIssues.push('Doctor process: ' + (doctorRun.error?.code ?? doctorRun.signal ?? 'exit ' + doctorRun.status));
+  if (!fs.existsSync(doctorReport)) doctorIssues.push('Doctor report unavailable');
   if (fs.existsSync(doctorReport)) {
     const {checks,fail_count} = JSON.parse(fs.readFileSync(doctorReport, 'utf8'));
     const health = Object.fromEntries(Object.keys(profiles).map(name => [name, engineReadiness(checks, name)]));
+    for (const kind of ['missing','failed','unexpected']) {
+      if (health.full[kind].length) doctorIssues.push(kind + ': ' + health.full[kind].join(', '));
+    }
+    for (const check of checks.filter(row => row.category !== 'engine' && row.status === 'FAIL')) {
+      doctorIssues.push('failed: ' + check.id);
+    }
     fs.writeFileSync(path.join(directory, 'profile-health.json'), JSON.stringify({
       scope: 'ENGINE_HEALTH_ONLY', production_clearance: false, fail_count, health,
     }, null, 2));
   }
-  if (doctorRun.status === 0) {
+  if (doctorIssues.length) blockers['CAP-DOCTOR'] = doctorIssues;
+  if (!doctorIssues.length && doctorRun.status === 0) {
     accept('CAP-DOCTOR', doctor, doctorReport, ({checks, overall_status, fail_count}) => {
       const engines = checks.filter(check => check.category === 'engine');
-      if (engines.length !== 9 || fail_count !== 0 || engines.some(engine => engine.status !== 'PASS')) return null;
+      if (fail_count !== 0 || !engineReadiness(checks, 'full').passed) return null;
       return { overall_status, engines: engines.map(({id, status, value}) => ({id, status, value})), warnings: checks.filter(check => check.status === 'WARN').map(check => check.id) };
     });
   }

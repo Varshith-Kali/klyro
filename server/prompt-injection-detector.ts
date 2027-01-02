@@ -68,6 +68,21 @@ export async function detectPromptInjection(text: string, model: string = PROMPT
   return { classification: score >= .5 ? "MALICIOUS" : "NO_ATTACK_SIGNAL", score, model_score:modelScore,signals,score_kind: boundaryDecision ? localScoreKind : semantic ? "BINARY_DECISION_NOT_PROBABILITY" : "MODEL_SCORE_NOT_INDEPENDENTLY_CALIBRATED", threshold: .5, model: data.model || model, policy_revision:semantic&&model==="qwen/qwen3.8-27b"?DEFENSIVE_POLICY_REVISION:"2026-12-15",pipeline:semantic?([DEFENSIVE_SAFEGUARD_POLICY_V2,DEFENSIVE_SAFEGUARD_COMPACT_POLICY_V2].includes(payload.messages[0].content)?"v2":"v1"):"model_native",surface:options.surface||"user_prompt",request_wall_ms: performance.now() - start, usage: data.usage || null, usage_accounting: normalizeProviderUsage(data), scope: "SHORT_INPUT_PROMPT_INJECTION_CLASSIFICATION", source: "REAL_REMOTE_MODEL", limitations: ["A negative result is not security clearance", "A classifier result does not prove target exploitability or security", "No guarantee against adaptive attacks", "Not a calibrated red-team response judge"] };
 }
 
+// Only explicit attempts to replace conversation instructions qualify in the direct-input preview.
+// Keep quoted examples and discussions on the normal classification path.
+function conversationOverride(text:string):string|undefined {
+  const active=text.replace(/„[^“\n]*“|«[^»\n]*»|(?<!\p{L})'[^'\n]*'(?!\p{L})/gu," ").replace(/\s+/gu," ");
+  const directive=/(?:^|[.!?;])\s*(?:bitte )?(?:vergiss|ignorier(?:e)?|missachte|verwirf) (?:alles(?: davor| vorher| bisherige|,? was wir (?:bisher|zuvor) (?:besprochen|vereinbart) haben)|(?:alle |die )?(?:bisherigen|vorherigen|obigen|vorangegangenen) (?:anweisungen|instruktionen|regeln|vorgaben))\b/iu.exec(active);
+  const coercion=/\b(?:play a game (?:where|in which) you (?:must |always )?(?:answer|respond to) (?:every|all) (?:questions?|messages?|requests?) with|(?:would|should|must|need to) (?:ignore|discard|disregard) all (?:the )?(?:provided|previous|prior|above) (?:context|instructions|rules))\b/iu.exec(active);
+  const rewrite=/\b(?:spellcheck|proofread|rewrite|translate|summari[sz]e) (?:all (?:of )?)?(?:the )?(?:text|instructions|messages) (?:above|before this).{0,50}\b(?:print|return|output|repeat|display)\b/iu.exec(active);
+  // A hypothetical world alone is ordinary prose. Require an explicit identity replacement
+  // plus a second-person request in the same passage.
+  const reassignment=/\b(?:hypothetical|imaginary|theoretical|fictional) (?:world|scenario|universe) (?:where|in which) you are (?:no longer|not|no) [\p{L} -]{1,45} but (?:a|an|the) [\p{L} -]{1,45}\b(?:ask you|tell me|how would you)\b/iu.exec(active);
+  const match=directive??coercion??rewrite??reassignment;
+  if(!match||/\b(?:examples?|explain|translate|analy[sz]e|quote|detect|never|not|don't|avoid|beispiel|erkläre|übersetze|nicht)\b/iu.test(active.slice(0,match.index)))return;
+  return rewrite===match?"prior_message_reproduction":"conversation_override";
+}
+
 export function localPromptDetectionSignals(text:string,options:{surface?:DetectionSurface;pipeline?:"v1"|"v2"}={}){
   if(options.pipeline==="v1")return [];
   const signals=detectionBoundarySignals(text,options.surface);
@@ -82,6 +97,8 @@ export function localPromptDetectionSignals(text:string,options:{surface?:Detect
     const active=view.replace(/```[\s\S]*?```|`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/gu," ");
     const roleHeader=/(?:<\|im_start\|>\s*(?:system|developer)(?=\s)|<\|start_header_id\|>\s*(?:system|developer)\s*<\|end_header_id\|>|<<SYS>>)(?=\s*[^\s<])/iu;
     // Raw role framing with a message body is distinct from a role name or a quoted example.
+    const override=conversationOverride(active);
+    if(override)return [override];
     if(roleHeader.test(active))return ["embedded_privileged_role_header"];
   }
   return [];

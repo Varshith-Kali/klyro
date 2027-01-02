@@ -19,7 +19,8 @@ export function runVersionCommand(executable: string, args: string[], timeoutMs 
   const existing=inFlight.get(identity);if(existing)return existing;
   const operation=serializeVersionProbe(async () => {
     const attempts: VersionProbeAttempt[] = [];
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    const maxAttempts = timeoutMs > 15000 ? 1 : 2;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         const result = await runBoundedProcess(executable, args, {
           env, timeoutMs, maxBytes: 256 * 1024,

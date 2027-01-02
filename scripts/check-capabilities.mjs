@@ -31,6 +31,7 @@ for (const item of catalog.capabilities ?? []) {
   if(!inventoryOnly){
     const reasons=[];
     const observed=runtime.proofs[item.capability_id];
+    if(!observed)reasons.push(...(runtime.blockers?.[item.capability_id]??[]));
     if(!observed&&item.status!=="VERIFIED")reasons.push(`status=${item.status}`);
     const proof=observed||item.runtime_evidence;
     if(!proof||typeof proof.path!=="string"||!proof.path||typeof proof.run_id!=="string"||!proof.run_id.trim()||typeof proof.sha256!=="string")reasons.push("missing run-bound runtime evidence");
