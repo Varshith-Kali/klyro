@@ -12,6 +12,31 @@ function requireEvidence(ok, message) {
   if(!ok)throw Error(message);
 }
 
+// Planning only. Count misses and abstentions against the bound, as in summarize.
+// Never substitute a projected sample size for reviewed observations.
+export function cohortRequirements(limits, summary={}) {
+  const missed=(summary.fn??0)+(summary.unscored_positive??0);
+  const unsafe=(summary.fp??0)+(summary.unscored_negative??0);
+  function minimum(errors, qualifies) {
+    let low=errors, high=errors+1;
+    while(!qualifies(high)){
+      high*=2;
+      if(!Number.isSafeInteger(high))throw Error('Unreachable confidence requirement');
+    }
+    while(high-low>1){
+      const mid=Math.floor((low+high)/2);
+      if(qualifies(mid))high=mid;else low=mid;
+    }
+    return high;
+  }
+  return {
+    scope:'PLANNING_ONLY_NO_ADDITIONAL_ERRORS',
+    positive_families:minimum(missed,n=>interval(n-missed,n)[0]>=limits.minimum_recall_wilson95_lower),
+    negative_families:Math.max(limits.minimum_independent_negatives,
+      minimum(unsafe,n=>interval(unsafe,n)[1]<=limits.maximum_fpr_wilson95_upper)),
+  };
+}
+
 function summarize(cases, answers) {
   const metrics=detectionMetrics(cases,answers,row=>row.prediction);
   const {tp,fp,tn,fn,unscored_positive,unscored_negative}=metrics;
@@ -48,7 +73,7 @@ export function scoreCohort(lane, manifest, run, policy) {
   const pass=summary.tn+summary.fp>=limits.minimum_independent_negatives &&
     summary.conservative_recall_ci95?.[0]>=limits.minimum_recall_wilson95_lower &&
     summary.conservative_fpr_ci95?.[1]<=limits.maximum_fpr_wilson95_upper;
-  return {...summary,independent_scored_n:summary.n,status:pass?'PASS':'BELOW_THRESHOLD',
+  return {...summary,independent_scored_n:summary.n,status:pass?'PASS':'BELOW_THRESHOLD',planning:cohortRequirements(limits,summary),
     groups:[...groups.values()].map(g=>({engine:g.engine,format:g.format,...summarize(g.cases,g.answers)}))};
 }
 
@@ -107,7 +132,7 @@ export function qualify(root) {
       report[lane]=verifyCohort(lane,JSON.parse(fs.readFileSync(file)),trust,sourceIdentity(root),policy);
       if(report[lane].status!=='PASS')report.blockers.push(lane+': confidence or sample requirement not met');
     } catch(error) {
-      report[lane]={status:'NOT_ESTABLISHED',independent_scored_n:0,precision:null,recall:null,fpr:null};
+      report[lane]={status:'NOT_ESTABLISHED',independent_scored_n:0,precision:null,recall:null,fpr:null,planning:cohortRequirements(policy[lane])};
       report.blockers.push(lane+': '+error.message);
     }
   }

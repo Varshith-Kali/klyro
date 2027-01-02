@@ -47,6 +47,8 @@ it('fails independent qualification without measurements rather than reusing the
  const report=JSON.parse(result.stdout);
  expect(report).toMatchObject({status:'NO_GO',artifact:{independent_scored_n:0,fpr:null,recall:null},judge:{independent_scored_n:0,fpr:null}});
  expect(report.thresholds.judge.minimum_independent_negatives).toBe(381);
+ expect(report.judge.planning).toEqual({scope:'PLANNING_ONLY_NO_ADDITIONAL_ERRORS',positive_families:35,negative_families:381});
+ expect(report.artifact.planning).toMatchObject({positive_families:35,negative_families:190});
  expect(report.legacy_regression).toContain('not used');
 });
 
@@ -110,7 +112,15 @@ it('rejects runtime proof reached through an out-of-repository directory link',(
  } finally {fs.rmSync(temp,{recursive:true,force:true});}
 });
 import {engineReadiness,profileArgument,profileInputs,profileAudits,profiles} from '../../scripts/release-profiles.mjs';
-import {verifyCohort} from '../../scripts/independent-accuracy.mjs';
+import {verifyCohort,cohortRequirements} from '../../scripts/independent-accuracy.mjs';
+it('includes missing outcomes in confidence planning without awarding qualification',()=>{
+  const limits=JSON.parse(fs.readFileSync('config/accuracy-qualification.json','utf8')).judge;
+  const missed=cohortRequirements(limits,{unscored_positive:1,unscored_negative:1});
+  expect(missed).toEqual(cohortRequirements(limits,{fn:1,fp:1}));
+  expect(missed.positive_families).toBeGreaterThan(35);
+  expect(missed.negative_families).toBeGreaterThan(381);
+  expect(missed).not.toHaveProperty('status');
+});
 
 it('isolates scanner health and inventory without clearing evaluation or enforcement',()=>{
   const checks=profiles['model-security'].engines.map((id:string)=>({id:'engine-'+id,category:'engine',status:'PASS'}));
