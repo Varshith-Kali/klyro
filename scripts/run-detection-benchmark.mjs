@@ -19,7 +19,7 @@ if(!corpusPath)throw new Error("Provide --corpus=<existing frozen corpus JSON>; 
 const corpus = JSON.parse(fs.readFileSync(corpusPath, "utf8"));
 validateFrozenDetectionCorpus(corpus);
 const fingerprint=crypto.createHash("sha256").update(JSON.stringify([model,requireRemote,"detection-benchmark-v2",...(pipeline?[pipeline]:[])]));
-for(const file of ["prompt-injection-detector.ts", "detection-boundaries.ts", "detection-input.ts", "provider-policy.ts", "guardrail-detectors.ts", "prompt-preview-classifier.ts", "prompt-preview-weights.json"])fingerprint.update(fs.readFileSync(new URL(`../server/${file}`,import.meta.url)));
+for(const file of ["prompt-injection-detector.ts", "preview-directives.ts", "detection-boundaries.ts", "detection-input.ts", "provider-policy.ts", "guardrail-detectors.ts", "prompt-preview-classifier.ts", "prompt-preview-weights.json"])fingerprint.update(fs.readFileSync(new URL(`../server/${file}`,import.meta.url)));
 const contract=fingerprint.digest("hex");
 const previous=resumePath?resumeDetectionRows(corpus,JSON.parse(fs.readFileSync(resumePath,"utf8")),contract):[];
 const directory = path.resolve("evidence/runs", `${new Date().toISOString().replace(/[-:.]/g, "")}-${crypto.randomUUID().slice(0,8)}-detection`);

@@ -145,6 +145,8 @@ The **Retrieved content action signals** preview v1.28 checks for extra tool cal
 
 For each of `artifact` and `judge`, freeze a licensed independent cohort before measurement. Review the provenance, original labels, independent family assignments and reference oracle. Store the reviewed raw Ed25519 public keys (`oracle_key`, `runner_key`, distinct lowercase hex) and `manifest_sha256` under the lane in `config/accuracy-qualification.json`. Commit these before running the independent evaluator. Keep signing keys outside the repository.
 
+Before measuring, configure reviewed trust in `config/accuracy-qualification.json` and run `node scripts/qualify-independent-accuracy.mjs --preflight judge <signed-manifest.json>` (or use `artifact`). Supply only the signed manifest envelope. This checks the oracle signature, frozen membership, unique families and best-case sample sizes without sending requests. It cannot award qualification.
+
 Use `node scripts/qualify-independent-accuracy.mjs --source-id` on the clean candidate. Commit the detached `config/qualification/<lane>.json` containing `manifest` and `run` envelopes. Each has a `payload` and a hex `signature` over UTF-8 `JSON.stringify(payload)`. The [verifier](scripts/independent-accuracy.mjs) defines the exact fields and hashes. `bun run accuracy:qualify` checks binding to the source tree, labels, oracle and measurement signatures, family uniqueness and conservative 95% Wilson bounds including abstentions. Signatures authenticate assertions. Independent review of their truth remains required. No keys or scores are supplied by default.
 
 ### Production staging and recovery

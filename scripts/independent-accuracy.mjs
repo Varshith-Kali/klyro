@@ -48,9 +48,9 @@ function summarize(cases, answers) {
 
 // One independently sourced family per trial. Missing outcomes remain in
 // both confidence bounds. Never count engines or variants as extra trials.
-export function scoreCohort(lane, manifest, run, policy) {
+function indexFamilies(manifest) {
   const {cases}=manifest;
-  requireEvidence(Array.isArray(cases)&&cases.length>0&&Array.isArray(run.observations),'Missing cases or outcomes');
+  requireEvidence(Array.isArray(cases)&&cases.length>0,'Missing cases');
   const families=new Set(),expected=new Map(),groups=new Map();
   for(const item of cases){
     requireEvidence(digest(item.hash)&&digest(item.family_sha256)&&[0,1].includes(item.label)&&
@@ -62,6 +62,12 @@ export function scoreCohort(lane, manifest, run, policy) {
     if(!groups.has(key))groups.set(key,{engine:item.engine,format:item.format,cases:[],answers:[]});
     groups.get(key).cases.push(item);
   }
+  return {cases,expected,groups};
+}
+
+export function scoreCohort(lane, manifest, run, policy) {
+  const {cases,expected,groups}=indexFamilies(manifest);
+  requireEvidence(Array.isArray(run.observations),'Missing outcomes');
   for(const row of run.observations){
     const item=expected.get(row.hash);
     requireEvidence(item && row.label===item.label && row.engine===item.engine && row.format===item.format &&
@@ -86,18 +92,42 @@ function signedPayload(envelope, key) {
   return envelope.payload;
 }
 
-export function verifyCohort(lane, bundle, trust, source, policy) {
-  requireEvidence(trust && trust.oracle_key!==trust.runner_key,'Independent oracle and runner keys required');
-  const manifest=signedPayload(bundle.manifest,trust.oracle_key);
-  const run=signedPayload(bundle.run,trust.runner_key);
+function reviewedManifest(lane, envelope, trust) {
+  requireEvidence(['artifact','judge'].includes(lane),'Invalid lane');
+  requireEvidence(trust && digest(trust.runner_key) && trust.oracle_key!==trust.runner_key,'Independent oracle and runner keys required');
+  const manifest=signedPayload(envelope,trust.oracle_key);
   requireEvidence(manifest.schema==='klyro.frozen.v1' && manifest.lane===lane &&
     manifest.independent===true && manifest.licensed===true && manifest.excluded_from_training===true &&
     manifest.oracle_validated===true && digest(manifest.provenance_sha256),'Missing reviewed holdout provenance');
   requireEvidence(lane==='judge'?manifest.owned_target===true:manifest.loader_equivalence_verified===true,
     'Missing owned-target or artifact loader verification');
   const manifestHash=hash(JSON.stringify(manifest));
+  requireEvidence(trust.manifest_sha256===manifestHash,'Wrong frozen membership');
+  requireEvidence(time(manifest.frozen_at)<=Date.now(),'Invalid freeze time');
+  return {manifest,manifestHash};
+}
+
+// Validate the independent oracle's envelope before allocating an evaluation run.
+// This has no runner output and can never produce a release qualification.
+export function preflightCohort(lane,envelope,policy) {
+  const {manifest,manifestHash}=reviewedManifest(lane,envelope,policy.trust?.[lane]);
+  const {cases}=indexFamilies(manifest);
+  const minimum=cohortRequirements(policy[lane]);
+  const positives=cases.filter(item=>item.label===1).length;
+  const negatives=cases.length-positives;
+  const shortfall={
+    positive:Math.max(0,minimum.positive_families-positives),
+    negative:Math.max(0,minimum.negative_families-negatives),
+  };
+  return {lane,scope:'MANIFEST_ONLY',qualified:false,manifest_sha256:manifestHash,
+    positives,negatives,shortfall,minimum_met:!shortfall.positive&&!shortfall.negative};
+}
+
+export function verifyCohort(lane, bundle, trust, source, policy) {
+  const {manifest,manifestHash}=reviewedManifest(lane,bundle.manifest,trust);
+  const run=signedPayload(bundle.run,trust.runner_key);
   requireEvidence(run.schema==='klyro.observed.v1' && run.lane===lane && identifier(run.id) &&
-    run.manifest_sha256===manifestHash && trust.manifest_sha256===manifestHash &&
+    run.manifest_sha256===manifestHash &&
     digest(source) && run.source_sha256===source,'Wrong source, run or frozen membership');
   requireEvidence(time(manifest.frozen_at)<time(run.started_at)&&time(run.started_at)<=time(run.finished_at)&&
     time(run.finished_at)<=Date.now(),'Invalid freeze or run times');

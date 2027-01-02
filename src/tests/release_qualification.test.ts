@@ -112,7 +112,7 @@ it('rejects runtime proof reached through an out-of-repository directory link',(
  } finally {fs.rmSync(temp,{recursive:true,force:true});}
 });
 import {engineReadiness,profileArgument,profileInputs,profileAudits,profiles} from '../../scripts/release-profiles.mjs';
-import {verifyCohort,cohortRequirements} from '../../scripts/independent-accuracy.mjs';
+import {verifyCohort,cohortRequirements,preflightCohort} from '../../scripts/independent-accuracy.mjs';
 it('includes missing outcomes in confidence planning without awarding qualification',()=>{
   const limits=JSON.parse(fs.readFileSync('config/accuracy-qualification.json','utf8')).judge;
   const missed=cohortRequirements(limits,{unscored_positive:1,unscored_negative:1});
@@ -154,6 +154,12 @@ it.each(['artifact','judge'])('validates signed %s contract and counts omissions
     observations:cases.map(item=>({...item,prediction:item.label,evidence_sha256:digest(item)}))};
   const trust={oracle_key:oracle.key,runner_key:runner.key,manifest_sha256:digest(manifest)};
   const bundle=()=>({manifest:oracle.sign(manifest),run:runner.sign(run)});
+  const reviewed={...policy,trust:{[lane]:trust}};
+  expect(preflightCohort(lane,bundle().manifest,reviewed)).toMatchObject({minimum_met:true,qualified:false});
+  const short={...manifest,cases:cases.slice(0,-1)};
+  expect(()=>preflightCohort(lane,oracle.sign(short),reviewed)).toThrow('membership');
+  const smaller={...policy,trust:{[lane]:{...trust,manifest_sha256:digest(short)}}};
+  expect(preflightCohort(lane,oracle.sign(short),smaller)).toMatchObject({minimum_met:false,qualified:false,shortfall:{negative:1}});
   const check=()=>verifyCohort(lane,bundle(),trust,source,policy);
   expect(check().status).toBe('PASS');
   const altered=bundle();

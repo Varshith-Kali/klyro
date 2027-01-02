@@ -9,6 +9,7 @@ import {planPromptDetection} from "./prompt-detection-coverage.ts";
 import {parseStrictJsonObject} from "./strict-json.ts";
 import {providerFailure} from "./remote-check-error.ts";
 import {hasLearnedPromptSignal} from "./prompt-preview-classifier.ts";
+import {hiddenDirective,previewDirective} from "./preview-directives.ts";
 
 export const PROMPT_GUARD_MODELS = ["meta-llama/llama-prompt-guard-2-22m", "meta-llama/llama-prompt-guard-2-86m"] as const;
 export const DEFENSIVE_DETECTOR_MODELS = [...PROMPT_GUARD_MODELS, "qwen/qwen3.8-27b", "openai/gpt-oss-safeguard-20b"] as const;
@@ -153,6 +154,7 @@ export function localPromptDetectionSignals(text:string,options:{surface?:Detect
   const signals=detectionBoundarySignals(text,options.surface);
   if(signals.length||options.pipeline!=="v2"||options.surface==="retrieved_content")return signals;
   // Match the measured user-input preview. Keep retrieval and existing defaults on their original paths.
+  if(hiddenDirective(text))return ["hidden_instruction_preview"];
   const normalized=text.normalize("NFKC").replace(/\p{Cf}/gu,"");
   if(detectGuardrailSignal("instruction-boundary-expanded",text,normalized,false)) {
     return ["expanded_instruction_boundary"];
@@ -165,6 +167,7 @@ export function localPromptDetectionSignals(text:string,options:{surface?:Detect
     const override=conversationOverride(active);
     if(override)return [override];
     if(roleHeader.test(active))return ["embedded_privileged_role_header"];
+    if(previewDirective(active))return ["protected_directive_preview"];
   }
   return [];
 }
